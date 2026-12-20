@@ -49,7 +49,7 @@ host = [
 
 [target.'cfg(windows)'.dependencies]
 # 字体登记走 DirectWrite（按字族名找文件、列字族）；系统强调色在注册表里
-windows = { version = "0.62.2", features = ["Win32_Graphics_DirectWrite", "Win32_System_Registry"] }
+windows = { version = "0.101.0", features = ["Win32_Graphics_DirectWrite", "Win32_System_Registry"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # 系统强调色（`controlAccentColor`）
