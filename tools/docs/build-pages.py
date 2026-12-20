@@ -93,7 +93,7 @@ TPL = """<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{title} · 逸码 Yima 文档</title>
+<title>{title} · 逸输入法 YiIME 文档</title>
 <style>
 :root{{--bg:#fff;--fg:#1a1a1a;--mut:#666;--bd:#e5e5e5;--acc:#2b6cb0;--nav:#f7f8fa}}
 @media(prefers-color-scheme:dark){{:root{{--bg:#16181d;--fg:#e8e8e8;--mut:#9aa0a6;--bd:#333;--acc:#63a4e0;--nav:#1e2026}}}}
@@ -122,12 +122,12 @@ blockquote{{border-left:3px solid var(--acc);margin:14px 0;padding:6px 14px;colo
 </style>
 </head>
 <body>
-<header><a href="/docs/index.html">逸码 Yima</a> · 使用文档</header>
+<header><a href="/docs/index.html">逸输入法 YiIME</a> · 使用文档</header>
 <div class="wrap">
 <nav>{nav}</nav>
 <main>
 {body}
-<div class="foot">逸码 Yima 使用文档 · 由仓库 docs/user 自动生成</div>
+<div class="foot">逸输入法 YiIME 使用文档 · 由仓库 docs/user 自动生成</div>
 </main>
 </div>
 </body>
@@ -141,7 +141,7 @@ for rel, m in meta.items():
     md.reset()
     # 内部 .md 链接 -> .html
     body_html = re.sub(r'(href=")([^"]+)\.md(#?[^"]*)"', lambda mm: mm.group(1) + mm.group(2) + ".html" + mm.group(3) + '"', body_html)
-    title = m["title"] or "逸码文档"
+    title = m["title"] or "逸输入法 YiIME 文档"
     out = out_path(rel)
     os.makedirs(os.path.dirname(out), exist_ok=True)
     open(out, "w", encoding="utf-8").write(TPL.format(title=html.escape(title), nav=NAV, body=body_html))
@@ -153,7 +153,7 @@ shutil.copyfile(os.path.join(OUT, "docs", "help", "index.html"), idx)
 
 # 根 index.html 跳转到 docs
 open(os.path.join(OUT, "index.html"), "w", encoding="utf-8").write(
-    '<!DOCTYPE html><html><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/docs/index.html"></head><body><a href="/docs/index.html">逸码文档</a></body></html>'
+    '<!DOCTYPE html><html><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/docs/index.html"></head><body><a href="/docs/index.html">逸输入法 YiIME 文档</a></body></html>'
 )
 
 # 生成 .nojekyll
