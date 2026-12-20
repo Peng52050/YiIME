@@ -202,33 +202,50 @@ pub fn content(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError>
             .map(|(_, label)| *label)
             .collect::<Vec<_>>()
             .join("、");
-        let any_failed = missing_assets.iter().any(|(id, _)| {
+        let mut any_failed = false;
+        let mut active_progress: Vec<String> = Vec::new();
+        for (id, label) in &missing_assets {
             let item = if *id == "zhangju-full" {
                 yiime_download::Item::Model((*id).to_owned())
             } else {
                 yiime_download::Item::Dict((*id).to_owned())
             };
-            matches!(
-                page.settings.download.stage_of(&item),
-                Some(yiime_download::Stage::Failed(_))
-            )
-        });
+            match page.settings.download.stage_of(&item) {
+                Some(yiime_download::Stage::Failed(_)) => any_failed = true,
+                Some(yiime_download::Stage::Downloading { done, total }) if total > 0 => {
+                    let pct = (done.saturating_mul(100) / total).min(100);
+                    active_progress.push(format!("{label} {pct}%"));
+                }
+                Some(yiime_download::Stage::Queued | yiime_download::Stage::Downloading { .. }) => {
+                    active_progress.push(format!("{label}…"));
+                }
+                Some(yiime_download::Stage::Installing) => {
+                    active_progress.push(format!("{label} 安装中"));
+                }
+                _ => {}
+            }
+        }
         let msg = tr_args(
             "scheme_favorites.missing_assets_notice",
             &[("items", &missing_label)],
         );
         let btn = bamboo_slip::Button::new(crate::i18n::tr("scheme_favorites.missing_assets_action"))
             .primary()
+            .disabled(!active_progress.is_empty())
             .build(ui, &page.theme, "download-missing-assets", Message::DownloadMissingAssets)?;
         let row = bamboo_slip::SettingRow::new(&msg)
             .stacked()
             .control(btn)
             .build(ui, &page.theme)?;
         children.push(row);
-        if let Some(("missing_assets", text)) = &page.settings.notice {
+        if !active_progress.is_empty() {
+            let line = format!("正在自动下载（YiIME 主源 → 知意备选源）：{}", active_progress.join("、"));
+            children.push(paragraph(ui, &page.theme, &line, None)?);
+        } else if let Some(("missing_assets", text)) = &page.settings.notice {
             children.push(paragraph(ui, &page.theme, text, None)?);
         }
-        if any_failed || matches!(&page.settings.notice, Some(("missing_assets", _))) {
+        // 严格「先拉取，确定无法下载再展示跳转」：仅下载失败后才显示外部直链跳转按钮
+        if any_failed {
             let hint = paragraph(
                 ui,
                 &page.theme,

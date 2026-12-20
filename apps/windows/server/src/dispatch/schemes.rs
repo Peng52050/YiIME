@@ -617,20 +617,20 @@ impl Router {
         } else {
             current_scheme
         };
-        let pos = if !current_code.is_empty() {
+        let next_idx = if !current_code.is_empty() {
             ring.iter()
                 .position(|e| e.is_code && e.id == current_code)
                 .or_else(|| {
                     ring.iter()
                         .position(|e| !e.is_code && e.id == current_scheme)
                 })
-                .unwrap_or(0)
+                .map_or(0, |pos| (pos + 1) % ring.len())
         } else {
             ring.iter()
                 .position(|e| !e.is_code && e.id == current_scheme)
-                .unwrap_or(0)
+                .map_or(0, |pos| (pos + 1) % ring.len())
         };
-        let next = &ring[(pos + 1) % ring.len()];
+        let next = &ring[next_idx];
         let (scheme, code) = if next.is_code {
             ("none", next.id.as_str())
         } else {

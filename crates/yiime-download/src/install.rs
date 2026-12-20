@@ -146,30 +146,70 @@ impl Install {
                     }
                 })
                 .map_err(|error| DownloadError::UnpackFailed(error.to_string())),
-            Self::DirectFile { file, sha256, .. } => {
-                if let Some(expected) = sha256.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-                    let mut in_file =
-                        File::open(archive).map_err(|error| DownloadError::CantOpen(error.to_string()))?;
-                    let mut hasher = Sha256::new();
-                    let mut buf = vec![0u8; 64 * 1024];
-                    loop {
-                        let n = in_file
-                            .read(&mut buf)
-                            .map_err(|error| DownloadError::CantOpen(error.to_string()))?;
-                        if n == 0 {
+            Self::DirectFile {
+                file,
+                sha256,
+                kind,
+                ..
+            } => {
+                // 若命中的是知意备选 ZIP 源（如 zhiyi-ngram-zh-1017.zip），自动提取内部 .ngram 并原子落盘
+                let mut magic = [0u8; 4];
+                let is_zip = File::open(archive)
+                    .and_then(|mut f| f.read_exact(&mut magic))
+                    .is_ok()
+                    && magic == *b"PK\x03\x04";
+                let staging = target.with_extension("part.install");
+                if is_zip && *kind == Kind::TrigramModel {
+                    let file_in = File::open(archive)
+                        .map_err(|error| DownloadError::CantOpen(error.to_string()))?;
+                    let mut zip = ZipArchive::new(BufReader::new(file_in))
+                        .map_err(|error| DownloadError::UnpackFailed(error.to_string()))?;
+                    let mut extracted = false;
+                    for idx in 0..zip.len() {
+                        let mut entry = zip
+                            .by_index(idx)
+                            .map_err(|error| DownloadError::UnpackFailed(error.to_string()))?;
+                        if entry.name().is_ok_and(|n| n.ends_with(".ngram")) {
+                            let mut out = File::create(&staging)
+                                .map_err(|error| DownloadError::CantWrite(error.to_string()))?;
+                            std::io::copy(&mut entry, &mut out)
+                                .map_err(|error| DownloadError::CantWrite(error.to_string()))?;
+                            let _ = out.sync_all();
+                            extracted = true;
                             break;
                         }
-                        hasher.update(&buf[..n]);
                     }
-                    if !crate::fetch::hex(&hasher.finalize()).eq_ignore_ascii_case(expected) {
-                        return Err(DownloadError::BadChecksum { name: file.clone() });
+                    if !extracted {
+                        return Err(DownloadError::UnpackFailed(
+                            "fallback zip missing .ngram entry".to_owned(),
+                        ));
                     }
-                }
-                let staging = target.with_extension("part.install");
-                std::fs::copy(archive, &staging)
-                    .map_err(|error| DownloadError::CantWrite(error.to_string()))?;
-                if let Ok(f) = std::fs::OpenOptions::new().write(true).open(&staging) {
-                    let _ = f.sync_all();
+                } else {
+                    if let Some(expected) =
+                        sha256.as_deref().map(str::trim).filter(|s| !s.is_empty())
+                    {
+                        let mut in_file = File::open(archive)
+                            .map_err(|error| DownloadError::CantOpen(error.to_string()))?;
+                        let mut hasher = Sha256::new();
+                        let mut buf = vec![0u8; 64 * 1024];
+                        loop {
+                            let n = in_file
+                                .read(&mut buf)
+                                .map_err(|error| DownloadError::CantOpen(error.to_string()))?;
+                            if n == 0 {
+                                break;
+                            }
+                            hasher.update(&buf[..n]);
+                        }
+                        if !crate::fetch::hex(&hasher.finalize()).eq_ignore_ascii_case(expected) {
+                            return Err(DownloadError::BadChecksum { name: file.clone() });
+                        }
+                    }
+                    std::fs::copy(archive, &staging)
+                        .map_err(|error| DownloadError::CantWrite(error.to_string()))?;
+                    if let Ok(f) = std::fs::OpenOptions::new().write(true).open(&staging) {
+                        let _ = f.sync_all();
+                    }
                 }
                 if target.exists() {
                     let _ = std::fs::remove_file(&target);

@@ -77,7 +77,7 @@ impl Engine {
                     && let Err(error) =
                         super::super::user_words_yaml::remove_user_word_yaml(path, &choice.text)
                 {
-                    tracing::warn!(%error, word = %choice.text, "撤回自动造词时未能同步删除 YAML");
+                    tracing::warn!(error_kind = ?error.kind(), "撤回自动造词时未能同步删除 YAML");
                 }
                 *self.correction_cache.borrow_mut() = None;
             } else {

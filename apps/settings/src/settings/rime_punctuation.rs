@@ -270,7 +270,8 @@ impl Settings {
         match RimePunctuation::parse(&source) {
             Ok(table) => {
                 let (full, half, skipped) = table.counts();
-                self.rime_punctuation_editor = Some(TextEdit::multiline(source));
+                let normalized = table.merge_source("").unwrap_or(source);
+                self.rime_punctuation_editor = Some(TextEdit::multiline(normalized));
                 self.notice = Some((
                     NOTICE,
                     tr_args(
@@ -287,11 +288,16 @@ impl Settings {
         let Some(draft) = &self.rime_punctuation_editor else {
             return;
         };
-        let value = draft.text().trim().to_owned();
-        if !value.is_empty() && RimePunctuation::parse(&value).is_err() {
-            self.notice = Some((NOTICE, tr("language.rime_invalid").to_owned()));
-            return;
-        }
+        let raw_value = draft.text().trim();
+        let value = if raw_value.is_empty() {
+            String::new()
+        } else {
+            let Ok(table) = RimePunctuation::parse(raw_value) else {
+                self.notice = Some((NOTICE, tr("language.rime_invalid").to_owned()));
+                return;
+            };
+            table.merge_source("").unwrap_or_else(|_| raw_value.to_owned())
+        };
         let saved =
             self.write_many([("general", "rime_punctuation", toml_edit::Value::from(value))]);
         if saved {

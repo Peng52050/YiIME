@@ -72,7 +72,7 @@ impl Engine {
             return;
         }
 
-        // 低频的方案精确项可能在普通排序的候选上限之外，补回后再按来源截断。
+        // 低频的方案精确项可能在普通排序的候选上限之外，按合并后的最大静态频次（平频保留原序）补回后再按来源截断。
         let present: HashSet<_> = items
             .iter()
             .filter(|c| c.kind == CandidateKind::Chinese)
@@ -83,7 +83,13 @@ impl Engine {
                 )
             })
             .collect();
-        reserve.sort_by_key(|(word, _)| std::cmp::Reverse(word.frequency));
+        reserve.sort_by_key(|(word, syllables)| {
+            let max_freq = scheme_freqs
+                .get(&(word.text, syllables.clone()))
+                .copied()
+                .unwrap_or(word.frequency);
+            std::cmp::Reverse(max_freq)
+        });
         let restored: Vec<_> = reserve
             .into_iter()
             .filter(|(word, syllables)| !present.contains(&(word.text, syllables.clone())))
@@ -99,6 +105,7 @@ impl Engine {
             .collect();
         drop(present);
         items.extend(restored);
+        let scope_len = self.composition.scope().len();
         let mut tagged: Vec<_> = std::mem::take(items)
             .into_iter()
             .map(|candidate| {
@@ -107,18 +114,30 @@ impl Engine {
                     CandidateKind::Custom(n) if n > 0 => (0u8, n as u32),
                     CandidateKind::Custom(_) => (1u8, 0u32),
                     // 第 4 级：自定义方案词库（有词频时严格按方案词频降序）
+                    // 若存在同编码 GB2312 单字与方案词组同台竞争，保持单字不因方案词组降权被压在后面
                     CandidateKind::Chinese if !scheme_freqs.is_empty() => {
                         let syls: Vec<&str> = candidate.syllables.iter().map(String::as_str).collect();
+                        let is_same_code_gb2312_single = {
+                            let mut chars = candidate.text.chars();
+                            matches!((chars.next(), chars.next()), (Some(ch), None) if crate::engine::gb2312::is_gb2312_han(ch))
+                                && (scope_len <= 1 || self.consumed_by(&candidate).0 >= scope_len)
+                        };
                         if let Some(&freq) = scheme_freqs.get(&(candidate.text.as_str(), syls)) {
-                            (2u8, u32::MAX.saturating_sub(freq))
+                            if is_same_code_gb2312_single {
+                                (2u8, u32::MAX.saturating_sub(freq))
+                            } else {
+                                (3u8, u32::MAX.saturating_sub(freq))
+                            }
+                        } else if is_same_code_gb2312_single {
+                            (2u8, u32::MAX)
                         } else {
-                            (4u8, 0u32)
+                            (5u8, 0u32)
                         }
                     }
                     // 精确形码置于方案词库之后、系统自动词库之前（避免混输下稳压所有高频方案词）
-                    CandidateKind::Code if exact_codes.contains(candidate.text.as_str()) => (3u8, 0u32),
+                    CandidateKind::Code if exact_codes.contains(candidate.text.as_str()) => (4u8, 0u32),
                     // 第 5 级：系统自动词库
-                    _ => (4u8, 0u32),
+                    _ => (5u8, 0u32),
                 };
                 (key, candidate)
             })
@@ -333,7 +352,7 @@ mod tests {
             ShortcodeTable::preview_import(raw, crate::ShortcodeColumns::WordFirst);
         engine.set_shortcodes(preview.table);
 
-        // 1) 严格五梯队默认顺序：全局简码 ＞ 方案简码〔单字〕 ＞ GB2312 单字 ＞ 方案简码〔词组〕 ＞ 其余（且带标点词豁免常用字过滤）
+        // 1) 严格五梯队默认顺序：全局简码 ＞ 方案简码〔单字＋单字带符号〕 ＞ 同编码 GB2312 单字 ＞ 方案简码〔词组〕 ＞ 其余
         engine.set_input("a");
         let texts: Vec<String> = engine
             .query()
@@ -343,7 +362,7 @@ mod tests {
             .into_iter()
             .map(|c| c.text)
             .collect();
-        assert_eq!(&texts[..6], ["啊", "哎", "阿", "安", "啊！", "啊？"]);
+        assert_eq!(&texts[..6], ["啊", "啊！", "啊？", "哎", "阿", "安"]);
 
         // 2) 带标点编码简码（全局或方案）在非拼音编码下同样直出
         engine.set_input("a'");
@@ -357,7 +376,7 @@ mod tests {
             .collect();
         assert_eq!(punct_texts.first().map(String::as_str), Some("标点简码"));
 
-        // 3) 关闭默认基础词库且未设全局简码时，方案简码单字仍居方案简码词组前
+        // 3) 关闭默认基础词库且未设全局简码时，方案简码单字与单字带符号仍居 GB2312 单字与词组之前
         engine.set_base_words(false);
         engine.set_global_shortcodes(ShortcodeTable::default());
         engine.set_input("a");
@@ -369,7 +388,7 @@ mod tests {
             .into_iter()
             .map(|c| c.text)
             .collect();
-        assert_eq!(&no_base_texts[..6], ["啊", "哎", "阿", "安", "啊！", "啊？"]);
+        assert_eq!(&no_base_texts[..6], ["啊", "啊！", "啊？", "哎", "阿", "安"]);
     }
 
     #[test]
@@ -380,7 +399,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let mut engine = Engine::new(base).with_sequence_file(dir.join("sequence.tsv"));
         engine.set_global_shortcodes(ShortcodeTable::parse_text("a\t全局词\n"));
-        engine.set_shortcodes(ShortcodeTable::parse_text("a\t啊\na\t啊？\n"));
+        engine.set_shortcodes(ShortcodeTable::parse_text("a\t啊\na\t啊？\na\t方案词组\n"));
         engine.set_input("a");
 
         let texts = |e: &Engine| -> Vec<String> {
@@ -394,32 +413,60 @@ mod tests {
         };
         let initial = texts(&engine);
         assert_eq!(
-            &initial[..6],
-            ["全局词", "啊", "阿", "啊？", "𠼞", "安全"]
+            &initial[..7],
+            ["全局词", "啊", "啊？", "阿", "方案词组", "𠼞", "安全"]
         );
 
-        // Ctrl+J 将 T4 方案简码词组「啊？」前移到 T3 GB2312 单字「阿」之前
+        // Ctrl+J 将 T4 方案简码词组「方案词组」前移到 T3 GB2312 单字「阿」之前
         let target = engine
             .query()
             .unwrap()
             .candidates
             .items
             .into_iter()
-            .find(|c| c.text == "啊？")
+            .find(|c| c.text == "方案词组")
             .unwrap();
         assert!(engine.adjust_sequence(&target, SequenceAction::MoveForward));
         let moved = texts(&engine);
         assert_eq!(
-            &moved[..6],
-            ["全局词", "啊", "啊？", "阿", "𠼞", "安全"]
+            &moved[..7],
+            ["全局词", "啊", "啊？", "方案词组", "阿", "𠼞", "安全"]
         );
 
         // Ctrl+L 重置后恢复默认五梯队顺序
         assert!(engine.adjust_sequence(&target, SequenceAction::Reset));
         assert_eq!(
-            &texts(&engine)[..6],
-            ["全局词", "啊", "阿", "啊？", "𠼞", "安全"]
+            &texts(&engine)[..7],
+            ["全局词", "啊", "啊？", "阿", "方案词组", "𠼞", "安全"]
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn multi_scheme_dict_max_freq_reserve_order_independent() {
+        let mut a_tsv = String::from("目标词\tni hao\t1\n");
+        for i in 0..520 {
+            a_tsv.push_str(&format!("填充{i}\tni hao\t2\n"));
+        }
+        let b_tsv = "目标词\tni hao\t10000\n";
+        for swapped in [false, true] {
+            let base = Dictionary::parse("占位\tni hao\t999999\n").unwrap();
+            let dict_a = Dictionary::parse(&a_tsv).unwrap();
+            let dict_b = Dictionary::parse(b_tsv).unwrap();
+            let mut engine = Engine::new(base);
+            let extras = if swapped {
+                vec![dict_b, dict_a]
+            } else {
+                vec![dict_a, dict_b]
+            };
+            engine.set_extra_dictionaries_with_scheme_tail(extras, 2);
+            engine.set_input("nihao");
+            let query = engine.query().unwrap();
+            assert_eq!(
+                query.candidates.items.first().map(|c| c.text.as_str()),
+                Some("目标词"),
+                "swapped={swapped}"
+            );
+        }
     }
 }

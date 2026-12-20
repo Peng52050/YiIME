@@ -113,12 +113,20 @@ def main() -> None:
     LOCK_PATH.parent.mkdir(parents=True, exist_ok=True)
     LOCK_PATH.write_text(json.dumps(new_lock, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
 
-    # Update upstream metadata in models/index.json and dicts/index.json
+    # Update upstream metadata in models/index.json and dicts/index.json (仅在直链可达时更新，防止上游 404 覆盖可用镜像)
     if MODELS_INDEX.exists() and laya_base:
+        laya_ok = False
+        try:
+            req = urllib.request.Request(laya_base + "laya.feather.onnx", headers={"User-Agent": UA, "Range": "bytes=0-0"})
+            with urllib.request.urlopen(req, timeout=10) as r:
+                laya_ok = r.status in (200, 206)
+        except Exception:
+            laya_ok = False
         mi = json.loads(MODELS_INDEX.read_text(encoding="utf-8"))
         for m in mi.get("models", []):
             if m.get("id") == "zhen-feather-1212":
-                m["external_urls"] = [laya_base]
+                if laya_ok:
+                    m["external_urls"] = [laya_base]
                 m["version"] = tag.lstrip("vV")
         MODELS_INDEX.write_text(json.dumps(mi, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
 

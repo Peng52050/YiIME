@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="240" height="32" viewBox="0 0 240 32">
   <defs>
     <linearGradient id="g" x1="0%" y1="50%" x2="100%" y2="50%">
-      <stop offset="0%" stop-color="#2268F5"/>
-      <stop offset="45%" stop-color="#4A74F7"/>
-      <stop offset="100%" stop-color="#7E4EF2"/>
+      <stop offset="0%" stop-color="#1D5BD6"/>
+      <stop offset="45%" stop-color="#2D55D6"/>
+      <stop offset="100%" stop-color="#693DE0"/>
     </linearGradient>
     <radialGradient id="glow" cx="38%" cy="42%" r="32%">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.34"/>
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.16"/>
       <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
     </radialGradient>
   </defs>

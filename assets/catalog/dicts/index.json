@@ -2,7 +2,6 @@
   "format": 1,
   "repository": "https://github.com/Peng52050/YiIME",
   "base_url": "https://raw.githubusercontent.com/Peng52050/YiIME/main/assets/catalog/dicts",
-  "mirror_base_url": "https://www.modelscope.cn/models/Peng52050/yima_packages/resolve/master/catalog/dicts",
   "release_base_url": "https://github.com/Peng52050/YiIME/releases/download",
   "dicts": [
     {
@@ -17,7 +16,7 @@
       "license": "CC-BY-SA-4.0",
       "description": "从自有语料挖掘的通用扩展词库（解压约 64 MB），独立主词库用户可按需跳过。",
       "author": {
-        "name": "逸码",
+        "name": "逸输入法",
         "url": "https://github.com/Peng52050/YiIME"
       },
       "official": true,
@@ -37,7 +36,7 @@
       "license": "GPL-3.0-or-later",
       "description": "约 26.4 万条构字部件索引，支撑 ` 拆字与部件反查。",
       "author": {
-        "name": "逸码",
+        "name": "逸输入法",
         "url": "https://github.com/Peng52050/YiIME"
       },
       "official": true,

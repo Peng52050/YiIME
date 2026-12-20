@@ -56,13 +56,15 @@ pub fn assemble(spec: &AssemblySpec) -> Result<Engine, ServerError> {
         engine = engine
             .with_usage_meter(Box::new(UsageStats::open(&records)))
             .with_panel_history(Box::new(PanelUsage::open(&records)))
-            .with_vocabulary_tracker(Box::new(VocabularyBook::open(
-                records.join("user-vocab.tsv"),
-            )))
             .with_sequence_file(records.join("sequence.tsv"))
             .with_semicolon_phrases_dir(&user.root().join("schemes"), "pinyin")
             .with_symbols_dir(&user.root().join("schemes"))
             .with_tips_dir(&user.root().join("schemes"));
+        if spec.glossary.is_some() {
+            engine = engine.with_vocabulary_tracker(Box::new(VocabularyBook::open(
+                records.join("user-vocab.tsv"),
+            )));
+        }
         engine.with_user_words_yaml(user.learning());
         if spec.input_log {
             let path = user.input_log();

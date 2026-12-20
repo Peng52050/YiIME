@@ -36,6 +36,28 @@ impl RimePunctuation {
         }
         let mut parsed = Self::default();
         let mut section = None;
+        let mut pending_list: Option<(usize, bool, char, Vec<String>)> = None;
+        let flush_list = |pending: &mut Option<(usize, bool, char, Vec<String>)>,
+                          parsed: &mut Self,
+                          strict: bool|
+         -> Result<(), &'static str> {
+            if let Some((_, full, key_char, choices)) = pending.take() {
+                if choices.is_empty() {
+                    if strict {
+                        return Err("invalid punctuation rule");
+                    }
+                    parsed.skipped += 1;
+                } else {
+                    (if full {
+                        &mut parsed.full
+                    } else {
+                        &mut parsed.half
+                    })
+                    .insert(key_char, Rule::Choices(choices));
+                }
+            }
+            Ok(())
+        };
         for raw in source.trim_start_matches('\u{feff}').lines() {
             let clean = strip_comment(raw).trim_end();
             let line = clean.trim_start();
@@ -43,6 +65,24 @@ impl RimePunctuation {
                 continue;
             }
             let indent = clean.len() - line.len();
+            if let Some((list_indent, _, _, ref mut choices)) = pending_list {
+                if indent > list_indent
+                    && let Some(item_raw) = line.strip_prefix('-')
+                    && (item_raw.is_empty() || item_raw.starts_with([' ', '\t']))
+                {
+                    if let Some(Rule::Commit(text)) = commit(item_raw.trim()) {
+                        if !choices.contains(&text) && choices.len() < 64 {
+                            choices.push(text);
+                        }
+                        continue;
+                    } else if strict {
+                        return Err("invalid punctuation rule");
+                    } else {
+                        continue;
+                    }
+                }
+                flush_list(&mut pending_list, &mut parsed, strict)?;
+            }
             let Some((key, value)) = split_unquoted(line, ':') else {
                 if strict && section.is_some_and(|(start, _)| indent > start) {
                     return Err("incomplete punctuation rule");
@@ -84,6 +124,10 @@ impl RimePunctuation {
             if !c.is_ascii_punctuation() && c != ' ' {
                 continue;
             }
+            if value.is_empty() {
+                pending_list = Some((indent, full, c, Vec::new()));
+                continue;
+            }
             let Some(rule) = parse_value(value) else {
                 if strict {
                     return Err("invalid punctuation rule");
@@ -98,6 +142,7 @@ impl RimePunctuation {
             })
             .insert(c, rule);
         }
+        flush_list(&mut pending_list, &mut parsed, strict)?;
         if parsed.full.is_empty() && parsed.half.is_empty() {
             return Err("no supported full_shape or half_shape rules");
         }
@@ -376,6 +421,20 @@ punctuator:
                 text: "‘".into(),
                 back: 0
             })
+        );
+    }
+
+    #[test]
+    fn parses_multiline_yaml_block_choices() {
+        let yaml = "punctuator:\n  full_shape:\n    '[':\n      - '〔〕'\n      - '【】'\n      - '「」'\n";
+        let rules = RimePunctuation::parse(yaml).unwrap();
+        assert_eq!(
+            rules.get('[', true),
+            Some(&Rule::Choices(vec![
+                "〔〕".into(),
+                "【】".into(),
+                "「」".into()
+            ]))
         );
     }
 

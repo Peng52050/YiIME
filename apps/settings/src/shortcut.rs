@@ -419,8 +419,16 @@ impl Shortcut {
     }
 
     pub(crate) fn check_conflicts(self, candidate: &Config) -> Result<(), String> {
+        self.check_conflicts_with_overlay(candidate, None)
+    }
+
+    pub(crate) fn check_conflicts_with_overlay(
+        self,
+        candidate: &Config,
+        overlay: Option<&yiime_platform::scheme_manifest::SchemeOverlay>,
+    ) -> Result<(), String> {
         let target = self.binding();
-        for conflict in validate_key_bindings(candidate, None) {
+        for conflict in validate_key_bindings(candidate, overlay) {
             let other = if conflict.primary == target {
                 conflict.secondary
             } else if conflict.secondary == target {

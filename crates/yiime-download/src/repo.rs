@@ -79,15 +79,9 @@ impl Repo {
                 hosts.extend(self.auto_release_hosts());
                 hosts
             }
-            DownloadMirror::Auto => {
-                let mut hosts = self.auto_release_hosts();
-                hosts.push(
-                    "https://www.modelscope.cn/models/Peng52050/yima_packages/resolve/master/releases"
-                        .to_owned(),
-                );
-                hosts
+            DownloadMirror::Auto | DownloadMirror::Gitee | DownloadMirror::Github => {
+                self.auto_release_hosts()
             }
-            DownloadMirror::Gitee | DownloadMirror::Github => self.auto_release_hosts(),
         }
     }
 
@@ -118,15 +112,9 @@ impl Repo {
                 hosts.extend(self.auto_raw_hosts());
                 hosts
             }
-            DownloadMirror::Auto => {
-                let mut hosts = self.auto_raw_hosts();
-                hosts.push(format!(
-                    "https://www.modelscope.cn/models/Peng52050/yima_packages/resolve/master/catalog/{}",
-                    self.catalog_domain()
-                ));
-                hosts
+            DownloadMirror::Auto | DownloadMirror::Gitee | DownloadMirror::Github => {
+                self.auto_raw_hosts()
             }
-            DownloadMirror::Gitee | DownloadMirror::Github => self.auto_raw_hosts(),
         }
     }
 
@@ -154,38 +142,23 @@ mod tests {
         let cfg = DownloadConfig::default();
         assert_eq!(
             Repo::Models.resolve_release_hosts(&cfg, None),
-            vec![
-                "https://github.com/Peng52050/YiIME/releases/download",
-                "https://www.modelscope.cn/models/Peng52050/yima_packages/resolve/master/releases",
-            ]
+            vec!["https://github.com/Peng52050/YiIME/releases/download"]
         );
         assert_eq!(
             Repo::Dicts.resolve_raw_hosts(&cfg, None),
-            vec![
-                "https://raw.githubusercontent.com/Peng52050/YiIME/main/assets/catalog/dicts",
-                "https://www.modelscope.cn/models/Peng52050/yima_packages/resolve/master/catalog/dicts",
-            ]
+            vec!["https://raw.githubusercontent.com/Peng52050/YiIME/main/assets/catalog/dicts"]
         );
         assert_eq!(
             Repo::Schemes.resolve_raw_hosts(&cfg, None),
-            vec![
-                "https://raw.githubusercontent.com/Peng52050/YiIME/main/assets/catalog/schemes",
-                "https://www.modelscope.cn/models/Peng52050/yima_packages/resolve/master/catalog/schemes",
-            ]
+            vec!["https://raw.githubusercontent.com/Peng52050/YiIME/main/assets/catalog/schemes"]
         );
         assert_eq!(
             Repo::Themes.resolve_raw_hosts(&cfg, None),
-            vec![
-                "https://raw.githubusercontent.com/Peng52050/YiIME/main/assets/catalog/themes",
-                "https://www.modelscope.cn/models/Peng52050/yima_packages/resolve/master/catalog/themes",
-            ]
+            vec!["https://raw.githubusercontent.com/Peng52050/YiIME/main/assets/catalog/themes"]
         );
         assert_eq!(
             Repo::Schemes.resolve_release_hosts(&cfg, None),
-            vec![
-                "https://github.com/Peng52050/YiIME/releases/download",
-                "https://www.modelscope.cn/models/Peng52050/yima_packages/resolve/master/releases",
-            ]
+            vec!["https://github.com/Peng52050/YiIME/releases/download"]
         );
     }
 

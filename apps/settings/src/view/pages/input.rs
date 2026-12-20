@@ -467,6 +467,50 @@ pub fn input(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
     }
     out.push(section_title(ui, theme, tr("input.section_scheme"))?);
     out.push(nested(ui, page, rows)?);
+    {
+        let mut jump_buttons = vec![
+            Button::new(tr("page.dictionaries")).build(
+                ui,
+                theme,
+                "scheme-summary-dicts",
+                Message::PageAtRow(
+                    crate::page_id::PageId::Dictionaries,
+                    "dictionaries.section_imported",
+                ),
+            )?,
+            Button::new(tr("page.shortcuts")).build(
+                ui,
+                theme,
+                "scheme-summary-shortcuts",
+                Message::PageAtRow(crate::page_id::PageId::Shortcuts, "shortcuts.page_keys"),
+            )?,
+        ];
+        if Feature::AutoPhrase.here() {
+            jump_buttons.push(Button::new(tr("input.section_auto_phrase")).build(
+                ui,
+                theme,
+                "scheme-summary-auto-phrase",
+                Message::PageAtRow(
+                    crate::page_id::PageId::Input,
+                    "input.section_auto_phrase",
+                ),
+            )?);
+        }
+        let jump_row = ui.scene().node(
+            Style {
+                flex_direction: FlexDirection::Row,
+                flex_wrap: FlexWrap::Wrap,
+                gap: page.gap(8.0),
+                ..Style::default()
+            },
+            Visual::Group,
+            &jump_buttons,
+        )?;
+        let summary_row = SettingRow::new(&current)
+            .control(jump_row)
+            .build(ui, theme)?;
+        out.push(group(ui, theme, &[summary_row])?);
+    }
     if Feature::Schemes.here()
         && let Some((scheme_id, _)) = page.settings.active_scheme_dir()
     {

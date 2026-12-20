@@ -2,6 +2,40 @@
   "schema_version": 1,
   "releases": [
     {
+      "version": "1.0.1",
+      "channel": "stable",
+      "published_at": "2026-12-20T14:59:00Z",
+      "notes": [
+        "方案简码「单字＋单字带符号」五梯队排序重构（全平台）",
+        "修：TSF 隐私级别切换误清 Rime 多选标点态、PreeditMode::Embedded 下标错位、标点帧同步等（审计 D2/D4/L1/S1/K2/S6/K4）",
+        "缺失资产「下载」自动级联与仓库链接校准；移除 404 的旧魔搭镜像回退",
+        "后台资源精简与主题对比度达标（WCAG ≥ 4.5:1）；设置快捷导航与冲突校验",
+        "双便携包校验：完整版 111,739,393 B / 精简版 33,564,622 B"
+      ],
+      "assets": [
+        {
+          "platform": "windows",
+          "arch": "x86_64",
+          "variant": "portable-lite",
+          "tag": "v1.0.1",
+          "name": "YiIME-1.0.1-windows-x86_64-portable-lite.zip",
+          "note": "精简版：不含离线语言模型与大通用词库，适合形码方案",
+          "bytes": 33564622,
+          "sha256": "f11c8f3f4d01122197ffdfa25fad87081c908504492658085ec1af7d18553604"
+        },
+        {
+          "platform": "windows",
+          "arch": "x86_64",
+          "variant": "portable",
+          "tag": "v1.0.1",
+          "name": "YiIME-1.0.1-windows-x86_64-portable.zip",
+          "note": "全量版：包含离线语言模型与大词库，适合拼音类方案",
+          "bytes": 111739393,
+          "sha256": "db251930560803a9c5cb705299843557f86026afa3ac542ed18cf22275482456"
+        }
+      ]
+    },
+    {
       "version": "1.0.0",
       "channel": "stable",
       "published_at": "2026-12-20T09:37:04Z",

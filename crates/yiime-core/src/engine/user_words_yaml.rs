@@ -262,9 +262,24 @@ pub fn load_user_code_words_yaml(path: &Path) -> Vec<(String, String)> {
 
 /// 原子写入（或去重追加）一条显式造词到 `user_words*.dict.yaml`（同步校验既有文件 UTF-8 完整性）。
 pub fn append_user_word_yaml(path: &Path, word: &str, code: &str) -> std::io::Result<()> {
-    let word = word.trim();
-    let code = code.trim();
-    if word.is_empty() || code.is_empty() {
+    append_user_words_yaml_batch(path, &[(word.to_owned(), code.to_owned())])
+}
+
+/// 按路径批量去重追加多条造词到 `user_words*.dict.yaml`：单次读取、单次原子替换，保留既有注释与词序。
+pub fn append_user_words_yaml_batch(
+    path: &Path,
+    entries: &[(String, String)],
+) -> std::io::Result<()> {
+    let mut cleaned: Vec<(&str, &str)> = Vec::new();
+    let mut batch_seen: std::collections::HashSet<(&str, &str)> = std::collections::HashSet::new();
+    for (word, code) in entries {
+        let w = word.trim();
+        let c = code.trim();
+        if !w.is_empty() && !c.is_empty() && batch_seen.insert((w, c)) {
+            cleaned.push((w, c));
+        }
+    }
+    if cleaned.is_empty() {
         return Ok(());
     }
     if let Some(parent) = path.parent() {
@@ -275,14 +290,24 @@ pub fn append_user_word_yaml(path: &Path, word: &str, code: &str) -> std::io::Re
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => String::new(),
         Err(err) => return Err(err),
     };
-    let target_prefix = format!("{word}\t{code}");
+    let mut existing_pairs: std::collections::HashSet<(&str, &str)> =
+        std::collections::HashSet::new();
     for line in existing.lines() {
         let t = line.trim();
-        if t.strip_prefix(&target_prefix)
-            .is_some_and(|rest| rest.is_empty() || rest.starts_with('\t'))
-        {
-            return Ok(());
+        if t.is_empty() || t.starts_with('#') {
+            continue;
         }
+        let mut parts = t.split('\t');
+        if let (Some(w), Some(c)) = (parts.next(), parts.next()) {
+            existing_pairs.insert((w.trim(), c.trim()));
+        }
+    }
+    let to_append: Vec<(&str, &str)> = cleaned
+        .into_iter()
+        .filter(|pair| !existing_pairs.contains(pair))
+        .collect();
+    if to_append.is_empty() {
+        return Ok(());
     }
     let mut next = if existing.is_empty() {
         YAML_HEADER.to_owned()
@@ -293,7 +318,9 @@ pub fn append_user_word_yaml(path: &Path, word: &str, code: &str) -> std::io::Re
         }
         s
     };
-    next.push_str(&format!("{word}\t{code}\t100\n"));
+    for (w, c) in to_append {
+        next.push_str(&format!("{w}\t{c}\t100\n"));
+    }
     crate::storage::write_atomic(path, |w| std::io::Write::write_all(w, next.as_bytes()))
 }
 

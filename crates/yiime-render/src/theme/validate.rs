@@ -188,3 +188,42 @@ impl Checker<'_> {
         }
     }
 }
+
+/// 按 WCAG 2.1 计算 sRGB 相对亮度（0.0–1.0）。
+#[allow(dead_code)]
+pub(crate) fn relative_luminance(color: bamboo_slip::Color) -> f32 {
+    let channel = |c: u8| {
+        let s = f32::from(c) / 255.0;
+        if s <= 0.03928 {
+            s / 12.92
+        } else {
+            ((s + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * channel(color.r) + 0.7152 * channel(color.g) + 0.0722 * channel(color.b)
+}
+
+/// 计算两个不透明颜色之间的 WCAG 对比度（1.0–21.0）。
+#[allow(dead_code)]
+pub(crate) fn contrast_ratio(a: bamboo_slip::Color, b: bamboo_slip::Color) -> f32 {
+    let (la, lb) = (relative_luminance(a), relative_luminance(b));
+    let (hi, lo) = if la >= lb { (la, lb) } else { (lb, la) };
+    (hi + 0.05) / (lo + 0.05)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bamboo_slip::Color;
+
+    #[test]
+    fn wcag_contrast_check_matches_system_blue_targets() {
+        let white = Color::rgb(255, 255, 255);
+        let accent = Color::rgb(0x00, 0x65, 0xd1);
+        let ratio = contrast_ratio(white, accent);
+        assert!(ratio >= 5.4, "system-blue contrast was {ratio:.2}:1");
+        let mid_blue = Color::rgb(0x2d, 0x55, 0xd6);
+        assert!(contrast_ratio(white, mid_blue) >= 5.5);
+        assert!((contrast_ratio(white, white) - 1.0).abs() < 1e-4);
+    }
+}

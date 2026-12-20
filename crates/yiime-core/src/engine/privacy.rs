@@ -21,9 +21,9 @@ impl Engine {
             self.ding_42_selection = None;
             self.aux_code = None;
             self.phrase_aux = None;
-            if self.active_rime_choices.take().is_some() {
-                self.composition.clear();
-            }
+            // 注：不在此处清空 `active_rime_choices` 与 `composition`——Windows TSF 在组句首帧先以
+            // 保守隐私级别 `Incognito` 发键，1ms 后在 `DoEditSession` 读到普通输入框再上报 `Standard`；
+            // 真正的隐私边界丢弃统一由 `discard_input()` 与 `swap_session()` 执行。
             self.delimiter_single_first = false;
             self.cancel_rescoring();
             self.private = background_private;
@@ -57,5 +57,27 @@ impl Engine {
 
     pub fn is_private(&self) -> bool {
         self.private
+    }
+}
+
+#[cfg(test)]
+mod rime_privacy_tests {
+    use super::*;
+    use yiime_dictionary::Dictionary;
+
+    #[test]
+    fn first_frame_incognito_to_standard_preserves_rime_choices() {
+        let mut engine = Engine::new(Dictionary::default());
+        engine.set_rime_punctuation("full_shape:\n  '[': ['〔〕', '【】']\n");
+        engine.set_privacy(InputPrivacy::Incognito);
+        assert!(engine.begin_rime_choices('[', true, false));
+        assert!(engine.in_rime_choices());
+        // 模拟 Windows TSF 首帧异步编辑会话上报普通输入框 Standard
+        engine.set_privacy(InputPrivacy::Standard);
+        assert!(engine.in_rime_choices());
+        let q = engine.query().unwrap();
+        assert_eq!(q.candidates.items.first().map(|c| c.text.as_str()), Some("〔〕"));
+        assert_eq!(engine.commit(&q.candidates.items[0]), "〔〕");
+        assert!(!engine.in_rime_choices());
     }
 }

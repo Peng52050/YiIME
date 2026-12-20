@@ -537,7 +537,7 @@ mod tests {
     #[test]
     fn router_config_filters_conflicting_bindings_via_validate_key_bindings() {
         let mut config = Config::default();
-        let clash: KeyCombo = "ctrl+alt+t".parse().unwrap(); // translate_selection default
+        let clash: KeyCombo = config.shortcut.translate_selection;
         config.shortcut.switch_scheme = Some(clash);
         config.shortcut.commit_make_word = Some(clash);
         config.super_tips.toggle_shortcut = Some(config.shortcut.single_chars.unwrap());

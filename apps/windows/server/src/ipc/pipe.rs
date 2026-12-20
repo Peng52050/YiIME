@@ -34,7 +34,7 @@ use super::sessions::ConnectionSessions;
 use super::{Handled, Work};
 use crate::dispatch::Router;
 
-const BUFFER_SIZE: u32 = 64 * 1024;
+const BUFFER_SIZE: u32 = 8 * 1024;
 
 /// 在命名管道上服务多个客户端。当前线程独占 [`Router`] 跑工人循环，正常不返回。
 /// `work` 通道由调用方建（UI 线程也往里投状态条事件），这里拿一份发送端给各连接。

@@ -337,6 +337,7 @@ english_candidates_off = ["Photoshop.exe"]"#,
     fn preedit_window_only_matches_terminals_and_passthrough_defaults_true() {
         let apps: AppsConfig = toml::from_str("").unwrap();
         assert!(apps.passthrough_fullscreen_games);
+        #[cfg(windows)]
         for exe in [
             "wt.exe",
             "WindowsTerminal.exe",
@@ -346,7 +347,14 @@ english_candidates_off = ["Photoshop.exe"]"#,
         ] {
             assert!(apps.preedit_window_only_on(Some(exe)), "{exe}");
         }
+        #[cfg(not(windows))]
+        assert!(apps.preedit_window_only.is_empty());
         assert!(!apps.preedit_window_only_on(Some("notepad.exe")));
         assert!(!apps.preedit_window_only_on(None));
+        let explicit: AppsConfig =
+            toml::from_str("preedit_window_only = [\"wt.exe\", \"alacritty\"]\n").unwrap();
+        assert!(explicit.preedit_window_only_on(Some("wt.exe")));
+        assert!(explicit.preedit_window_only_on(Some("alacritty")));
+        assert!(!explicit.preedit_window_only_on(Some("notepad.exe")));
     }
 }

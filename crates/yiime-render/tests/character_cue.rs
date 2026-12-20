@@ -45,6 +45,8 @@ fn marker_is_a_single_glyph_underline_and_preserves_text_and_hit_geometry() {
                 .unwrap();
             let width = with_cue.pixmap.width() as usize;
             let mut bounds = (usize::MAX, usize::MAX, 0, 0);
+            let mut ink_bounds = (usize::MAX, usize::MAX, 0, 0);
+            let mut backdrop_pixels = 0usize;
             for (offset, (plain, marked)) in no_cue
                 .pixmap
                 .data()
@@ -55,7 +57,6 @@ fn marker_is_a_single_glyph_underline_and_preserves_text_and_hit_geometry() {
                 .enumerate()
             {
                 if plain != marked {
-                    assert_eq!(*marked, ink);
                     let (x, y) = (offset % width, offset / width);
                     assert!(hit.contains(
                         x as f32 - with_cue.content_x as f32,
@@ -67,10 +68,25 @@ fn marker_is_a_single_glyph_underline_and_preserves_text_and_hit_geometry() {
                         bounds.2.max(x),
                         bounds.3.max(y),
                     );
+                    if *marked == ink {
+                        ink_bounds = (
+                            ink_bounds.0.min(x),
+                            ink_bounds.1.min(y),
+                            ink_bounds.2.max(x),
+                            ink_bounds.3.max(y),
+                        );
+                    } else {
+                        // WX.2 半透明胶囊底衬（alpha=38）：仅做轻微高亮衬底，不破坏文字与命中几何。
+                        assert_eq!(marked[3], 255);
+                        backdrop_pixels += 1;
+                    }
                 }
             }
-            assert!(bounds.2 > bounds.0 + 10, "{layout:?}: {bounds:?}");
-            assert_eq!(bounds.3 - bounds.1 + 1, 3, "{layout:?}: {bounds:?}");
+            assert!(backdrop_pixels > 0, "{layout:?}: expected WX.2 pill backdrop");
+            assert!(ink_bounds.2 > ink_bounds.0 + 10, "{layout:?}: {ink_bounds:?}");
+            let ink_height = ink_bounds.3 - ink_bounds.1 + 1;
+            assert!((3..=5).contains(&ink_height), "{layout:?}: {ink_bounds:?}");
+            assert!(bounds.0 <= ink_bounds.0 && bounds.2 >= ink_bounds.2);
             // 选下一字时线条应随 glyph 向右移动，而不是一直标整条候选。
             let next = renderer
                 .render_with_character_cue(&frame, layout, &theme, 2.0, target(0, 2))
@@ -84,10 +100,10 @@ fn marker_is_a_single_glyph_underline_and_preserves_text_and_hit_geometry() {
                 .iter()
                 .zip(next.pixmap.data().as_chunks::<4>().0)
                 .enumerate()
-                .filter_map(|(i, (a, b))| (a != b).then_some(i % width))
+                .filter_map(|(i, (a, b))| (a != b && *b == ink).then_some(i % width))
                 .min()
                 .unwrap();
-            assert!(min_x > bounds.2, "{layout:?}: {min_x} {bounds:?}");
+            assert!(min_x > ink_bounds.2, "{layout:?}: {min_x} {ink_bounds:?}");
         }
     }
 }

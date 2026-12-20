@@ -251,6 +251,10 @@ def assemble(release_dir: Path, stage: Path, version: str, unsigned_qa: bool = F
         src, dest = ROOT / "data/schemes", stage / "data/generated/schemes"
         for relative in bundled_scheme_files(src):
             copy_verified(src / relative, dest / relative)
+    if not (lite or minimal_qa):
+        component_rev = ROOT / "data/reverse/component.yirev"
+        if component_rev.is_file():
+            copy_verified(component_rev, stage / "data/reverse/component.yirev")
     if minimal_qa:
         (stage / "data/assets").mkdir()
     else:

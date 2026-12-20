@@ -44,6 +44,9 @@ impl Router {
             .switch_scheme
             .is_some_and(|combo| combo.matches(event))
         {
+            if event.repeat {
+                return Effect::Navigated;
+            }
             let label = self.cycle_scheme();
             let key = format!("scheme:{}", self.config.scheme.key());
             let badge = self
@@ -1369,6 +1372,8 @@ impl Router {
         let offset = if !self.hook_without_inline_host
             && matches!(self.config.preedit, yiime_platform::PreeditMode::Embedded)
             && self.engine.phrase_aux_focus().is_none()
+            && !self.engine.in_rime_choices()
+            && !self.engine.in_symbol_guide()
             && page_start == 0
         {
             1

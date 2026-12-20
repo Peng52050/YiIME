@@ -49,14 +49,16 @@ fn scope_order_and_hard_filters() {
     let config = Config::load(&cfg).unwrap();
     config.apply_shortcodes(&mut e, &user);
     let initial = query(&mut e, "ni");
-    assert_eq!(initial[0], "原有");
+    // 定稿五梯队：T1 全局简码 > T2 方案简码〔单字+单字带符号〕 > T3 同编码 GB2312 单字 > T4 方案简码〔词组〕
+    assert_eq!(&initial[..3], ["你", "泥", "原有"]);
     assert!(!initial.contains(&"全局".to_string()));
     let table = "\u{feff}ni\t仅本方案\nni\t屏蔽测试\n泥\tni\nni\t仅本方案\n";
     assert_eq!(Table::import_for_scheme(&root, "pinyin", table).unwrap(), 3);
     e.set_blocked_words(vec!["屏蔽".into()]);
     config.apply_shortcodes(&mut e, &user);
     let words = query(&mut e, "ni");
-    assert_eq!(&words[..2], ["仅本方案", "泥"]);
+    // 方案简码单字「泥」(T2) > 同编码 GB2312 单字「你」(T3) > 方案简码词组「仅本方案」(T4)
+    assert_eq!(&words[..3], ["泥", "你", "仅本方案"]);
     assert_eq!(words.iter().filter(|x| *x == "泥").count(), 1);
     assert!(!words.iter().any(|x| x.contains("屏蔽")));
     Config::set_bool(&cfg, "shortcode_priority", "pinyin", false).unwrap();

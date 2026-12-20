@@ -11,7 +11,7 @@ docs/archive/
 ├── README.md                       本说明
 ├── index.json                      文档清单（字段与词库 index.json 对齐）
 ├── YiIME-1.0.0-portable-guide.md     按版本归档的文档正文（文件名用 ASCII，便于 URL 编码）
-└── （后续版本继续放这里，不覆盖旧版）
+└── （后续版本继续放这里，不覆盖旧版；当前 `index.json` 最新基线已指向 `1.0.1`）
 ```
 
 - 每个版本一份文档，**不覆盖旧版**，文件名带版本号。
@@ -28,7 +28,7 @@ docs/archive/
 https://github.com/Peng52050/YiIME/releases/download/<tag>/<file>
 ```
 
-例如本版使用说明：
+例如历史基线 `1.0.0` 文档 URL（当前 `index.json` 已切至 `1.0.1` / `YiIME-1.0.1-portable-guide.md`）：
 
 ```text
 https://github.com/Peng52050/YiIME/releases/download/docs-v1.0.0/YiIME-1.0.0-portable-guide.md

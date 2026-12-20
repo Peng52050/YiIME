@@ -367,9 +367,12 @@ impl Router {
                         && matches!(self.config.preedit, yiime_platform::PreeditMode::Embedded)
                         && first == 0
                         && phrase_aux_index.is_none()
+                        && !self.engine.in_rime_choices()
+                        && !self.engine.in_symbol_guide()
                         && !items.is_empty()
                     {
                         // 内嵌模式：第 1 候选已显示在行内，候选窗从原第 2 候选起展示并重编号 1..N
+                        // （Rime 标点多选与 `/` 符号引导豁免剥离，确保数字 `1` 始终精确命中首项）
                         items.remove(0);
                         if !differs.is_empty() {
                             differs.remove(0);

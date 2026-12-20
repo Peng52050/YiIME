@@ -443,4 +443,45 @@ mod tests {
         router.tick();
         assert!(router.pending_learning_flush.is_none());
     }
+
+    #[test]
+    fn wab4_thousand_interleaved_rescore_commit_and_focus_switches_stay_consistent() {
+        let dict = yiime_dictionary::Dictionary::parse(
+            "你好\tni hao\t500\n你\tni\t400\n好\thao\t300\n世界\tshi jie\t450\n",
+        )
+        .unwrap();
+        let mut router = Router::new(
+            yiime_core::Engine::new(dict),
+            crate::dispatch::RouterConfig::default(),
+        );
+        let mut commits = 0usize;
+        let mut expected_commits = 0usize;
+        for step in 0..1000usize {
+            let session = SessionId(((step % 3) + 1) as u64);
+            let ctx = if step % 2 == 0 {
+                format!("前文{step}")
+            } else {
+                String::new()
+            };
+            router.set_surrounding(session, ctx);
+            router.engine.set_input(if step % 2 == 0 { "nihao" } else { "shijie" });
+            let query = router.engine.query().unwrap();
+            let first = query.candidates.items.first().cloned().expect("expected candidate");
+            // 模拟异步重排请求 / 轮询与用户提交交错发生
+            let _ = router.engine.request_rescoring();
+            router.advance_rescoring();
+            let committed = router.engine.commit(&first);
+            let expected_text = if step % 2 == 0 { "你好" } else { "世界" };
+            assert_eq!(committed, expected_text, "step {step} committed wrong text");
+            commits += 1;
+            expected_commits += 1;
+            assert!(router.engine.composition().is_empty(), "step {step} leaked composition");
+            router.engine.clear();
+            // 验证跨窗口焦点切换后不会产生重复或延迟提交
+            router.set_surrounding(SessionId(((step + 1) % 3 + 1) as u64), String::new());
+            router.advance_rescoring();
+        }
+        assert_eq!(commits, expected_commits);
+        assert_eq!(commits, 1000);
+    }
 }

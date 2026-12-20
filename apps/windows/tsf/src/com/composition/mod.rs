@@ -94,7 +94,16 @@ pub(crate) fn apply(
     if report_input {
         shared.set_context_reported(true);
     }
-    let input = report_input.then(|| input_context(context, ec));
+    let skip_surrounding = shared.last_frame_is_shortcut_only();
+    let input = report_input.then(|| {
+        if skip_surrounding {
+            let mut ctx = input_context(context, ec);
+            ctx.before = None;
+            ctx
+        } else {
+            input_context(context, ec)
+        }
+    });
     // 行内拼音写不进去（个别系统界面宿主拒绝组句范围）不能连累候选窗口：记一笔照常往下走，
     // 候选照旧按帧画，只是应用里看不到行内拼音。
     let inline = if preedit.is_empty() {

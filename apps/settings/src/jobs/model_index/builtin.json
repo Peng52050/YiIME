@@ -17,6 +17,9 @@
         "url": "https://github.com/Peng52050/YiIME"
       },
       "recommended": true,
+      "external_urls": [
+        "https://github.com/dd1000001000/zhiyi_models/releases/download/ngram-zh-1017/zhiyi-ngram-zh-1017.zip"
+      ],
       "variants": [
         {
           "runtime": "static",
@@ -41,7 +44,7 @@
         "url": "https://github.com/dd1000001000/zhiyi_ime"
       },
       "external_urls": [
-        "https://huggingface.co/zhiyi-ime/zhiyi-zhen-feather-E25M/resolve/1af7d6f75e24fbde05e37f1b145715e9c7d86b5e/onnx/"
+        "https://www.modelscope.cn/models/dd1000001000/zhiyi_packages/files"
       ],
       "variants": []
     }

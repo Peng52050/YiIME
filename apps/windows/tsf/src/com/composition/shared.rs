@@ -398,6 +398,17 @@ impl Shared {
         *self.last_frame.borrow_mut() = frame.clone();
     }
 
+    /// 最近一帧是否为纯快捷/标点候选（Rime 多选标点、`/` 符号引导等）：无需读取宿主前文与触发整句重排。
+    pub(crate) fn last_frame_is_shortcut_only(&self) -> bool {
+        let frame = self.last_frame.borrow();
+        !frame.candidates.items.is_empty()
+            && frame
+                .candidates
+                .items
+                .iter()
+                .all(|c| c.kind == yiime_ipc::candidate::CandidateKind::Shortcut)
+    }
+
     /// 这一段落在系统界面宿主里：候选窗改由本进程画，不把光标位置报给 Server（它那扇会被盖住）。
     pub(crate) fn show_remote_candidates(&self, anchor: ScreenRect, host: u64) {
         if !self.last_frame.borrow().windows_candidate_window_visible() {

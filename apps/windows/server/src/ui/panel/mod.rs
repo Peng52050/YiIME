@@ -208,6 +208,10 @@ impl PanelWindow {
         self.shared.wheel.set(0);
         self.shared.hits.borrow_mut().clear();
         end_drag(&self.shared);
+        if let Some(Some(renderer)) = self.renderer.borrow_mut().as_mut() {
+            renderer.clear_cache();
+            renderer.forget();
+        }
     }
 
     /// 主题换了：新主题的字体要装进面板自己的渲染器。

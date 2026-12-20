@@ -8,36 +8,35 @@ Windows 便携版（Portable）把程序、数据、配置全部放在同一个�
 
 ## 开始使用
 
-1. 从 [GitHub Releases](https://github.com/Peng52050/YiIME/releases/latest) 下载便携包 zip，解压到一个固定目录（例如 `D:\Yima`）。
-   - **精简版（`*-portable-lite.zip`）**：体积轻巧、不含离线语言模型与大通用词库，**适合形码方案**（逸码、易码、奕码、五笔等）；后续可在设置中按需在线下载扩展词库或模型。
-   - **全量版（`*-portable.zip`）**：随包内置离线语言模型（含章·章句）与完整词库，**适合拼音类方案**（全拼、九套双拼、简拼整句输入），解压即享完整整句体验。
-2. 双击 `yima.exe` 打开主控中心；首次运行会注册输入法并拉起后台程序。
-3. 按 `Win + Space` 切到「逸码」，即可打字。
+1. 从 [GitHub Releases](https://github.com/Peng52050/YiIME/releases/latest) 下载便携包 zip，解压到一个固定目录（例如 `D:\YiIME`）。
+   - **精简版（`*-portable-lite.zip`）**：体积轻巧、不含离线语言模型与大通用词库，**适合形码方案**（逸码、易码、奕码、五笔等）；后续可在设置中点击「下载」自动从 `YiIME 主源 → 知意输入法` 级联拉取并热挂载。
+   - **全量版（`*-portable.zip`）**：随包内置离线语言模型（含章·章句）、通用大词库与部件反查库 `data/reverse/component.yirev`，**适合拼音类方案**（全拼、九套双拼、简拼整句输入），解压即享完整整句体验。
+2. 双击 `YiIME.exe` 打开主控中心；点击「启用并注册输入法」会自动清除旧路径注册信息并全新注册当前目录。
+3. 按 `Win + Space` 切到「逸输入法」，即可打字。
 
-不需要旧版的 `portable` 空标记文件：程序检测到同级或父级有 `user/` 目录即自动进入便携模式；也可用环境变量 `YIMA_PORTABLE` 指定根目录（仍兼容旧标记文件）。
+不需要旧版的 `portable` 空标记文件：程序检测到同级或父级有 `user/` 目录即自动进入便携模式；也可用环境变量 `YIIME_PORTABLE` 指定根目录（仍兼容旧标记文件）。
 
 > 解压后请放在一个不会被杀毒软件实时扫描的目录，并把整个目录加入杀毒软件白名单——输入法 DLL 会被加载进每个应用进程，个别安全软件会误报。
 
 ## 目录结构
 
 ```text
-Yima/
-├── yima.exe           主控中心（图形面板，也可用 --deploy 等命令行参数）
-├── VERSION            版本号
+YiIME/
+├── YiIME.exe          主控中心（图形面板，也可用 --register / --settings 等命令行参数）
 ├── SHA256SUMS         随包组件校验清单
-├── bin/               程序与组件（YimaServer.exe / YimaConfig.exe / yima_tsf.dll）
-├── data/              随包只读数据（词库、内置方案、模型、表情与字集）
+├── bin/               程序与组件（YiIMEServer.exe / YiIMEConfig.exe / yiime_tsf.dll）
+├── data/              随包只读数据（generated/、assets/ 与完整版的 reverse/component.yirev）
 ├── user/              你的个人数据与配置（备份、迁移只需复制这个目录）
-└── logs/              运行日志（按天，保留 7 天）
+└── logs/              运行日志（默认按需启用，可在设置中设为 off）
 ```
 
 配置与学习数据落在 `user\`，日志落在 `logs\`，都不写到 `%APPDATA%` 或 `%LOCALAPPDATA%`。随包的 `data\` 保持只读。
 
 ## 升级与迁移
 
-- **升级**：下载新版便携包，解压后覆盖 `bin\` 与 `data\`，保留 `user\` 即可得到原来的设置与输入习惯。升级前先完全退出逸码。
+- **升级**：下载新版便携包，解压到新目录并通过 `YiIME.exe` 全新注册，确认正常后再迁入 `user\` 目录（不要直接覆盖正在运行的旧版）。
 - **换电脑 / 备份**：把整个 `user\` 目录复制到新电脑的同名便携目录下即可；`user\.env` 里是 AI 服务密钥，复制时注意保管。
-- **校验**：`SHA256SUMS` 列出随包组件的校验值，可用 `yima.exe` 的自检功能或系统工具核对。
+- **校验**：`SHA256SUMS` 列出随包组件的校验值，可用 `YiIME.exe` 的自检功能或系统工具核对。
 
 ## 和安装版的区别
 

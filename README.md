@@ -30,7 +30,7 @@
 - **端侧整句与多级语言模型**：支持离线 N-gram（L1 置信度短路门控）、知意神经重排（直接链接知意官方模型源）、含章整句与本地 Ollama / `llama-server` 环回免 Key 续写。扩展词库、方案、模型与主题索引统一托管在主仓库 [Peng52050/YiIME](https://github.com/Peng52050/YiIME/releases)（`assets-*` 通道 + 魔搭镜像兜底）。
 - **整句与温和纠错**：整句输入、简拼、温和拼写纠错、模糊音、中英混输自动补空格（密码框防误补）与万象带调词库去调归一导入。
 - **全方案与顶功生态**：全拼、九套双拼、大千注音、五笔、双拼×辅码正交组合、通用简码最高优，以及完整《顶功·集萃》7 大分类支持（默认内置逸码 / 奕码 / 易码方案配置）。
-- **双版本 Windows 便携版**：无需 `portable` 标记文件即自动便携运行，`yima_tsf.dll` 经 `yiime-ipc` 拆分瘦身至 `< 2 MB`——**精简版（`portable-lite`）不含模型、适合形码方案；全量版（`portable`）内置离线语言模型、适合拼音类方案**。支持「键入字母」内嵌/盲打模式、21 种来源标记与轻液态高光玻璃态主题。
+- **双版本 Windows 便携版**：无需 `portable` 标记文件即自动便携运行，`yiime_tsf.dll` 经 `yiime-ipc` 拆分瘦身至 `< 2 MB`——**精简版（`portable-lite`）不含模型、适合形码方案；全量版（`portable`）内置离线语言模型与部件反查库、适合拼音类方案**。支持同编码五级简码/单字优先序、缺失资产二级自动下载级联（`YiIME 主源 → 知意输入法`）、「键入字母」内嵌/盲打模式、21 种来源标记与轻液态高光玻璃态主题。
 - **记住你的习惯**：选过的词、自己造的词与常用的搭配会排到前面，见[输入习惯](https://github.com/Peng52050/YiIME/blob/main/docs/user/personalize/habits.md)。
 - **电脑与手机互传**：同一网络的设备之间同步复制的文字和图片，不经过服务器，见[局域网同步剪贴板](https://github.com/Peng52050/YiIME/blob/main/docs/user/personalize/clipboard-sync.md)。
 - **候选旁的译词**：候选右侧附一条英语、日语、西班牙语、越南语或德语的译词，也可以选不显示，见[候选旁的译词](https://github.com/Peng52050/YiIME/blob/main/docs/user/learning/translation.md)。
@@ -43,15 +43,15 @@
 | Linux | deb / rpm 包、AppImage 或源码安装，候选使用 Fcitx5、IBus 或 Fcitx4 的候选面板，见 [Linux](https://github.com/Peng52050/YiIME/blob/main/docs/user/platforms/linux.md) |
 | Android 8.0+ | 预览版，arm64 的 APK 在 [GitHub Releases](https://github.com/Peng52050/YiIME/releases/latest) 下载，启用步骤见 [Android](https://github.com/Peng52050/YiIME/blob/main/docs/user/platforms/android.md)，从源码构建见 [apps/android](apps/android/README.md) |
 
-各平台有哪些功能见[平台差异](https://github.com/Peng52050/YiIME/blob/main/docs/user/platforms/differences.md)。装好后在系统的输入法里选中逸码就能打字，第一次使用可从[第一次输入](https://github.com/Peng52050/YiIME/blob/main/docs/user/getting-started/first-input.md)读起。不想安装的话，Windows 还有[免安装便携版](docs/user/getting-started/portable.md)（解压即用、数据自包含）：**精简版（`portable-lite`）适合形码方案，全量版（`portable`）内置语言模型、适合拼音类方案**。
+各平台有哪些功能见[平台差异](https://github.com/Peng52050/YiIME/blob/main/docs/user/platforms/differences.md)。装好后在系统的输入法里选中逸输入法就能打字，第一次使用可从[第一次输入](https://github.com/Peng52050/YiIME/blob/main/docs/user/getting-started/first-input.md)读起。不想安装的话，Windows 还有[免安装便携版](docs/user/getting-started/portable.md)（解压即用、数据自包含）：**精简版（`portable-lite`）适合形码方案，全量版（`portable`）内置语言模型、适合拼音类方案**。
 
-**官方发布渠道**：目前只有以下几个，其他地方的「逸码」都不是官方发布的。
+**官方发布渠道**：目前只有以下几个，其他地方的「逸输入法」都不是官方发布的。
 
 - [官网下载页](https://github.com/Peng52050/YiIME/releases/latest)
 - [GitHub Releases](https://github.com/Peng52050/YiIME/releases)
 - 每版更新日志里给出的夸克网盘链接
 
-逸码目前没有上架任何包管理器。
+逸输入法目前没有上架任何包管理器。
 
 ## 本地模型
 
@@ -65,14 +65,14 @@
 | 知意·高精 | 长上下文首选率最高 | ~194 MB / +214–265 MB | 硬件充裕、追求首句上屏率 |
 | 含章·通变 | P2C 拼音直出，不依赖词库造句 | ~40 MB / +50–60 MB | 词库外新词、中英混输、双拼 |
 
-知意三档由[知意输入法](https://github.com/dd1000001000/zhiyi_ime)的作者训练并授权逸码分发；含章·章句与含章·通变由逸输入法自主训练。同一时间只用一个模型，全部关掉时回到内置含章·章句。怎么选、实测数据与评测方法见[整句输入](docs/user/input/sentence.md)与[本地模型评测方法](docs/user/input/model-benchmark.md)。
+知意三档由[知意输入法](https://github.com/dd1000001000/zhiyi_ime)的作者训练并授权逸输入法分发；含章·章句与含章·通变由逸输入法自主训练。同一时间只用一个模型，全部关掉时回到内置含章·章句。怎么选、实测数据与评测方法见[整句输入](docs/user/input/sentence.md)与[本地模型评测方法](docs/user/input/model-benchmark.md)。
 
 ## 数据与隐私
 
 - **无需账号，无统计上报，没有自己的服务器。**
 - 拼音转换、词库、本地模型与输入习惯的学习都在本机完成，输入量与词汇记录也只存在本机。输入日志可以在设置中关闭或清空。
 - 检查更新会向官网请求版本列表，可以在设置中关闭。
-- **AI 服务缺省关闭**。开启后，逸输入法把当前输入和附近的文字直接发给你自行填写的服务商，不经过逸码；密码框中从不发送。
+- **AI 服务缺省关闭**。开启后，逸输入法把当前输入和附近的文字直接发给你自行填写的服务商，不经过逸输入法；密码框中从不发送。
 
 联网做什么、在本机记了什么，见[隐私](https://github.com/Peng52050/YiIME/blob/main/docs/user/help/privacy.md)。
 
@@ -80,7 +80,7 @@
 
 - [使用文档](https://github.com/Peng52050/YiIME/blob/main/docs/user/index.md)：安装、设置、输入、卸载与常见问题。
 - [帮助中心](https://github.com/Peng52050/YiIME/blob/main/docs/user/help/index.md)：遇到问题时的快速自查、隐私与数据、反馈与卸载。
-- [反馈问题或建议](https://github.com/Peng52050/YiIME/issues/new/choose)；也可以加入 [QQ 内测交流群](https://qm.qq.com/q/jBvn2gGTxm)。
+- [反馈问题或建议](https://github.com/Peng52050/YiIME/issues/new/choose)。
 - 想参与开发？从[开发文档](docs/)和[开发约定](docs/contributing.md)开始。
 
 逸输入法在[官方渠道](https://github.com/Peng52050/YiIME/releases/latest)免费提供。代码采用 [GPL-3.0-or-later](LICENSE) 许可；项目名称与 logo 不包含在代码授权中。随包数据有各自的来源与许可，见[数据来源清单](docs/design/landscape.md)。

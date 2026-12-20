@@ -2,7 +2,6 @@
   "format": 1,
   "repository": "https://github.com/Peng52050/YiIME",
   "base_url": "https://raw.githubusercontent.com/Peng52050/YiIME/main/assets/catalog/schemes",
-  "mirror_base_url": "https://www.modelscope.cn/models/Peng52050/yima_packages/resolve/master/catalog/schemes",
   "release_base_url": "https://github.com/Peng52050/YiIME/releases/download",
   "schemes": [],
   "upstream_sources": [

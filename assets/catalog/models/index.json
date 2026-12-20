@@ -2,7 +2,6 @@
   "format": 1,
   "repository": "https://github.com/Peng52050/YiIME",
   "base_url": "https://raw.githubusercontent.com/Peng52050/YiIME/main/assets/catalog/models",
-  "mirror_base_url": "https://www.modelscope.cn/models/Peng52050/yima_packages/resolve/master/catalog/models",
   "release_base_url": "https://github.com/Peng52050/YiIME/releases/download",
   "models": [
     {
@@ -14,9 +13,12 @@
       "description": "离线整句 n-gram 语言模型，无需神经推理运行库即可显著提升长句准确率。",
       "license": "CC-BY-SA-4.0",
       "author": {
-        "name": "逸码",
+        "name": "逸输入法",
         "url": "https://github.com/Peng52050/YiIME"
       },
+      "external_urls": [
+        "https://github.com/dd1000001000/zhiyi_models/releases/download/ngram-zh-1017/zhiyi-ngram-zh-1017.zip"
+      ],
       "variants": [
         {
           "runtime": "static",
@@ -42,7 +44,7 @@
         "url": "https://github.com/dd1000001000/zhiyi_ime"
       },
       "external_urls": [
-        "https://huggingface.co/zhiyi-ime/zhiyi-zhen-feather-E25M/resolve/1af7d6f75e24fbde05e37f1b145715e9c7d86b5e/onnx/"
+        "https://www.modelscope.cn/models/dd1000001000/zhiyi_packages/files"
       ],
       "variants": []
     }

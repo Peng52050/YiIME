@@ -326,7 +326,7 @@ async fn download_direct_file(
         .map(str::to_ascii_lowercase);
     let partial_path = work.join(format!("{file_name}.part"));
     let final_path = work.join("direct.download");
-    let max_attempts = config.effective_max_retries().saturating_add(1);
+    let max_attempts = config.effective_max_retries().max(3).saturating_add(1);
     let mut last_error = DownloadError::Unreachable;
     let mut buf = vec![0u8; IO_BUF_BYTES];
 
@@ -337,7 +337,12 @@ async fn download_direct_file(
         return Ok(final_path);
     }
 
-    for url in urls {
+    for (url_idx, url) in urls.iter().enumerate() {
+        // 切换至备选源（如知意 ZIP 源）时清理上一源的半截 .part 并豁免主源预编译文件哈希（由安装阶段校验或解压）
+        if url_idx > 0 {
+            let _ = std::fs::remove_file(&partial_path);
+        }
+        let check_sha = (url_idx == 0).then_some(()).and(expected.as_deref());
         for attempt in 0..max_attempts {
             if shared.cancelled() {
                 return Err(DownloadError::Cancelled);
@@ -449,7 +454,7 @@ async fn download_direct_file(
                         "incomplete direct file {file_name}: got {written} of {total} bytes"
                     )));
                 }
-                if let Some(exp) = expected.as_deref()
+                if let Some(exp) = check_sha
                     && hex(&hasher.finalize()) != exp
                 {
                     let _ = std::fs::remove_file(&partial_path);
@@ -471,7 +476,8 @@ async fn download_direct_file(
                 Err(error) => {
                     last_error = error;
                     if attempt + 1 < max_attempts {
-                        tokio::time::sleep(Duration::from_millis(600)).await;
+                        let backoff_ms = (800u64 << attempt.min(3)).min(4000);
+                        tokio::time::sleep(Duration::from_millis(backoff_ms)).await;
                     }
                 }
             }

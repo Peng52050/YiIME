@@ -44,8 +44,8 @@ impl Engine {
     }
 
     /// 将五级梯队合入候选并按层级去重留最高级：
-    /// T1 全局简码 ＞ T2 方案简码〔单字〕 ＞ T3 候选单字〔GB2312 简体，系统/导入/自定义〕
-    /// ＞ T4 方案简码〔词组〕 ＞ T5 其余候选（非 GB2312 单字、普通词组等）。
+    /// T1 全局简码 ＞ T2 方案简码〔单字＋单字带符号〕 ＞ T3 同编码候选单字〔GB2312 简体，系统/导入/自定义/形码/叹词〕
+    /// ＞ T4 方案简码〔词组〕 ＞ T5 其余候选（非 GB2312 单字、非同编码前缀单字、普通词组等）。
     pub(super) fn insert_shortcodes(&self, items: &mut Vec<Candidate>) {
         if self.english_mode || self.aux_filter().is_some() {
             return;
@@ -100,13 +100,16 @@ impl Engine {
                 t1_global.push(make_shortcode(word));
             }
         }
-        // T2: 方案简码〔单字〕；T4: 方案简码〔词组〕
+        // T2: 方案简码〔单字＋单字带符号〕；T4: 方案简码〔词组〕
         for word in scheme_hits {
             if is_blocked(word) {
                 continue;
             }
-            let is_single = word.chars().count() == 1;
-            if is_single {
+            let is_single_tier = is_single_or_single_with_symbols(word);
+            if is_single_tier {
+                if single_only && word.chars().count() != 1 {
+                    continue;
+                }
                 if seen.insert(word.clone()) {
                     t2_scheme_single.push(make_shortcode(word));
                 }
@@ -115,10 +118,12 @@ impl Engine {
             }
         }
 
-        // T3: 候选单字〔GB2312 简体中文〕（系统/导入方案/自定义短语或形码），维持既有内部顺序。
-        //     当输入本身含 ASCII 标点（如 `a'` 精确标点简码）时，不提升被分隔符剥离后误命中的纯拼音单字。
-        // T5: 其余候选（非 GB2312 生僻单字、非简码普通词组、补全词、英文、符号等）。
+        // T3: 同编码候选单字〔GB2312 简体中文〕（系统/导入方案/自定义短语/形码/叹词），维持既有内部顺序。
+        //     - 仅提权完整消费当前编码 `scope` 的单字，避免多音节简拼（如 `bd`）被首字母 `b` 的半截前缀单字误挡；
+        //     - 当输入本身含 ASCII 标点（如 `a'` 精确标点简码）时，不提升被分隔符剥离后误命中的纯拼音单字。
+        // T5: 其余候选（非 GB2312 生僻单字、半截前缀单字、非简码普通词组、补全词、英文、符号等）。
         let scope_has_punct = scope.bytes().any(|b| b.is_ascii_punctuation());
+        let scope_len = scope.len();
         let mut t3_gb2312_single = Vec::new();
         let mut t5_rest = Vec::with_capacity(items.len());
         for candidate in items.drain(..) {
@@ -130,15 +135,28 @@ impl Engine {
             } else {
                 matches!(
                     candidate.kind,
-                    CandidateKind::Chinese | CandidateKind::Code | CandidateKind::Custom(_)
+                    CandidateKind::Chinese
+                        | CandidateKind::Code
+                        | CandidateKind::Custom(_)
+                        | CandidateKind::Shortcut
                 )
             };
             let is_gb2312_single = allow_t3_kind && {
                 let mut chars = candidate.text.chars();
                 matches!((chars.next(), chars.next()), (Some(ch), None) if super::gb2312::is_gb2312_han(ch))
             };
+            let same_code = is_gb2312_single
+                && match candidate.kind {
+                    CandidateKind::Chinese => {
+                        scope_len <= 1 || self.consumed_by(&candidate).0 >= scope_len
+                    }
+                    CandidateKind::Code | CandidateKind::Custom(_) | CandidateKind::Shortcut => {
+                        true
+                    }
+                    _ => false,
+                };
             seen.insert(candidate.text.clone());
-            if is_gb2312_single {
+            if same_code {
                 t3_gb2312_single.push(candidate);
             } else {
                 t5_rest.push(candidate);
@@ -168,6 +186,32 @@ impl Engine {
         let rule = self.user_word_code_rule;
         super::export_words_with_codes(words, format_yaml, |ch| self.lookup_char_aux(ch), sep, rule)
     }
+}
+
+/// 判定方案简码词条是否属于「单字＋单字带符号」（T2）：
+/// - 单个字符（如 `啊`、`哎`、`→`），或
+/// - 恰好 1 个汉字 + 0 个或多个标点/符号、且不含字母或数字（如 `啊！`、`啊？`、`嗯……`、`「好」`）。
+/// 多汉字词组（如 `安全`、`不好吗？`）或含字母/数字词素（如 `阿Q`、`APP`）归入 T4 词组档。
+pub(super) fn is_single_or_single_with_symbols(word: &str) -> bool {
+    let mut chars = word.chars();
+    let Some(_) = chars.next() else {
+        return false;
+    };
+    if chars.next().is_none() {
+        return true;
+    }
+    let mut han_count = 0usize;
+    for ch in word.chars() {
+        if crate::sentence::is_han(ch) {
+            han_count += 1;
+            if han_count > 1 {
+                return false;
+            }
+        } else if ch.is_alphanumeric() {
+            return false;
+        }
+    }
+    han_count == 1
 }
 
 impl Engine {
