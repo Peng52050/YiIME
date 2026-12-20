@@ -1,7 +1,7 @@
 {
   "format": 1,
-  "repository": "https://github.com/Peng52050/yima",
-  "base_url": "https://raw.githubusercontent.com/Peng52050/yima/main/assets/catalog/dicts",
-  "release_base_url": "https://github.com/Peng52050/yima/releases/download",
+  "repository": "https://github.com/Peng52050/YiIME",
+  "base_url": "https://raw.githubusercontent.com/Peng52050/YiIME/main/assets/catalog/dicts",
+  "release_base_url": "https://github.com/Peng52050/YiIME/releases/download",
   "dicts": []
 }

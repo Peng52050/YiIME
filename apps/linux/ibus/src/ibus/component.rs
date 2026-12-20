@@ -23,7 +23,7 @@ pub fn xml(exec: &str) -> String {
   <version>{version}</version>
   <author>Yima</author>
   <license>GPL-3.0-or-later</license>
-  <homepage>https://github.com/Peng52050/yima</homepage>
+  <homepage>https://github.com/Peng52050/YiIME</homepage>
   <textdomain>yima</textdomain>
   <engines>
     <engine>
