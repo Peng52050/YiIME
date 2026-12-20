@@ -100,11 +100,11 @@ macOS 先注销后重新登录，仍没有再到「系统设置 → 键盘 → �
 <p><strong>装了新版后行为没变</strong>（Windows）
 升级前已经开着的程序要重新打开才会用上新版，在其中切走输入法再切回没有用；资源管理器重启后，任务栏搜索框才用上新版。只改设置不受此影响。</p>
 <p><strong>便携版解压后打不开 / 输入法列表里没有</strong>（Windows）
-确认解压到了一个固定目录（不要直接在 zip 里运行），双击 <code>yima.exe</code> 后注销重新登录。个别安全软件会拦截加载进应用的输入法 DLL，把整个目录加入白名单后重试。用法见 <a href="../getting-started/portable.html">Windows 便携版</a>。</p>
+确认解压到了一个固定目录（不要直接在 zip 里运行），双击 <code>YiIME.exe</code> 点击「启用并注册输入法」后注销重新登录。个别安全软件会拦截加载进应用的输入法 DLL，把整个目录加入白名单后重试。用法见 <a href="../getting-started/portable.html">Windows 便携版</a>。</p>
 <p><strong>便携版升级后设置和词库没了</strong>（Windows）
-升级时要用新版覆盖 <code>bin\</code> 与 <code>data\</code>，并保留 <code>user\</code> 目录；升级前先完全退出逸码。设置、输入习惯都在 <code>user\</code> 里，迁移与备份见 <a href="../getting-started/portable.html#升级与迁移">Windows 便携版</a>。</p>
+升级时建议解压到新目录并通过 <code>YiIME.exe</code> 重新注册，确认正常后再将旧目录的 <code>user\</code> 复制进来；升级前先完全退出逸输入法。设置、输入习惯都在 <code>user\</code> 里，迁移与备份见 <a href="../getting-started/portable.html#升级与迁移">Windows 便携版</a>。</p>
 <p><strong>便携版要开机自启怎么办</strong>（Windows）
-便携版默认不写启动项。在「启动」文件夹（<code>Win + R</code> 输入 <code>shell:startup</code>）里放一个指向 <code>yima.exe</code> 的快捷方式即可。</p>
+便携版默认不写启动项。在「启动」文件夹（<code>Win + R</code> 输入 <code>shell:startup</code>）里放一个指向 <code>YiIME.exe</code> 的快捷方式即可。</p>
 <h2 id="_2">候选窗口</h2>
 <p><strong>开始菜单、任务栏搜索框里看不到候选窗口</strong>（Windows）
 这些系统界面的窗口层级比普通程序高，候选窗现在由输入法进程自己画（与宿主同一层），测试版没有代码签名也能显示。仍然看不到时，多半是那个程序还在用旧版 DLL：注销后重新登录，或重启该程序。</p>

@@ -94,32 +94,31 @@ blockquote{border-left:3px solid var(--acc);margin:14px 0;padding:6px 14px;color
 <p>Windows 便携版（Portable）把程序、数据、配置全部放在同一个文件夹里，解压即用，不写系统目录、不需要管理员权限，也不修改注册表。适合不想安装、想放在 U 盘里换电脑用、或没有管理员权限的场景。</p>
 <h2 id="_1">开始使用</h2>
 <ol>
-<li>从 <a href="https://github.com/Peng52050/YiIME/releases/latest">GitHub Releases</a> 下载便携包 zip，解压到一个固定目录（例如 <code>D:\Yima</code>）。</li>
-<li><strong>精简版（<code>*-portable-lite.zip</code>）</strong>：体积轻巧、不含离线语言模型与大通用词库，<strong>适合形码方案</strong>（逸码、易码、奕码、五笔等）；后续可在设置中按需在线下载扩展词库或模型。</li>
-<li><strong>全量版（<code>*-portable.zip</code>）</strong>：随包内置离线语言模型（含章·章句）与完整词库，<strong>适合拼音类方案</strong>（全拼、九套双拼、简拼整句输入），解压即享完整整句体验。</li>
-<li>双击 <code>yima.exe</code> 打开主控中心；首次运行会注册输入法并拉起后台程序。</li>
-<li>按 <code>Win + Space</code> 切到「逸码」，即可打字。</li>
+<li>从 <a href="https://github.com/Peng52050/YiIME/releases/latest">GitHub Releases</a> 下载便携包 zip，解压到一个固定目录（例如 <code>D:\YiIME</code>）。</li>
+<li><strong>精简版（<code>*-portable-lite.zip</code>）</strong>：体积轻巧、不含离线语言模型与大通用词库，<strong>适合形码方案</strong>（逸码、易码、奕码、五笔等）；后续可在设置中点击「下载」自动从 <code>YiIME 主源 → 知意输入法</code> 级联拉取并热挂载。</li>
+<li><strong>全量版（<code>*-portable.zip</code>）</strong>：随包内置离线语言模型（含章·章句）、通用大词库与部件反查库 <code>data/reverse/component.yirev</code>，<strong>适合拼音类方案</strong>（全拼、九套双拼、简拼整句输入），解压即享完整整句体验。</li>
+<li>双击 <code>YiIME.exe</code> 打开主控中心；点击「启用并注册输入法」会自动清除旧路径注册信息并全新注册当前目录。</li>
+<li>按 <code>Win + Space</code> 切到「逸输入法」，即可打字。</li>
 </ol>
-<p>不需要旧版的 <code>portable</code> 空标记文件：程序检测到同级或父级有 <code>user/</code> 目录即自动进入便携模式；也可用环境变量 <code>YIMA_PORTABLE</code> 指定根目录（仍兼容旧标记文件）。</p>
+<p>不需要旧版的 <code>portable</code> 空标记文件：程序检测到同级或父级有 <code>user/</code> 目录即自动进入便携模式；也可用环境变量 <code>YIIME_PORTABLE</code> 指定根目录（仍兼容旧标记文件）。</p>
 <blockquote>
 <p>解压后请放在一个不会被杀毒软件实时扫描的目录，并把整个目录加入杀毒软件白名单——输入法 DLL 会被加载进每个应用进程，个别安全软件会误报。</p>
 </blockquote>
 <h2 id="_2">目录结构</h2>
-<pre><code class="language-text">Yima/
-├── yima.exe           主控中心（图形面板，也可用 --deploy 等命令行参数）
-├── VERSION            版本号
+<pre><code class="language-text">YiIME/
+├── YiIME.exe          主控中心（图形面板，也可用 --register / --settings 等命令行参数）
 ├── SHA256SUMS         随包组件校验清单
-├── bin/               程序与组件（YimaServer.exe / YimaConfig.exe / yima_tsf.dll）
-├── data/              随包只读数据（词库、内置方案、模型、表情与字集）
+├── bin/               程序与组件（YiIMEServer.exe / YiIMEConfig.exe / yiime_tsf.dll）
+├── data/              随包只读数据（generated/、assets/ 与完整版的 reverse/component.yirev）
 ├── user/              你的个人数据与配置（备份、迁移只需复制这个目录）
-└── logs/              运行日志（按天，保留 7 天）
+└── logs/              运行日志（默认按需启用，可在设置中设为 off）
 </code></pre>
 <p>配置与学习数据落在 <code>user\</code>，日志落在 <code>logs\</code>，都不写到 <code>%APPDATA%</code> 或 <code>%LOCALAPPDATA%</code>。随包的 <code>data\</code> 保持只读。</p>
 <h2 id="_3">升级与迁移</h2>
 <ul>
-<li><strong>升级</strong>：下载新版便携包，解压后覆盖 <code>bin\</code> 与 <code>data\</code>，保留 <code>user\</code> 即可得到原来的设置与输入习惯。升级前先完全退出逸码。</li>
+<li><strong>升级</strong>：下载新版便携包，解压到新目录并通过 <code>YiIME.exe</code> 全新注册，确认正常后再迁入 <code>user\</code> 目录（不要直接覆盖正在运行的旧版）。</li>
 <li><strong>换电脑 / 备份</strong>：把整个 <code>user\</code> 目录复制到新电脑的同名便携目录下即可；<code>user\.env</code> 里是 AI 服务密钥，复制时注意保管。</li>
-<li><strong>校验</strong>：<code>SHA256SUMS</code> 列出随包组件的校验值，可用 <code>yima.exe</code> 的自检功能或系统工具核对。</li>
+<li><strong>校验</strong>：<code>SHA256SUMS</code> 列出随包组件的校验值，可用 <code>YiIME.exe</code> 的自检功能或系统工具核对。</li>
 </ul>
 <h2 id="_4">和安装版的区别</h2>
 <table>
