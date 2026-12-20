@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "releases": [
+    {
+      "version": "1.0.0",
+      "channel": "stable",
+      "published_at": "2026-12-20T09:37:04Z",
+      "notes": [
+        "正式版 v1.0.0 基准里程碑：Wave L–O / R–V / S / W 全部本地闭环，1060 项测试通过",
+        "双便携包：lite 适合形码方案，全量版带本地语言模型适合拼音类方案",
+        "候选窗 HUD、设置端冷启提速、148 套主题配色调优、Catalog 单仓契约"
+      ],
+      "assets": [
+        {
+          "platform": "windows",
+          "arch": "x86_64",
+          "variant": "portable-lite",
+          "tag": "v1.0.0",
+          "name": "YiIME-1.0.0-windows-x86_64-portable-lite.zip",
+          "note": "精简版：不含离线语言模型与大通用词库，适合形码方案",
+          "bytes": 33480022,
+          "sha256": "2f4e17e3b6ef86fe2d7fee1263befe012aa3afcae0846a4f0e50575e07bf8a25"
+        },
+        {
+          "platform": "windows",
+          "arch": "x86_64",
+          "variant": "portable",
+          "tag": "v1.0.0",
+          "name": "YiIME-1.0.0-windows-x86_64-portable.zip",
+          "note": "全量版：包含离线语言模型与大词库，适合拼音类方案",
+          "bytes": 111654793,
+          "sha256": "2870f69dba20818258aa43feaa3d3edf2fcbe4389a21f9a81f98c110ee6df056"
+        }
+      ]
+    }
+  ]
+}
