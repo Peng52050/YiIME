@@ -1,118 +1,49 @@
 {
   "format": 1,
+  "repository": "https://github.com/Peng52050/YiIME",
+  "base_url": "https://raw.githubusercontent.com/Peng52050/YiIME/main/assets/catalog/models",
+  "release_base_url": "https://github.com/Peng52050/YiIME/releases/download",
   "models": [
     {
-      "id": "zhiyi-flash",
-      "name": "知意 均衡",
-      "engine": "zhiyi",
-      "engine_format": 3,
-      "version": "2026-11-30",
-      "description": "按前文挑首选，速度与准确度均衡",
-      "license": "Apache-2.0",
+      "id": "zhangju-full",
+      "name": "章句离线静态语言模型（zhangju-full.yim）",
+      "engine": "static_lm",
+      "engine_format": 1,
+      "version": "1.0.0",
+      "description": "离线整句 n-gram 语言模型，无需神经推理运行库即可显著提升长句准确率。",
+      "license": "CC-BY-SA-4.0",
       "author": {
-        "name": "知意",
-        "url": "https://github.com/dd1000001000/zhiyi_ime"
+        "name": "逸输入法",
+        "url": "https://github.com/Peng52050/YiIME"
       },
       "recommended": true,
       "variants": [
         {
-          "runtime": "candle",
-          "tag": "zhiyi-flash-2026-11-30",
-          "archive_dir": "zhiyi/flash",
-          "bytes": 175428412
+          "runtime": "static",
+          "tag": "assets-core-v1",
+          "archive_dir": "zhangju-full",
+          "bytes": 80242000,
+          "file": "zhangju-full-v1.0.0.yim",
+          "sha256": "474ef61507d30a670a48cf38e0689f233991614c03b6d51df3496c99b587180a"
         }
       ]
     },
     {
-      "id": "zhiyi-feather",
-      "name": "知意 轻量",
+      "id": "zhen-feather-1212",
+      "name": "知意 轻量单图模型（选词 + 组句 + 联想）",
       "engine": "zhiyi",
-      "engine_format": 3,
-      "version": "2026-11-27",
-      "description": "按前文挑首选，适合配置较低的设备",
+      "engine_format": 4,
+      "version": "2026-12-12",
+      "description": "Apache-2.0 权重，通过固定 commit 外接直链下载并校验 SHA-256。",
       "license": "Apache-2.0",
       "author": {
-        "name": "知意",
+        "name": "知意输入法",
         "url": "https://github.com/dd1000001000/zhiyi_ime"
       },
-      "variants": [
-        {
-          "runtime": "candle",
-          "tag": "zhiyi-feather-2026-11-27",
-          "archive_dir": "zhiyi/feather",
-          "bytes": 42994492
-        }
-      ]
-    },
-    {
-      "id": "zhiyi-pumpkin",
-      "name": "知意 高精",
-      "engine": "zhiyi",
-      "engine_format": 3,
-      "version": "2026-12-02",
-      "description": "按前文挑首选，长上下文最高准确度",
-      "license": "Apache-2.0",
-      "author": {
-        "name": "知意",
-        "url": "https://github.com/dd1000001000/zhiyi_ime"
-      },
-      "variants": [
-        {
-          "runtime": "candle",
-          "tag": "zhiyi-pumpkin-2026-12-02",
-          "archive_dir": "zhiyi/pumpkin",
-          "bytes": 203813436
-        }
-      ]
-    },
-    {
-      "id": "zhiyi",
-      "name": "知意 1.4V2-Long-L12",
-      "engine": "zhiyi",
-      "engine_format": 1,
-      "version": "1.0.0",
-      "description": "按前文挑首选",
-      "license": "Apache-2.0",
-      "author": {
-        "name": "知意",
-        "url": "https://github.com/dd1000001000/zhiyi_ime"
-      },
-      "deprecated": true,
-      "variants": [
-        {
-          "runtime": "candle",
-          "tag": "zhiyi-v1.0.0",
-          "archive_dir": "zhiyi",
-          "bytes": 154210746
-        },
-        {
-          "runtime": "onnx",
-          "tag": "zhiyi-onnx-v1.0.0",
-          "archive_dir": "zhiyi-onnx",
-          "bytes": 69995485
-        }
-      ]
-    },
-    {
-      "id": "hanzhang-tongbian",
-      "name": "含章 通变",
-      "engine": "hanzhang",
-      "engine_format": 2,
-      "version": "2026-11-20",
-      "description": "按拼音造句",
-      "license": "GPL-3.0-or-later",
-      "author": {
-        "name": "逸码",
-        "url": "https://github.com/Peng52050/YiIME"
-      },
-      "variants": [
-        {
-          "runtime": "candle",
-          "tag": "hanzhang-tongbian-2026-11-20",
-          "archive_dir": "hanzhang/tongbian",
-          "bytes": 42440808
-        }
-      ]
+      "external_urls": [
+        "https://huggingface.co/zhiyi-ime/zhiyi-zhen-feather-E25M/resolve/1af7d6f75e24fbde05e37f1b145715e9c7d86b5e/onnx/"
+      ],
+      "variants": []
     }
   ]
 }

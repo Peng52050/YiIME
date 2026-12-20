@@ -164,6 +164,31 @@ async fn download(
         client_with(config)?
     };
     let mut hosts = target.repo.release_hosts_for(config);
+    if let crate::Install::DirectFile {
+        file,
+        sha256,
+        fallback_urls,
+        ..
+    } = &target.install
+    {
+        let mut urls: Vec<String> = hosts
+            .iter()
+            .map(|host| format!("{host}/{}/{file}", target.tag))
+            .collect();
+        urls.extend(
+            fallback_urls
+                .iter()
+                .map(|u| u.trim())
+                .filter(|u| u.starts_with("https://") || u.starts_with("http://"))
+                .map(str::to_owned),
+        );
+        let archive_path = cancellable(
+            shared,
+            download_direct_file(&client, &urls, work, file, sha256.as_deref(), config, shared),
+        )
+        .await?;
+        return Ok((archive_path, None));
+    }
     let (manifest, order, proof) = if let Some((model_id, installed)) = trust {
         let (manifest, selected_host, proof) = cancellable(
             shared,
@@ -280,6 +305,180 @@ async fn download(
         return Err(DownloadError::BadArchive);
     }
     Ok((archive_path, proof))
+}
+
+/// 单文件直下：按主源 + 备选 URL 顺序流式下载到 `work/<file>.part`，支持 Range 续传与可选 SHA-256 校验。
+async fn download_direct_file(
+    client: &reqwest::Client,
+    urls: &[String],
+    work: &Path,
+    file_name: &str,
+    expected_sha256: Option<&str>,
+    config: &DownloadConfig,
+    shared: &Shared,
+) -> Result<PathBuf, DownloadError> {
+    if urls.is_empty() {
+        return Err(DownloadError::Unreachable);
+    }
+    let expected = expected_sha256
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_ascii_lowercase);
+    let partial_path = work.join(format!("{file_name}.part"));
+    let final_path = work.join("direct.download");
+    let max_attempts = config.effective_max_retries().saturating_add(1);
+    let mut last_error = DownloadError::Unreachable;
+    let mut buf = vec![0u8; IO_BUF_BYTES];
+
+    if let Some(exp) = expected.as_deref()
+        && final_path.is_file()
+        && sha256_file(&final_path, &mut buf).is_ok_and(|h| h == exp)
+    {
+        return Ok(final_path);
+    }
+
+    for url in urls {
+        for attempt in 0..max_attempts {
+            if shared.cancelled() {
+                return Err(DownloadError::Cancelled);
+            }
+            let resume_from = if config.resume_enabled {
+                std::fs::metadata(&partial_path)
+                    .ok()
+                    .filter(|m| m.is_file() && m.len() > 0)
+                    .map(|m| m.len())
+                    .unwrap_or(0)
+            } else {
+                let _ = std::fs::remove_file(&partial_path);
+                0
+            };
+            let result = async {
+                let mut response = send_part_request(client, url, resume_from).await?;
+                if resume_from > 0
+                    && response.status() == reqwest::StatusCode::RANGE_NOT_SATISFIABLE
+                {
+                    let _ = std::fs::remove_file(&partial_path);
+                    response = send_part_request(client, url, 0).await?;
+                }
+                let mut response = response.error_for_status().map_err(describe)?;
+                let resuming = resume_from > 0
+                    && response.status() == reqwest::StatusCode::PARTIAL_CONTENT;
+                let total = if resuming {
+                    response
+                        .headers()
+                        .get(reqwest::header::CONTENT_RANGE)
+                        .and_then(|v| v.to_str().ok())
+                        .and_then(|v| v.rsplit_once('/'))
+                        .and_then(|(_, tot)| tot.parse::<u64>().ok())
+                        .or_else(|| response.content_length().map(|len| len + resume_from))
+                        .unwrap_or(0)
+                } else {
+                    response.content_length().unwrap_or(0)
+                };
+                if total > MAX_ARCHIVE_BYTES {
+                    return Err(DownloadError::TooLarge);
+                }
+                let (mut writer, mut hasher, mut written) = if resuming {
+                    let mut reader = File::open(&partial_path)
+                        .map_err(|error| DownloadError::CantOpen(error.to_string()))?;
+                    let mut hasher = Sha256::new();
+                    let hashed = hash_prefix(&mut reader, resume_from, &mut hasher, &mut buf)?;
+                    drop(reader);
+                    if hashed != resume_from {
+                        let _ = std::fs::remove_file(&partial_path);
+                        return Err(DownloadError::CantWrite(
+                            "partial direct file shorter than expected offset".to_owned(),
+                        ));
+                    }
+                    let mut out = OpenOptions::new()
+                        .write(true)
+                        .open(&partial_path)
+                        .map_err(|error| DownloadError::CantWrite(error.to_string()))?;
+                    out.set_len(resume_from)
+                        .map_err(|error| DownloadError::CantWrite(error.to_string()))?;
+                    out.seek(SeekFrom::Start(resume_from))
+                        .map_err(|error| DownloadError::CantWrite(error.to_string()))?;
+                    (
+                        BufWriter::with_capacity(IO_BUF_BYTES, out),
+                        hasher,
+                        resume_from,
+                    )
+                } else {
+                    let out = File::create(&partial_path)
+                        .map_err(|error| DownloadError::CantWrite(error.to_string()))?;
+                    (BufWriter::with_capacity(IO_BUF_BYTES, out), Sha256::new(), 0)
+                };
+                let mut reported = Instant::now();
+                shared.set(Stage::Downloading {
+                    done: written,
+                    total,
+                });
+                loop {
+                    match response.chunk().await.map_err(describe)? {
+                        Some(chunk) => {
+                            if shared.cancelled() {
+                                return Err(DownloadError::Cancelled);
+                            }
+                            let next = written.saturating_add(chunk.len() as u64);
+                            if next > MAX_ARCHIVE_BYTES {
+                                return Err(DownloadError::TooLarge);
+                            }
+                            writer
+                                .write_all(&chunk)
+                                .map_err(|error| DownloadError::CantWrite(error.to_string()))?;
+                            hasher.update(&chunk);
+                            written = next;
+                            if reported.elapsed() >= REPORT_EVERY {
+                                reported = Instant::now();
+                                shared.set(Stage::Downloading {
+                                    done: written,
+                                    total,
+                                });
+                            }
+                        }
+                        None => break,
+                    }
+                }
+                writer
+                    .flush()
+                    .and_then(|()| writer.get_ref().sync_all())
+                    .map_err(|error| DownloadError::CantWrite(error.to_string()))?;
+                drop(writer);
+                if total > 0 && written != total {
+                    return Err(DownloadError::Network(format!(
+                        "incomplete direct file {file_name}: got {written} of {total} bytes"
+                    )));
+                }
+                if let Some(exp) = expected.as_deref()
+                    && hex(&hasher.finalize()) != exp
+                {
+                    let _ = std::fs::remove_file(&partial_path);
+                    return Err(DownloadError::BadChecksum {
+                        name: file_name.to_owned(),
+                    });
+                }
+                if final_path.exists() {
+                    let _ = std::fs::remove_file(&final_path);
+                }
+                std::fs::rename(&partial_path, &final_path)
+                    .map_err(|error| DownloadError::CantWrite(error.to_string()))?;
+                Ok(final_path.clone())
+            }
+            .await;
+            match result {
+                Ok(path) => return Ok(path),
+                Err(DownloadError::Cancelled) => return Err(DownloadError::Cancelled),
+                Err(error) => {
+                    last_error = error;
+                    if attempt + 1 < max_attempts {
+                        tokio::time::sleep(Duration::from_millis(600)).await;
+                    }
+                }
+            }
+        }
+        tracing::warn!(url, error = %last_error, "direct download failed, trying next URL");
+    }
+    Err(last_error)
 }
 
 fn has_valid_part(path: &Path, expected_bytes: u64, expected_sha256: &str, buf: &mut [u8]) -> bool {

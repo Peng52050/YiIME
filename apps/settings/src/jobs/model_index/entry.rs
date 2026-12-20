@@ -16,6 +16,8 @@ use crate::jobs::download::downloads_dir;
 pub enum Engine {
     Zhiyi,
     Hanzhang,
+    #[serde(rename = "static_lm")]
+    StaticLm,
     #[serde(other)]
     Unknown,
 }
@@ -29,6 +31,8 @@ impl Engine {
             Self::Zhiyi => 3,
             // 1 是旧版通变（无前文），2 是带 p2c-context-v1 左文与四模式条件 token 的新版通变
             Self::Hanzhang => 2,
+            // 静态 n-gram 语言模型（`zhangju-full.yim`）
+            Self::StaticLm => 1,
             Self::Unknown => 0,
         }
     }
@@ -38,7 +42,7 @@ impl Engine {
         match self {
             Self::Zhiyi => Some(LocalModel::Zhiyi),
             Self::Hanzhang => Some(LocalModel::Tongbian),
-            Self::Unknown => None,
+            Self::StaticLm | Self::Unknown => None,
         }
     }
 }
@@ -53,14 +57,19 @@ enum Runtime {
     /// ONNX Runtime 跑。
     Onnx,
 
+    /// 静态 n-gram 模型单文件（`.yim` / `.ymm`）。
+    Static,
+
     #[serde(other)]
     Unknown,
 }
 
 impl Engine {
-    /// 这台机器上这套代码用哪种包：Windows 的知意走 ONNX Runtime（GPU 用 DirectML），别的都走 candle（含章在 Windows 上也是）。
+    /// 这台机器上这套代码用哪种包：Windows 的知意走 ONNX Runtime（GPU 用 DirectML），静态模型走 Static，别的走 candle。
     fn runtime(self) -> Runtime {
-        if cfg!(windows) && self == Self::Zhiyi {
+        if self == Self::StaticLm {
+            Runtime::Static
+        } else if cfg!(windows) && self == Self::Zhiyi {
             Runtime::Onnx
         } else {
             Runtime::Candle
@@ -80,6 +89,14 @@ struct Variant {
 
     /// 拼好的整个压缩包的大小。
     bytes: u64,
+
+    /// 单文件直下附件名（如 `zhangju-full-v1.0.0.yim`）。
+    #[serde(default)]
+    file: Option<String>,
+
+    /// 单文件直下 SHA-256 校验值。
+    #[serde(default)]
+    sha256: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -112,15 +129,20 @@ pub struct ModelEntry {
     #[serde(default)]
     pub deprecated: bool,
 
+    /// 备选外链直下地址（如 HuggingFace / 知意镜像）。
+    #[serde(default)]
+    pub external_urls: Vec<String>,
+
     variants: Vec<Variant>,
 }
 
 impl ModelEntry {
     /// 这一版输入法能不能列出它：引擎认得、id 能当目录名，且有本机可跑的包（或格式更新需要提示升级输入法）。
     pub(super) fn listed(&self) -> bool {
-        self.engine.local_model().is_some()
+        (self.engine.local_model().is_some() || self.engine == Engine::StaticLm)
             && plain_id(&self.id)
-            && (self.variant().is_some() || (self.needs_newer_app() && !self.variants.is_empty()))
+            && (self.variant().is_some()
+                || (self.needs_newer_app() && (!self.variants.is_empty() || !self.external_urls.is_empty())))
     }
 
     /// 格式比这一版输入法新：列出来但不能下，提示先更新输入法。
@@ -158,24 +180,70 @@ impl ModelEntry {
 
     pub fn target(&self) -> Option<Target> {
         let variant = self.variant()?;
+        let install = if self.engine == Engine::StaticLm
+            && let Some(file) = &variant.file
+        {
+            Install::DirectFile {
+                dest: format!("models/{}.yim", self.id),
+                kind: yiime_format::Kind::Model,
+                file: file.clone(),
+                sha256: variant.sha256.clone(),
+                fallback_urls: self.external_urls.clone(),
+            }
+        } else {
+            Install::Archive {
+                archive_dir: variant.archive_dir.clone(),
+                install_dir: format!("models/{}", self.id),
+            }
+        };
         Some(Target {
             item: Item::Model(self.id.clone()),
             repo: Repo::Models,
             tag: variant.tag.clone(),
-            install: Install::Archive {
-                archive_dir: variant.archive_dir.clone(),
-                install_dir: format!("models/{}", self.id),
-            },
+            install,
         })
     }
 
     /// 装在下载目录 `downloads` 下的哪里，与输入法读的位置一致。
     pub fn install_path(&self, downloads: &Path) -> PathBuf {
-        downloads.join("models").join(&self.id)
+        if self.engine == Engine::StaticLm {
+            downloads.join("models").join(format!("{}.yim", self.id))
+        } else {
+            downloads.join("models").join(&self.id)
+        }
     }
 
-    /// 装好了没有：下载是解到临时目录、整个改名换上的，目录在就是装全了。
+    /// 装好了没有：静态模型检查 `.yim`/`.ymm`（含便携包内置 `data/generated/`），神经模型检查目录。
     pub fn installed(&self) -> bool {
+        if self.engine == Engine::StaticLm {
+            let bundled = std::env::current_exe()
+                .ok()
+                .and_then(|e| {
+                    let dir = e.parent()?;
+                    let root = if dir.file_name().is_some_and(|n| n.eq_ignore_ascii_case("bin")) {
+                        dir.parent()?
+                    } else {
+                        dir
+                    };
+                    Some(root.join("data/generated"))
+                })
+                .is_some_and(|g| {
+                    g.join(format!("{}.yim", self.id)).is_file()
+                        || g.join(format!("{}.ymm", self.id)).is_file()
+                });
+            if bundled {
+                return true;
+            }
+            return downloads_dir().is_some_and(|dir| {
+                dir.join("models").join(format!("{}.yim", self.id)).is_file()
+                    || dir.join("models").join(format!("{}.ymm", self.id)).is_file()
+                    || dir
+                        .join("models")
+                        .join(&self.id)
+                        .join(format!("{}.yim", self.id))
+                        .is_file()
+            });
+        }
         downloads_dir().is_some_and(|dir| self.install_path(&dir).is_dir())
     }
 
@@ -186,7 +254,7 @@ impl ModelEntry {
     }
 
     pub(super) fn outdated_in(&self, downloads: &Path) -> bool {
-        if self.deprecated {
+        if self.deprecated || self.engine == Engine::StaticLm {
             return false;
         }
         let dir = self.install_path(downloads);
@@ -205,10 +273,19 @@ impl ModelEntry {
             .unwrap_or(true)
     }
 
-    /// 删掉装好的整个模型目录。
     pub fn remove(&self) -> Result<(), String> {
         let dir = downloads_dir().ok_or(tr("common.no_data_dir"))?;
         let target = self.install_path(&dir);
+        if self.engine == Engine::StaticLm {
+            for ext in ["yim", "ymm"] {
+                let p = dir.join("models").join(format!("{}.{ext}", self.id));
+                if p.is_file() {
+                    std::fs::remove_file(&p)
+                        .map_err(|error| tr_args("download.cant_remove", &[("error", &error)]))?;
+                }
+            }
+            return Ok(());
+        }
         remove_dir_all_retrying(&target)
             .map_err(|error| tr_args("download.cant_remove", &[("error", &error)]))
     }

@@ -17,8 +17,97 @@ pub const ZHIYI_RELEASES_URL: &str = "https://github.com/dd1000001000/zhiyi_ime/
 /// 知意输入法 Releases Atom 订阅源。
 pub const ZHIYI_RELEASES_ATOM_URL: &str =
     "https://github.com/dd1000001000/zhiyi_ime/releases.atom";
+/// 知意输入法 ModelScope 国内备用镜像页。
+pub const ZHIYI_MODELSCOPE_URL: &str =
+    "https://www.modelscope.cn/models/dd1000001000/zhiyi_packages/files";
+/// 本仓库核心资产 Release 页面（预转换的 `general.yi` / `zhangju-full.yim` / `component.yirev`）。
+pub const YIIME_ASSETS_RELEASE_URL: &str =
+    "https://github.com/Peng52050/YiIME/releases/tag/assets-core-v1";
+/// 本仓库自动同步知意上游资源的 GitHub Actions 工作流页。
+pub const YIIME_SYNC_WORKFLOW_URL: &str =
+    "https://github.com/Peng52050/YiIME/actions/workflows/sync-zhiyi-assets.yml";
 /// 当前逸码已对齐分析的知意输入法本地基线版本（与 `zhiyi_ime/VERSION` 一致）。
 pub const ZHIYI_BASELINE_VERSION: &str = "1.9.0";
+
+/// 从知意 `scripts/deps.lock.json` 解析出的关键上游资产摘要（供差异比较与备选源直连）。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ZhiyiLockSummary {
+    pub tag: String,
+    pub ngram_url: Option<String>,
+    pub ngram_sha256: Option<String>,
+    pub laya_url_base: Option<String>,
+    pub dict_url: Option<String>,
+}
+
+/// 解析知意 `scripts/deps.lock.json` JSON 文本。
+pub fn parse_zhiyi_deps_lock(tag: &str, bytes: &[u8]) -> Option<ZhiyiLockSummary> {
+    let root: serde_json::Value = serde_json::from_slice(bytes).ok()?;
+    let items = root.get("items")?.as_array()?;
+    let mut summary = ZhiyiLockSummary {
+        tag: tag.to_owned(),
+        dict_url: Some(format!(
+            "https://raw.githubusercontent.com/dd1000001000/zhiyi_ime/{tag}/data/pinyin.dict.db.zip"
+        )),
+        ..Default::default()
+    };
+    for item in items {
+        let name = item.get("name").and_then(|v| v.as_str()).unwrap_or("");
+        match name {
+            "ngram" => {
+                summary.ngram_url = item.get("url").and_then(|v| v.as_str()).map(str::to_owned);
+                summary.ngram_sha256 = item
+                    .get("extract")
+                    .and_then(|v| v.as_array())
+                    .and_then(|arr| arr.first())
+                    .and_then(|m| m.get("sha256"))
+                    .and_then(|v| v.as_str())
+                    .map(str::to_owned);
+            }
+            "laya-model" => {
+                summary.laya_url_base = item
+                    .get("url_base")
+                    .and_then(|v| v.as_str())
+                    .map(str::to_owned);
+            }
+            _ => {}
+        }
+    }
+    Some(summary)
+}
+
+/// 拉取指定知意 tag 对应的 `scripts/deps.lock.json` 摘要。
+pub fn fetch_zhiyi_deps_lock(current_version: &str, tag: &str) -> Result<ZhiyiLockSummary, UpdateError> {
+    let url = format!(
+        "https://raw.githubusercontent.com/dd1000001000/zhiyi_ime/{tag}/scripts/deps.lock.json"
+    );
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    let bytes = runtime.block_on(async {
+        let mut builder = Client::builder()
+            .timeout(TIMEOUT)
+            .user_agent(format!("YiIME/{current_version}"));
+        if let Ok(proxy_url) = std::env::var("YIMA_UPDATE_PROXY")
+            && !proxy_url.trim().is_empty()
+            && let Ok(proxy) = reqwest::Proxy::all(proxy_url.trim())
+        {
+            builder = builder.proxy(proxy);
+        }
+        let client = builder.build()?;
+        let response = client.get(&url).send().await?;
+        let status = response.status();
+        if !status.is_success() {
+            return Err(UpdateError::UnexpectedStatus(status));
+        }
+        let body = response.bytes().await?;
+        if body.len() > MAX_ATOM_BYTES {
+            return Err(UpdateError::TooLarge(body.len()));
+        }
+        Ok::<Vec<u8>, UpdateError>(body.to_vec())
+    })?;
+    parse_zhiyi_deps_lock(tag, &bytes).ok_or(UpdateError::MalformedSignature)
+}
 
 const MAX_ATOM_BYTES: usize = 2 * 1024 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(12);
@@ -220,5 +309,22 @@ mod tests {
 
         state.dismissed_tag = Some("v1.10.0".to_owned());
         assert!(state.available(ZHIYI_BASELINE_VERSION).is_none());
+    }
+
+    #[test]
+    fn parses_zhiyi_deps_lock_summary() {
+        let json = br#"{
+          "schema": 1,
+          "items": [
+            {"name": "laya-model", "url_base": "https://huggingface.co/zhiyi-ime/model/onnx/"},
+            {"name": "ngram", "url": "https://github.com/dd1000001000/zhiyi_models/releases/download/ngram-zh-1017/zhiyi-ngram-zh-1017.zip",
+             "extract": [{"member": "zh.ngram", "sha256": "abc123"}]}
+          ]
+        }"#;
+        let summary = parse_zhiyi_deps_lock("v1.9.1", json).expect("lock summary");
+        assert_eq!(summary.tag, "v1.9.1");
+        assert_eq!(summary.ngram_sha256.as_deref(), Some("abc123"));
+        assert!(summary.laya_url_base.as_deref().unwrap().contains("huggingface.co"));
+        assert!(summary.dict_url.as_deref().unwrap().contains("/v1.9.1/data/pinyin.dict.db.zip"));
     }
 }

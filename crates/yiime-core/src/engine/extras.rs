@@ -43,7 +43,9 @@ impl Engine {
         self.global_shortcodes.has_punct_prefix(prefix) || self.shortcodes.has_punct_prefix(prefix)
     }
 
-    /// 将五级第一/二梯队（全局简码 ≥ 方案简码）合入候选并按层级去重留最高级。
+    /// 将五级梯队合入候选并按层级去重留最高级：
+    /// T1 全局简码 ＞ T2 方案简码〔单字〕 ＞ T3 候选单字〔GB2312 简体，系统/导入/自定义〕
+    /// ＞ T4 方案简码〔词组〕 ＞ T5 其余候选（非 GB2312 单字、普通词组等）。
     pub(super) fn insert_shortcodes(&self, items: &mut Vec<Candidate>) {
         if self.english_mode || self.aux_filter().is_some() {
             return;
@@ -54,42 +56,106 @@ impl Engine {
         if global_hits.is_empty() && scheme_hits.is_empty() {
             return;
         }
-        let mut pinned = Vec::with_capacity(global_hits.len() + scheme_hits.len());
-        let mut seen_texts = std::collections::HashSet::new();
-        for word in global_hits.iter().chain(scheme_hits.iter()) {
-            if !seen_texts.insert(word.as_str()) {
-                continue;
-            }
-            if self
-                .blocked
+        let single_only = self.single_char_lock || self.composition.single_chars();
+        let is_blocked = |word: &str| {
+            self.blocked
                 .iter()
                 .any(|blocked| word.contains(blocked.as_str()))
-            {
+        };
+        let make_shortcode = |word: &str| Candidate {
+            text: word.to_owned(),
+            kind: CandidateKind::Custom(0),
+            syllables: Vec::new(),
+            reading: None,
+            translation: None,
+            aux_code: None,
+        };
+        if !self.shortcode_priority {
+            let mut appended = Vec::new();
+            let mut seen_texts = std::collections::HashSet::new();
+            for word in global_hits.iter().chain(scheme_hits.iter()) {
+                if !seen_texts.insert(word.as_str()) || is_blocked(word) {
+                    continue;
+                }
+                if items.iter().any(|item| item.text == *word) {
+                    continue;
+                }
+                appended.push(make_shortcode(word));
+            }
+            items.extend(appended);
+            return;
+        }
+
+        let mut t1_global = Vec::with_capacity(global_hits.len());
+        let mut t2_scheme_single = Vec::new();
+        let mut t4_scheme_phrase = Vec::new();
+        let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+
+        // T1: 全局简码（单字/词组/带标点短语）
+        for word in global_hits {
+            if is_blocked(word) || (single_only && word.chars().count() != 1) {
                 continue;
             }
-            if !self.shortcode_priority && items.iter().any(|item| item.text == *word) {
+            if seen.insert(word.clone()) {
+                t1_global.push(make_shortcode(word));
+            }
+        }
+        // T2: 方案简码〔单字〕；T4: 方案简码〔词组〕
+        for word in scheme_hits {
+            if is_blocked(word) {
                 continue;
             }
-            items.retain(|existing| existing.text != *word);
-            pinned.push(Candidate {
-                text: word.clone(),
-                kind: CandidateKind::Custom(0),
-                syllables: Vec::new(),
-                reading: None,
-                translation: None,
-                aux_code: None,
-            });
-        }
-        if self.shortcode_priority {
-            if self.single_char_lock || self.composition.single_chars() {
-                crate::ranking::keep_only_single_chars(&mut pinned);
+            let is_single = word.chars().count() == 1;
+            if is_single {
+                if seen.insert(word.clone()) {
+                    t2_scheme_single.push(make_shortcode(word));
+                }
+            } else if !single_only && seen.insert(word.clone()) {
+                t4_scheme_phrase.push(make_shortcode(word));
             }
-            // 用户显式导入的简码（如带标点的「啊！」或英文「APP」）豁免常用字过滤，避免被误吞。
-            pinned.append(items);
-            *items = pinned;
-        } else {
-            items.extend(pinned);
         }
+
+        // T3: 候选单字〔GB2312 简体中文〕（系统/导入方案/自定义短语或形码），维持既有内部顺序。
+        //     当输入本身含 ASCII 标点（如 `a'` 精确标点简码）时，不提升被分隔符剥离后误命中的纯拼音单字。
+        // T5: 其余候选（非 GB2312 生僻单字、非简码普通词组、补全词、英文、符号等）。
+        let scope_has_punct = scope.bytes().any(|b| b.is_ascii_punctuation());
+        let mut t3_gb2312_single = Vec::new();
+        let mut t5_rest = Vec::with_capacity(items.len());
+        for candidate in items.drain(..) {
+            if seen.contains(&candidate.text) {
+                continue;
+            }
+            let allow_t3_kind = if scope_has_punct {
+                matches!(candidate.kind, CandidateKind::Code | CandidateKind::Custom(_))
+            } else {
+                matches!(
+                    candidate.kind,
+                    CandidateKind::Chinese | CandidateKind::Code | CandidateKind::Custom(_)
+                )
+            };
+            let is_gb2312_single = allow_t3_kind && {
+                let mut chars = candidate.text.chars();
+                matches!((chars.next(), chars.next()), (Some(ch), None) if super::gb2312::is_gb2312_han(ch))
+            };
+            seen.insert(candidate.text.clone());
+            if is_gb2312_single {
+                t3_gb2312_single.push(candidate);
+            } else {
+                t5_rest.push(candidate);
+            }
+        }
+
+        let total = t1_global.len()
+            + t2_scheme_single.len()
+            + t3_gb2312_single.len()
+            + t4_scheme_phrase.len()
+            + t5_rest.len();
+        items.reserve(total);
+        items.extend(t1_global);
+        items.extend(t2_scheme_single);
+        items.extend(t3_gb2312_single);
+        items.extend(t4_scheme_phrase);
+        items.extend(t5_rest);
     }
 
     /// 供引擎外按规则导出系统造词/用户词（与当前方案词库格式一致）。

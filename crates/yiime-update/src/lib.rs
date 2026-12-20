@@ -17,8 +17,10 @@ pub use error::UpdateError;
 pub use index::{Asset, Index, PUBLIC_KEYS, Release, SCHEMA_VERSION, verify};
 pub use target::Target;
 pub use upstream::{
-    UpstreamRelease, UpstreamState, ZHIYI_BASELINE_VERSION, ZHIYI_RELEASES_ATOM_URL,
-    ZHIYI_RELEASES_URL, ZHIYI_REPO_URL, fetch_zhiyi_latest, parse_upstream_atom,
+    UpstreamRelease, UpstreamState, YIIME_ASSETS_RELEASE_URL, YIIME_SYNC_WORKFLOW_URL,
+    ZHIYI_BASELINE_VERSION, ZHIYI_MODELSCOPE_URL, ZHIYI_RELEASES_ATOM_URL, ZHIYI_RELEASES_URL,
+    ZHIYI_REPO_URL, ZhiyiLockSummary, fetch_zhiyi_deps_lock, fetch_zhiyi_latest,
+    parse_upstream_atom, parse_zhiyi_deps_lock,
 };
 pub use version::Version;
 

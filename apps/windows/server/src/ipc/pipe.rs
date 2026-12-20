@@ -95,7 +95,10 @@ pub fn serve_pipe(
                     limit: Arc::clone(&limit),
                 };
                 let sender = sender.clone();
-                thread::spawn(move || accept_loop(listener, first, sender));
+                let _ = thread::Builder::new()
+                    .name("yiime-pipe-accept-legacy".into())
+                    .stack_size(256 * 1024)
+                    .spawn(move || accept_loop(listener, first, sender));
                 tracing::info!(pipe = legacy, "Legacy named pipe listening");
             }
             Err(error) => tracing::warn!(
@@ -116,7 +119,10 @@ pub fn serve_pipe(
         me,
         limit,
     };
-    thread::spawn(move || accept_loop(listener, first, sender));
+    let _ = thread::Builder::new()
+        .name("yiime-pipe-accept".into())
+        .stack_size(256 * 1024)
+        .spawn(move || accept_loop(listener, first, sender));
     tracing::info!(pipe = name, "Named pipe listening");
     // 按 Router 的节拍来 tick：在等本地整句模型就几十毫秒一次，否则一秒看一次配置文件。
     // 到点时间是绝对的，不随消息重新计时——前台进程里的 DLL 隔几百毫秒就问一次切模式（SyncMode），
@@ -277,12 +283,15 @@ fn accept_loop(listener: Listener, first: File, sender: Sender<Work>) {
             Some(slot) => {
                 let sender = sender.clone();
                 let me = listener.me.clone();
-                thread::spawn(move || {
-                    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                        serve_connection(stream, sender, &me);
-                    }));
-                    drop(slot);
-                });
+                let _ = thread::Builder::new()
+                    .name("yiime-pipe-conn".into())
+                    .stack_size(256 * 1024)
+                    .spawn(move || {
+                        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                            serve_connection(stream, sender, &me);
+                        }));
+                        drop(slot);
+                    });
             }
             None => {
                 tracing::warn!(

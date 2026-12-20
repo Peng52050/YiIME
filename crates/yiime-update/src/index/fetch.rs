@@ -32,12 +32,13 @@ pub(crate) fn fetch_index(current_version: &str) -> Result<(Index, Vec<u8>), Upd
             builder = builder.proxy(proxy);
         }
         let client = builder.build()?;
-        match fetch_from(&client, &url, signature::verify).await {
-            Ok(res) => Ok(res),
-            Err(UpdateError::UnexpectedStatus(StatusCode::NOT_FOUND)) if custom_url.is_none() => {
-                fetch_github_releases_atom(&client, RELEASES_ATOM_URL).await
-            }
-            Err(err) => Err(err),
+        if custom_url.is_some() {
+            return fetch_from(&client, &url, signature::verify).await;
+        }
+        // 优先读 releases.atom（无 404 损耗与 API 限频）；若检测到有新版本，再按需尝试拉取验签版 releases.json。
+        match fetch_github_releases_atom(&client, RELEASES_ATOM_URL).await {
+            Ok((atom_index, raw)) => Ok((atom_index, raw)),
+            Err(_) => fetch_from(&client, &url, signature::verify).await,
         }
     })
 }

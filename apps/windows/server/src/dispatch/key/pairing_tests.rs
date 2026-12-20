@@ -216,3 +216,33 @@ fn complete_pair_from_shortcode_or_click_centers_caret() {
         other => panic!("expected update with caret, got {other:?}"),
     }
 }
+
+#[test]
+fn rime_punctuation_choices_commit_brackets_with_space_under_single_char_lock_and_pick_char() {
+    let mut cfg = RouterConfig::default();
+    cfg.pick_char_pair = Some(('[', ']'));
+    let mut router = Router::new(Engine::new(Dictionary::parse("你\tni\t9000\n").unwrap()), cfg);
+    router.handle(ClientMessage::OpenSession {
+        session: SessionId(1),
+        app: None,
+        protocol: PROTOCOL_VERSION,
+    });
+    router.engine.set_pair_punctuation(true, false);
+    router.engine.set_pair_rules(vec![], vec![("〔".into(), "〕".into())]);
+    router
+        .engine
+        .set_rime_punctuation("half_shape:\n  '[': ['〔〕', '〔', '【']\nfull_shape:\n  '[': ['〔〕', '〔', '【']\n");
+    router.engine.toggle_single_char_lock();
+
+    let chinese = KeyModifiers::default();
+    let (outcome, commit, _) = press(&mut router, KeyEvent::new(0xDB, Some('['), chinese));
+    assert_eq!(outcome, KeyOutcome::Consumed);
+    assert_eq!(commit, None);
+    assert!(router.engine.in_rime_choices());
+
+    // 按空格应立即上屏多字符首选 `"〔〕"`（不被 single_char_lock 误删），并清空 Rime 多选态。
+    let (outcome, commit, _) = press(&mut router, KeyEvent::new(0x20, Some(' '), chinese));
+    assert_eq!(outcome, KeyOutcome::Consumed);
+    assert_eq!(commit.as_deref(), Some("〔〕"));
+    assert!(!router.engine.in_rime_choices());
+}

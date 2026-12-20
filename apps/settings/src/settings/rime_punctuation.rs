@@ -31,9 +31,63 @@ pub(super) fn read_rime_shapes_for_guide_import(path: &Path) -> Option<String> {
     {
         return None;
     }
+    resolve_rime_punctuation_source(path)
+}
+
+/// 读取 Rime 标点定义；若当前 `.schema.yaml` 本身不含 `full_shape`/`half_shape` 但声明了
+/// `punctuator.import_preset: <name>`，则自动尝试读取同目录 `<name>.yaml`（如 `symbols.yaml`）。
+pub(super) fn resolve_rime_punctuation_source(path: &Path) -> Option<String> {
     let source = read_rime_source(path)?;
-    RimePunctuation::parse(&source).ok()?;
-    Some(source)
+    if RimePunctuation::parse(&source).is_ok() {
+        return Some(source);
+    }
+    let dir = path.parent()?;
+    let mut in_punctuator = false;
+    let mut punct_indent = 0usize;
+    for raw in source.lines() {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let indent = raw.len() - raw.trim_start().len();
+        if trimmed == "punctuator:" {
+            in_punctuator = true;
+            punct_indent = indent;
+            continue;
+        }
+        if in_punctuator && indent <= punct_indent {
+            in_punctuator = false;
+        }
+        if in_punctuator
+            && let Some(rest) = trimmed.strip_prefix("import_preset:")
+        {
+            let preset = rest
+                .split('#')
+                .next()
+                .unwrap_or_default()
+                .trim()
+                .trim_matches(|c| c == '\'' || c == '"');
+            if !preset.is_empty()
+                && !preset.contains(['/', '\\', '.'])
+                && preset != "default"
+            {
+                let candidate = dir.join(format!("{preset}.yaml"));
+                if let Some(preset_src) = read_rime_source(&candidate)
+                    && RimePunctuation::parse(&preset_src).is_ok()
+                {
+                    return Some(preset_src);
+                }
+            } else if preset == "default" {
+                let candidate = dir.join("default.yaml");
+                if let Some(preset_src) = read_rime_source(&candidate)
+                    && RimePunctuation::parse(&preset_src).is_ok()
+                {
+                    return Some(preset_src);
+                }
+            }
+        }
+    }
+    None
 }
 
 impl Settings {
@@ -209,7 +263,7 @@ impl Settings {
         else {
             return;
         };
-        let Some(source) = read_rime_source(&file) else {
+        let Some(source) = resolve_rime_punctuation_source(&file).or_else(|| read_rime_source(&file)) else {
             self.notice = Some((NOTICE, tr("language.rime_unreadable").to_owned()));
             return;
         };

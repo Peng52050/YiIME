@@ -4,5 +4,17 @@
   "base_url": "https://raw.githubusercontent.com/Peng52050/YiIME/main/assets/catalog/themes",
   "mirror_base_url": "https://www.modelscope.cn/models/Peng52050/yima_packages/resolve/master/catalog/themes",
   "release_base_url": "https://github.com/Peng52050/YiIME/releases/download",
-  "themes": []
+  "themes": [
+    {
+      "id": "yiime-themes-pack",
+      "name": "YiIME 148 套外部主题合集包",
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "file": "YiIME-themes-pack.zip",
+      "bytes": 630078,
+      "sha256": "1433272e1cee94ce8174da85a667a4cbbf15cb26cf9f0b97d97614068adfdfa6",
+      "count": 148,
+      "description": "148 套外部紧凑排版主题（已迁移为 extends: \"yiime\"，A+B 高对比调优）。"
+    }
+  ]
 }

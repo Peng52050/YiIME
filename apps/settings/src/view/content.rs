@@ -21,51 +21,72 @@ const TOOLBAR: f32 = 52.0;
 
 const TOOLBAR_FADE: f32 = 14.0;
 
-/// 检查便携版 `data/` 目录下是否缺少可选核心扩展资产（用于 Lite 包顶部健康提示）。
-fn detect_missing_portable_assets() -> Option<String> {
-    let exe = std::env::current_exe().ok()?;
-    let bin = exe.parent()?;
-    let root = if bin.file_name().is_some_and(|n| n.eq_ignore_ascii_case("bin")) {
-        bin.parent()?
+/// 检查便携版 `data/` 目录下是否缺少可选核心扩展资产（返回 `(资产 id, 展示文件名)`）。
+pub(crate) fn detect_missing_portable_assets() -> Vec<(&'static str, &'static str)> {
+    let Some(exe) = std::env::current_exe().ok() else {
+        return Vec::new();
+    };
+    let Some(bin) = exe.parent() else {
+        return Vec::new();
+    };
+    let Some(root) = (if bin.file_name().is_some_and(|n| n.eq_ignore_ascii_case("bin")) {
+        bin.parent()
     } else {
-        bin
+        Some(bin)
+    }) else {
+        return Vec::new();
     };
     let generated = root.join("data/generated");
     if !generated.is_dir() {
-        return None;
+        return Vec::new();
     }
     let user_downloads = crate::system::paths::user_dir().map(|d| d.join("downloads"));
-    let has_any = |bundled_rel: &str, download_rels: &[&str]| -> bool {
-        if root.join(bundled_rel).is_file() {
+    let has_any = |bundled_rels: &[&str], download_rels: &[&str]| -> bool {
+        if bundled_rels.iter().any(|rel| root.join(rel).is_file()) {
             return true;
         }
         user_downloads.as_ref().is_some_and(|dl| {
             download_rels.iter().any(|rel| dl.join(rel).is_file())
         })
     };
-    let checks: [(&str, &[&str], &str); 3] = [
+    let checks: [(&str, &[&str], &[&str], &str); 3] = [
         (
-            "data/generated/zhangju-full.ymm",
-            &["models/zhangju-full.ymm", "models/zhangju-full/zhangju-full.ymm"],
-            "zhangju-full.ymm",
+            "zhangju-full",
+            &["data/generated/zhangju-full.yim", "data/generated/zhangju-full.ymm"],
+            &[
+                "models/zhangju-full.yim",
+                "models/zhangju-full.ymm",
+                "models/zhangju-full/zhangju-full.yim",
+                "models/zhangju-full/zhangju-full.ymm",
+            ],
+            "zhangju-full.yim",
         ),
         (
-            "data/generated/dicts/general.ym",
-            &["dicts/general.ym", "dicts/general.qj"],
-            "general.ym",
+            "general",
+            &["data/generated/dicts/general.yi", "data/generated/dicts/general.ym"],
+            &["dicts/general.yi", "dicts/general.ym", "dicts/general.qj"],
+            "general.yi",
         ),
         (
-            "data/reverse/component.yirev",
+            "component-reverse",
+            &["data/reverse/component.yirev", "data/reverse/component.ymrev"],
             &["reverse/component.yirev", "reverse/component.ymrev"],
             "component.yirev",
         ),
     ];
-    let missing: Vec<&str> = checks
+    checks
         .into_iter()
-        .filter(|(bundled_rel, dl_rels, _)| !has_any(bundled_rel, dl_rels))
-        .map(|(_, _, label)| label)
-        .collect();
-    (!missing.is_empty()).then(|| missing.join("、"))
+        .filter(|(_, bundled_rels, dl_rels, _)| !has_any(bundled_rels, dl_rels))
+        .map(|(id, _, _, label)| (id, label))
+        .collect()
+}
+
+/// 返回缺失的可选扩展资产 ID 列表，供一键自动下载使用。
+pub(crate) fn detect_missing_portable_asset_ids() -> Vec<&'static str> {
+    detect_missing_portable_assets()
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect()
 }
 
 /// 内容区左右的边距（点）。
@@ -173,16 +194,56 @@ pub fn content(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError>
     if let Some(("deploy", text)) = &page.settings.notice {
         children.push(paragraph(ui, &page.theme, text, None)?);
     }
-    // 便携版轻量化部署资产健康检测（仅在存在 data/generated 目录且缺失可选核心资产时提示，零误报）
-    if let Some(missing) = detect_missing_portable_assets() {
-        let msg = tr_args("scheme_favorites.missing_assets_notice", &[("items", &missing)]);
+    // 便携版轻量化部署资产健康检测：点击「去下载」直接批量自动下载，失败时提供可点击双源直链
+    let missing_assets = detect_missing_portable_assets();
+    if !missing_assets.is_empty() {
+        let missing_label = missing_assets
+            .iter()
+            .map(|(_, label)| *label)
+            .collect::<Vec<_>>()
+            .join("、");
+        let any_failed = missing_assets.iter().any(|(id, _)| {
+            let item = if *id == "zhangju-full" {
+                yiime_download::Item::Model((*id).to_owned())
+            } else {
+                yiime_download::Item::Dict((*id).to_owned())
+            };
+            matches!(
+                page.settings.download.stage_of(&item),
+                Some(yiime_download::Stage::Failed(_))
+            )
+        });
+        let msg = tr_args(
+            "scheme_favorites.missing_assets_notice",
+            &[("items", &missing_label)],
+        );
         let btn = bamboo_slip::Button::new(crate::i18n::tr("scheme_favorites.missing_assets_action"))
-            .build(ui, &page.theme, "open-dicts-health", Message::Page(crate::page_id::PageId::Dictionaries))?;
+            .primary()
+            .build(ui, &page.theme, "download-missing-assets", Message::DownloadMissingAssets)?;
         let row = bamboo_slip::SettingRow::new(&msg)
             .stacked()
             .control(btn)
             .build(ui, &page.theme)?;
         children.push(row);
+        if let Some(("missing_assets", text)) = &page.settings.notice {
+            children.push(paragraph(ui, &page.theme, text, None)?);
+        }
+        if any_failed || matches!(&page.settings.notice, Some(("missing_assets", _))) {
+            let hint = paragraph(
+                ui,
+                &page.theme,
+                crate::i18n::tr("scheme_favorites.missing_assets_links_hint"),
+                None,
+            )?;
+            let l1 = bamboo_slip::Button::new(crate::i18n::tr("scheme_favorites.missing_assets_yiime_link"))
+                .build(ui, &page.theme, "missing-link-yiime", Message::Run(crate::system::action::Action::OpenYiimeAssetsRelease))?;
+            let l2 = bamboo_slip::Button::new(crate::i18n::tr("scheme_favorites.missing_assets_zhiyi_link"))
+                .build(ui, &page.theme, "missing-link-zhiyi", Message::Run(crate::system::action::Action::OpenZhiyiReleases))?;
+            let l3 = bamboo_slip::Button::new(crate::i18n::tr("scheme_favorites.missing_assets_mirror_link"))
+                .build(ui, &page.theme, "missing-link-mirror", Message::Run(crate::system::action::Action::OpenZhiyiModelScope))?;
+            children.push(hint);
+            children.push(bamboo_slip::toolbar(ui, &page.theme, &[l1, l2, l3])?);
+        }
     }
     children.extend(super::page_children(ui, page, page.settings.page)?);
     children.extend(super::help::help(ui, page)?);

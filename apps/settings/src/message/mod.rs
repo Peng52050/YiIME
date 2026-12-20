@@ -208,6 +208,10 @@ pub enum Message {
     FetchModelIndex,
     /// 「词库」页从词库仓库取可下载的词库清单（失败后的「重试」也是它）。
     FetchDictIndex,
+    /// 一键自动下载顶部健康提示条检测到的缺失核心资产（优先本仓库主源，失败展开直链）。
+    DownloadMissingAssets,
+    /// 词库页 / 语言模型页「检查更新」：并行刷新本仓库清单与知意上游 Release 并比较差异。
+    CheckDualUpdates,
     /// 「词库」页下载清单里的这一本（id；更新与重试也是它）。
     DownloadDict(String),
     /// 删掉下载的这一本（id；第一下只是确认）。

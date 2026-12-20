@@ -64,16 +64,30 @@ pub fn model(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
     let index = page.settings.model_index.state();
     let text = model_index_status(&index);
     let note = paragraph(ui, theme, &text, None)?;
-    let refresh = Button::new(tr("dictionaries.refresh"))
-        .disabled(index.status == Status::Loading)
-        .build(ui, theme, "model-index", Message::FetchModelIndex)?;
+    let checking = index.status == Status::Loading || page.settings.update.zhiyi_running();
+    let refresh = Button::new(tr("scheme_favorites.dual_check_update"))
+        .disabled(checking)
+        .build(ui, theme, "model-index", Message::CheckDualUpdates)?;
+    let yiime_repo = Button::new(tr("scheme_favorites.dual_yiime_repo")).build(
+        ui,
+        theme,
+        "model-yiime-repo",
+        Message::Run(crate::system::action::Action::OpenYiimeAssetsRelease),
+    )?;
+    let zhiyi_repo = Button::new(tr("scheme_favorites.dual_zhiyi_repo")).build(
+        ui,
+        theme,
+        "model-zhiyi-repo",
+        Message::Run(crate::system::action::Action::OpenZhiyiReleases),
+    )?;
     let network = Button::new(tr("cloud.network_btn")).build(
         ui,
         theme,
         "model-open-download-source",
         Message::Page(PageId::Cloud),
     )?;
-    out.push(toolbar(ui, theme, &[note, refresh, network])?);
+    out.push(toolbar(ui, theme, &[note, refresh, yiime_repo, zhiyi_repo, network])?);
+    out.extend(crate::view::pages::dictionaries::dual_source_diff_bar(ui, page)?);
     out.push(offline_import_card(ui, page)?);
 
     for entry in index
@@ -385,7 +399,7 @@ fn card(ui: &mut Ui<Message>, page: &Page, entry: &ModelEntry) -> Result<Vec<Nod
     let item = Item::Model(entry.id.clone());
     let status = DownloadStatus::of(page, &item);
     let installed = entry.installed();
-    let switch = if installed {
+    let switch = if installed && entry.engine != Engine::StaticLm {
         Some(switch(page, on).build(
             ui,
             theme,

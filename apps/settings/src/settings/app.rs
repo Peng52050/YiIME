@@ -57,6 +57,8 @@ impl App for Settings {
                 | Message::DismissZhiyiUpdate
                 | Message::DownloadModel(_)
                 | Message::DownloadDict(_)
+                | Message::DownloadMissingAssets
+                | Message::CheckDualUpdates
                 | Message::Import(_)
                 | Message::ExportDict(_)
                 | Message::RebuildSchemeDictionary(_)
@@ -814,6 +816,63 @@ impl App for Settings {
                     {
                         self.notice = Some(("dicts_download", describe(&error)));
                     }
+                }
+            }
+            Message::DownloadMissingAssets => {
+                let missing = crate::view::detect_missing_portable_asset_ids();
+                if !missing.is_empty() {
+                    self.download.set_config(self.config.download.clone());
+                    let mut queued = Vec::new();
+                    let mut errors = Vec::new();
+                    for id in missing {
+                        let res = if id == "zhangju-full" {
+                            match self
+                                .model_index
+                                .entry(id)
+                                .and_then(|e| e.target())
+                            {
+                                Some(target) => {
+                                    self.download.start(target, notify(self.waker.clone()))
+                                }
+                                None => Err(yiime_download::DownloadError::Unreachable),
+                            }
+                        } else {
+                            match self.dict_index.entry(id) {
+                                Some(entry) => self
+                                    .download
+                                    .start(entry.target(), notify(self.waker.clone())),
+                                None => Err(yiime_download::DownloadError::Unreachable),
+                            }
+                        };
+                        match res {
+                            Ok(()) => queued.push(id),
+                            Err(err) => errors.push(format!("{id}: {}", describe(&err))),
+                        }
+                    }
+                    self.notice = Some((
+                        "missing_assets",
+                        if errors.is_empty() {
+                            tr_args(
+                                "scheme_favorites.missing_assets_downloading",
+                                &[("items", &queued.join("、"))],
+                            )
+                        } else {
+                            format!(
+                                "{}\n{}",
+                                errors.join("；"),
+                                tr("scheme_favorites.missing_assets_links_hint")
+                            )
+                        },
+                    ));
+                }
+            }
+            Message::CheckDualUpdates => {
+                self.dict_index
+                    .start_with(notify(self.waker.clone()), self.config.download.clone());
+                self.model_index
+                    .start_with(notify(self.waker.clone()), self.config.download.clone());
+                if !self.update.zhiyi_running() {
+                    let _ = self.update.start_zhiyi(self.waker.clone());
                 }
             }
             Message::DictShelf(shelf) => self.dict_shelf = shelf,

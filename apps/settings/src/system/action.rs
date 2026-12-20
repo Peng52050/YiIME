@@ -30,6 +30,12 @@ pub enum Action {
     OpenZhiyi,
     /// 致谢参考：知意输入法最新 Release 页面。
     OpenZhiyiReleases,
+    /// 知意输入法 ModelScope 国内备用镜像。
+    OpenZhiyiModelScope,
+    /// 本仓库核心资产 Release 直链（预转换 `.yi` / `.yim` / `.yirev`）。
+    OpenYiimeAssetsRelease,
+    /// 本仓库自动同步知意上游的 Actions 工作流页。
+    OpenYiimeSyncWorkflow,
     /// 官网的下载页。
     OpenDownload,
     /// 便携模式：启动服务 / UAC 注册启用 / 停用注销。
@@ -47,7 +53,10 @@ impl Action {
             Self::ClearClipboard => "clipboard-clear",
             Self::OpenConfig | Self::OpenDataDir => "config",
             Self::OpenRepository | Self::OpenQingjian | Self::OpenZhiyi => "links",
-            Self::OpenZhiyiReleases => "zhiyi-update",
+            Self::OpenZhiyiReleases
+            | Self::OpenZhiyiModelScope
+            | Self::OpenYiimeAssetsRelease
+            | Self::OpenYiimeSyncWorkflow => "zhiyi-update",
             Self::OpenDownload => "update",
             Self::StartPortableServer | Self::RegisterPortable | Self::UnregisterPortable => {
                 "portable"
@@ -75,6 +84,9 @@ impl Action {
             Self::OpenQingjian => open(QINGJIAN_URL).map(|()| String::new()),
             Self::OpenZhiyi => open(ZHIYI_URL).map(|()| String::new()),
             Self::OpenZhiyiReleases => open(ZHIYI_RELEASES_URL).map(|()| String::new()),
+            Self::OpenZhiyiModelScope => open(yiime_update::ZHIYI_MODELSCOPE_URL).map(|()| String::new()),
+            Self::OpenYiimeAssetsRelease => open(yiime_update::YIIME_ASSETS_RELEASE_URL).map(|()| String::new()),
+            Self::OpenYiimeSyncWorkflow => open(yiime_update::YIIME_SYNC_WORKFLOW_URL).map(|()| String::new()),
             Self::OpenDownload => open(yiime_update::DOWNLOAD_URL).map(|()| String::new()),
             Self::StartPortableServer => launch_portable_server(&[])
                 .map(|()| tr("action.portable_server_started").to_owned()),

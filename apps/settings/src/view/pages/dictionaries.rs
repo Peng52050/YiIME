@@ -387,10 +387,24 @@ fn both_shelves(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Render
     let dicts = shelf_entries(&index, Shelf::Dictionaries);
     let text = status_text(&index, dicts.is_empty(), tr("dictionaries.no_downloads"));
     let note = paragraph(ui, theme, &text, None)?;
-    let refresh = Button::new(tr("dictionaries.refresh"))
-        .disabled(index.status == Status::Loading)
-        .build(ui, theme, "dict-index", Message::FetchDictIndex)?;
-    out.push(toolbar(ui, theme, &[note, refresh])?);
+    let checking = index.status == Status::Loading || page.settings.update.zhiyi_running();
+    let refresh = Button::new(tr("scheme_favorites.dual_check_update"))
+        .disabled(checking)
+        .build(ui, theme, "dict-index", Message::CheckDualUpdates)?;
+    let yiime_repo = Button::new(tr("scheme_favorites.dual_yiime_repo")).build(
+        ui,
+        theme,
+        "dicts-yiime-repo",
+        Message::Run(crate::system::action::Action::OpenYiimeAssetsRelease),
+    )?;
+    let zhiyi_repo = Button::new(tr("scheme_favorites.dual_zhiyi_repo")).build(
+        ui,
+        theme,
+        "dicts-zhiyi-repo",
+        Message::Run(crate::system::action::Action::OpenZhiyiReleases),
+    )?;
+    out.push(toolbar(ui, theme, &[note, refresh, yiime_repo, zhiyi_repo])?);
+    out.extend(dual_source_diff_bar(ui, page)?);
     out.extend(shelf_groups(ui, page, Shelf::Dictionaries, dicts)?);
 
     out.push(section_title(
@@ -500,18 +514,32 @@ pub(crate) fn downloads_for_shelf(
     let tabs = Segmented::new(&labels, selected).build(ui, theme, "dict-shelf", |index| {
         Message::DictShelf(Shelf::ALL[index])
     })?;
-    let refresh = Button::new(tr("dictionaries.refresh"))
-        .disabled(index.status == Status::Loading)
-        .build(ui, theme, "dict-index", Message::FetchDictIndex)?;
+    let checking = index.status == Status::Loading || page.settings.update.zhiyi_running();
+    let refresh = Button::new(tr("scheme_favorites.dual_check_update"))
+        .disabled(checking)
+        .build(ui, theme, "dict-index", Message::CheckDualUpdates)?;
+    let yiime_repo = Button::new(tr("scheme_favorites.dual_yiime_repo")).build(
+        ui,
+        theme,
+        "dicts-yiime-repo",
+        Message::Run(crate::system::action::Action::OpenYiimeAssetsRelease),
+    )?;
+    let zhiyi_repo = Button::new(tr("scheme_favorites.dual_zhiyi_repo")).build(
+        ui,
+        theme,
+        "dicts-zhiyi-repo",
+        Message::Run(crate::system::action::Action::OpenZhiyiReleases),
+    )?;
     let network = Button::new(tr("cloud.network_btn")).build(
         ui,
         theme,
         "dicts-open-download-source",
         Message::Page(PageId::Cloud),
     )?;
-    let mut out = vec![toolbar(ui, theme, &[tabs, refresh, network])?];
+    let mut out = vec![toolbar(ui, theme, &[tabs, refresh, yiime_repo, zhiyi_repo, network])?];
     let note = paragraph(ui, theme, &text, None)?;
     out.push(toolbar(ui, theme, &[note])?);
+    out.extend(dual_source_diff_bar(ui, page)?);
     let region_key = ui.key(match shelf {
         Shelf::Dictionaries => "shelf-dicts",
         Shelf::Glossaries => "shelf-glossaries",
@@ -519,6 +547,51 @@ pub(crate) fn downloads_for_shelf(
     let groups = ui.region(region_key, |ui| shelf_groups(ui, page, shelf, shown))?;
     out.extend(groups);
     Ok(out)
+}
+
+/// 渲染双源（本仓库主源 · 知意备选/上游）差异对比栏；无上游检测结果时返回空。
+pub(crate) fn dual_source_diff_bar(
+    ui: &mut Ui<Message>,
+    page: &Page,
+) -> Result<Vec<NodeId>, RenderError> {
+    let Some(latest) = &page.settings.update.zhiyi.latest else {
+        return Ok(Vec::new());
+    };
+    let theme = &page.theme;
+    let ahead = page.settings.update.zhiyi_available().is_some();
+    let msg = if ahead {
+        tr_args(
+            "scheme_favorites.dual_diff_ahead",
+            &[
+                ("zhiyi", &latest.version),
+                ("base", &yiime_update::ZHIYI_BASELINE_VERSION),
+            ],
+        )
+    } else {
+        tr_args(
+            "scheme_favorites.dual_diff_synced",
+            &[("zhiyi", &latest.version)],
+        )
+    };
+    let note = paragraph(ui, theme, &msg, None)?;
+    if !ahead {
+        return Ok(vec![toolbar(ui, theme, &[note])?]);
+    }
+    let sync_btn = Button::new(tr("scheme_favorites.dual_sync_workflow"))
+        .primary()
+        .build(
+            ui,
+            theme,
+            "dual-sync-workflow",
+            Message::Run(crate::system::action::Action::OpenYiimeSyncWorkflow),
+        )?;
+    let mirror_btn = Button::new(tr("scheme_favorites.missing_assets_mirror_link")).build(
+        ui,
+        theme,
+        "dual-mirror-link",
+        Message::Run(crate::system::action::Action::OpenZhiyiModelScope),
+    )?;
+    Ok(vec![toolbar(ui, theme, &[note, sync_btn, mirror_btn])?])
 }
 
 /// 按语言分组，组的先后照清单里第一次出现的顺序；只有一种语言时调用方不写组名。

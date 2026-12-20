@@ -40,6 +40,16 @@ pub enum Install {
 
     /// 词库：`.qjz` 解成下载目录（`downloads/`）下的 `dest`（相对路径，如 `dicts/domain-medicine.qj`），解出来要是 `kind`。
     Qjz { dest: String, kind: Kind },
+
+    /// 单文件直下：如 Release 附件 `general-v1.0.1.yi` / `zhangju-full-v1.0.0.yim` / `component-reverse-v1.0.0.yirev`，
+    /// 流式下载并核对可选 SHA-256 后原子落盘到下载目录下的 `dest`。
+    DirectFile {
+        dest: String,
+        kind: Kind,
+        file: String,
+        sha256: Option<String>,
+        fallback_urls: Vec<String>,
+    },
 }
 
 impl Install {
@@ -52,15 +62,17 @@ impl Install {
     /// 清单里的相对路径先校验再拼：`install_dir` 与 `archive_dir` 都来自远端 `index.json`，
     /// 带 `..` 或绝对路径时会落到下载目录外面（`run` 会先建父目录、再换名字）。
     pub(crate) fn check(&self) -> Result<(), DownloadError> {
-        let (archive_dir, install_dir) = match self {
+        let (archive_dir, install_dir, extra_file) = match self {
             Self::Archive {
                 archive_dir,
                 install_dir,
-            } => (Some(archive_dir.as_str()), install_dir.as_str()),
-            Self::Qjz { dest, .. } => (None, dest.as_str()),
+            } => (Some(archive_dir.as_str()), install_dir.as_str(), None),
+            Self::Qjz { dest, .. } => (None, dest.as_str(), None),
+            Self::DirectFile { dest, file, .. } => (None, dest.as_str(), Some(file.as_str())),
         };
-        let unsafe_path =
-            !is_safe_rel_path(install_dir) || archive_dir.is_some_and(|dir| !is_safe_rel_path(dir));
+        let unsafe_path = !is_safe_rel_path(install_dir)
+            || archive_dir.is_some_and(|dir| !is_safe_rel_path(dir))
+            || extra_file.is_some_and(|file| !is_safe_name(file));
         if unsafe_path {
             return Err(DownloadError::BadManifest(
                 "index points outside the download directory".to_owned(),
@@ -72,7 +84,7 @@ impl Install {
     pub(crate) fn target(&self, downloads: &Path) -> PathBuf {
         match self {
             Self::Archive { install_dir, .. } => downloads.join(install_dir),
-            Self::Qjz { dest, .. } => downloads.join(dest),
+            Self::Qjz { dest, .. } | Self::DirectFile { dest, .. } => downloads.join(dest),
         }
     }
 
@@ -134,6 +146,38 @@ impl Install {
                     }
                 })
                 .map_err(|error| DownloadError::UnpackFailed(error.to_string())),
+            Self::DirectFile { file, sha256, .. } => {
+                if let Some(expected) = sha256.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                    let mut in_file =
+                        File::open(archive).map_err(|error| DownloadError::CantOpen(error.to_string()))?;
+                    let mut hasher = Sha256::new();
+                    let mut buf = vec![0u8; 64 * 1024];
+                    loop {
+                        let n = in_file
+                            .read(&mut buf)
+                            .map_err(|error| DownloadError::CantOpen(error.to_string()))?;
+                        if n == 0 {
+                            break;
+                        }
+                        hasher.update(&buf[..n]);
+                    }
+                    if !crate::fetch::hex(&hasher.finalize()).eq_ignore_ascii_case(expected) {
+                        return Err(DownloadError::BadChecksum { name: file.clone() });
+                    }
+                }
+                let staging = target.with_extension("part.install");
+                std::fs::copy(archive, &staging)
+                    .map_err(|error| DownloadError::CantWrite(error.to_string()))?;
+                if let Ok(f) = std::fs::OpenOptions::new().write(true).open(&staging) {
+                    let _ = f.sync_all();
+                }
+                if target.exists() {
+                    let _ = std::fs::remove_file(&target);
+                }
+                std::fs::rename(&staging, &target)
+                    .map_err(|error| DownloadError::CantInstall(error.to_string()))?;
+                Ok(())
+            }
         }
     }
 }

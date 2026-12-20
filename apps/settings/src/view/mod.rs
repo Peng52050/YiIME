@@ -14,6 +14,7 @@ mod sidebar;
 mod titlebar;
 
 pub use page::Page;
+pub(crate) use content::detect_missing_portable_asset_ids;
 
 use bamboo_slip::FontSpec;
 use bamboo_slip::taffy::{Dimension, FlexDirection, LengthPercentageAuto, NodeId, Size, Style};

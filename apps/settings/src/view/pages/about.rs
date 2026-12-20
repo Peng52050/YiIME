@@ -132,82 +132,12 @@ pub fn about(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
         "about-zhiyi",
         Message::Run(Action::OpenZhiyi),
     )?;
-    let zhiyi_running = page.settings.update.zhiyi_running();
-    let zhiyi_check_btn = Button::new(if zhiyi_running {
-        tr("about.zhiyi_checking")
-    } else {
-        tr("about.zhiyi_check_update")
-    })
-    .disabled(zhiyi_running)
-    .build(ui, theme, "about-zhiyi-check", Message::CheckZhiyiUpdate)?;
-    let zhiyi_controls = ui.scene().node(
-        Style {
-            flex_direction: FlexDirection::Row,
-            align_items: AlignItems::CENTER,
-            gap: page.gap(8.0),
-            ..Style::default()
-        },
-        Visual::Group,
-        &[zhiyi_check_btn, zhiyi_btn],
-    )?;
-    let zhiyi_status = match &page.settings.update.zhiyi.latest {
-        Some(rel) => format!(
-            "{} · {}",
-            tr_args(
-                "about.zhiyi_baseline",
-                &[("version", &yiime_update::ZHIYI_BASELINE_VERSION)],
-            ),
-            tr_args("about.zhiyi_latest", &[("version", &rel.version)]),
-        ),
-        None => tr_args(
-            "about.zhiyi_baseline",
-            &[("version", &yiime_update::ZHIYI_BASELINE_VERSION)],
-        ),
-    };
-    let zhiyi_ack = with_notice(
-        ui,
-        page,
-        SettingRow::new(tr("about.zhiyi_title"))
-            .detail(&format!("{}\n{zhiyi_status}", tr("about.zhiyi_text")))
-            .stacked()
-            .control(zhiyi_controls),
-        "zhiyi-update",
-    )?;
-    let mut ack_rows = vec![ack, zhiyi_ack];
-    if let Some(rel) = page.settings.update.zhiyi_available() {
-        let view_btn = Button::new(tr("about.zhiyi_view_release")).primary().build(
-            ui,
-            theme,
-            "about-zhiyi-release",
-            Message::Run(Action::OpenZhiyiReleases),
-        )?;
-        let dismiss_btn = Button::new(tr("about.zhiyi_dismiss")).build(
-            ui,
-            theme,
-            "about-zhiyi-dismiss",
-            Message::DismissZhiyiUpdate,
-        )?;
-        let rel_controls = ui.scene().node(
-            Style {
-                flex_direction: FlexDirection::Row,
-                align_items: AlignItems::CENTER,
-                gap: page.gap(8.0),
-                ..Style::default()
-            },
-            Visual::Group,
-            &[dismiss_btn, view_btn],
-        )?;
-        ack_rows.push(
-            SettingRow::new(&tr_args("about.zhiyi_new_version", &[("version", &rel.version)]))
-                .detail(if rel.date.is_empty() {
-                    yiime_update::ZHIYI_RELEASES_URL
-                } else {
-                    &rel.date
-                })
-                .control(rel_controls)
-                .build(ui, theme)?,
-        );
-    }
+    let zhiyi_ack = SettingRow::new(tr("about.zhiyi_title"))
+        .detail(tr("about.zhiyi_text"))
+        .stacked()
+        .control(zhiyi_btn)
+        .build(ui, theme)?;
+    let ack_rows = vec![ack, zhiyi_ack];
     out.push(group(ui, theme, &ack_rows)?);
 
     let open = page.settings.sources_open;

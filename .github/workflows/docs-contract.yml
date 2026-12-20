@@ -1,0 +1,49 @@
+name: Docs & Catalog Contract
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/**"
+      - "assets/catalog/**"
+      - "apps/settings/src/docs.rs"
+      - "apps/settings/locales/**"
+  pull_request:
+    paths:
+      - "docs/**"
+      - "assets/catalog/**"
+      - "apps/settings/src/docs.rs"
+      - "apps/settings/locales/**"
+
+jobs:
+  validate-catalog-and-links:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Catalog JSON format == 1 and forbid dead legacy domains
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, sys
+          catalog = pathlib.Path("assets/catalog")
+          for p in sorted(catalog.rglob("index.json")):
+              data = json.loads(p.read_text(encoding="utf-8"))
+              if data.get("format") != 1:
+                  print(f"ERROR: {p} must declare '\"format\": 1'", file=sys.stderr)
+                  sys.exit(1)
+              print(f"OK: {p} (format=1)")
+          bad_tokens = ("https://yima.app", "https://yima.im", "github.com/Peng52050/yima/download")
+          check_paths = [
+              pathlib.Path("README.md"),
+              pathlib.Path("crates/yiime-download/src/dicts/builtin.json"),
+              pathlib.Path("apps/windows/installer/yima.iss"),
+              *sorted(pathlib.Path("docs/i18n").glob("README*.md")),
+              *sorted(pathlib.Path("docs/user").rglob("*.md")),
+          ]
+          for check_file in check_paths:
+              text = check_file.read_text(encoding="utf-8")
+              for tok in bad_tokens:
+                  if tok in text:
+                      print(f"ERROR: {check_file} contains deprecated URL {tok}", file=sys.stderr)
+                      sys.exit(1)
+          print(f"OK: scanned {len(check_paths)} docs/config files with zero deprecated URLs")
+          PY

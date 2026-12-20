@@ -21,6 +21,7 @@ mod dictionaries;
 mod ding_42_selection;
 mod extras;
 mod follow_up;
+mod gb2312;
 mod gloss;
 mod held;
 mod input_log;

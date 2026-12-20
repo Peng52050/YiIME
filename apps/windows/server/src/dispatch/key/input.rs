@@ -217,6 +217,14 @@ impl Router {
                 None => Effect::Navigated,
             };
         }
+        // Rime 多选标点态优先路由：避开以词定字（`[,]`）、自定义上屏键与手动调序劫持，
+        // 保证空格 / 回车 / 数字 1–9 直上屏高亮符号（含 `"〔〕"` 等多字符符号）。
+        if self.engine.in_rime_choices()
+            && !event.modifiers.has_command_key()
+            && let Some(effect) = self.route_rime_choice_key(event)
+        {
+            return effect;
+        }
         // 以词定字（内置键对，与翻页键选项一致）：前键取首字，后键取尾字。
         if self.composing()
             && event.modifiers.chord() == KeyModifiers::default()
@@ -1000,6 +1008,51 @@ impl Router {
             .chain(self.engine.commit_unique_code())
             .collect();
         (!committed.is_empty()).then_some(committed)
+    }
+
+    fn route_rime_choice_key(&mut self, event: &KeyEvent) -> Option<Effect> {
+        if !self.engine.in_rime_choices() {
+            return None;
+        }
+        match event.virtual_key {
+            0x20 | codes::RETURN => {
+                return Some(Effect::Changed(Some(self.commit_highlighted())));
+            }
+            codes::ESCAPE | codes::BACK => {
+                self.engine.clear();
+                self.composed = None;
+                return Some(Effect::Changed(None));
+            }
+            codes::UP => {
+                self.vertical_key(-1);
+                return Some(Effect::Navigated);
+            }
+            codes::DOWN => {
+                self.vertical_key(1);
+                return Some(Effect::Navigated);
+            }
+            codes::LEFT => {
+                self.horizontal_key(-1);
+                return Some(Effect::Navigated);
+            }
+            codes::RIGHT => {
+                self.horizontal_key(1);
+                return Some(Effect::Navigated);
+            }
+            codes::PRIOR => {
+                self.page(-1);
+                return Some(Effect::Navigated);
+            }
+            codes::NEXT => {
+                self.page(1);
+                return Some(Effect::Navigated);
+            }
+            _ => {}
+        }
+        if let Some(c) = event.character.filter(|c| !c.is_control()) {
+            return self.select_rime_choice(c, event);
+        }
+        None
     }
 
     fn select_rime_choice(&mut self, c: char, event: &KeyEvent) -> Option<Effect> {

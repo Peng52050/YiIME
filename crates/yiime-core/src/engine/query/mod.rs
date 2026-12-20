@@ -148,6 +148,11 @@ impl Engine {
         self.page_cache.borrow().stats()
     }
 
+    /// 仅清空可重建的 64 槽查询页缓存快照（空闲期裁剪堆内存，不动词典与 LM mmap 热页）。
+    pub fn clear_page_cache(&self) {
+        self.page_cache.borrow_mut().clear();
+    }
+
     /// 若主词库内嵌 `TOPN` 预排索引，在 `O(log K)` 内返回 1–6 键纯 ASCII 前缀的 top 候选 `(文本, 词频)`。
     /// 供短输入快轨与首屏提示复用，无 `TOPN` 段或非短前缀时平滑返回 `None`。
     pub fn topn_short_prefix(&self, prefix: &str) -> Option<Vec<(&str, u32)>> {
@@ -258,6 +263,23 @@ impl Engine {
                     )
                 }
             };
+            // Rime 多选标点态零开销短路：跳过重排、词库扫描、简码插入、单字锁定与常用字过滤，
+            // 既避免按键卡顿，也防止 `"〔〕"` 等多字符符号被纯单字锁误删。
+            if self.in_rime_choices() {
+                let total_us = query_start.elapsed().as_micros().min(u64::MAX as u128) as u64;
+                static NEXT_RIME_QUERY_ID: std::sync::atomic::AtomicU64 =
+                    std::sync::atomic::AtomicU64::new(1);
+                let qid = NEXT_RIME_QUERY_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                self.last_trace.set(crate::engine::trace::QueryTrace {
+                    query_id: qid,
+                    input_len: self.composition.scope().len().min(u16::MAX as usize) as u16,
+                    candidate_count: query.candidates.items.len().min(u32::MAX as usize) as u32,
+                    total_us,
+                    fast_path: true,
+                    ..Default::default()
+                });
+                return Ok(query);
+            }
             query.aux = self.aux_segment();
             query.held = self.held_text();
             // 屏蔽词先过一遍：排在后面几步（重排、补单字、留联系人）之前，省得给不出的词排序

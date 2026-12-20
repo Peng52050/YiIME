@@ -204,6 +204,8 @@ fn main() -> ExitCode {
     let glossary = language.zip(glossary_path);
     let bundled_dicts_dir = Some(root.join("data/generated/dicts")).filter(|dir| dir.is_dir());
     let bundled_codes_dir = Some(root.join("data/generated/codes")).filter(|dir| dir.is_dir());
+    let pure_shape_only = config.general.scheme() == yiime_platform::Scheme::Off
+        && config.general.code().is_some();
     let mut spec = AssemblySpec {
         glossary: glossary.clone(),
         english_glossary: if config.general.english_in_chinese || language.is_some() {
@@ -211,7 +213,11 @@ fn main() -> ExitCode {
         } else {
             None
         },
-        english: generated(&root, "english.qj"),
+        english: if config.general.english_in_chinese || language.is_some() {
+            generated(&root, "english.qj")
+        } else {
+            None
+        },
         english_ipa: if config.general.show_english_pronunciation
             || config.shortcut.pronounce.is_some()
         {
@@ -219,11 +225,19 @@ fn main() -> ExitCode {
         } else {
             None
         },
-        emoji: ["emoji-zh.tsv", "emoji-en.tsv"]
-            .into_iter()
-            .filter_map(|name| asset(&root, &format!("emoji/{name}")))
-            .collect(),
-        language_model: LanguageModelFiles::find(&root.join("data/generated")),
+        emoji: if config.general.emoji.get() > 0 {
+            ["emoji-zh.tsv", "emoji-en.tsv"]
+                .into_iter()
+                .filter_map(|name| asset(&root, &format!("emoji/{name}")))
+                .collect()
+        } else {
+            Vec::new()
+        },
+        language_model: if pure_shape_only {
+            None
+        } else {
+            LanguageModelFiles::find(&root.join("data/generated"))
+        },
         bundled_dicts_dir: bundled_dicts_dir.clone(),
         dictionaries: config.dictionaries.clone(),
         bundled_codes_dir: bundled_codes_dir.clone(),
@@ -476,7 +490,7 @@ mod lifecycle_events;
 fn serve(mut router: Router, hook_mode: bool) -> ExitCode {
     use lifecycle_events::{ServiceId, Signal};
     use windows::Win32::System::Threading::GetCurrentProcess;
-    use yiime_platform::pipe::{LEGACY_PIPE_NAME, UserSid, pipe_name};
+    use yiime_platform::pipe::{UserSid, pipe_name};
     use yiime_windows_server::ipc::{Work, pipe};
     use yiime_windows_server::ui::UiHandle;
 
@@ -537,10 +551,12 @@ fn serve(mut router: Router, hook_mode: bool) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let legacy = Some(LEGACY_PIPE_NAME);
+    // 不再常驻监听已淘汰的旧管道名，省去 1 条常驻 accept 线程与内核句柄。
+    let legacy: Option<&str> = None;
     let stop_tx = work_tx.clone();
     let _stop_waiter = std::thread::Builder::new()
-        .name("yima-stop-wait".into())
+        .name("yiime-stop-wait".into())
+        .stack_size(256 * 1024)
         .spawn(move || {
             stop.wait();
             if hook_mode {

@@ -44,6 +44,18 @@ pub struct DictEntry {
     /// 是不是逸码维护的（`official/`），第三方的是 `false`。
     #[serde(default)]
     pub official: bool,
+
+    /// 单文件直下附件名（如 `general-v1.0.1.yi`）；存在时走 `Install::DirectFile`。
+    #[serde(default)]
+    pub file: Option<String>,
+
+    /// 单文件直下的 SHA-256 校验值。
+    #[serde(default)]
+    pub sha256: Option<String>,
+
+    /// 备选外链直下地址（如上游镜像）。
+    #[serde(default)]
+    pub external_urls: Vec<String>,
 }
 
 impl DictEntry {
@@ -93,11 +105,22 @@ impl DictEntry {
                 None => (format!("dicts/{}.yi", self.id), Kind::Dictionary),
             }
         };
+        let install = if let Some(file) = &self.file {
+            Install::DirectFile {
+                dest,
+                kind,
+                file: file.clone(),
+                sha256: self.sha256.clone(),
+                fallback_urls: self.external_urls.clone(),
+            }
+        } else {
+            Install::Qjz { dest, kind }
+        };
         Target {
             item: Item::Dict(self.id.clone()),
             repo: Repo::Dicts,
             tag: self.tag.clone(),
-            install: Install::Qjz { dest, kind },
+            install,
         }
     }
 }
@@ -124,6 +147,9 @@ mod tests {
                 url: Some("https://github.com/Peng52050/YiIME".into()),
             },
             official: true,
+            file: None,
+            sha256: None,
+            external_urls: Vec::new(),
         };
         assert_eq!(
             rev.target().install,

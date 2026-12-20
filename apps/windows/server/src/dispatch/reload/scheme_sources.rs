@@ -50,7 +50,8 @@ impl SchemeSources {
         if self.worker.is_none() {
             let (tx, rx) = mpsc::sync_channel::<SchemeWatchJob>(2);
             std::thread::Builder::new()
-                .name("yima-scheme-watch".into())
+                .name("yiime-scheme-watch".into())
+                .stack_size(256 * 1024)
                 .spawn(move || {
                     let mut hash_cache = HashCache::new();
                     while let Ok(job) = rx.recv() {

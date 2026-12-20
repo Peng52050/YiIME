@@ -440,10 +440,11 @@ impl Engine {
             self.composition.push('z');
             self.composition.move_to(cursor);
         }
-        // 上屏即收尾：码段与临时间隔符单字优先态清空、回初始态（数字键与「标点先上屏」都走这里）
+        // 上屏即收尾：码段、临时间隔符单字优先态与 Rime 标点多选态清空、回初始态
         self.aux_code = None;
         self.phrase_aux = None;
         self.delimiter_single_first = false;
+        self.active_rime_choices = None;
         let buffer_left = !self.composition.is_empty();
         if candidate.kind != CandidateKind::Code {
             self.chain.clear_code_words();

@@ -40,11 +40,12 @@ impl Router {
             let items = std::mem::take(&mut query.candidates.items);
             (items, preedit, cursor, typed_keys, Box::new(query))
         });
+        let rime_choices = self.engine.in_rime_choices();
         self.composed = Some(match built {
             Some((items, preedit, cursor, typed_keys, spelling)) => {
                 let layout =
                     CandidateLayout::new(items, self.config.page_size, self.config.cloud_slots);
-                if self.config.cloud_enabled && self.engine.prediction_enabled() {
+                if !rime_choices && self.config.cloud_enabled && self.engine.prediction_enabled() {
                     self.engine.request_prediction(None, layout.local());
                 }
                 Composed::Candidates {
@@ -70,7 +71,9 @@ impl Router {
                 Composed::Raw { text, cursor }
             }
         });
-        self.schedule_rescoring();
+        if !rime_choices {
+            self.schedule_rescoring();
+        }
     }
 
     pub(super) fn candidate_count(&self) -> usize {

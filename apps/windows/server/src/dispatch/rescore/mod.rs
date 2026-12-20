@@ -220,8 +220,18 @@ impl Router {
         }
     }
 
-    /// 工人循环下次该多久后来一次 [`Self::tick`]：在等重排、键位提示在等停顿就按它们的节拍，否则按配置热加载的一秒。
+    /// 工人循环下次该多久后来一次 [`Self::tick`]：在等重排、键位提示在等停顿就按它们的节拍；
+    /// 已进入空闲裁剪态且无待处理后台任务时放宽到 5s，减少空闲期唤醒开销（不影响首键响应）。
     pub fn next_tick(&self) -> Duration {
+        let base = if self.engine.composition().is_empty()
+            && self.idle_trimmed
+            && self.pending_learning_flush.is_none()
+            && self.model_loader.is_none()
+        {
+            Duration::from_secs(5)
+        } else {
+            super::reload::CONFIG_POLL_INTERVAL
+        };
         [
             self.rescore.next_deadline(),
             self.key_hint.next_deadline(),
@@ -234,7 +244,7 @@ impl Router {
         ]
         .into_iter()
         .flatten()
-        .fold(super::reload::CONFIG_POLL_INTERVAL, Duration::min)
+        .fold(base, Duration::min)
     }
 
     /// 到点了：接上加载好的模型、推进重排、键位提示停顿到点就弹出、看一眼配置文件。工人循环超时与 DLL 的 `Poll` 都会调。
@@ -266,7 +276,8 @@ impl Router {
             && self.last_activity.elapsed() >= Duration::from_secs(120)
         {
             self.idle_trimmed = true;
-            // 只裁剪有界 UI/字形与大画布缓存，不再无条件调用 EmptyWorkingSet 驱逐词典与 LM 的 mmap 热页。
+            // 只裁剪可重建的 64 槽查询页缓存与有界 UI/字形/大画布缓存，绝不驱逐词典与 LM 的 mmap 热页。
+            self.engine.clear_page_cache();
             self.candidates.trim_idle();
         }
     }

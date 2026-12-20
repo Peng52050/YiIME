@@ -333,7 +333,7 @@ mod tests {
             ShortcodeTable::preview_import(raw, crate::ShortcodeColumns::WordFirst);
         engine.set_shortcodes(preview.table);
 
-        // 1) 单字母简码按词频降序、同频保序，稳居系统词库「阿」之前（且带标点词豁免常用字过滤）
+        // 1) 严格五梯队默认顺序：全局简码 ＞ 方案简码〔单字〕 ＞ GB2312 单字 ＞ 方案简码〔词组〕 ＞ 其余（且带标点词豁免常用字过滤）
         engine.set_input("a");
         let texts: Vec<String> = engine
             .query()
@@ -343,7 +343,7 @@ mod tests {
             .into_iter()
             .map(|c| c.text)
             .collect();
-        assert_eq!(&texts[..5], ["啊", "啊！", "啊？", "哎", "阿"]);
+        assert_eq!(&texts[..6], ["啊", "哎", "阿", "安", "啊！", "啊？"]);
 
         // 2) 带标点编码简码（全局或方案）在非拼音编码下同样直出
         engine.set_input("a'");
@@ -357,7 +357,7 @@ mod tests {
             .collect();
         assert_eq!(punct_texts.first().map(String::as_str), Some("标点简码"));
 
-        // 3) 关闭默认基础词库且未设全局简码时，方案简码依然稳居最前面
+        // 3) 关闭默认基础词库且未设全局简码时，方案简码单字仍居方案简码词组前
         engine.set_base_words(false);
         engine.set_global_shortcodes(ShortcodeTable::default());
         engine.set_input("a");
@@ -369,6 +369,57 @@ mod tests {
             .into_iter()
             .map(|c| c.text)
             .collect();
-        assert_eq!(&no_base_texts[..4], ["啊", "啊！", "啊？", "哎"]);
+        assert_eq!(&no_base_texts[..6], ["啊", "哎", "阿", "安", "啊！", "啊？"]);
+    }
+
+    #[test]
+    fn shortcode_gb2312_five_tier_supports_manual_sequence_override() {
+        use crate::SequenceAction;
+        let base = Dictionary::parse("阿\ta\t900000\n𠼞\ta\t800000\n安全\ta\t700000\n").unwrap();
+        let dir = std::env::temp_dir().join(format!("yiime-wz1-seq-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut engine = Engine::new(base).with_sequence_file(dir.join("sequence.tsv"));
+        engine.set_global_shortcodes(ShortcodeTable::parse_text("a\t全局词\n"));
+        engine.set_shortcodes(ShortcodeTable::parse_text("a\t啊\na\t啊？\n"));
+        engine.set_input("a");
+
+        let texts = |e: &Engine| -> Vec<String> {
+            e.query()
+                .unwrap()
+                .candidates
+                .items
+                .into_iter()
+                .map(|c| c.text)
+                .collect()
+        };
+        let initial = texts(&engine);
+        assert_eq!(
+            &initial[..6],
+            ["全局词", "啊", "阿", "啊？", "𠼞", "安全"]
+        );
+
+        // Ctrl+J 将 T4 方案简码词组「啊？」前移到 T3 GB2312 单字「阿」之前
+        let target = engine
+            .query()
+            .unwrap()
+            .candidates
+            .items
+            .into_iter()
+            .find(|c| c.text == "啊？")
+            .unwrap();
+        assert!(engine.adjust_sequence(&target, SequenceAction::MoveForward));
+        let moved = texts(&engine);
+        assert_eq!(
+            &moved[..6],
+            ["全局词", "啊", "啊？", "阿", "𠼞", "安全"]
+        );
+
+        // Ctrl+L 重置后恢复默认五梯队顺序
+        assert!(engine.adjust_sequence(&target, SequenceAction::Reset));
+        assert_eq!(
+            &texts(&engine)[..6],
+            ["全局词", "啊", "阿", "啊？", "𠼞", "安全"]
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
