@@ -35,5 +35,3 @@ Todo/
 # Operator-specific Windows integration script; repository tests are tracked.
 apps/windows/scripts/test-local.ps1
 
-# CI workflows require PAT workflow scope; managed separately
-.github/workflows/
