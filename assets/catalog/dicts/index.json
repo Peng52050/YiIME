@@ -12,7 +12,7 @@
       "language": "zh",
       "version": "1.0.1",
       "tag": "assets-core-v1",
-      "bytes": 22654704,
+      "bytes": 67490968,
       "qj_format": 1,
       "license": "CC-BY-SA-4.0",
       "description": "从自有语料挖掘的通用扩展词库（解压约 64 MB），独立主词库用户可按需跳过。",
@@ -20,7 +20,10 @@
         "name": "逸码",
         "url": "https://github.com/Peng52050/YiIME"
       },
-      "official": true
+      "official": true,
+      "file": "general-v1.0.1.yi",
+      "sha256": "0f66991cedc59d67bad70c95cadef06aa232c553b882ea108498fd376705b78b",
+      "min_app": "1.0.0"
     },
     {
       "id": "component-reverse",
@@ -29,7 +32,7 @@
       "language": "zh",
       "version": "1.0.0",
       "tag": "assets-core-v1",
-      "bytes": 0,
+      "bytes": 6760043,
       "qj_format": 1,
       "license": "GPL-3.0-or-later",
       "description": "约 26.4 万条构字部件索引，支撑 ` 拆字与部件反查。",
@@ -37,7 +40,10 @@
         "name": "逸码",
         "url": "https://github.com/Peng52050/YiIME"
       },
-      "official": true
+      "official": true,
+      "file": "component-reverse-v1.0.0.yirev",
+      "sha256": "d36b28d9cc1aa0ed8db3781c6910500952e5804e2611ef26d93a1bacc436dde3",
+      "min_app": "1.0.0"
     }
   ],
   "upstream_sources": [

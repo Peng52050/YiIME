@@ -22,9 +22,12 @@
           "runtime": "static",
           "tag": "assets-core-v1",
           "archive_dir": "zhangju-full",
-          "bytes": 0
+          "bytes": 80242000,
+          "file": "zhangju-full-v1.0.0.yim",
+          "sha256": "474ef61507d30a670a48cf38e0689f233991614c03b6d51df3496c99b587180a"
         }
-      ]
+      ],
+      "min_app": "1.0.0"
     },
     {
       "id": "zhen-feather-1212",
