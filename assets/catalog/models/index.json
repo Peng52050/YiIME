@@ -34,7 +34,7 @@
       "name": "知意 轻量单图模型（选词 + 组句 + 联想）",
       "engine": "zhiyi",
       "engine_format": 4,
-      "version": "2026-12-12",
+      "version": "1.9.1",
       "description": "Apache-2.0 权重，通过固定 commit 外接直链下载并校验 SHA-256。",
       "license": "Apache-2.0",
       "author": {

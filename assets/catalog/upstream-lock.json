@@ -1,0 +1,8 @@
+{
+  "zhiyi_repo": "https://github.com/dd1000001000/zhiyi_ime",
+  "zhiyi_tag": "v1.9.1",
+  "dict_url": "https://raw.githubusercontent.com/dd1000001000/zhiyi_ime/v1.9.1/data/pinyin.dict.db.zip",
+  "ngram_url": "https://github.com/dd1000001000/zhiyi_models/releases/download/ngram-zh-1017/zhiyi-ngram-zh-1017.zip",
+  "ngram_sha256": "0a9e5c151d7dc90665358b3f6ab10436520457a26e9cfe1fa2054d6c046f72cd",
+  "laya_url_base": "https://huggingface.co/zhiyi-ime/zhiyi-zhen-feather-E25M/resolve/1af7d6f75e24fbde05e37f1b145715e9c7d86b5e/onnx/"
+}
