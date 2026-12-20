@@ -18,8 +18,8 @@
           "tag": "v1.0.0",
           "name": "YiIME-1.0.0-windows-x86_64-portable-lite.zip",
           "note": "精简版：不含离线语言模型与大通用词库，适合形码方案",
-          "bytes": 33480022,
-          "sha256": "2f4e17e3b6ef86fe2d7fee1263befe012aa3afcae0846a4f0e50575e07bf8a25"
+          "bytes": 33533413,
+          "sha256": "7201713e446997a634b70fb81efe5f4b03edd880252566d1c7172472c8110b7e"
         },
         {
           "platform": "windows",
@@ -28,8 +28,8 @@
           "tag": "v1.0.0",
           "name": "YiIME-1.0.0-windows-x86_64-portable.zip",
           "note": "全量版：包含离线语言模型与大词库，适合拼音类方案",
-          "bytes": 111654793,
-          "sha256": "2870f69dba20818258aa43feaa3d3edf2fcbe4389a21f9a81f98c110ee6df056"
+          "bytes": 111708185,
+          "sha256": "0f7b4a7d91c0f5b114f31df1ceb9e901c4bb962e0a9092be67ca5a0ecb9f6200"
         }
       ]
     }
