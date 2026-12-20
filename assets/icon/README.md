@@ -2,8 +2,8 @@
 
 - 图形：竹青（#336F33）圆角底上一个隶意「青」，最长那一横收笔上挑（燕尾）、用浅竹绿 #A9D98B 点睛。隶书一字只有一笔燕尾，所以只有这一横带。
   字形分三档：48px 起用标准版；20–32px 用小尺寸版（笔画加粗、横与横拉开、「月」里只留一横）；16px 逐像素画。各平台的栅格化脚本按这三档取源文件。
-- `yima-mark.svg`：README 页头与官网使用的品牌图标，与 `windows/app.svg` 同一张。
-- `logo.png`（1024×1024，圆角外透明）：`yima-mark.svg` 的栅格版，官网等处用；`rsvg-convert -w 1024 -h 1024 assets/icon/yima-mark.svg -o assets/icon/logo.png`。
+- `yiime-mark.svg`：README 页头与官网使用的品牌图标，与 `windows/app.svg` 同一张。
+- `logo.png`（1024×1024，圆角外透明）：`yiime-mark.svg` 的栅格版，官网等处用；`rsvg-convert -w 1024 -h 1024 assets/icon/yiime-mark.svg -o assets/icon/logo.png`。
 - `macos/app.svg`：macOS 应用图标源文件（输入法包与设置程序共用），字形同 Windows 的 `windows/app.svg`，按 macOS 图标网格摆
   （1024 画布居中 824 的圆角方块；不照网格画，macOS 26 会给图标垫一块灰底）。`macos/render-app-icon.sh` 栅格化成 `macos/app.png`
   随仓库提交，`apps/macos/scripts/bundle.sh` 打包时用 `sips` + `iconutil` 由它生成 `Yima.icns`。

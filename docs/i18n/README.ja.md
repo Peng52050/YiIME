@@ -1,10 +1,10 @@
 <p align="center"><a href="../../README.md">简体中文</a> | <a href="README.zh-Hant.md">繁體中文</a> | <a href="README.en.md">English</a> | <b>日本語</b> | <a href="README.es.md">Español</a> | <a href="README.vi.md">Tiếng Việt</a> | <a href="README.de.md">Deutsch</a></p>
 
 <p align="center">
-  <img src="../../assets/icon/yima-mark.svg" alt="逸碼のアイコン" height="108">
+  <img src="../../assets/icon/yiime-mark.svg" alt="逸输入法アイコン" height="108">
 </p>
 
-<h1 align="center">逸碼 Yima</h1>
+<h1 align="center">逸輸入法 YiIME</h1>
 
 <p align="center"><strong>ローカルの知能で、正確な一文を。</strong></p>
 
@@ -20,14 +20,9 @@
   <a href="https://github.com/Peng52050/YiIME/blob/main/docs/user/platforms/android.md"><img src="https://img.shields.io/badge/Android-8.0%2B%20preview-lightgrey?logo=android&amp;logoColor=white" alt="Android 8.0+：プレビュー版"></a>
 </p>
 
-<p align="center">
-  <a href="https://trendshift.io/repositories/233641?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-233641"><img src="https://trendshift.io/api/badge/trendshift/repositories/233641/daily?language=Rust" alt="yima/yima | Trendshift" width="250" height="55"></a>
-  <a href="https://trendshift.io/repositories/233641?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-233641"><img src="https://trendshift.io/api/badge/trendshift/repositories/233641/daily" alt="yima/yima | Trendshift" width="250" height="55"></a>
-</p>
 
 逸碼はオープンソースでクロスプラットフォームの、スマートなピンイン入力システムです。文の変換、修正、学習はすべてお使いのデバイス上で行われます。アカウントは不要で、入力内容がアップロードされることはありません。
 
-https://github.com/user-attachments/assets/d145fde9-a641-4543-8b15-dd7a2685de3d
 
 動画では、macOS でローカルの文変換モデルを使って長い文を入力する様子を紹介しています。
 
@@ -78,10 +73,10 @@ https://github.com/user-attachments/assets/d145fde9-a641-4543-8b15-dd7a2685de3d
 ## Star History
 
 <p align="center">
-  <a href="https://www.star-history.com/#yima/yima&Date">
+  <a href="https://www.star-history.com/#Peng52050/YiIME&Date">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=yima/yima&type=Date&theme=dark">
-      <img src="https://api.star-history.com/svg?repos=yima/yima&type=Date" alt="逸碼の GitHub スター推移" width="600">
+      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=Peng52050/YiIME&type=Date&theme=dark">
+      <img src="https://api.star-history.com/svg?repos=Peng52050/YiIME&type=Date" alt="逸碼の GitHub スター推移" width="600">
     </picture>
   </a>
 </p>

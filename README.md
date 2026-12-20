@@ -1,7 +1,7 @@
 <p align="center"><b>简体中文</b> | <a href="docs/i18n/README.zh-Hant.md">繁體中文</a> | <a href="docs/i18n/README.en.md">English</a> | <a href="docs/i18n/README.ja.md">日本語</a> | <a href="docs/i18n/README.es.md">Español</a> | <a href="docs/i18n/README.vi.md">Tiếng Việt</a> | <a href="docs/i18n/README.de.md">Deutsch</a></p>
 
 <p align="center">
-  <img src="assets/icon/yima-mark.svg" alt="逸输入法图标" height="108">
+  <img src="assets/icon/yiime-mark.svg" alt="逸输入法图标" height="108">
 </p>
 
 <h1 align="center">逸输入法 YiIME</h1>
@@ -20,16 +20,10 @@
   <a href="docs/user/platforms/android.md"><img src="https://img.shields.io/badge/Android-8.0%2B%20preview-lightgrey?logo=android&amp;logoColor=white" alt="Android 8.0+，预览版"></a>
 </p>
 
-<p align="center">
-  <a href="https://trendshift.io/repositories/233641?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-233641"><img src="https://trendshift.io/api/badge/trendshift/repositories/233641/daily?language=Rust" alt="yima/yima | Trendshift" width="250" height="55"></a>
-  <a href="https://trendshift.io/repositories/233641?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-233641"><img src="https://trendshift.io/api/badge/trendshift/repositories/233641/daily" alt="yima/yima | Trendshift" width="250" height="55"></a>
-</p>
 
 逸输入法（YiIME）是一款开源、跨平台的音形双擎智能输入法（内置全拼、九套双拼、繁體/粵拼/注音与逸码/易码/奕码/五笔等形码方案）。整句、纠错与学习都在你的设备上完成，没有账号，不上传你的输入。
 
-https://github.com/user-attachments/assets/d145fde9-a641-4543-8b15-dd7a2685de3d
 
-视频演示了逸输入法在 macOS 上用本地整句模型输入长句。
 
 ## 特色
 

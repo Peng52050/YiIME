@@ -1,7 +1,7 @@
 <p align="center"><a href="../../README.md">简体中文</a> | <a href="README.zh-Hant.md">繁體中文</a> | <a href="README.en.md">English</a> | <a href="README.ja.md">日本語</a> | <b>Español</b> | <a href="README.vi.md">Tiếng Việt</a> | <a href="README.de.md">Deutsch</a></p>
 
 <p align="center">
-  <img src="../../assets/icon/yima-mark.svg" alt="Icono de Yima" height="108">
+  <img src="../../assets/icon/yiime-mark.svg" alt="Icono de YiIME" height="108">
 </p>
 
 <h1 align="center">逸输入法 YiIME</h1>
@@ -20,20 +20,15 @@
   <a href="https://github.com/Peng52050/YiIME/blob/main/docs/user/platforms/android.md"><img src="https://img.shields.io/badge/Android-8.0%2B%20preview-lightgrey?logo=android&amp;logoColor=white" alt="Android 8.0+: versión preliminar"></a>
 </p>
 
-<p align="center">
-  <a href="https://trendshift.io/repositories/233641?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-233641"><img src="https://trendshift.io/api/badge/trendshift/repositories/233641/daily?language=Rust" alt="yima/yima | Trendshift" width="250" height="55"></a>
-  <a href="https://trendshift.io/repositories/233641?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-233641"><img src="https://trendshift.io/api/badge/trendshift/repositories/233641/daily" alt="yima/yima | Trendshift" width="250" height="55"></a>
-</p>
 
-Yima es un método de entrada pinyin inteligente, de código abierto y multiplataforma. Frases, correcciones y aprendizaje ocurren en tu dispositivo: sin cuenta y sin subir lo que escribes.
+YiIME es un método de entrada pinyin inteligente, de código abierto y multiplataforma. Frases, correcciones y aprendizaje ocurren en tu dispositivo: sin cuenta y sin subir lo que escribes.
 
-https://github.com/user-attachments/assets/d145fde9-a641-4543-8b15-dd7a2685de3d
 
-El vídeo muestra Yima escribiendo frases largas con un modelo de frases local en macOS.
+El vídeo muestra YiIME escribiendo frases largas con un modelo de frases local en macOS.
 
 ## Lo más destacado
 
-- **Modelos de frases en el dispositivo**: dos modelos que funcionan totalmente sin conexión y se descargan en «Experimental» de los ajustes. Zhiyi, entrenado y cedido bajo licencia por el autor de [Zhiyi IME](https://github.com/dd1000001000/zhiyi_ime), lee el texto anterior al cursor para elegir el primer candidato; Hanzhang Tongbian, entrenado por Yima, genera frases enteras directamente a partir del pinyin. Consulta [Frases, abreviaturas y corrección](https://github.com/Peng52050/YiIME/blob/main/docs/user/input/sentence.md).
+- **Modelos de frases en el dispositivo**: dos modelos que funcionan totalmente sin conexión y se descargan en «Experimental» de los ajustes. Zhiyi, entrenado y cedido bajo licencia por el autor de [Zhiyi IME](https://github.com/dd1000001000/zhiyi_ime), lee el texto anterior al cursor para elegir el primer candidato; Hanzhang Tongbian, entrenado por YiIME, genera frases enteras directamente a partir del pinyin. Consulta [Frases, abreviaturas y corrección](https://github.com/Peng52050/YiIME/blob/main/docs/user/input/sentence.md).
 - **Frases y corrección**: entrada de frases completas, pinyin abreviado, corrección ortográfica y pinyin difuso.
 - **Muchas formas de escribir**: pinyin completo, nueve esquemas de doble pinyin, zhuyin Dachen, Wubi y códigos auxiliares. Consulta [Esquemas de pinyin y pinyin difuso](https://github.com/Peng52050/YiIME/blob/main/docs/user/input/fuzzy-and-shuangpin.md) y [Wubi y entrada mixta](https://github.com/Peng52050/YiIME/blob/main/docs/user/input/wubi.md).
 - **Aprende tus hábitos**: las palabras que eliges, las que creas y las combinaciones que usas a menudo suben de posición. Consulta [Hábitos de escritura](https://github.com/Peng52050/YiIME/blob/main/docs/user/personalize/habits.md).
@@ -48,22 +43,22 @@ El vídeo muestra Yima escribiendo frases largas con un modelo de frases local e
 | Linux | Paquetes deb / rpm, AppImage o instalación desde el código fuente; los candidatos usan el panel de Fcitx5, IBus o Fcitx4. Consulta [Linux](https://github.com/Peng52050/YiIME/blob/main/docs/user/platforms/linux.md) |
 | Android 8.0+ | Versión preliminar. Descarga el APK arm64 en [GitHub Releases](https://github.com/Peng52050/YiIME/releases/latest); para activarlo consulta [Android](https://github.com/Peng52050/YiIME/blob/main/docs/user/platforms/android.md) y, para compilarlo desde el código fuente, [apps/android](../../apps/android/README.md) |
 
-Lo que admite cada plataforma está en [Diferencias entre plataformas](https://github.com/Peng52050/YiIME/blob/main/docs/user/platforms/differences.md). Tras instalarlo, selecciona Yima entre los métodos de entrada del sistema y empieza a escribir; si es la primera vez, empieza por [Tu primera entrada](https://github.com/Peng52050/YiIME/blob/main/docs/user/getting-started/first-input.md).
+Lo que admite cada plataforma está en [Diferencias entre plataformas](https://github.com/Peng52050/YiIME/blob/main/docs/user/platforms/differences.md). Tras instalarlo, selecciona YiIME entre los métodos de entrada del sistema y empieza a escribir; si es la primera vez, empieza por [Tu primera entrada](https://github.com/Peng52050/YiIME/blob/main/docs/user/getting-started/first-input.md).
 
-**Canales oficiales de publicación**: por ahora solo son estos; un «Yima» de cualquier otro sitio no es una versión oficial.
+**Canales oficiales de publicación**: por ahora solo son estos; un «YiIME» de cualquier otro sitio no es una versión oficial.
 
 - [La página de descargas del sitio web](https://github.com/Peng52050/YiIME/releases/latest)
 - [GitHub Releases](https://github.com/Peng52050/YiIME/releases)
 - El enlace de Quark Drive que aparece en el registro de cambios de cada versión
 
-Yima aún no está publicado en ningún gestor de paquetes.
+YiIME aún no está publicado en ningún gestor de paquetes.
 
 ## Datos y privacidad
 
 - **Sin cuenta, sin telemetría, sin servidores propios.**
 - La conversión de pinyin, el diccionario, los modelos locales y el aprendizaje de tus hábitos se ejecutan en tu dispositivo; el volumen escrito y el registro de vocabulario también se quedan en este equipo. El registro de entrada se puede desactivar o borrar en los ajustes.
 - La búsqueda de actualizaciones pide la lista de versiones al sitio web y se puede desactivar en los ajustes.
-- **Los servicios de IA están desactivados por defecto.** Si los activas, Yima envía tu entrada actual y el texto cercano directamente al proveedor que tú mismo configures, sin pasar por Yima; nunca se envía nada desde campos de contraseña.
+- **Los servicios de IA están desactivados por defecto.** Si los activas, YiIME envía tu entrada actual y el texto cercano directamente al proveedor que tú mismo configures, sin pasar por YiIME; nunca se envía nada desde campos de contraseña.
 
 Qué se envía por la red y qué se guarda en este equipo: consulta [Privacidad](https://github.com/Peng52050/YiIME/blob/main/docs/user/help/privacy.md).
 
@@ -73,15 +68,15 @@ Qué se envía por la red y qué se guarda en este equipo: consulta [Privacidad]
 - [Informa de un problema o envía una sugerencia](https://github.com/Peng52050/YiIME/issues/new/choose); también puedes unirte al [grupo de pruebas en QQ](https://qm.qq.com/q/jBvn2gGTxm).
 - ¿Quieres contribuir? Empieza por la [documentación para desarrolladores](../) y la [guía de contribución](../contributing.md).
 
-Yima es gratuito a través del [canal oficial](https://github.com/Peng52050/YiIME/releases/latest). El código se distribuye bajo la licencia [GPL-3.0-or-later](../../LICENSE); el nombre y el logotipo del proyecto no están cubiertos por la licencia del código. Los datos incluidos tienen sus propias fuentes y licencias; consulta la [lista de procedencia de datos](../design/landscape.md).
+YiIME es gratuito a través del [canal oficial](https://github.com/Peng52050/YiIME/releases/latest). El código se distribuye bajo la licencia [GPL-3.0-or-later](../../LICENSE); el nombre y el logotipo del proyecto no están cubiertos por la licencia del código. Los datos incluidos tienen sus propias fuentes y licencias; consulta la [lista de procedencia de datos](../design/landscape.md).
 
 ## Star History
 
 <p align="center">
-  <a href="https://www.star-history.com/#yima/yima&Date">
+  <a href="https://www.star-history.com/#Peng52050/YiIME&Date">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=yima/yima&type=Date&theme=dark">
-      <img src="https://api.star-history.com/svg?repos=yima/yima&type=Date" alt="Evolución de estrellas de Yima en GitHub" width="600">
+      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=Peng52050/YiIME&type=Date&theme=dark">
+      <img src="https://api.star-history.com/svg?repos=Peng52050/YiIME&type=Date" alt="Evolución de estrellas de YiIME en GitHub" width="600">
     </picture>
   </a>
 </p>
