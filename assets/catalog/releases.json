@@ -4,7 +4,7 @@
     {
       "version": "1.0.1",
       "channel": "stable",
-      "published_at": "2026-12-20T14:59:00Z",
+      "published_at": "2026-12-20T15:03:35Z",
       "notes": [
         "方案简码「单字＋单字带符号」五梯队排序重构（全平台）",
         "修：TSF 隐私级别切换误清 Rime 多选标点态、PreeditMode::Embedded 下标错位、标点帧同步等（审计 D2/D4/L1/S1/K2/S6/K4）",
