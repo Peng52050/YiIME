@@ -1,0 +1,30 @@
+[package]
+name = "yiime-cli"
+description = "命令行测试工具：看候选、逐键计时、回放输入日志评测、整句评测"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+dotenvy.workspace = true
+yiime-core.workspace = true
+yiime-dictionary.workspace = true
+yiime-learning.workspace = true
+yiime-platform.workspace = true
+yiime-predict.workspace = true
+yiime-render.workspace = true
+yiime-lm.workspace = true
+yiime-neural = { workspace = true, features = ["zhiyi", "zhiyi-onnx"] }
+yiime-translate.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tracing-appender.workspace = true
+tracing-subscriber.workspace = true

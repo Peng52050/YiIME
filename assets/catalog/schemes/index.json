@@ -1,0 +1,64 @@
+{
+  "format": 1,
+  "repository": "https://github.com/Peng52050/YiIME",
+  "base_url": "https://raw.githubusercontent.com/Peng52050/YiIME/main/assets/catalog/schemes",
+  "mirror_base_url": "https://www.modelscope.cn/models/Peng52050/yima_packages/resolve/master/catalog/schemes",
+  "release_base_url": "https://github.com/Peng52050/YiIME/releases/download",
+  "schemes": [],
+  "upstream_sources": [
+    {
+      "id": "zhiyi-zhuyin-assets",
+      "name": "注音字调表与 6 键盘布局（无独立词库，复用繁/简拼音词库）",
+      "language": "zh-Hant",
+      "version": "1.9.0",
+      "license": "LGPL-2.1-or-later",
+      "source_repo": "https://github.com/dd1000001000/zhiyi_ime",
+      "files": [
+        {
+          "name": "zhuyin-tones.bin",
+          "url": "https://raw.githubusercontent.com/dd1000001000/zhiyi_ime/v1.9.0/data/zhuyin-tones.bin",
+          "bytes": 192280,
+          "sha256": "f5a2df24056f4d289989c7cf78128cee1cfbc84c8ca2ebd4cf1a3b7c55ee5899"
+        },
+        {
+          "name": "zhuyin_layouts.json",
+          "url": "https://raw.githubusercontent.com/dd1000001000/zhiyi_ime/v1.9.0/data/zhuyin_layouts.json",
+          "bytes": 4876,
+          "sha256": "16a040ac459a89d3cc83621c5ae1cdbedf2beb2e100324e7796063f7703788a5"
+        }
+      ]
+    },
+    {
+      "id": "zhiyi-jyutping-schema",
+      "name": "粵拼拼写规则（来自知意输入法 v1.9.0）",
+      "language": "yue",
+      "version": "1.9.0",
+      "license": "CC-BY-4.0",
+      "source_repo": "https://github.com/dd1000001000/zhiyi_ime",
+      "files": [
+        {
+          "name": "jyutping.schema.json",
+          "url": "https://raw.githubusercontent.com/dd1000001000/zhiyi_ime/v1.9.0/data/jyutping.schema.json",
+          "bytes": 1977,
+          "sha256": "83d0ff31a6a6c971a510265c49a07cdb64da550a5c0b852bf1d8cc4f2c4f5e21"
+        }
+      ]
+    },
+    {
+      "id": "zhiyi-wubi86-source",
+      "name": "五笔 86 源词表参考（Apache-2.0，来自知意输入法 v1.9.0）",
+      "language": "zh",
+      "version": "1.9.0",
+      "license": "Apache-2.0",
+      "source_repo": "https://github.com/dd1000001000/zhiyi_ime",
+      "files": [
+        {
+          "name": "wubi86.dict.db.zip",
+          "url": "https://raw.githubusercontent.com/dd1000001000/zhiyi_ime/v1.9.0/data/wubi86.dict.db.zip",
+          "bytes": 2059771,
+          "sha256": "6d5007f6f43f724e63b287b5cf6cfec8158b4969327af37f9a4d7d7132dca15c"
+        }
+      ]
+    }
+  ]
+}

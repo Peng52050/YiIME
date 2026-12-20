@@ -1,0 +1,89 @@
+{
+  "format": 1,
+  "repository": "https://github.com/Peng52050/YiIME",
+  "base_url": "https://raw.githubusercontent.com/Peng52050/YiIME/main/assets/catalog/dicts",
+  "mirror_base_url": "https://www.modelscope.cn/models/Peng52050/yima_packages/resolve/master/catalog/dicts",
+  "release_base_url": "https://github.com/Peng52050/YiIME/releases/download",
+  "dicts": [
+    {
+      "id": "general",
+      "name": "通用扩展词库（general.yi）",
+      "kind": "extra",
+      "language": "zh",
+      "version": "1.0.1",
+      "tag": "assets-core-v1",
+      "bytes": 22654704,
+      "qj_format": 1,
+      "license": "CC-BY-SA-4.0",
+      "description": "从自有语料挖掘的通用扩展词库（解压约 64 MB），独立主词库用户可按需跳过。",
+      "author": {
+        "name": "逸码",
+        "url": "https://github.com/Peng52050/YiIME"
+      },
+      "official": true
+    },
+    {
+      "id": "component-reverse",
+      "name": "构字部件反查库（component.yirev）",
+      "kind": "reverse",
+      "language": "zh",
+      "version": "1.0.0",
+      "tag": "assets-core-v1",
+      "bytes": 0,
+      "qj_format": 1,
+      "license": "GPL-3.0-or-later",
+      "description": "约 26.4 万条构字部件索引，支撑 ` 拆字与部件反查。",
+      "author": {
+        "name": "逸码",
+        "url": "https://github.com/Peng52050/YiIME"
+      },
+      "official": true
+    }
+  ],
+  "upstream_sources": [
+    {
+      "id": "zhiyi-pinyin-hant",
+      "name": "繁體拼音词库源包（来自知意输入法 v1.9.0，需转 .yi）",
+      "language": "zh-Hant",
+      "version": "1.9.0",
+      "license": "GPL-3.0-only",
+      "source_repo": "https://github.com/dd1000001000/zhiyi_ime",
+      "external_urls": [
+        "https://raw.githubusercontent.com/dd1000001000/zhiyi_ime/v1.9.0/data/pinyin-hant.dict.db.zip"
+      ],
+      "bytes": 17700616,
+      "sha256": "7e34d2366be6edf52897b6eff4d9076adf3df82527cb1b30feb1fdd73b88bcf6",
+      "aux_files": [
+        {
+          "name": "pinyin-hant.regions.tsv",
+          "url": "https://raw.githubusercontent.com/dd1000001000/zhiyi_ime/v1.9.0/data/pinyin-hant.regions.tsv",
+          "bytes": 169582,
+          "sha256": "caa4b572233ec4a79e602a4f56b1171e807cb8146e6a638e9578143895a3e97f"
+        }
+      ],
+      "notes": "启用自动拉取前建议将 v1.9.0 固定为对应 commit SHA；仅引用上游源数据，不拷入 GPL-3.0-only 源码。"
+    },
+    {
+      "id": "zhiyi-jyutping",
+      "name": "粵拼词库源包（来自知意输入法 v1.9.0，需转 .yi）",
+      "language": "yue",
+      "version": "1.9.0",
+      "license": "CC-BY-4.0",
+      "source_repo": "https://github.com/dd1000001000/zhiyi_ime",
+      "external_urls": [
+        "https://raw.githubusercontent.com/dd1000001000/zhiyi_ime/v1.9.0/data/jyutping.dict.db.zip"
+      ],
+      "bytes": 10755264,
+      "sha256": "95f8a3f8b39810fb747292e84af70993954efa801b123f85f99a05a92ecc60f6",
+      "aux_files": [
+        {
+          "name": "yue_colloquial.txt",
+          "url": "https://raw.githubusercontent.com/dd1000001000/zhiyi_ime/v1.9.0/data/yue_colloquial.txt",
+          "bytes": 27005,
+          "sha256": "65490387a95a55500a36ddc092eb12e30b4f6cc19b358ce2cf12de5cf5c2c4ae"
+        }
+      ],
+      "notes": "派生自 rime-cantonese（CC BY 4.0，不含 ODbL maps 文件）与 words.hk 公有领域。"
+    }
+  ]
+}

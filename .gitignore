@@ -1,0 +1,39 @@
+# Build, temp, and runtime artifacts
+/target
+tools/docs/_site/
+tools/docs/__pycache__/
+/logs
+*.log
+*.tmp
+*.bak
+**/*.rs.bk
+.DS_Store
+*.app
+.env
+.playwright-mcp/
+__pycache__/
+.vscode/
+.idea/
+
+# Large generated/downloaded binary data (keep built-in scheme configs and yima-micro manifest tracked)
+/data/*
+!/data/schemes/
+!/data/models/
+/data/models/*
+!/data/models/yima-micro/
+/data/models/yima-micro/*.ymm
+
+# Process notes, planning docs, and changelog archive (not uploaded)
+docs/plan/
+docs/notes/
+docs/changelog/
+Todo/
+
+# Bundled runtime binaries distributed as Release assets, not in git
+/onnxruntime.dll
+
+# Operator-specific Windows integration script; repository tests are tracked.
+apps/windows/scripts/test-local.ps1
+
+# CI workflows require PAT workflow scope; managed separately
+.github/workflows/

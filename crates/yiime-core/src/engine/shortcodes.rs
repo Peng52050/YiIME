@@ -1,0 +1,337 @@
+//! 通用简码表（拼音 + 形码通用）：支持导入 `.txt` / `.tsv` / `.dict.yaml`，
+//! 只加载当前方案，保留旧全局源文件供用户手工迁移。
+
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+
+mod cache;
+
+pub use cache::{ShortcodeStamp, ShortcodeUndoGeneration};
+mod import;
+
+pub use import::{ImportPreview, ShortcodeColumns};
+
+/// 简码映射表：小写编码串 → 按权重降序、同权重保持导入顺序去重后的候选词列表。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ShortcodeTable {
+    entries: HashMap<String, Vec<String>>,
+    /// 与 `entries` 同键同下标对齐的可选第 3 列权重（全 0 桶可省略）。
+    weights: HashMap<String, Vec<u32>>,
+    /// 是否包含任意带 ASCII 标点的编码键，供 `has_punct_prefix` O(1) 短路。
+    has_any_punct_key: bool,
+}
+
+impl ShortcodeTable {
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    pub(crate) fn recompute_punct_flag(&mut self) {
+        self.has_any_punct_key = self
+            .entries
+            .keys()
+            .any(|k| k.bytes().any(|b| b.is_ascii_punctuation()));
+    }
+
+    pub(crate) fn word_weight(&self, code: &str, idx: usize) -> u32 {
+        self.weights
+            .get(code)
+            .and_then(|ws| ws.get(idx))
+            .copied()
+            .unwrap_or(0)
+    }
+
+    pub fn preview(&self, limit: usize) -> String {
+        let mut keys = self.entries.keys().collect::<Vec<_>>();
+        keys.sort_unstable();
+        keys.into_iter()
+            .flat_map(|k| {
+                self.entries[k].iter().map(move |w| {
+                    format!(
+                        "{} → {}",
+                        k.chars().take(24).collect::<String>(),
+                        w.chars().take(36).collect::<String>()
+                    )
+                })
+            })
+            .take(limit)
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    pub fn len(&self) -> usize {
+        self.entries.values().map(Vec::len).sum()
+    }
+
+    /// 精确查询编码 `code` 对应的简码词条（按导入顺序）。
+    pub fn lookup(&self, code: &str) -> &[String] {
+        let key = code.trim().to_ascii_lowercase();
+        self.entries.get(&key).map(Vec::as_slice).unwrap_or(&[])
+    }
+
+    /// `text` 是否为当前编码 `code` 的精确简码命中。
+    pub fn contains(&self, code: &str, text: &str) -> bool {
+        self.lookup(code).iter().any(|w| w == text)
+    }
+
+    /// 简码表中是否存在以 `prefix` 开头且包含 ASCII 标点的编码（供组句态精确判定是否把标点纳入编码）。
+    pub fn has_punct_prefix(&self, prefix: &str) -> bool {
+        if !self.has_any_punct_key {
+            return false;
+        }
+        let p = prefix.trim().to_ascii_lowercase();
+        if p.is_empty() {
+            return false;
+        }
+        self.entries.keys().any(|k| {
+            k.starts_with(&p) && k.bytes().any(|b| b.is_ascii_punctuation())
+        })
+    }
+
+    /// 合并另一张简码表（保留最大权重，按权重降序与先后顺序稳定去重）。
+    pub fn merge(&mut self, other: Self) {
+        if other.has_any_punct_key {
+            self.has_any_punct_key = true;
+        }
+        let mut other_weights = other.weights;
+        for (code, words) in other.entries {
+            let new_ws = other_weights.remove(&code);
+            let slot = self.entries.entry(code.clone()).or_default();
+            if slot.is_empty() {
+                *slot = words;
+                if let Some(ws) = new_ws
+                    && ws.iter().any(|&w| w > 0)
+                {
+                    self.weights.insert(code, ws);
+                }
+                continue;
+            }
+            let mut old_ws = self.weights.remove(&code).unwrap_or_else(|| vec![0; slot.len()]);
+            if old_ws.len() < slot.len() {
+                old_ws.resize(slot.len(), 0);
+            }
+            let any_nonzero = old_ws.iter().any(|&w| w > 0)
+                || new_ws.as_ref().is_some_and(|ws| ws.iter().any(|&w| w > 0));
+            if !any_nonzero && slot.len() + words.len() > 32 && !words.is_empty() {
+                let prior: HashSet<_> = slot.iter().map(String::as_str).collect();
+                let mut filtered = words;
+                filtered.retain(|word| !prior.contains(word.as_str()));
+                slot.extend(filtered);
+                continue;
+            }
+            if any_nonzero {
+                let mut items: Vec<(u32, usize, String)> = slot
+                    .drain(..)
+                    .zip(old_ws)
+                    .enumerate()
+                    .map(|(seq, (word, w))| (w, seq, word))
+                    .collect();
+                let mut index: HashMap<String, usize> = items
+                    .iter()
+                    .enumerate()
+                    .map(|(i, (_, _, w))| (w.clone(), i))
+                    .collect();
+                let mut next_seq = items.len();
+                for (i, word) in words.into_iter().enumerate() {
+                    let w = new_ws.as_ref().and_then(|ws| ws.get(i)).copied().unwrap_or(0);
+                    if let Some(&pos) = index.get(&word) {
+                        items[pos].0 = items[pos].0.max(w);
+                    } else {
+                        index.insert(word.clone(), items.len());
+                        items.push((w, next_seq, word));
+                        next_seq += 1;
+                    }
+                }
+                items.sort_by_key(|(w, s, _)| (std::cmp::Reverse(*w), *s));
+                let mut sorted_words = Vec::with_capacity(items.len());
+                let mut sorted_ws = Vec::with_capacity(items.len());
+                for (w, _, word) in items {
+                    sorted_words.push(word);
+                    sorted_ws.push(w);
+                }
+                *slot = sorted_words;
+                self.weights.insert(code, sorted_ws);
+            } else {
+                for word in words {
+                    if !slot.contains(&word) {
+                        slot.push(word);
+                    }
+                }
+            }
+        }
+    }
+
+    /// 解析 `.txt` / `.tsv` / `.dict.yaml` 简码文本。
+    /// 自动识别 `编码\t词条` 与 `词条\t编码` 两种列序，忽略注释与 YAML 头。
+    pub fn parse_text(raw: &str) -> Self {
+        if import::is_canonical(raw) {
+            return Self::preview_import(raw, ShortcodeColumns::CodeFirst).table;
+        }
+        let text = raw.strip_prefix('\u{feff}').unwrap_or(raw);
+        let mut in_body = !text.lines().any(|l| l.trim() == "...");
+        let mut weighted: HashMap<String, Vec<(u32, usize, String)>> = HashMap::new();
+        let mut seq = 0usize;
+        for line in text.lines() {
+            let trimmed = line.trim();
+            if !in_body {
+                if trimmed == "..." {
+                    in_body = true;
+                }
+                continue;
+            }
+            if trimmed.is_empty() || trimmed.starts_with('#') {
+                continue;
+            }
+            let cols: Vec<&str> = if trimmed.contains('\t') {
+                trimmed
+                    .split('\t')
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .collect()
+            } else {
+                trimmed.split_whitespace().collect()
+            };
+            if cols.len() < 2 {
+                continue;
+            }
+            let (code_raw, word) = if looks_like_code(cols[0]) && !looks_like_code(cols[1]) {
+                (cols[0], cols[1])
+            } else if looks_like_code(cols[1]) {
+                (cols[1], cols[0])
+            } else {
+                (cols[0], cols[1])
+            };
+            let weight = cols
+                .get(2)
+                .and_then(|s| s.parse::<u32>().ok())
+                .unwrap_or(0);
+            let code = normalize_code(code_raw);
+            if code.is_empty() || word.is_empty() {
+                continue;
+            }
+            let slot = weighted.entry(code).or_default();
+            if let Some(existing) = slot.iter_mut().find(|(_, _, w)| w == word) {
+                existing.0 = existing.0.max(weight);
+            } else {
+                slot.push((weight, seq, word.to_owned()));
+                seq += 1;
+            }
+        }
+        let mut table = Self::default();
+        for (code, mut items) in weighted {
+            items.sort_by_key(|(w, s, _)| (std::cmp::Reverse(*w), *s));
+            let any_nonzero = items.iter().any(|(w, _, _)| *w > 0);
+            let mut words = Vec::with_capacity(items.len());
+            let mut ws = any_nonzero.then(|| Vec::with_capacity(items.len()));
+            for (w, _, word) in items {
+                words.push(word);
+                if let Some(buf) = &mut ws {
+                    buf.push(w);
+                }
+            }
+            table.entries.insert(code.clone(), words);
+            if let Some(buf) = ws {
+                table.weights.insert(code, buf);
+            }
+        }
+        table.recompute_punct_flag();
+        table
+    }
+
+    /// 仅兼容旧版的当前方案文本，不再自动引入 global 词表。
+    pub fn load_from_dir(dir: &Path, active_scheme: Option<&str>) -> Self {
+        let mut merged = Self::default();
+        if let Some(id) = active_scheme.filter(|id| Self::valid_scope(id)) {
+            load_scope_files(dir, id, &mut merged);
+        }
+        merged
+    }
+}
+
+fn load_scope_files(dir: &Path, scope: &str, out: &mut ShortcodeTable) {
+    for ext in ["dict.yaml", "tsv", "txt"] {
+        let file = dir.join(format!("{scope}.{ext}"));
+        if file.is_file()
+            && let Ok(text) = std::fs::read_to_string(&file)
+        {
+            out.merge(ShortcodeTable::parse_text(&text));
+        }
+    }
+    let subdir = dir.join(scope);
+    if subdir.is_dir()
+        && let Ok(entries) = std::fs::read_dir(&subdir)
+    {
+        let mut files: Vec<_> = entries
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.is_file())
+            .collect();
+        files.sort();
+        for file in files {
+            if let Ok(text) = std::fs::read_to_string(&file) {
+                out.merge(ShortcodeTable::parse_text(&text));
+            }
+        }
+    }
+}
+
+fn looks_like_code(col: &str) -> bool {
+    import::is_valid_code(col)
+}
+
+fn normalize_code(raw: &str) -> String {
+    let mut out = String::new();
+    for part in raw.split_whitespace() {
+        for c in part.chars() {
+            if c.is_ascii_alphanumeric()
+                || matches!(c, '\'' | ';' | ',' | '.' | '/' | '-' | '_')
+            {
+                out.push(c.to_ascii_lowercase());
+            } else {
+                break;
+            }
+        }
+    }
+    if out.bytes().any(|b| b.is_ascii_alphabetic()) {
+        out
+    } else {
+        String::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_code_word_and_rime_dict_yaml_preserving_order() {
+        let tsv = "# comment\nym\t逸码\n你好\tnh\nym\t一码\n";
+        let table = ShortcodeTable::parse_text(tsv);
+        assert_eq!(table.lookup("ym"), &["逸码", "一码"]);
+        assert_eq!(table.lookup("nh"), &["你好"]);
+        assert!(table.contains("YM", "逸码"));
+
+        let yaml = "---\nname: shortcodes\n...\n逸码输入法\tym;ab\t100\n";
+        let table2 = ShortcodeTable::parse_text(yaml);
+        assert_eq!(table2.lookup("ym;ab"), &["逸码输入法"]);
+        assert_eq!(table2.word_weight("ym;ab", 0), 100);
+    }
+
+    #[test]
+    fn loads_active_scheme_only() {
+        let dir = std::env::temp_dir().join(format!("yima-shortcodes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("global.tsv"), "ym\t逸码\n").unwrap();
+        std::fs::write(dir.join("wubi86.tsv"), "g\t一\n").unwrap();
+        std::fs::write(dir.join("other.tsv"), "x\t别处\n").unwrap();
+
+        let table = ShortcodeTable::load_from_dir(&dir, Some("wubi86"));
+        assert!(table.lookup("ym").is_empty());
+        assert!(ShortcodeTable::load_from_dir(&dir, Some("global")).is_empty());
+        assert_eq!(table.lookup("g"), &["一"]);
+        assert!(table.lookup("x").is_empty());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

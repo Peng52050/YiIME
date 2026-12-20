@@ -1,0 +1,26 @@
+# 更新日志
+
+这里只留最近发布的正式版基准（`1.0.0`），更早的版本每版一个文件，在 [docs/changelog/](docs/changelog/)（含已归档的 `0.2.6`–`0.2.12`）。
+发版时 CI 从这里取该版本的说明写进 GitHub Release，并汇总成官网下载页用的 `releases.json`（`tools/release/releases_json.py`）。
+
+一个版本一节，标题写「版本 · 日期 · 渠道」（渠道是更新渠道：定期发的版本标 stable，中间放给测试者的版本标 alpha / beta / rc、版本号带同名预发布后缀），
+正文一层列表、一条一行、面向用户的措辞。官网下载页按下面的写法分块，写法细则见 [docs/notes/release.md](docs/notes/release.md)「更新日志的写法」：
+
+- 开头加粗 `**标题**：正文` 是重点；整条加粗、以「已知问题」开头的是已知问题
+- 只属于一个平台的加 `Windows：` `macOS：` `Linux：` `Android：` 前缀；涉及几个平台的不加前缀，句末括号注明
+- 修复合成一条 `修：A；B；C`；最后一条是 `本版社区贡献：@login（贡献内容）、…`
+- 可选的「网盘：[名称](链接)」一行放 GitHub 下载不方便时的网盘地址，官网单独显示成按钮，不算更新条目
+
+`python3 tools/release/releases_json.py --check` 按这些写法检查全部版本。
+
+## 1.0.0 · 2026-12-20 · stable
+
+- **正式版 v1.0.0 基准里程碑**（Windows / 全平台）：完成 Wave L–O 全部可靠性、性能、主题包与设置界面重构，并完成 Wave S、Wave W（`WW.1`–`WW.4`）及 Wave R–V 全部本地可闭环项（`WR.1`–`WR.3`、`WS.1`–`WS.5`、`WT.2`–`WT.3`、`WU.4`、`WV.2`–`WV.3`、`WW.1`–`WW.4`）；14 个核心 crate 累计 **1,060 passed; 0 failed; 6 ignored**（含 `yiime-core` 449/449、`yiime-windows-server` 137 lib + 8 bin、`yiime-windows-tsf` 65/65、`yiime-plugin-host` 4/4、`prepack::` 2/2），`YimaConfig` 零警告通过编译，7 份多语言文件 **1,559 键**严格对齐
+- **双便携包版本定位说明**（Windows）：发布两档免安装便携包——**精简版（`yima-1.0.0-windows-x86_64-portable-lite.zip`，约 33 MB）**不含离线整句语言模型与大通用词库，轻量低占用、解压秒用，**适合形码方案**（逸码、易码、奕码、五笔等）；**全量版（`yima-1.0.0-windows-x86_64-portable.zip`，约 111 MB）**完整内置**含章·章句**离线三元语言模型、通用大词库与部件反查库，开箱即享整句组句，**适合拼音类方案**（全拼、九套双拼、简拼与混合输入）
+- **候选窗精密 HUD、设置端冷启提速、成对符号居中与零开销「逸」主控（Wave W）**（Windows / 全平台）：候选窗叠加零占位顶部 `1px` 内镜面微光边、高亮左侧 `2px` 能量导轨与 `#69` 展开 `2px` 右侧悬浮滚动条，缓存 `environment_allows_glass()` 并启用 `< 55ms` 连击 `0ms` 直切；设置端按当前语种懒加载字体、启动单次读取解析 `config.toml`、增加 Win11 Mica 回退与外观页每帧限额 3 张的渐进 4 色几何色板；彻底修复成对符号补全光标居中（`（|）`）四路漏口；悬浮状态条默认首格直显「逸 / 方案短标 ↔ EN」，任务栏方案短标（`taskbar_scheme_badge`）与通知区「逸」字主控图标（`tray_icon`）均默认关闭并采用严格懒创建（关闭时 0 句柄 / 0 内存 / 0% CPU）
+- **四档运行日志、慢查追踪与知意致谢/上游更新提示（Wave R）**（Windows / 全平台）：`LogLevel` 升级为 `off | error | info | debug`（兼容 `normal` / `verbose` 别名）；`off` 且未设 `RUST_LOG` 时零 `logs/` 目录、零文件、零写线程，`grant_appcontainer_log_access()` 仅在目录已存在时授权；`YimaServer` 新增 `reload::Layer<EnvFilter>` 热切换与 `QueryTrace`（`mix64` 确定性采样），接入 `lookup.rs` 真实扫描计数与 `QueryBudget` 阈值检测；设置「关于」页及 7 语种补齐知意输入法净室致谢卡片（直链 `https://github.com/dd1000001000/zhiyi_ime`），并新增基于 Releases Atom 的上游更新检查、忽略与 Release 跳转（基线 `v1.9.0`）
+- **Win10/11 毛玻璃实时自愈、TSF 锚点防抖与三级状态标（Wave S）**（Windows）：候选窗材质切至 `ACCENT_ENABLE_BLURBEHIND`（浅 70% / 深 75% tint），探测透明效果/RDP/高对比度/省电模式并监听 `WM_SETTINGCHANGE` 与 `WM_POWERBROADCAST` 实时自愈；TSF `start_composition` 在首字符写入前采样锁 X、Y 随当前行，IMM 临时文档组句期冻结 X；`[status_bar.badges]` 与 `scheme.toml` `badge` 支持 1–4 字符自定义状态标（`Minimal` / `Combined`），已贯穿悬浮状态条、切换提示气泡与右键快切菜单；矩阵展开调整为 5 行定高、解锁横竖排双模展开并接入高亮行序号与超宽 70/30 中间省略
+- **单仓文档、许可证台账与 Catalog 契约清零（Wave V）**（全平台）：新增 `assets/catalog/{dicts,schemes,models,themes}/index.json`（统一 `"format": 1`）、`assets/catalog/README.md`、`THIRD_PARTY_NOTICES.md` 与 `docs-contract.yml`；清理 `README.md`、多语种 `README.*.md`、`docs/user/**`、`builtin.json` 与 `yima.iss` 全部遗留死链（`/download` → `/releases/latest`，旧域 → `https://github.com/Peng52050/YiIME`），62/62 `docs.rs` 帮助锚点全命中；归档 `0.2.6`–`0.2.12` 更新日志至 `docs/changelog/`，统一 `yima.iss` 默认版本号为 `1.0.0`
+- **Wave R–V 净室底层模块与主路径加速接线**（全平台）：新增 `QueryScratch` / `PagingPool`、`VersionedPageCache`（64 槽 LRU，**已正式接入 `Engine::query()` 主路径**并补齐 `set_spelling_rules` 失效修复、跳过动态/引导/活跃神经态与截断禁入缓存）、`Engine::topn_short_prefix()` 快轨查询入口、`lookup.rs` 实时 `user_scans` 计数、`TOPN` 8B POD 布局、64B `VisibleStateSnapshot`、`skin_zhiyi.rs`（含 JPEG EXIF 方向解析与 PNG/JPEG 安全校验）、`LanguageQueue`（**已接入设置页 `language.rs` 启停/`↑↓`调序/繁體字形标准 UI** 与任意非默认队列 `ToggleMode` 轮换）、`TypoSuppressions`、`reading_match::keep_shuangpin_for_decoded`（**已接入 `Engine::query()`**，防小鹤 `xm` 串「西安」且保留 `nihc` 逐字选词前缀「你」；首页同音整句限流 ≤ 3）、`.ymq8` 64B 对齐头格式、`next_words.rs`、Stored-Zip 校验与原子解包器、知意本机 `user_*.tsv` / `.gloss` 转换器、`yiime-plugin-host` 沙箱 crate（含 64 条零文本 `HostTakeoverRing` 诊断快照）与 `ProfileStatsStore`
+- **15 套内置 + 148 套外部主题包 A+B 配色调优与极限紧凑升级（Wave O）**（Windows / 全平台）：全部 148 套外部主题及非立绘内置主题统一至 `candidate: 22.0 / line_height: 22.5`、`table.row_height: 22.5`、`preedit: 15.0 / 17.0`、`padding: [1, 1, 1, 1]`、同心圆角 `7 / 5`、横排 `gap: 0` + `item.padding: [0, 2, 0, 2]`（零额外胶囊间隙）；修复 `high-contrast-light`（含 `dark`）与 `slate` 负边距溢出并联动 `compact_panel` 缩放下限；16 项自动化审计指标降至 **0 告警**，100% 保留 JSONC 中文注释与个性化字体栈
+- **性能进阶与核心可靠性闭环（Wave L–O）**（Windows / 全平台）：`OctagramModel` 新增 8 KB 线程局部无锁精确匹配微缓存；`AgedNgram` 裁剪改为空闲期 `flush()` 延迟执行；`SchemeCatalog` 统一纳入外部 `CustomAux`；修复 TSF 保留键 GUID 碰撞与 `translate_*` 热更新；`ShortcodeTable` 升 `YMSC0002`（兼容 `YMSC0001`）确保五级简码/词库优先级与标点简码；命名管道 `SecurityDescriptor` RAII、256 连接上限、`Arc<Frame>`、`AssemblySpec` 单次解析；设置 UI 精简为 4 分组紧凑布局并隔离子目录 `D:\ProgramData\.Temp\yima-target`

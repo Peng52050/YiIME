@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "repository": "https://github.com/Peng52050/YiIME",
+  "base_url": "https://raw.githubusercontent.com/Peng52050/YiIME/main/assets/catalog/models",
+  "mirror_base_url": "https://www.modelscope.cn/models/Peng52050/yima_packages/resolve/master/catalog/models",
+  "release_base_url": "https://github.com/Peng52050/YiIME/releases/download",
+  "models": [
+    {
+      "id": "zhangju-full",
+      "name": "章句离线静态语言模型（zhangju-full.yim）",
+      "engine": "static_lm",
+      "engine_format": 1,
+      "version": "1.0.0",
+      "description": "离线整句 n-gram 语言模型，无需神经推理运行库即可显著提升长句准确率。",
+      "license": "CC-BY-SA-4.0",
+      "author": {
+        "name": "逸码",
+        "url": "https://github.com/Peng52050/YiIME"
+      },
+      "variants": [
+        {
+          "runtime": "static",
+          "tag": "assets-core-v1",
+          "archive_dir": "zhangju-full",
+          "bytes": 0
+        }
+      ]
+    },
+    {
+      "id": "zhen-feather-1212",
+      "name": "知意 轻量单图模型（选词 + 组句 + 联想）",
+      "engine": "zhiyi",
+      "engine_format": 4,
+      "version": "2026-12-12",
+      "description": "Apache-2.0 权重，通过固定 commit 外接直链下载并校验 SHA-256。",
+      "license": "Apache-2.0",
+      "author": {
+        "name": "知意输入法",
+        "url": "https://github.com/dd1000001000/zhiyi_ime"
+      },
+      "external_urls": [
+        "https://huggingface.co/zhiyi-ime/zhiyi-zhen-feather-E25M/resolve/1af7d6f75e24fbde05e37f1b145715e9c7d86b5e/onnx/"
+      ],
+      "variants": []
+    }
+  ]
+}

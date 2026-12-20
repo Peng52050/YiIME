@@ -1,0 +1,36 @@
+[package]
+name = "yiime-windows-launcher"
+description = "YiIME 便携版主入口程序（YiIME.exe）：统一负责 TSF 输入法加载与卸载、YiIMEServer 服务启停与 YiIMEConfig 设置调用"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[[bin]]
+name = "YiIME"
+path = "src/main.rs"
+
+[build-dependencies]
+embed-manifest.workspace = true
+
+[target."cfg(windows)".dependencies]
+windows-registry.workspace = true
+windows = { version = "0.62.2", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Registry",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_UI_Controls",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[lints]
+workspace = true

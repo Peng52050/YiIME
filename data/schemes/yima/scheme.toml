@@ -1,0 +1,16 @@
+id = "yima"
+name = "逸码 V20"
+type = "code"
+table = "table.tsv"
+description = "二码顶单字方案；实际码表使用大小码 AUB* 规则。"
+ding_category = "two_key"
+mode = "ding_set"
+ding_major_keys = "abcdfghjklmnpqstvwxyz"
+ding_minor_keys = "eruio"
+ding_pattern = "AUB*"
+auto_commit = false
+top = true
+unique_auto_commit_len = 0
+no_conflict_top = false
+forbid_minor_start = true
+empty_action = "keep"

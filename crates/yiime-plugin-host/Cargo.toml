@@ -1,0 +1,18 @@
+[package]
+name = "yiime-plugin-host"
+description = "JSON-RPC 2.0 多进程模型插件沙箱宿主（选词 / 组句 / 联想 / 翻译 / 语音）：全目录哈希授权、数据隔离、崩溃熔断与私密框零发送"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.11"
+thiserror.workspace = true
+tracing.workspace = true
