@@ -1,105 +1,121 @@
-<p align="center"><b>简体中文</b> | <a href="docs/i18n/README.zh-Hant.md">繁體中文</a> | <a href="docs/i18n/README.en.md">English</a> | <a href="docs/i18n/README.ja.md">日本語</a> | <a href="docs/i18n/README.es.md">Español</a> | <a href="docs/i18n/README.vi.md">Tiếng Việt</a> | <a href="docs/i18n/README.de.md">Deutsch</a></p>
-
-<p align="center">
-  <img src="assets/icon/yiime-mark.svg" alt="逸输入法图标" height="108">
-</p>
+<p align="center"><b>简体中文</b> · <a href="docs/i18n/README.zh-Hant.md">繁體中文</a> · <a href="docs/i18n/README.en.md">English</a> · <a href="docs/i18n/README.ja.md">日本語</a> · <a href="docs/i18n/README.es.md">Español</a> · <a href="docs/i18n/README.vi.md">Tiếng Việt</a> · <a href="docs/i18n/README.de.md">Deutsch</a></p>
 
 <h1 align="center">逸输入法 YiIME</h1>
 
-<p align="center"><strong>本地智能，精准成句。</strong></p>
+<p align="center">开源中文输入法，支持拼音、形码与离线整句。</p>
 
 <p align="center">
-  <a href="https://github.com/Peng52050/YiIME/releases"><img src="https://img.shields.io/github/v/release/Peng52050/YiIME?label=stable" alt="stable release"></a>
-  <a href="https://github.com/Peng52050/YiIME/releases"><img src="https://img.shields.io/github/downloads/Peng52050/YiIME/total?label=downloads" alt="GitHub downloads"></a>
-  <a href="https://github.com/Peng52050/YiIME/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/Peng52050/YiIME/ci.yml?branch=main&amp;label=CI" alt="CI"></a>
-  <a href="https://github.com/Peng52050/YiIME/stargazers"><img src="https://img.shields.io/github/stars/Peng52050/YiIME?style=flat&amp;label=Stars" alt="GitHub Stars"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="License: GPL-3.0-or-later"></a>
-  <a href="docs/user/getting-started/install.md"><img src="https://img.shields.io/badge/macOS-13%2B-blue?logo=apple&amp;logoColor=white" alt="macOS 13+"></a>
-  <a href="docs/user/getting-started/install.md"><img src="https://img.shields.io/badge/Windows-10%2F11-blue?logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTEuNHYxMS40SDB6TTEyLjYgMEgyNHYxMS40SDEyLjZ6TTAgMTIuNmgxMS40VjI0SDB6TTEyLjYgMTIuNkgyNFYyNEgxMi42eiIvPjwvc3ZnPg==" alt="Windows 10/11"></a>
-  <a href="docs/user/platforms/linux.md"><img src="https://img.shields.io/badge/Linux-Fcitx5%20%7C%20IBus%20%7C%20Fcitx4-blue?logo=linux&amp;logoColor=white" alt="Linux：Fcitx5、IBus、Fcitx4"></a>
-  <a href="docs/user/platforms/android.md"><img src="https://img.shields.io/badge/Android-8.0%2B%20preview-lightgrey?logo=android&amp;logoColor=white" alt="Android 8.0+，预览版"></a>
+  <a href="https://github.com/Peng52050/YiIME/releases/latest"><strong>下载最新版</strong></a> ·
+  <a href="https://peng52050.github.io/YiIME/Demo/">观看演示</a> ·
+  <a href="docs/user/index.md">使用文档</a> ·
+  <a href="https://github.com/Peng52050/YiIME/issues/new/choose">反馈问题</a>
 </p>
 
+<a name="功能介绍视频"></a>
+<p align="center">
+  <a href="https://peng52050.github.io/YiIME/Demo/"><img src="Demo/intro-banner.png" alt="观看演示 · 一封读书会邀请 · Windows 便携版 · 02:08" width="100%"></a>
+</p>
 
-逸输入法（YiIME）是一款开源、跨平台的音形双擎智能输入法（内置全拼、九套双拼、繁體/粵拼/注音与逸码/易码/奕码/五笔等形码方案）。整句、纠错与学习都在你的设备上完成，没有账号，不上传你的输入。
+<p align="center">
+  <a href="https://peng52050.github.io/YiIME/Demo/"><strong>一封读书会邀请 · Windows 便携版</strong></a><br>
+  中文旁白 · 中英字幕 · <a href="Demo/YiIME-intro.mp4">视频文件</a>
+</p>
 
-<a href="https://peng52050.github.io/YiIME/demo.html" title="▶ 点击观看功能演示视频">
-  <img src="Demo/video-cover.svg" alt="▶ 点击观看功能演示视频" width="640">
-</a>
-
-## 特色
-
-- **端侧整句与多级语言模型**：支持离线 N-gram（L1 置信度短路门控）、知意神经重排（直接链接知意官方模型源）、含章整句与本地 Ollama / `llama-server` 环回免 Key 续写。扩展词库、方案、模型与主题索引统一托管在主仓库 [Peng52050/YiIME](https://github.com/Peng52050/YiIME/releases)（`assets-*` 通道 + 魔搭镜像兜底）。
-- **整句与温和纠错**：整句输入、简拼、温和拼写纠错、模糊音、中英混输自动补空格（密码框防误补）与万象带调词库去调归一导入。
-- **全方案与顶功生态**：全拼、九套双拼、大千注音、五笔、双拼×辅码正交组合、通用简码最高优，以及完整《顶功·集萃》7 大分类支持（默认内置逸码 / 奕码 / 易码方案配置）。
-- **双版本 Windows 便携版**：无需 `portable` 标记文件即自动便携运行，`yiime_tsf.dll` 经 `yiime-ipc` 拆分瘦身至 `< 2 MB`——**精简版（`portable-lite`）不含模型、适合形码方案；全量版（`portable`）内置离线语言模型与部件反查库、适合拼音类方案**。支持同编码五级简码/单字优先序、缺失资产二级自动下载级联（`YiIME 主源 → 知意输入法`）、「键入字母」内嵌/盲打模式、21 种来源标记与轻液态高光玻璃态主题。
-- **记住你的习惯**：选过的词、自己造的词与常用的搭配会排到前面，见[输入习惯](https://github.com/Peng52050/YiIME/blob/main/docs/user/personalize/habits.md)。
-- **电脑与手机互传**：同一网络的设备之间同步复制的文字和图片，不经过服务器，见[局域网同步剪贴板](https://github.com/Peng52050/YiIME/blob/main/docs/user/personalize/clipboard-sync.md)。
-- **候选旁的译词**：候选右侧附一条英语、日语、西班牙语、越南语或德语的译词，也可以选不显示，见[候选旁的译词](https://github.com/Peng52050/YiIME/blob/main/docs/user/learning/translation.md)。
+<p align="center">
+  <a href="https://github.com/Peng52050/YiIME/releases/latest"><img src="https://img.shields.io/github/v/release/Peng52050/YiIME?label=Release&amp;color=2563eb" alt="GitHub Releases"></a>
+  <a href="https://github.com/Peng52050/YiIME/releases"><img src="https://img.shields.io/github/downloads/Peng52050/YiIME/total?label=Downloads&amp;color=087e8b" alt="GitHub Downloads"></a>
+  <a href="https://github.com/Peng52050/YiIME/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Peng52050/YiIME/ci.yml?branch=main&amp;label=CI" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0--or--later-415879" alt="GPL-3.0-or-later"></a>
+</p>
 
 ## 下载与开始使用
 
-| 平台 | 安装 |
-|---|---|
-| macOS 13+、Windows 10 / 11 | [下载安装包](https://github.com/Peng52050/YiIME/releases/latest)，安装步骤见[安装](https://github.com/Peng52050/YiIME/blob/main/docs/user/getting-started/install.md) |
-| Linux | deb / rpm 包、AppImage 或源码安装，候选使用 Fcitx5、IBus 或 Fcitx4 的候选面板，见 [Linux](https://github.com/Peng52050/YiIME/blob/main/docs/user/platforms/linux.md) |
-| Android 8.0+ | 预览版，arm64 的 APK 在 [GitHub Releases](https://github.com/Peng52050/YiIME/releases/latest) 下载，启用步骤见 [Android](https://github.com/Peng52050/YiIME/blob/main/docs/user/platforms/android.md)，从源码构建见 [apps/android](apps/android/README.md) |
+Windows 10 / 11 x64 用户可以从 [GitHub Releases](https://github.com/Peng52050/YiIME/releases/latest) 选择便携包。程序、方案与个人词库都保存在解压目录中。
 
-各平台有哪些功能见[平台差异](https://github.com/Peng52050/YiIME/blob/main/docs/user/platforms/differences.md)。装好后在系统的输入法里选中逸输入法就能打字，第一次使用可从[第一次输入](https://github.com/Peng52050/YiIME/blob/main/docs/user/getting-started/first-input.md)读起。不想安装的话，Windows 还有[免安装便携版](docs/user/getting-started/portable.md)（解压即用、数据自包含）：**精简版（`portable-lite`）适合形码方案，全量版（`portable`）内置语言模型、适合拼音类方案**。
+| 推荐版本 | 适合的输入方式 |
+| --- | --- |
+| [**全量版**](https://github.com/Peng52050/YiIME/releases/latest) · `portable.zip` | 全拼、双拼、简拼。随附离线语言模型、通用大词库和部件反查库。 |
+| [**精简版**](https://github.com/Peng52050/YiIME/releases/latest) · `portable-lite.zip` | 逸码、易码、奕码、五笔等形码。词库和模型可按需下载。 |
 
-**官方发布渠道**：目前只有以下几个，其他地方的「逸输入法」都不是官方发布的。
+解压到固定目录，运行 `YiIME.exe`，点击「启用并注册输入法」，再按 <kbd>Win</kbd> + <kbd>空格</kbd> 切换到逸输入法。[便携版与迁移](docs/user/getting-started/portable.md) · [第一次输入](docs/user/getting-started/first-input.md) · [快捷键速查](docs/user/getting-started/keys.md)
 
-- [官网下载页](https://github.com/Peng52050/YiIME/releases/latest)
-- [GitHub Releases](https://github.com/Peng52050/YiIME/releases)
-- 每版更新日志里给出的夸克网盘链接
+<details>
+<summary><strong>其他平台与官方发布渠道</strong></summary>
 
-逸输入法目前没有上架任何包管理器。
+- [macOS 13+ 与 Windows 安装指南](docs/user/getting-started/install.md)
+- [Linux](docs/user/platforms/linux.md) 支持 Fcitx5、IBus 与 Fcitx4，可查看 deb、rpm、AppImage 和源码安装说明。
+- [Android 8.0+ 预览版](docs/user/platforms/android.md) 提供启用说明和 [arm64 源码构建指南](apps/android/README.md)。
+
+各平台可用功能见[平台差异](docs/user/platforms/differences.md)。请从 [GitHub Releases](https://github.com/Peng52050/YiIME/releases) 或各版更新日志中列出的夸克网盘链接获取安装包，以对应版本的附件为准。项目尚未上架包管理器。
+
+</details>
+
+## 特色
+
+### 连续打字，只改需要的字
+
+试试输入 `jttqhh`，用简拼打出「今天天气很好」。遇到「市集」和「诗集」这样的同音词，在 Windows 开启逐字辅码后，选中待上屏的「市集」，按 <kbd>Shift</kbd> + <kbd>→</kbd> 定位「市」，再输入引导键和「诗」的辅码即可保留「集」。
+
+[整句与纠错](docs/user/input/sentence.md) · [九套双拼与模糊音](docs/user/input/fuzzy-and-shuangpin.md) · [直接与间接辅码](docs/user/input/aux-code.md) · [五笔与混输](docs/user/input/wubi.md)
+
+### 让方案和词库适合自己的习惯
+
+| 想做什么 | 可以这样设置 |
+| --- | --- |
+| 沿用自己的方案 | 支持全拼、双拼、大千注音、粤拼、繁体输出和顶功方案。可导入兼容的 Rime 词典和配置项。[自定义方案](docs/user/advanced/custom-schemes.md) |
+| 用两个字母打出店名 | 给「星野书社」设简码 `xy`，挑选全局或方案范围。[自定义短语](docs/user/personalize/phrases.md) |
+| 让选词位置更稳定 | 关闭「系统词库自动调频排序」，按需造词、移动或置顶候选。[输入习惯](docs/user/personalize/habits.md) · [词库管理](docs/user/personalize/dictionaries.md) |
+| 看清候选和来源 | 横排、竖排都能展开多行。可选择跟随系统切换深浅主题、内嵌首选或盲打，并为词库设置来源标记。[外观设置](docs/user/personalize/appearance.md) |
+| 边写边查译词 | 在候选旁显示英语、日语、西班牙语、越南语或德语中的一种。[候选译词](docs/user/learning/translation.md) |
+| 跨设备复制 | 在同一局域网内互传文字和图片。[同步剪贴板](docs/user/personalize/clipboard-sync.md) |
 
 ## 本地模型
 
-整句转换全部在本机完成，无需账号、不联网、不发送任何输入内容。随包自带自研三元语言模型**含章·章句**（零额外下载与内存开销）；想进一步提高长句与上下文准确度，可在「设置 → 实验功能」按需下载本地神经模型，全部在本机 CPU 上离线运行，无需独立显卡：
+全量版随附「含章·章句」。如果经常输入长句、人名或中英混排，可以在「智能模型」中选择适合的模型，在本机 CPU 上运行。扩展词库、方案与模型可按需获取。
 
-| 模型 | 特点 | 体积 / 额外内存 | 适合 |
-|---|---|---|---|
-| 含章·章句（随包） | 三元统计，速度最快、零负担 | 随包 / +0 MB | 老设备、纯五笔用户 |
-| 知意·轻量 | 上下文选词重排，响应最快 | ~41 MB / +55–65 MB | 轻薄本、在意续航 |
-| 知意·均衡（推荐） | 速度与准确度均衡 | ~167 MB / +167–233 MB | 16 GB+ 日常主力机 |
-| 知意·高精 | 长上下文首选率最高 | ~194 MB / +214–265 MB | 硬件充裕、追求首句上屏率 |
-| 含章·通变 | P2C 拼音直出，不依赖词库造句 | ~40 MB / +50–60 MB | 词库外新词、中英混输、双拼 |
+<details>
+<summary><strong>比较五种模型的用途、体积和额外内存</strong></summary>
 
-知意三档由[知意输入法](https://github.com/dd1000001000/zhiyi_ime)的作者训练并授权逸输入法分发；含章·章句与含章·通变由逸输入法自主训练。同一时间只用一个模型，全部关掉时回到内置含章·章句。怎么选、实测数据与评测方法见[整句输入](docs/user/input/sentence.md)与[本地模型评测方法](docs/user/input/model-benchmark.md)。
+| 模型 | 适用场景 | 模型体积 | 额外峰值内存 |
+| --- | --- | ---: | ---: |
+| 含章·章句 | 日常输入，三元统计模型 | 全量版随附 | 对照基线 |
+| 知意·轻量 | 轻薄本，优先考虑响应速度 | 约 41 MB | 55–65 MB |
+| 知意·均衡 | 日常长句，兼顾速度与选词 | 约 167 MB | 167–233 MB |
+| 知意·高精 | 结合前文重排长句 | 约 194 MB | 214–265 MB |
+| 含章·通变 | 由拼音直接生成文本，适合新词与中英混输 | 约 40 MB | 50–60 MB |
+
+表中内存为相对「含章·章句」的逐键回放峰值增量。整机环境、词库和输入内容都会影响实际占用。[整句输入](docs/user/input/sentence.md) · [模型评测方法](docs/user/input/model-benchmark.md)
+
+</details>
 
 ## 数据与隐私
 
-- **无需账号，无统计上报，没有自己的服务器。**
-- 拼音转换、词库、本地模型与输入习惯的学习都在本机完成，输入量与词汇记录也只存在本机。输入日志可以在设置中关闭或清空。
-- 检查更新会向官网请求版本列表，可以在设置中关闭。
-- **AI 服务缺省关闭**。开启后，逸输入法把当前输入和附近的文字直接发给你自行填写的服务商，不经过逸输入法；密码框中从不发送。
-
-联网做什么、在本机记了什么，见[隐私](https://github.com/Peng52050/YiIME/blob/main/docs/user/help/privacy.md)。
+- **本地输入**无需账号。拼音转换、词库查询、整句排序和习惯学习在设备上完成。可在设置中关闭或清空输入日志。
+- **联网功能**包括检查更新、下载资源和自行配置的 WebDAV 同步。检查更新可以关闭。
+- **AI 服务**默认关闭。启用后，当前输入及附近文字会直接发送给你配置的服务商。你也可以配置本机 Ollama 或 `llama-server`。[AI 服务说明](docs/user/cloud/index.md) · [隐私说明](docs/user/help/privacy.md)
 
 ## 文档、反馈与参与开发
 
-- [使用文档](https://github.com/Peng52050/YiIME/blob/main/docs/user/index.md)：安装、设置、输入、卸载与常见问题。
-- [帮助中心](https://github.com/Peng52050/YiIME/blob/main/docs/user/help/index.md)：遇到问题时的快速自查、隐私与数据、反馈与卸载。
-- [反馈问题或建议](https://github.com/Peng52050/YiIME/issues/new/choose)。
-- 想参与开发？从[开发文档](docs/)和[开发约定](docs/contributing.md)开始。
+[使用文档](docs/user/index.md) · [帮助中心](docs/user/help/index.md) · [反馈问题或建议](https://github.com/Peng52050/YiIME/issues/new/choose) · [开发文档](docs/) · [开发约定](docs/contributing.md)
 
-逸输入法在[官方渠道](https://github.com/Peng52050/YiIME/releases/latest)免费提供。代码采用 [GPL-3.0-or-later](LICENSE) 许可；项目名称与 logo 不包含在代码授权中。随包数据有各自的来源与许可，见[数据来源清单](docs/design/landscape.md)。
+逸输入法免费提供。代码采用 [GPL-3.0-or-later](LICENSE) 许可，项目名称与标志另行保留权利。随包数据的来源与许可见[数据来源清单](docs/design/landscape.md)和[第三方声明](THIRD_PARTY_NOTICES.md)。
 
 ## 引用说明与致谢
 
-- **核心框架源自青简输入法**：逸输入法（YiIME）以开源项目 [青简输入法（Qingjian）](https://gitee.com/qingjian-team/qingjian) 为核心架构基础开发与适配，遵循 GPL-3.0-or-later 开源协议。**衷心感谢青简输入法团队**提供优秀的跨平台 Rust 输入法引擎、自绘渲染框架（`bamboo-slip` / `yiime-render`）与无私开源贡献。
-- **模型文件贡献**：**特别感谢 [知意输入法](https://github.com/dd1000001000/zhiyi_ime) 及其作者**慷慨提供并授权逸输入法分发**知意系列神经语言模型文件**（轻量 Feather、均衡 Flash、高精 Pumpkin 三档），以及章句 n-gram 静态语言模型（`zhiyi-ngram-zh-1017`）的权重与训练成果。正是这些高质量的本地模型，让逸输入法的端侧整句与神经重排体验得以实现。模型由 [zhiyi_models](https://github.com/dd1000001000/zhiyi_models) 仓库托管，许可证与出处见[数据来源清单](docs/design/landscape.md)与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
-- **生态与方案参考**：同时感谢 [知意输入法](https://github.com/dd1000001000/zhiyi_ime)、[水杉输入法](https://github.com/metasequoiaime/msime-windows)、[万象拼音](https://github.com/amzxyz/rime-wanxiang)、[《顶功·集萃》](https://github.com/tansongchen/ding) 以及 [Rime](https://github.com/rime) 社区的开源贡献。
+- 感谢 [青简输入法](https://gitee.com/qingjian-team/qingjian) 团队。逸输入法以青简的跨平台 Rust 引擎和自绘渲染框架为基础开发，遵循 GPL-3.0-or-later 协议。
+- 感谢[知意输入法](https://github.com/dd1000001000/zhiyi_ime)及其作者提供并授权分发轻量、均衡、高精三档神经模型，以及章句静态语言模型的权重与训练成果。[模型仓库](https://github.com/dd1000001000/zhiyi_models)
+- 感谢[水杉输入法](https://github.com/metasequoiaime/msime-windows)、[万象拼音](https://github.com/amzxyz/rime-wanxiang)、[《顶功·集萃》](https://github.com/tansongchen/ding) 和 [Rime](https://github.com/rime) 社区的开源贡献。
 
-## Star History
+<details>
+<summary>Star History</summary>
 
 <p align="center">
   <a href="https://www.star-history.com/#Peng52050/YiIME&Date">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=Peng52050/YiIME&type=Date&theme=dark">
-      <img src="https://api.star-history.com/svg?repos=Peng52050/YiIME&type=Date" alt="逸码的 GitHub Star 增长曲线" width="600">
+      <img src="https://api.star-history.com/svg?repos=Peng52050/YiIME&type=Date" alt="YiIME 的 GitHub Star 增长曲线" width="600">
     </picture>
   </a>
 </p>
+
+</details>

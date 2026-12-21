@@ -1,33 +1,61 @@
-<p align="center"><a href="../../README.md">简体中文</a> | <a href="README.zh-Hant.md">繁體中文</a> | <a href="README.en.md">English</a> | <a href="README.ja.md">日本語</a> | <a href="README.es.md">Español</a> | <a href="README.vi.md">Tiếng Việt</a> | <b>Deutsch</b></p>
-
-<p align="center">
-  <img src="../../assets/icon/yiime-mark.svg" alt="YiIME-Symbol" height="108">
-</p>
+<p align="center"><a href="../../README.md">简体中文</a> · <a href="README.zh-Hant.md">繁體中文</a> · <a href="README.en.md">English</a> · <a href="README.ja.md">日本語</a> · <a href="README.es.md">Español</a> · <a href="README.vi.md">Tiếng Việt</a> · <b>Deutsch</b></p>
 
 <h1 align="center">逸输入法 YiIME</h1>
 
-<p align="center"><strong>Lokale Intelligenz. Präzise Sätze.</strong></p>
+<p align="center">Eine quelloffene chinesische Eingabemethode mit Pinyin, Formcodes und lokaler Satzvorhersage.</p>
 
 <p align="center">
-  <a href="https://github.com/Peng52050/YiIME/releases/latest"><img src="https://img.shields.io/github/v/release/Peng52050/YiIME?label=stable" alt="stable release"></a>
-  <a href="https://github.com/Peng52050/YiIME/releases"><img src="https://img.shields.io/github/downloads/Peng52050/YiIME/total?label=downloads" alt="GitHub downloads"></a>
-  <a href="https://github.com/Peng52050/YiIME/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/Peng52050/YiIME/ci.yml?branch=main&amp;label=CI" alt="CI"></a>
-  <a href="https://github.com/Peng52050/YiIME/stargazers"><img src="https://img.shields.io/github/stars/Peng52050/YiIME?style=flat&amp;label=Stars" alt="GitHub Stars"></a>
-  <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="License: GPL-3.0-or-later"></a>
-  <a href="https://github.com/Peng52050/YiIME/blob/main/docs/user/getting-started/install.md"><img src="https://img.shields.io/badge/macOS-13%2B-blue?logo=apple&amp;logoColor=white" alt="macOS 13+"></a>
-  <a href="https://github.com/Peng52050/YiIME/blob/main/docs/user/getting-started/install.md"><img src="https://img.shields.io/badge/Windows-10%2F11-blue?logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTEuNHYxMS40SDB6TTEyLjYgMEgyNHYxMS40SDEyLjZ6TTAgMTIuNmgxMS40VjI0SDB6TTEyLjYgMTIuNkgyNFYyNEgxMi42eiIvPjwvc3ZnPg==" alt="Windows 10/11"></a>
-  <a href="https://github.com/Peng52050/YiIME/blob/main/docs/user/platforms/linux.md"><img src="https://img.shields.io/badge/Linux-Fcitx5%20%7C%20IBus%20%7C%20Fcitx4-blue?logo=linux&amp;logoColor=white" alt="Linux: Fcitx5, IBus, Fcitx4"></a>
-  <a href="https://github.com/Peng52050/YiIME/blob/main/docs/user/platforms/android.md"><img src="https://img.shields.io/badge/Android-8.0%2B%20preview-lightgrey?logo=android&amp;logoColor=white" alt="Android 8.0+: Vorschau"></a>
+  <a href="https://github.com/Peng52050/YiIME/releases/latest"><strong>Download</strong></a> ·
+  <a href="https://peng52050.github.io/YiIME/Demo/">Demo ansehen</a> ·
+  <a href="../../docs/user/index.md">Handbuch</a> ·
+  <a href="https://github.com/Peng52050/YiIME/issues/new/choose">Feedback</a>
 </p>
 
+<p align="center">
+  <a href="https://peng52050.github.io/YiIME/Demo/"><img src="../../Demo/intro-banner.png" alt="Demo ansehen · Einladung zur Lesung · Portable Windows-Version · 02:08" width="100%"></a>
+</p>
 
-YiIME ist eine quelloffene, plattformübergreifende intelligente Pinyin-Eingabemethode. Sätze, Korrekturen und Lernen laufen auf Ihrem Gerät: kein Konto, und Ihre Eingaben werden nie hochgeladen.
+<p align="center">
+  <a href="https://peng52050.github.io/YiIME/Demo/"><strong>Einladung zur Lesung · Portable Windows-Version</strong></a><br>
+  Mandarin · Chinesische und englische Untertitel · <a href="../../Demo/YiIME-intro.mp4">Videodatei</a>
+</p>
 
+<p align="center">
+  <a href="https://github.com/Peng52050/YiIME/releases/latest"><img src="https://img.shields.io/github/v/release/Peng52050/YiIME?label=Release&amp;color=2563eb" alt="GitHub Releases"></a>
+  <a href="https://github.com/Peng52050/YiIME/releases"><img src="https://img.shields.io/github/downloads/Peng52050/YiIME/total?label=Downloads&amp;color=087e8b" alt="GitHub Downloads"></a>
+  <a href="https://github.com/Peng52050/YiIME/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Peng52050/YiIME/ci.yml?branch=main&amp;label=CI" alt="CI"></a>
+  <a href="../../LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0--or--later-415879" alt="GPL-3.0-or-later"></a>
+</p>
 
+## Herunterladen und loslegen
 
-<a href="https://peng52050.github.io/YiIME/demo.html" title="▶ Watch feature demo">
-  <img src="../../Demo/video-cover.svg" alt="▶ Watch feature demo" width="640">
-</a>
+| Eingabemethode | Windows-Paket |
+| --- | --- |
+| Vollständiges Pinyin, Shuangpin und ganze Sätze | [`portable.zip`](https://github.com/Peng52050/YiIME/releases/latest) |
+| Formcodes wie Wubi oder Yima | [`portable-lite.zip`](https://github.com/Peng52050/YiIME/releases/latest) |
+
+Windows 10 / 11 x64 · [Tragbare Version](../user/getting-started/portable.md) · [Alle Versionen](https://github.com/Peng52050/YiIME/releases)
+
+<details>
+<summary>Installationshinweise und weitere Plattformen</summary>
+
+| Plattform | Installation |
+|---|---|
+| macOS 13+, Windows 10 / 11 | [Installationsprogramm herunterladen](https://github.com/Peng52050/YiIME/releases); die Schritte stehen unter [Installation](https://github.com/Peng52050/YiIME/blob/main/docs/user/getting-started/install.md) |
+| Linux | deb- / rpm-Pakete, AppImage oder Installation aus dem Quellcode; die Kandidaten nutzen das Kandidatenfenster von Fcitx5, IBus oder Fcitx4. Siehe [Linux](https://github.com/Peng52050/YiIME/blob/main/docs/user/platforms/linux.md) |
+| Android 8.0+ | Vorschau. Die arm64-APK gibt es unter [GitHub Releases](https://github.com/Peng52050/YiIME/releases); zum Aktivieren siehe [Android](https://github.com/Peng52050/YiIME/blob/main/docs/user/platforms/android.md), zum Bauen aus dem Quellcode [apps/android](../../apps/android/README.md) |
+
+Was jede Plattform unterstützt, steht unter [Unterschiede zwischen den Plattformen](https://github.com/Peng52050/YiIME/blob/main/docs/user/platforms/differences.md). Wählen Sie nach der Installation YiIME in den Eingabequellen des Systems aus und tippen Sie los; für den Einstieg lesen Sie [Die erste Eingabe](https://github.com/Peng52050/YiIME/blob/main/docs/user/getting-started/first-input.md).
+
+**Offizielle Veröffentlichungskanäle**: Derzeit gibt es nur diese; ein „YiIME“ von anderswo ist keine offizielle Veröffentlichung.
+
+- [Die Download-Seite der Website](https://github.com/Peng52050/YiIME/releases)
+- [GitHub Releases](https://github.com/Peng52050/YiIME/releases)
+- Der Quark-Drive-Link im Änderungsprotokoll jeder Version
+
+YiIME ist bisher in keinem Paketmanager veröffentlicht.
+
+</details>
 
 ## Funktionen
 
@@ -37,24 +65,6 @@ YiIME ist eine quelloffene, plattformübergreifende intelligente Pinyin-Eingabem
 - **Lernt Ihre Gewohnheiten**: gewählte Wörter, selbst angelegte Wörter und häufige Wortverbindungen rücken nach vorn. Siehe [Tippgewohnheiten](https://github.com/Peng52050/YiIME/blob/main/docs/user/personalize/habits.md).
 - **Vom Computer aufs Handy**: kopierter Text und Bilder werden zwischen Geräten im selben Netzwerk synchronisiert, ohne Umweg über einen Server. Siehe [Zwischenablage im lokalen Netzwerk synchronisieren](https://github.com/Peng52050/YiIME/blob/main/docs/user/personalize/clipboard-sync.md).
 - **Übersetzungen neben den Kandidaten**: rechts neben jedem Kandidaten kann eine Übersetzung auf Englisch, Japanisch, Spanisch, Vietnamesisch oder Deutsch stehen – oder keine. Siehe [Übersetzungen neben den Kandidaten](https://github.com/Peng52050/YiIME/blob/main/docs/user/learning/translation.md).
-
-## Herunterladen und loslegen
-
-| Plattform | Installation |
-|---|---|
-| macOS 13+, Windows 10 / 11 | [Installationsprogramm herunterladen](https://github.com/Peng52050/YiIME/releases/latest); die Schritte stehen unter [Installation](https://github.com/Peng52050/YiIME/blob/main/docs/user/getting-started/install.md) |
-| Linux | deb- / rpm-Pakete, AppImage oder Installation aus dem Quellcode; die Kandidaten nutzen das Kandidatenfenster von Fcitx5, IBus oder Fcitx4. Siehe [Linux](https://github.com/Peng52050/YiIME/blob/main/docs/user/platforms/linux.md) |
-| Android 8.0+ | Vorschau. Die arm64-APK gibt es unter [GitHub Releases](https://github.com/Peng52050/YiIME/releases/latest); zum Aktivieren siehe [Android](https://github.com/Peng52050/YiIME/blob/main/docs/user/platforms/android.md), zum Bauen aus dem Quellcode [apps/android](../../apps/android/README.md) |
-
-Was jede Plattform unterstützt, steht unter [Unterschiede zwischen den Plattformen](https://github.com/Peng52050/YiIME/blob/main/docs/user/platforms/differences.md). Wählen Sie nach der Installation YiIME in den Eingabequellen des Systems aus und tippen Sie los; für den Einstieg lesen Sie [Die erste Eingabe](https://github.com/Peng52050/YiIME/blob/main/docs/user/getting-started/first-input.md).
-
-**Offizielle Veröffentlichungskanäle**: Derzeit gibt es nur diese; ein „YiIME“ von anderswo ist keine offizielle Veröffentlichung.
-
-- [Die Download-Seite der Website](https://github.com/Peng52050/YiIME/releases/latest)
-- [GitHub Releases](https://github.com/Peng52050/YiIME/releases)
-- Der Quark-Drive-Link im Änderungsprotokoll jeder Version
-
-YiIME ist bisher in keinem Paketmanager veröffentlicht.
 
 ## Daten und Datenschutz
 
@@ -73,9 +83,10 @@ Was über das Netzwerk geht und was auf diesem Rechner gespeichert wird, steht u
 
 YiIME ist über den [offiziellen Kanal](https://github.com/Peng52050/YiIME/releases/latest) kostenlos erhältlich. Der Code steht unter der Lizenz [GPL-3.0-or-later](../../LICENSE); Projektname und Logo sind nicht von der Code-Lizenz umfasst. Mitgelieferte Daten haben eigene Quellen und Lizenzen – siehe die [Liste der Datenquellen](../design/landscape.md).
 
-**Dank für die Modelldateien**: Besonderer Dank an [Zhiyi IME](https://github.com/dd1000001000/zhiyi_ime) und seine Autoren für die großzügige Bereitstellung und Lizenzierung der Zhiyi-Neuronalmodelle (Feather / Flash / Pumpkin) und des Zhangju-n-gram-Statikmodells (zhiyi-ngram-zh-1017) zur Verteilung mit YiIME. Diese hochwertigen lokalen Modelle ermöglichen die geräteinterne Satzbildung und neuronale Umordnung. Die Modelle werden im Repository [zhiyi_models](https://github.com/dd1000001000/zhiyi_models) gehostet; Lizenz und Quellen siehe [Datenquellenliste](../design/landscape.md) und [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
+**Dank für die Modelldateien**: Besonderer Dank an [Zhiyi IME](https://github.com/dd1000001000/zhiyi_ime) und seine Autoren für die großzügige Bereitstellung und Lizenzierung der Zhiyi-Neuronalmodelle (Feather / Flash / Pumpkin) und des Zhangju-n-gram-Statikmodells (zhiyi-ngram-zh-1017) zur Verteilung mit YiIME. Diese hochwertigen lokalen Modelle ermöglichen die geräteinterne Satzbildung und neuronale Umordnung. Die Modelle werden im Repository [zhiyi_models](https://github.com/dd1000001000/zhiyi_models) gehostet; Lizenz und Quellen siehe [Datenquellenliste](../design/landscape.md) und [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md).
 
-## Star History
+<details>
+<summary>Star History</summary>
 
 <p align="center">
   <a href="https://www.star-history.com/#Peng52050/YiIME&Date">
@@ -85,3 +96,5 @@ YiIME ist über den [offiziellen Kanal](https://github.com/Peng52050/YiIME/relea
     </picture>
   </a>
 </p>
+
+</details>
