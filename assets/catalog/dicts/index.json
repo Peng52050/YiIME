@@ -51,15 +51,18 @@
       "language": "de",
       "version": "1.0.0",
       "tag": "qingjian-dicts-v1",
-      "bytes": 2516582,
+      "bytes": 2363807,
       "qj_format": 1,
       "license": "GPL-3.0-or-later",
-      "description": "中文词的德语释义，显示在候选词右侧",
+      "description": "中文词的德语释义，显示在候选词右侧。",
       "author": {
         "name": "Haoyu Xi",
-        "url": "https://github.com/qingjian-team/qingjian-dicts"
+        "url": "https://github.com/ROM4n2"
       },
+      "machine_generated": "LLM 生成（DeepSeek），名词冠词对照 Wiktionary 校验",
       "official": true,
+      "file": "glossary-de-v1.0.0.yiz",
+      "sha256": "d683d72764867cc5bc7b8cbee77845c5523138251cab85704e2617893d17db61",
       "min_app": "1.0.0"
     },
     {
@@ -69,15 +72,18 @@
       "language": "es",
       "version": "1.0.0",
       "tag": "qingjian-dicts-v1",
-      "bytes": 4823449,
+      "bytes": 4566394,
       "qj_format": 1,
       "license": "GPL-3.0-or-later",
-      "description": "中文词的西班牙语释义，显示在候选词右侧",
+      "description": "中文词的西班牙语释义，显示在候选词右侧。",
       "author": {
         "name": "Tofuzhu",
-        "url": "https://github.com/qingjian-team/qingjian-dicts"
+        "url": "https://github.com/Tofuzhu"
       },
+      "machine_generated": "机器翻译（Azure Translator），未经人工校对",
       "official": true,
+      "file": "glossary-es-v1.0.0.yiz",
+      "sha256": "9587e38cc4af756e6aaf0d7e334bc4f2eb2cdb6e306a338fee10ab1a6972f467",
       "min_app": "1.0.0"
     },
     {
@@ -87,15 +93,18 @@
       "language": "ja",
       "version": "1.0.0",
       "tag": "qingjian-dicts-v1",
-      "bytes": 8283750,
+      "bytes": 7889585,
       "qj_format": 1,
       "license": "CC-BY-SA-4.0",
-      "description": "中文词的日语释义与假名，显示在候选词右侧",
+      "description": "中文词的日语释义与假名，显示在候选词右侧。",
       "author": {
         "name": "青简",
-        "url": "https://github.com/qingjian-team/qingjian-dicts"
+        "url": "https://qingjian.app"
       },
+      "machine_generated": "LLM 生成（DeepSeek）",
       "official": true,
+      "file": "glossary-ja-v1.0.0.yiz",
+      "sha256": "3c92f21860c271b44848aebd69b015171aa7490b3eb2c0b0b43d43c23e881a1b",
       "min_app": "1.0.0"
     },
     {
@@ -105,15 +114,18 @@
       "language": "vi",
       "version": "1.0.0",
       "tag": "qingjian-dicts-v1",
-      "bytes": 2726297,
+      "bytes": 2603754,
       "qj_format": 1,
       "license": "GPL-3.0-or-later",
-      "description": "中文词的越南语释义，显示在候选词右侧",
+      "description": "中文词的越南语释义，显示在候选词右侧。",
       "author": {
         "name": "Joelee",
-        "url": "https://github.com/qingjian-team/qingjian-dicts"
+        "url": "https://github.com/youaodu"
       },
+      "machine_generated": "LLM 生成（gpt-5.5）",
       "official": true,
+      "file": "glossary-vi-v1.0.0.yiz",
+      "sha256": "878812dae6156f422b2e650157c3152bdc5c1c8ad66d999030a6f089e2d10555",
       "min_app": "1.0.0"
     },
     {
@@ -168,6 +180,216 @@
         "url": "https://github.com/qingjian-team/qingjian-dicts"
       },
       "official": true,
+      "min_app": "1.0.0"
+    },
+    {
+      "id": "domain-animals",
+      "name": "动物词库",
+      "kind": "extra",
+      "language": "zh",
+      "version": "1.0.0",
+      "tag": "qingjian-dicts-v1",
+      "bytes": 376026,
+      "qj_format": 1,
+      "license": "MIT AND CC-BY-SA-4.0",
+      "description": "动物、鸟类、鱼类与昆虫的名称，约 1.7 万条。",
+      "author": {
+        "name": "青简",
+        "url": "https://qingjian.app"
+      },
+      "machine_generated": "部分：多音字词读音由 LLM 标注",
+      "official": true,
+      "file": "domain-animals-v1.0.0.yiz",
+      "sha256": "294e99d7f4a3392aadd85f905abf3ea6eaeb7d7c00483d955e096b3bbe1f0291",
+      "min_app": "1.0.0"
+    },
+    {
+      "id": "domain-automotive",
+      "name": "汽车词库",
+      "kind": "extra",
+      "language": "zh",
+      "version": "1.0.0",
+      "tag": "qingjian-dicts-v1",
+      "bytes": 38125,
+      "qj_format": 1,
+      "license": "MIT AND CC-BY-SA-4.0",
+      "description": "汽车部件、技术与赛事的说法，约 1600 条。",
+      "author": {
+        "name": "青简",
+        "url": "https://qingjian.app"
+      },
+      "machine_generated": "部分：多音字词读音由 LLM 标注",
+      "official": true,
+      "file": "domain-automotive-v1.0.0.yiz",
+      "sha256": "c012ec49a20809a3573826003675ba8694eca05f9ed1abab70555753437e6f60",
+      "min_app": "1.0.0"
+    },
+    {
+      "id": "domain-finance",
+      "name": "财经词库",
+      "kind": "extra",
+      "language": "zh",
+      "version": "1.0.0",
+      "tag": "qingjian-dicts-v1",
+      "bytes": 47831,
+      "qj_format": 1,
+      "license": "MIT AND CC-BY-SA-4.0",
+      "description": "股票、银行、公司与金融术语，约 2400 条。",
+      "author": {
+        "name": "青简",
+        "url": "https://qingjian.app"
+      },
+      "machine_generated": "部分：多音字词读音由 LLM 标注",
+      "official": true,
+      "file": "domain-finance-v1.0.0.yiz",
+      "sha256": "f332b9f759cb2f69c7ad7eb190311d77087bf07ff1b3cfe9ebca4df652db8057",
+      "min_app": "1.0.0"
+    },
+    {
+      "id": "domain-food",
+      "name": "饮食词库",
+      "kind": "extra",
+      "language": "zh",
+      "version": "1.0.0",
+      "tag": "qingjian-dicts-v1",
+      "bytes": 164206,
+      "qj_format": 1,
+      "license": "MIT AND CC-BY-SA-4.0",
+      "description": "菜名、食材与饮品，约 8200 条。",
+      "author": {
+        "name": "青简",
+        "url": "https://qingjian.app"
+      },
+      "machine_generated": "部分：多音字词读音由 LLM 标注",
+      "official": true,
+      "file": "domain-food-v1.0.0.yiz",
+      "sha256": "692bcc55e7cec5f540d261d1039a9a1ed0651435d60ef5514c99fabceff70cf4",
+      "min_app": "1.0.0"
+    },
+    {
+      "id": "domain-historical-figures",
+      "name": "历史人物词库",
+      "kind": "extra",
+      "language": "zh",
+      "version": "1.0.0",
+      "tag": "qingjian-dicts-v1",
+      "bytes": 187484,
+      "qj_format": 1,
+      "license": "MIT AND CC-BY-SA-4.0",
+      "description": "古今中外人物的名字，约 1.1 万条。",
+      "author": {
+        "name": "青简",
+        "url": "https://qingjian.app"
+      },
+      "machine_generated": "部分：多音字词读音由 LLM 标注",
+      "official": true,
+      "file": "domain-historical-figures-v1.0.0.yiz",
+      "sha256": "f3c2676e94dd3adf9a29cf162c6eb4d165aa91d529b9a54d47c2f690d40cd6f2",
+      "min_app": "1.0.0"
+    },
+    {
+      "id": "domain-it-computing",
+      "name": "IT 与计算机词库",
+      "kind": "extra",
+      "language": "zh",
+      "version": "1.0.0",
+      "tag": "qingjian-dicts-v1",
+      "bytes": 213574,
+      "qj_format": 1,
+      "license": "MIT AND CC-BY-SA-4.0",
+      "description": "编程、网络与硬件术语，约 1.2 万条。",
+      "author": {
+        "name": "青简",
+        "url": "https://qingjian.app"
+      },
+      "machine_generated": "部分：多音字词读音由 LLM 标注",
+      "official": true,
+      "file": "domain-it-computing-v1.0.0.yiz",
+      "sha256": "3524e538b6b84c953ef2bb5982be92c2cd54eae8011ab299033254b2642722d2",
+      "min_app": "1.0.0"
+    },
+    {
+      "id": "domain-law",
+      "name": "法律词库",
+      "kind": "extra",
+      "language": "zh",
+      "version": "1.0.0",
+      "tag": "qingjian-dicts-v1",
+      "bytes": 170365,
+      "qj_format": 1,
+      "license": "MIT AND CC-BY-SA-4.0",
+      "description": "法律术语、机构与法规名称，约 7000 条。",
+      "author": {
+        "name": "青简",
+        "url": "https://qingjian.app"
+      },
+      "machine_generated": "部分：多音字词读音由 LLM 标注",
+      "official": true,
+      "file": "domain-law-v1.0.0.yiz",
+      "sha256": "1540455835f8def4b6c98a159158b2d0013d70d9eb4236a51ca9e5891021703f",
+      "min_app": "1.0.0"
+    },
+    {
+      "id": "domain-medicine",
+      "name": "医学词库",
+      "kind": "extra",
+      "language": "zh",
+      "version": "1.0.0",
+      "tag": "qingjian-dicts-v1",
+      "bytes": 327187,
+      "qj_format": 1,
+      "license": "MIT AND CC-BY-SA-4.0",
+      "description": "疾病、症状、药物与检查名称，约 1.6 万条。",
+      "author": {
+        "name": "青简",
+        "url": "https://qingjian.app"
+      },
+      "machine_generated": "部分：多音字词读音由 LLM 标注",
+      "official": true,
+      "file": "domain-medicine-v1.0.0.yiz",
+      "sha256": "a8f96e188df0a811c82cabf25bcdef374a1c585344461a5f56c4fc7f5eb42921",
+      "min_app": "1.0.0"
+    },
+    {
+      "id": "domain-places",
+      "name": "地名词库",
+      "kind": "extra",
+      "language": "zh",
+      "version": "1.0.0",
+      "tag": "qingjian-dicts-v1",
+      "bytes": 694283,
+      "qj_format": 1,
+      "license": "MIT AND CC-BY-SA-4.0",
+      "description": "城市、区县、街道与学校等地名，约 4 万条。",
+      "author": {
+        "name": "青简",
+        "url": "https://qingjian.app"
+      },
+      "machine_generated": "部分：多音字词读音由 LLM 标注",
+      "official": true,
+      "file": "domain-places-v1.0.0.yiz",
+      "sha256": "b9feec3afdc28820e7d3446ede8e7a06706284a7fc83cf2a7aeb302ec45eaee5",
+      "min_app": "1.0.0"
+    },
+    {
+      "id": "domain-poetry-lines",
+      "name": "诗词名句词库",
+      "kind": "extra",
+      "language": "zh",
+      "version": "1.0.0",
+      "tag": "qingjian-dicts-v1",
+      "bytes": 369731,
+      "qj_format": 1,
+      "license": "MIT AND CC-BY-SA-4.0",
+      "description": "古诗词名句，打拼音出整句，约 1.3 万条。",
+      "author": {
+        "name": "青简",
+        "url": "https://qingjian.app"
+      },
+      "machine_generated": "部分：多音字词读音由 LLM 标注",
+      "official": true,
+      "file": "domain-poetry-lines-v1.0.0.yiz",
+      "sha256": "976b36c3106711f0e54af323f3a826d034990102418ad1f753517863fc4d2fff",
       "min_app": "1.0.0"
     }
   ],
