@@ -88,6 +88,8 @@ For what goes over the network and what is stored on this machine, see [Privacy]
 
 YiIME is free through the [official channel](https://github.com/Peng52050/YiIME/releases/latest). The code is licensed under [GPL-3.0-or-later](../../LICENSE); the project name and logo are not covered by the code license. Bundled data has its own sources and licenses — see the [data provenance list](../design/landscape.md).
 
+**Thanks for model files**: Special thanks to [Zhiyi IME](https://github.com/dd1000001000/zhiyi_ime) and its author for generously providing and licensing the Zhiyi neural language model files (Feather / Flash / Pumpkin) and the zhangju n-gram static model (zhiyi-ngram-zh-1017) for YiIME distribution. These high-quality local models make on-device sentence input and neural re-ranking possible. Models are hosted at [zhiyi_models](https://github.com/dd1000001000/zhiyi_models); see the [data provenance list](../design/landscape.md) and [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
+
 ## Star History
 
 <p align="center">
