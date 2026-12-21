@@ -27,7 +27,9 @@
 
 ## 功能介绍视频
 
-[观看《逸输入法 YiIME｜一封读书会邀请》](Demo/YiIME-intro.mp4)（2 分 08 秒）
+[![观看《逸输入法 YiIME｜一封读书会邀请》](https://peng52050.github.io/YiIME/Demo/YiIME-intro-poster.png)](https://peng52050.github.io/YiIME/Demo/)
+
+[在线播放](https://peng52050.github.io/YiIME/Demo/) · [视频文件](Demo/YiIME-intro.mp4)（2 分 08 秒）
 
 通过一封读书会邀请，了解 Windows 便携版的安装与同步、候选窗、词库管理、辅码和 Rime 迁移。
 
