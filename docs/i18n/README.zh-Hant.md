@@ -26,7 +26,7 @@
 
 影片示範了逸碼在 macOS 上用本機整句模型輸入長句。
 
-<a href="https://github.com/Peng52050/YiIME/blob/main/Demo/YiIME-intro.mp4" title="▶ Watch feature demo">
+<a href="https://peng52050.github.io/YiIME/demo.html" title="▶ Watch feature demo">
   <img src="../../Demo/video-cover.svg" alt="▶ Watch feature demo" width="640">
 </a>
 
