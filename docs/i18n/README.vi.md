@@ -74,6 +74,8 @@ YiIME kết nối mạng để làm gì và lưu gì trên máy, xem [Quyền ri
 
 YiIME được cung cấp miễn phí qua [kênh chính thức](https://github.com/Peng52050/YiIME/releases/latest). Mã nguồn được cấp phép theo [GPL-3.0-or-later](../../LICENSE); tên dự án và logo không nằm trong giấy phép mã nguồn. Dữ liệu đi kèm có nguồn gốc và giấy phép riêng, xem [danh sách nguồn dữ liệu](../design/landscape.md).
 
+**Lời cảm ơn về tệp mô hình**: Đặc biệt cảm ơn [Zhiyi IME](https://github.com/dd1000001000/zhiyi_ime) và tác giả đã rộng rãi cung cấp và cấp phép phân phối các tệp mô hình ngôn ngữ thần kinh Zhiyi (Feather / Flash / Pumpkin) và mô hình tĩnh n-gram Zhangju (zhiyi-ngram-zh-1017) cho YiIME. Những mô hình cục bộ chất lượng cao này giúp hiện thực hóa nhập câu và xếp lại thần kinh ngay trên thiết bị. Mô hình được lưu tại [zhiyi_models](https://github.com/dd1000001000/zhiyi_models); giấy phép và nguồn gốc xem [danh sách nguồn dữ liệu](../design/landscape.md) và [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
+
 ## Star History
 
 <p align="center">
