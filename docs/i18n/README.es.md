@@ -74,6 +74,8 @@ Qué se envía por la red y qué se guarda en este equipo: consulta [Privacidad]
 
 YiIME es gratuito a través del [canal oficial](https://github.com/Peng52050/YiIME/releases/latest). El código se distribuye bajo la licencia [GPL-3.0-or-later](../../LICENSE); el nombre y el logotipo del proyecto no están cubiertos por la licencia del código. Los datos incluidos tienen sus propias fuentes y licencias; consulta la [lista de procedencia de datos](../design/landscape.md).
 
+**Agradecimiento por los archivos de modelo**: Un agradecimiento especial a [Zhiyi IME](https://github.com/dd1000001000/zhiyi_ime) y su autor por proporcionar y autorizar generosamente la distribución de los archivos de modelos neuronales Zhiyi (Feather / Flash / Pumpkin) y el modelo estático n-gram de Zhangju (zhiyi-ngram-zh-1017) para YiIME. Estos modelos locales de alta calidad hacen posible la entrada de frases en el dispositivo y la reclasificación neuronal. Los modelos están alojados en [zhiyi_models](https://github.com/dd1000001000/zhiyi_models); licencias y fuentes en la [lista de procedencia de datos](../design/landscape.md) y [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
+
 ## Star History
 
 <p align="center">
