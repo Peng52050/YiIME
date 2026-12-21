@@ -7,8 +7,9 @@ use reqwest::{Client, StatusCode, header};
 use super::{Index, signature};
 use crate::UpdateError;
 
-/// 发布流程将两个文件作为 GitHub Release 附件上传；若仓库尚未附带 `releases.json`，自动回退读取 GitHub Releases Atom 订阅源。
-const INDEX_URL: &str = "https://github.com/Peng52050/YiIME/releases/latest/download/releases.json";
+/// 软件更新索引主源（仓库规范 5.1）：`main` 分支的 `assets/catalog/releases.json`，配套同路径 `.sig` 验签。
+/// 优先读 Releases Atom 订阅源作弱提示；需验签的完整索引从下列主源拉取。
+const INDEX_URL: &str = "https://raw.githubusercontent.com/Peng52050/YiIME/main/assets/catalog/releases.json";
 const RELEASES_ATOM_URL: &str = "https://github.com/Peng52050/YiIME/releases.atom";
 pub(super) const MAX_INDEX_BYTES: usize = 2 * 1024 * 1024;
 pub(super) const MAX_SIGNATURE_BYTES: usize = 1024;
