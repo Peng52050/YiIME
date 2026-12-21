@@ -26,14 +26,9 @@
 
 動画では、macOS でローカルの文変換モデルを使って長い文を入力する様子を紹介しています。
 
-<details>
-<summary>▶ 機能デモを見る（クリックして展開）</summary>
-
-<video src="https://raw.githubusercontent.com/Peng52050/YiIME/main/Demo/YiIME-intro.mp4" controls preload="metadata" width="100%" poster="https://raw.githubusercontent.com/Peng52050/YiIME/main/assets/icon/yiime-mark.svg">
-  Your browser does not support embedded video. <a href="https://raw.githubusercontent.com/Peng52050/YiIME/main/Demo/YiIME-intro.mp4">Download to watch</a>.
-</video>
-
-</details>
+<a href="https://github.com/Peng52050/YiIME/blob/main/Demo/YiIME-intro.mp4" title="▶ Watch feature demo">
+  <img src="../../Demo/video-cover.svg" alt="▶ Watch feature demo" width="640">
+</a>
 
 ## 特長
 
