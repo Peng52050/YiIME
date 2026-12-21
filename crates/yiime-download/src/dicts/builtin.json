@@ -109,57 +109,6 @@
         "url": "https://github.com/qingjian-team/qingjian-dicts"
       },
       "official": true
-    },
-    {
-      "id": "medicine",
-      "name": "医学专业词库",
-      "kind": "extra",
-      "language": "zh",
-      "version": "1.0.0",
-      "tag": "qingjian-dicts-v1",
-      "bytes": 1258291,
-      "qj_format": 1,
-      "license": "CC-BY-SA-4.0",
-      "description": "同步自青简词库仓库（qingjian-dicts），自动转换为 .yi 格式",
-      "author": {
-        "name": "青简词库",
-        "url": "https://github.com/qingjian-team/qingjian-dicts"
-      },
-      "official": true
-    },
-    {
-      "id": "law",
-      "name": "法律专业词库",
-      "kind": "extra",
-      "language": "zh",
-      "version": "1.0.0",
-      "tag": "qingjian-dicts-v1",
-      "bytes": 943718,
-      "qj_format": 1,
-      "license": "CC-BY-SA-4.0",
-      "description": "同步自青简词库仓库（qingjian-dicts），自动转换为 .yi 格式",
-      "author": {
-        "name": "青简词库",
-        "url": "https://github.com/qingjian-team/qingjian-dicts"
-      },
-      "official": true
-    },
-    {
-      "id": "computer",
-      "name": "计算机与信息技术词库",
-      "kind": "extra",
-      "language": "zh",
-      "version": "1.0.0",
-      "tag": "qingjian-dicts-v1",
-      "bytes": 1572864,
-      "qj_format": 1,
-      "license": "CC-BY-SA-4.0",
-      "description": "同步自青简词库仓库（qingjian-dicts），自动转换为 .yi 格式",
-      "author": {
-        "name": "青简词库",
-        "url": "https://github.com/qingjian-team/qingjian-dicts"
-      },
-      "official": true
     }
   ]
 }
