@@ -133,7 +133,8 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add 'assets/catalog/**/*.sig'
+          # 用 find 收集全部 .sig：'assets/catalog/**/*.sig' 通配符匹配不到顶层 releases.json.sig
+          find assets/catalog -name '*.sig' -print0 | xargs -0 git add --
           if ! git diff --cached --quiet; then
             git commit -m "chore(catalog): 签发索引 .sig（Ed25519，受保护环境）"
             git push
