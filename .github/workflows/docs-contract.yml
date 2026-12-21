@@ -35,7 +35,7 @@ jobs:
           check_paths = [
               pathlib.Path("README.md"),
               pathlib.Path("crates/yiime-download/src/dicts/builtin.json"),
-              pathlib.Path("apps/windows/installer/yima.iss"),
+              pathlib.Path("apps/windows/installer/yiime.iss"),
               *sorted(pathlib.Path("docs/i18n").glob("README*.md")),
               *sorted(pathlib.Path("docs/user").rglob("*.md")),
           ]
