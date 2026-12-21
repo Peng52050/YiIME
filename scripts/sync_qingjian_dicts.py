@@ -14,6 +14,7 @@ import hashlib
 import json
 import struct
 import sys
+import time
 import urllib.request
 from pathlib import Path
 
@@ -63,14 +64,43 @@ def fetch_json(url: str) -> dict:
         return json.loads(resp.read().decode("utf-8"))
 
 
-def download_file(url: str, dst: Path) -> None:
-    req = urllib.request.Request(url, headers={"User-Agent": "YiIME-Sync/1.1.0"})
-    with urllib.request.urlopen(req, timeout=120) as resp, dst.open("wb") as fout:
-        while True:
-            chunk = resp.read(65536)
-            if not chunk:
-                break
-            fout.write(chunk)
+def download_file(url: str, dst: Path, expected_sha: str | None = None, retries: int = 3) -> tuple[int, str]:
+    """流式下载到 dst，返回 (字节数, sha256)，供 manifest 校验使用。
+    网络中断或 sha 不符时自动重试（上游偶发断流会导致半截文件）。"""
+    last_err: Exception | None = None
+    for attempt in range(retries):
+        digest = hashlib.sha256()
+        total = 0
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "YiIME-Sync/1.1.0"})
+            with urllib.request.urlopen(req, timeout=120) as resp, dst.open("wb") as fout:
+                while True:
+                    chunk = resp.read(65536)
+                    if not chunk:
+                        break
+                    fout.write(chunk)
+                    digest.update(chunk)
+                    total += len(chunk)
+            actual = digest.hexdigest()
+            if expected_sha and actual != expected_sha:
+                raise ValueError(f"sha 校验失败（期望 {expected_sha[:12]}… 实得 {actual[:12]}…）")
+            return total, actual
+        except Exception as exc:
+            last_err = exc
+            print(f"  下载重试 {attempt + 1}/{retries}: {url.rsplit('/', 1)[-1]} ({exc})")
+            time.sleep(2)
+    raise RuntimeError(f"下载失败（已重试 {retries} 次）: {url} — {last_err}")
+
+
+def part_name(part) -> str:
+    """上游 manifest.parts 既可能是对象 {"name":..., "bytes":..., "sha256":...}，也可能是字符串。"""
+    if isinstance(part, dict):
+        return part["name"]
+    return str(part)
+
+
+def part_sha256(part) -> str | None:
+    return part.get("sha256") if isinstance(part, dict) else None
 
 
 def sync(args: argparse.Namespace) -> int:
@@ -110,18 +140,28 @@ def sync(args: argparse.Namespace) -> int:
             continue
 
         manifest_url = f"{args.release_base}/{tag}/manifest.json"
-        parts = []
+        parts: list = []
         try:
             manifest = fetch_json(manifest_url)
-            parts = manifest.get("parts") or [manifest["file"]] if manifest.get("file") else []
+            # parts 是对象数组 [{"name","bytes","sha256"}] 或字符串数组；兼容两者。
+            raw_parts = manifest.get("parts") or []
+            parts = [p for p in raw_parts if part_name(p)]
+            if not parts and manifest.get("file"):
+                parts = [manifest["file"]]
         except Exception:
+            parts = []
+
+        # manifest 拉取失败时按惯例拼接单文件回退名
+        if not parts:
             parts = [f"{item_id}-v{version}.qjz"]
 
         combined_qjz = tmp_dir / f"{item_id}-v{version}.qjz"
         with combined_qjz.open("wb") as fout:
-            for part_name in parts:
-                part_path = tmp_dir / part_name
-                download_file(f"{args.release_base}/{tag}/{part_name}", part_path)
+            for part in parts:
+                name = part_name(part)
+                part_path = tmp_dir / name
+                expected_sha = part_sha256(part)
+                download_file(f"{args.release_base}/{tag}/{name}", part_path, expected_sha)
                 fout.write(part_path.read_bytes())
 
         out_file = f"{item_id}-v{version}.yiz"
