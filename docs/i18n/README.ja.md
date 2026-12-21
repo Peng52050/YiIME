@@ -74,6 +74,8 @@
 
 逸碼は[公式チャネル](https://github.com/Peng52050/YiIME/releases/latest)で無料で提供しています。コードは [GPL-3.0-or-later](../../LICENSE) ライセンスです。プロジェクト名とロゴはコードのライセンスに含まれません。同梱データにはそれぞれの出典とライセンスがあります。[データ出典一覧](../design/landscape.md)を参照してください。
 
+**モデルファイルへの謝辞**：[知意输入法（Zhiyi IME）](https://github.com/dd1000001000/zhiyi_ime)とその作者の皆様が、知意ニューラル言語モデルファイル（Feather / Flash / Pumpkin の3段階）と章句 n-gram 静的言語モデル（zhiyi-ngram-zh-1017）の重みと学習成果を逸输入法へ提供・配布許諾されたことに、心より感謝いたします。これらの高品質なローカルモデルにより、端末上の文変換とニューラル再ランキングが実現しました。モデルは [zhiyi_models](https://github.com/dd1000001000/zhiyi_models) で管理されています。ライセンスと出典は[データ出典一覧](../design/landscape.md)と [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) を参照してください。
+
 ## Star History
 
 <p align="center">
