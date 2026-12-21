@@ -118,10 +118,15 @@ impl Builder<'_> {
     /// 候选窗口的根节点。
     pub(super) fn window(&mut self, frame: &Frame, layout: Layout) -> Result<NodeId, RenderError> {
         let windows = &self.theme.file().windows;
-        let spec = match layout {
-            Layout::Vertical => &windows.vertical,
-            Layout::Horizontal => &windows.horizontal,
-            Layout::Strip => &windows.strip,
+        // 展开成多行网格（columns > 0）时，横排与竖排统一复用 `&windows.horizontal` 网格模板，确保视觉效果 100% 一致。
+        let spec = if frame.columns > 0 {
+            &windows.horizontal
+        } else {
+            match layout {
+                Layout::Vertical => &windows.vertical,
+                Layout::Horizontal => &windows.horizontal,
+                Layout::Strip => &windows.strip,
+            }
         };
         self.root(spec, Context::new(&clip::shown(frame)))
     }

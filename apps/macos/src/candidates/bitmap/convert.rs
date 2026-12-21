@@ -46,6 +46,7 @@ fn row(row: &Row) -> yiime_render::Row {
         text: row.text.clone(),
         diff: row.diff.clone(),
         code: row.code.clone(),
+        marker: None,
         annotation: row
             .annotation
             .iter()

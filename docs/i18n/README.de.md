@@ -25,6 +25,15 @@ YiIME ist eine quelloffene, plattformübergreifende intelligente Pinyin-Eingabem
 
 
 
+<details>
+<summary>▶ Funktionsdemo ansehen (klicken zum Ausklappen)</summary>
+
+<video src="https://raw.githubusercontent.com/Peng52050/YiIME/main/Demo/YiIME-intro.mp4" controls preload="metadata" width="100%" poster="https://raw.githubusercontent.com/Peng52050/YiIME/main/assets/icon/yiime-mark.svg">
+  Your browser does not support embedded video. <a href="https://raw.githubusercontent.com/Peng52050/YiIME/main/Demo/YiIME-intro.mp4">Download to watch</a>.
+</video>
+
+</details>
+
 ## Funktionen
 
 - **Satzmodelle auf dem Gerät**: zwei Modelle, die vollständig offline laufen und sich in den Einstellungen unter „Experimentell“ herunterladen lassen. Zhiyi, trainiert und lizenziert vom Autor von [Zhiyi IME](https://github.com/dd1000001000/zhiyi_ime), liest den Text vor dem Cursor und wählt danach den ersten Kandidaten; Hanzhang Tongbian, von YiIME selbst trainiert, erzeugt ganze Sätze direkt aus dem Pinyin. Siehe [Sätze, Abkürzungen und Korrektur](https://github.com/Peng52050/YiIME/blob/main/docs/user/input/sentence.md).

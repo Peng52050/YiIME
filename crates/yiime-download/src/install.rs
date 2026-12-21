@@ -205,6 +205,12 @@ impl Install {
                             return Err(DownloadError::BadChecksum { name: file.clone() });
                         }
                     }
+                    // 直链文件若本身为 Gzip 压缩包（.yiz / .qjz），校验完 SHA-256 后自动流式解包、校验容器种类并归一魔数为 YIMA
+                    if qjz::is_qjz(archive) {
+                        return qjz::unpack(archive, &target, *kind)
+                            .map(|_| ())
+                            .map_err(|error| DownloadError::UnpackFailed(error.to_string()));
+                    }
                     std::fs::copy(archive, &staging)
                         .map_err(|error| DownloadError::CantWrite(error.to_string()))?;
                     if let Ok(f) = std::fs::OpenOptions::new().write(true).open(&staging) {
@@ -1029,6 +1035,50 @@ mod tests {
             dest: dest.to_owned(),
             kind: Kind::Dictionary,
         }
+    }
+
+    #[test]
+    fn direct_file_unpacks_yiz_and_verifies_sha256() {
+        let dir = std::env::temp_dir().join(format!("yima-direct-yiz-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let raw = dir.join("medicine.yi");
+        yiime_format::Writer::new(Kind::Dictionary, &yiime_format::Metadata::default())
+            .unwrap()
+            .section(*b"TEXT", "医学".as_bytes())
+            .write_to(&raw)
+            .unwrap();
+        let yiz = dir.join("medicine.yiz");
+        qjz::compress(&raw, &yiz).unwrap();
+        let digest = crate::fetch::hex(&Sha256::digest(std::fs::read(&yiz).unwrap()));
+
+        let dl = dir.join("downloads");
+        let ok_install = Install::DirectFile {
+            dest: "dicts/medicine.yi".to_owned(),
+            kind: Kind::Dictionary,
+            file: "medicine.yiz".to_owned(),
+            sha256: Some(digest),
+            fallback_urls: Vec::new(),
+        };
+        ok_install
+            .run(&yiz, &dir.join("work"), &dl, "v1")
+            .unwrap();
+        let installed = std::fs::read(dl.join("dicts/medicine.yi")).unwrap();
+        assert_eq!(&installed[..8], &yiime_format::MAGIC);
+
+        let bad_install = Install::DirectFile {
+            dest: "dicts/medicine-bad.yi".to_owned(),
+            kind: Kind::Dictionary,
+            file: "medicine.yiz".to_owned(),
+            sha256: Some("0".repeat(64)),
+            fallback_urls: Vec::new(),
+        };
+        assert!(matches!(
+            bad_install.run(&yiz, &dir.join("work"), &dl, "v1"),
+            Err(DownloadError::BadChecksum { .. })
+        ));
+        assert!(!dl.join("dicts/medicine-bad.yi").exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

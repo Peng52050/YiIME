@@ -7,7 +7,7 @@ mod tone;
 
 pub use mode::Mode;
 pub use preedit::{Preedit, PreeditSegment, PreeditStyle};
-pub use row::Row;
+pub use row::{MarkerPosition, Row, RowMarker};
 pub use tone::{MarkerStyle, Tone};
 
 #[derive(Debug, Clone, Default, PartialEq)]

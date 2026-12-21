@@ -26,6 +26,15 @@
 
 影片示範了逸碼在 macOS 上用本機整句模型輸入長句。
 
+<details>
+<summary>▶ 觀看功能示範影片（點擊展開）</summary>
+
+<video src="https://raw.githubusercontent.com/Peng52050/YiIME/main/Demo/YiIME-intro.mp4" controls preload="metadata" width="100%" poster="https://raw.githubusercontent.com/Peng52050/YiIME/main/assets/icon/yiime-mark.svg">
+  Your browser does not support embedded video. <a href="https://raw.githubusercontent.com/Peng52050/YiIME/main/Demo/YiIME-intro.mp4">Download to watch</a>.
+</video>
+
+</details>
+
 ## 特色
 
 - **端側整句模型**：兩款模型全程離線執行，可在設定的「實驗功能」裡下載。知意由[知意輸入法](https://github.com/dd1000001000/zhiyi_ime)的作者訓練並授權，結合游標前的文字挑選首選；含章·通變由逸碼自己訓練，依拼音直接生成整句。見[整句、簡拼與糾錯](https://github.com/Peng52050/YiIME/blob/main/docs/user/input/sentence.md)。

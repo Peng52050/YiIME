@@ -2,7 +2,7 @@
 //! GDI 画法也用同一个类型。
 
 use yiime_core::{Candidate, CandidateKind};
-use yiime_render::{MarkerStyle, Row, Tone};
+use yiime_render::{MarkerPosition, Row, RowMarker, Tone};
 
 const RERANKED_TAG: char = '\x1f';
 
@@ -34,25 +34,25 @@ pub(crate) fn from_candidate(
     reranked: bool,
 ) -> Row {
     let mut annotation = Vec::new();
-    let marker = marker.trim();
-    if !marker.is_empty() && matches!(marker_position, "comment" | "superscript" | "subscript") {
+    let marker_text = marker.trim();
+    let row_marker = (!marker_text.is_empty()).then(|| {
         let scale_pct = (marker_scale * 100.0).round().clamp(40.0, 100.0) as u8;
         let opacity_pct = (marker_opacity * 100.0).round().clamp(20.0, 100.0) as u8;
-        let script = match marker_position {
-            "superscript" => 1,
-            "subscript" => -1,
-            _ => 0,
+        let position = match marker_position {
+            "prefix" => MarkerPosition::Prefix,
+            "suffix" => MarkerPosition::Suffix,
+            "superscript" => MarkerPosition::Superscript,
+            "subscript" => MarkerPosition::Subscript,
+            _ => MarkerPosition::Comment,
         };
-        annotation.push((
-            format!("{marker} "),
-            Tone::Marker(MarkerStyle {
-                scale_pct,
-                opacity_pct,
-                script,
-            }),
-        ));
-    }
-    let comment_prefix_len = annotation.len();
+        RowMarker {
+            text: marker_text.to_owned(),
+            position,
+            scale_pct,
+            opacity_pct,
+        }
+    });
+    let comment_prefix_len = 0;
     let code = candidate
         .aux_code
         .as_ref()
@@ -111,20 +111,14 @@ pub(crate) fn from_candidate(
         let badge = if needs_space { "✦ " } else { "✦" };
         annotation.insert(comment_prefix_len, (badge.to_owned(), Tone::Faint));
     }
-    let text = if marker.is_empty()
-        || matches!(marker_position, "comment" | "superscript" | "subscript")
-    {
-        candidate.text.clone()
-    } else if marker_position == "prefix" {
-        format!("{marker} {}", candidate.text)
-    } else {
-        format!("{} {marker}", candidate.text)
-    };
+    // 来源标记走独立 `Row.marker` 单一真源，绝不再拼进 `text`、`code` 或 `annotation`。
+    let text = candidate.text.clone();
     Row {
         index: yiime_platform::slot_label(position),
         text,
         diff: Vec::new(),
         code,
+        marker: row_marker,
         annotation,
         cloud: candidate.kind == CandidateKind::Cloud,
     }
@@ -297,7 +291,17 @@ mod tests {
             0.8,
             false,
         );
-        assert_eq!(suffix.text, "开发 ★");
+        assert_eq!(suffix.text, "开发");
+        assert!(suffix.code.is_none());
+        assert_eq!(
+            suffix.marker,
+            Some(RowMarker {
+                text: "★".to_owned(),
+                position: MarkerPosition::Suffix,
+                scale_pct: 65,
+                opacity_pct: 80,
+            })
+        );
 
         let prefix = from_candidate(
             0,
@@ -311,7 +315,17 @@ mod tests {
             0.8,
             false,
         );
-        assert_eq!(prefix.text, "◈ 开发");
+        assert_eq!(prefix.text, "开发");
+        assert!(prefix.code.is_none());
+        assert_eq!(
+            prefix.marker,
+            Some(RowMarker {
+                text: "◈".to_owned(),
+                position: MarkerPosition::Prefix,
+                scale_pct: 65,
+                opacity_pct: 80,
+            })
+        );
 
         let comment = from_candidate(
             0,
@@ -326,16 +340,21 @@ mod tests {
             false,
         );
         assert_eq!(comment.text, "开发");
+        assert!(comment.code.is_none());
         assert_eq!(
-            comment.annotation[0],
-            (
-                "[造] ".to_owned(),
-                Tone::Marker(MarkerStyle {
-                    scale_pct: 65,
-                    opacity_pct: 80,
-                    script: 0,
-                })
-            )
+            comment.marker,
+            Some(RowMarker {
+                text: "[造]".to_owned(),
+                position: MarkerPosition::Comment,
+                scale_pct: 65,
+                opacity_pct: 80,
+            })
+        );
+        assert!(
+            !comment
+                .annotation
+                .iter()
+                .any(|(_, tone)| matches!(tone, Tone::Marker(_)))
         );
 
         let sup = from_candidate(
@@ -350,16 +369,16 @@ mod tests {
             0.75,
             false,
         );
+        assert_eq!(sup.text, "开发");
+        assert!(sup.code.is_none());
         assert_eq!(
-            sup.annotation[0],
-            (
-                "★ ".to_owned(),
-                Tone::Marker(MarkerStyle {
-                    scale_pct: 60,
-                    opacity_pct: 75,
-                    script: 1,
-                })
-            )
+            sup.marker,
+            Some(RowMarker {
+                text: "★".to_owned(),
+                position: MarkerPosition::Superscript,
+                scale_pct: 60,
+                opacity_pct: 75,
+            })
         );
     }
 
@@ -387,19 +406,16 @@ mod tests {
             true,
         );
         assert_eq!(
-            on_gloss.annotation[0],
-            (
-                "[造] ".to_owned(),
-                Tone::Marker(MarkerStyle {
-                    scale_pct: 65,
-                    opacity_pct: 80,
-                    script: 0,
-                })
-            )
+            on_gloss.marker,
+            Some(RowMarker {
+                text: "[造]".to_owned(),
+                position: MarkerPosition::Comment,
+                scale_pct: 65,
+                opacity_pct: 80,
+            })
         );
-        assert_eq!(on_gloss.annotation[1], ("✦".to_owned(), Tone::Faint));
-        assert_eq!(on_gloss.annotation[2], (" · ".to_owned(), Tone::Separator));
-        assert_eq!(on_gloss.annotation[3], ("v. ".to_owned(), Tone::Pos));
+        assert_eq!(on_gloss.annotation[0], ("✦ ".to_owned(), Tone::Faint));
+        assert_eq!(on_gloss.annotation[1], ("v. ".to_owned(), Tone::Pos));
 
         let on_plain_gloss = from_candidate(
             0,

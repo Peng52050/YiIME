@@ -49,7 +49,7 @@ type = ""
 #   "cn_dicts/others/mixed.dict.yaml",
 # ]
 
-# 是否启用「独立主词库」：设为 true 时屏蔽系统内置 64 MB 通用大词库（general.ym），
+# 是否启用「独立主词库」：设为 true 时屏蔽系统内置 64 MB 通用大词库（general.yi），
 # 仅使用本方案自带词库 + 个人自造词（彻底消除低频陌生词干扰与额外内存开销）。
 independent_dict = false
 

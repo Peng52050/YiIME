@@ -93,6 +93,7 @@ pub fn annotated(index: usize, text: &str, annotation: &[(&str, Tone)], cloud: b
             .collect(),
         cloud,
         code: None,
+        marker: None,
     }
 }
 

@@ -4,6 +4,26 @@ use std::ops::Range;
 
 use super::tone::Tone;
 
+/// 来源标记相对候选正文的锚点位置。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MarkerPosition {
+    Prefix,
+    Suffix,
+    Comment,
+    Superscript,
+    Subscript,
+}
+
+/// 候选词来源标记（单一真源）：不污染正文 `text`、辅码 `code` 或译文列 `annotation`，
+/// 由公共渲染层围绕正文按锚点一次性绘制。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RowMarker {
+    pub text: String,
+    pub position: MarkerPosition,
+    pub scale_pct: u8,
+    pub opacity_pct: u8,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Row {
     /// 显示用序号文本，如 `1`。
@@ -17,6 +37,9 @@ pub struct Row {
 
     /// 紧跟在候选词后面的辅码，如 `[kf]`：码是词本身的属性，不进右侧的 annotation 列。
     pub code: Option<String>,
+
+    /// 候选来源标记（仅渲染一次，横排、竖排、矩阵统一处理）。
+    pub marker: Option<RowMarker>,
 
     /// 右侧 annotation，按顺序绘制；没有译文时为空。
     pub annotation: Vec<(String, Tone)>,
@@ -33,6 +56,7 @@ impl Row {
             text: text.into(),
             diff: Vec::new(),
             code: None,
+            marker: None,
             annotation: Vec::new(),
             cloud: false,
         }

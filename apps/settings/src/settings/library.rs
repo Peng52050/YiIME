@@ -155,41 +155,35 @@ impl Settings {
             .find(|s| s.id == id)
             .map(|s| s.label.clone())
             .unwrap_or_else(|| id.clone());
-        let local_schemes = dirs.root().join("schemes");
-        match yiime_platform::scheme_dict_cache::rime_tree::compile_scheme_rime_bundle_in(
-            &local_schemes,
-            &dir,
-            &build_dir,
-            ovr_dir,
-            &id,
-        ) {
-            Ok(stats) => {
-                let _ = yiime_platform::deploy::send_reload_binaries();
-                self.dirty_deploy =
-                    yiime_platform::deploy::check_dirty_for(&dirs, &self.config).dirty_items;
-                self.refresh_scheme_dict_plan();
-                self.library = Library::scan_for(&self.config);
-                self.notice = Some((
-                    "scheme_dict_mgr",
-                    tr_args(
-                        "dictionaries.scheme_dicts_saved",
-                        &[
-                            ("name", &scheme_name),
-                            ("lexicon", &stats.lexicon_entries),
-                            ("shortcodes", &stats.shortcodes_entries),
-                            ("semicolons", &stats.semicolon_entries),
-                            ("aux", &stats.aux_entries),
-                        ],
-                    ),
-                ));
-            }
-            Err(err) => {
-                self.notice = Some((
-                    "scheme_dict_mgr",
-                    tr_args("dictionaries.scheme_dicts_failed", &[("error", &err)]),
-                ));
-            }
+        if self.scheme_bundle_rx.is_some() {
+            return;
         }
+        let local_schemes = dirs.root().join("schemes");
+        let ovr_dir_owned = ovr_dir.map(std::path::Path::to_path_buf);
+        let config = self.config.clone();
+        let waker = self.waker.clone();
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.scheme_bundle_rx = Some(rx);
+        self.notice = Some(("scheme_dict_mgr", "正在后台编译并部署方案词库…".to_owned()));
+        std::thread::spawn(move || {
+            let outcome = yiime_platform::scheme_dict_cache::rime_tree::compile_scheme_rime_bundle_in(
+                &local_schemes,
+                &dir,
+                &build_dir,
+                ovr_dir_owned.as_deref(),
+                &id,
+            )
+            .map(|stats| {
+                yiime_platform::deploy::send_reload_binaries_async();
+                let dirty = yiime_platform::deploy::check_dirty_for(&dirs, &config).dirty_items;
+                let scanned = Library::scan_for(&config);
+                (scheme_name, stats, dirty, scanned)
+            });
+            let _ = tx.send(outcome);
+            if let Some(waker) = waker {
+                waker.wake();
+            }
+        });
     }
 
     pub(super) fn reset_scheme_dicts_default(&mut self) {
@@ -243,34 +237,30 @@ impl Settings {
     }
 
     pub(super) fn deploy_all_binaries(&mut self) {
+        if self.deploy_rx.is_some() {
+            return;
+        }
         let Some(dirs) = crate::system::paths::user_dirs() else {
             self.notice = Some(("deploy", tr("common.no_data_dir").to_owned()));
             return;
         };
-        match yiime_platform::deploy::deploy_all(&dirs, &self.config) {
-            Ok(summary) => {
-                let _ = yiime_platform::deploy::send_reload_binaries();
-                self.dirty_deploy =
-                    yiime_platform::deploy::check_dirty_for(&dirs, &self.config).dirty_items;
-                self.refresh_scheme_dict_plan();
-                self.library = Library::scan_for(&self.config);
-                self.notice = Some((
-                    "deploy",
-                    tr_args(
-                        "common.deploy_done",
-                        &[
-                            ("schemes", &summary.compiled_schemes),
-                            ("symbols", &summary.compiled_symbols),
-                            ("tips", &summary.compiled_tips),
-                            ("entries", &summary.total_entries),
-                        ],
-                    ),
-                ));
+        let config = self.config.clone();
+        let waker = self.waker.clone();
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.deploy_rx = Some(rx);
+        self.notice = Some(("deploy", "正在后台编译并部署二进制资源…".to_owned()));
+        std::thread::spawn(move || {
+            let outcome = yiime_platform::deploy::deploy_all(&dirs, &config).map(|summary| {
+                yiime_platform::deploy::send_reload_binaries_async();
+                let dirty = yiime_platform::deploy::check_dirty_for(&dirs, &config).dirty_items;
+                let scanned = Library::scan_for(&config);
+                (summary, dirty, scanned)
+            });
+            let _ = tx.send(outcome);
+            if let Some(waker) = waker {
+                waker.wake();
             }
-            Err(err) => {
-                self.notice = Some(("deploy", tr_args("common.deploy_failed", &[("error", &err)])));
-            }
-        }
+        });
     }
 
     /// 导出系统/用户造词时默认带方案名称（与 `.dict.yaml` 兼容）。

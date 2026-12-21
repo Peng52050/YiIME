@@ -816,6 +816,11 @@ impl App for Settings {
                     {
                         self.notice = Some(("dicts_download", describe(&error)));
                     }
+                } else {
+                    self.notice = Some((
+                        "dicts_download",
+                        format!("清单中暂无可下载条目：{id}（请刷新清单或使用本地导入）"),
+                    ));
                 }
             }
             Message::DownloadMissingAssets => {
@@ -878,7 +883,28 @@ impl App for Settings {
             Message::DictShelf(shelf) => self.dict_shelf = shelf,
             Message::RemoveDownload(id) => {
                 if let Some(entry) = self.dict_index.entry(&id) {
-                    if entry.glossary_language().is_none() {
+                    if entry.kind == yiime_download::dicts::DictKind::Reverse {
+                        if dict_remove_armed.as_ref() != Some(&id) {
+                            self.dict_remove_armed = Some(id);
+                        } else {
+                            let stem = entry.id.strip_suffix("-reverse").unwrap_or(&entry.id);
+                            if let Some(dl) = crate::jobs::download::downloads_dir() {
+                                for ext in ["yirev", "ymrev"] {
+                                    let p = dl.join("reverse").join(format!("{stem}.{ext}"));
+                                    if p.is_file() {
+                                        if let Err(error) = std::fs::remove_file(&p) {
+                                            self.notice = Some((
+                                                "dicts_download",
+                                                tr_args("download.cant_remove", &[("error", &error)]),
+                                            ));
+                                        }
+                                    }
+                                }
+                            }
+                            self.reverse_pool.invalidate();
+                            self.notify_server_reload();
+                        }
+                    } else if entry.glossary_language().is_none() {
                         self.preview_dictionary_removal(
                             library::Kind::Dictionary,
                             &entry.stem(),
@@ -916,7 +942,13 @@ impl App for Settings {
             }
             Message::UseModel(id) => {
                 let entry = id.and_then(|id| self.model_index.entry(&id));
-                self.use_model(entry.as_ref());
+                if let Some(e) = &entry
+                    && e.engine == crate::jobs::model_index::Engine::StaticLm
+                {
+                    self.toggle_static_lm(true);
+                } else {
+                    self.use_model(entry.as_ref());
+                }
             }
             Message::ToggleDownloadSource => {
                 self.download_source_open = !self.download_source_open;
@@ -1277,6 +1309,20 @@ impl App for Settings {
                 {
                     self.armed = Some(action);
                     self.notice = None;
+                } else if matches!(action, Action::UnregisterPortable | Action::ExportLogs) {
+                    let config_path = self.path.clone();
+                    let waker = self.waker.clone();
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    self.action_rx = Some(rx);
+                    self.notice = Some((action.slot(), "正在后台执行…".to_owned()));
+                    std::thread::spawn(move || {
+                        if let Some(text) = action.run(&config_path) {
+                            let _ = tx.send((action.slot(), text));
+                        }
+                        if let Some(waker) = waker {
+                            waker.wake();
+                        }
+                    });
                 } else {
                     self.notice = action.run(&self.path).map(|text| (action.slot(), text));
                 }
@@ -1654,6 +1700,119 @@ impl App for Settings {
                 }
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
                     self.dirty_deploy_rx = None;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            }
+        }
+        if let Some(rx) = self.deploy_rx.as_ref() {
+            match rx.try_recv() {
+                Ok(Ok((summary, dirty, scanned))) => {
+                    self.deploy_rx = None;
+                    self.dirty_deploy = dirty;
+                    self.library = scanned;
+                    self.library_dirty = false;
+                    self.refresh_scheme_dict_plan();
+                    self.notice = Some((
+                        "deploy",
+                        tr_args(
+                            "common.deploy_done",
+                            &[
+                                ("schemes", &summary.compiled_schemes),
+                                ("symbols", &summary.compiled_symbols),
+                                ("tips", &summary.compiled_tips),
+                                ("entries", &summary.total_entries),
+                            ],
+                        ),
+                    ));
+                    changed = true;
+                }
+                Ok(Err(err)) => {
+                    self.deploy_rx = None;
+                    self.notice = Some(("deploy", tr_args("common.deploy_failed", &[("error", &err)])));
+                    changed = true;
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    self.deploy_rx = None;
+                    changed = true;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            }
+        }
+        if let Some(rx) = self.scheme_bundle_rx.as_ref() {
+            match rx.try_recv() {
+                Ok(Ok((scheme_name, stats, dirty, scanned))) => {
+                    self.scheme_bundle_rx = None;
+                    self.dirty_deploy = dirty;
+                    self.library = scanned;
+                    self.library_dirty = false;
+                    self.refresh_scheme_dict_plan();
+                    self.notice = Some((
+                        "scheme_dict_mgr",
+                        tr_args(
+                            "dictionaries.scheme_dicts_saved",
+                            &[
+                                ("name", &scheme_name),
+                                ("lexicon", &stats.lexicon_entries),
+                                ("shortcodes", &stats.shortcodes_entries),
+                                ("semicolons", &stats.semicolon_entries),
+                                ("aux", &stats.aux_entries),
+                            ],
+                        ),
+                    ));
+                    changed = true;
+                }
+                Ok(Err(err)) => {
+                    self.scheme_bundle_rx = None;
+                    self.notice = Some((
+                        "scheme_dict_mgr",
+                        tr_args("dictionaries.scheme_dicts_failed", &[("error", &err)]),
+                    ));
+                    changed = true;
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    self.scheme_bundle_rx = None;
+                    changed = true;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            }
+        }
+        if let Some(rx) = self.themes_rx.as_ref() {
+            match rx.try_recv() {
+                Ok(loaded) => {
+                    self.themes_rx = None;
+                    self.themes = loaded;
+                    self.themes_dirty = false;
+                    changed = true;
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    self.themes_rx = None;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            }
+        }
+        if let Some(rx) = self.library_rx.as_ref() {
+            match rx.try_recv() {
+                Ok(scanned) => {
+                    self.library_rx = None;
+                    self.library = scanned;
+                    self.library_dirty = false;
+                    changed = true;
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    self.library_rx = None;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            }
+        }
+        if let Some(rx) = self.action_rx.as_ref() {
+            match rx.try_recv() {
+                Ok((slot, text)) => {
+                    self.action_rx = None;
+                    self.notice = Some((slot, text));
+                    changed = true;
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    self.action_rx = None;
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => {}
             }

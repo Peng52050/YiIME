@@ -234,6 +234,27 @@ pub struct Settings {
     pub(super) octagram_dirty: bool,
     pub(super) advanced_dirty: bool,
     pub(super) dirty_deploy_rx: Option<std::sync::mpsc::Receiver<Vec<String>>>,
+    pub(super) deploy_rx: Option<
+        std::sync::mpsc::Receiver<
+            Result<(yiime_platform::deploy::DeploySummary, Vec<String>, Library), String>,
+        >,
+    >,
+    pub(super) scheme_bundle_rx: Option<
+        std::sync::mpsc::Receiver<
+            Result<
+                (
+                    String,
+                    yiime_platform::scheme_dict_cache::rime_tree::CompiledBundleStats,
+                    Vec<String>,
+                    Library,
+                ),
+                String,
+            >,
+        >,
+    >,
+    pub(super) themes_rx: Option<std::sync::mpsc::Receiver<ThemeLibrary>>,
+    pub(super) library_rx: Option<std::sync::mpsc::Receiver<Library>>,
+    pub(super) action_rx: Option<std::sync::mpsc::Receiver<(&'static str, String)>>,
 
     /// 仅记录实际被用户编辑过的输入框，切页时按需提交而非空转遍历全量 `FieldId::ALL`。
     pub(super) dirty_fields: std::collections::HashSet<FieldId>,
@@ -392,6 +413,11 @@ impl Settings {
             octagram_dirty: true,
             advanced_dirty: true,
             dirty_deploy_rx,
+            deploy_rx: None,
+            scheme_bundle_rx: None,
+            themes_rx: None,
+            library_rx: None,
+            action_rx: None,
             dirty_fields: std::collections::HashSet::new(),
         }
         .with_fields()
@@ -435,11 +461,9 @@ impl Settings {
         self.octagram_status = inspect_octagram(&self.config.model.octagram_dir);
     }
 
-    /// 通过 IPC 通知运行中的 `YiIMEServer` 立即热重载已编译二进制资源与词库/符号缓存。
+    /// 通过 IPC 异步通知运行中的 `YiIMEServer` 立即热重载已编译二进制资源与词库/符号缓存（不阻塞 UI 线程）。
     pub(super) fn notify_server_reload(&self) {
-        if let Err(error) = yiime_platform::deploy::send_reload_binaries() {
-            tracing::warn!(%error, "通知 YiIMEServer 热重载二进制资源失败");
-        }
+        yiime_platform::deploy::send_reload_binaries_async();
     }
 
     /// 新建一个挂在设置主窗口下的系统文件对话框。

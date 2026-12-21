@@ -43,9 +43,147 @@
       "file": "component-reverse-v1.0.0.yirev",
       "sha256": "d36b28d9cc1aa0ed8db3781c6910500952e5804e2611ef26d93a1bacc436dde3",
       "min_app": "1.0.0"
+    },
+    {
+      "id": "glossary-de",
+      "name": "德语释义表",
+      "kind": "glossary",
+      "language": "de",
+      "version": "1.0.0",
+      "tag": "qingjian-dicts-v1",
+      "bytes": 2516582,
+      "qj_format": 1,
+      "license": "GPL-3.0-or-later",
+      "description": "中文词的德语释义，显示在候选词右侧",
+      "author": {
+        "name": "Haoyu Xi",
+        "url": "https://github.com/qingjian-team/qingjian-dicts"
+      },
+      "official": true,
+      "min_app": "1.0.0"
+    },
+    {
+      "id": "glossary-es",
+      "name": "西班牙语释义表",
+      "kind": "glossary",
+      "language": "es",
+      "version": "1.0.0",
+      "tag": "qingjian-dicts-v1",
+      "bytes": 4823449,
+      "qj_format": 1,
+      "license": "GPL-3.0-or-later",
+      "description": "中文词的西班牙语释义，显示在候选词右侧",
+      "author": {
+        "name": "Tofuzhu",
+        "url": "https://github.com/qingjian-team/qingjian-dicts"
+      },
+      "official": true,
+      "min_app": "1.0.0"
+    },
+    {
+      "id": "glossary-ja",
+      "name": "日语释义表",
+      "kind": "glossary",
+      "language": "ja",
+      "version": "1.0.0",
+      "tag": "qingjian-dicts-v1",
+      "bytes": 8283750,
+      "qj_format": 1,
+      "license": "CC-BY-SA-4.0",
+      "description": "中文词的日语释义与假名，显示在候选词右侧",
+      "author": {
+        "name": "青简",
+        "url": "https://github.com/qingjian-team/qingjian-dicts"
+      },
+      "official": true,
+      "min_app": "1.0.0"
+    },
+    {
+      "id": "glossary-vi",
+      "name": "越南语释义表",
+      "kind": "glossary",
+      "language": "vi",
+      "version": "1.0.0",
+      "tag": "qingjian-dicts-v1",
+      "bytes": 2726297,
+      "qj_format": 1,
+      "license": "GPL-3.0-or-later",
+      "description": "中文词的越南语释义，显示在候选词右侧",
+      "author": {
+        "name": "Joelee",
+        "url": "https://github.com/qingjian-team/qingjian-dicts"
+      },
+      "official": true,
+      "min_app": "1.0.0"
+    },
+    {
+      "id": "medicine",
+      "name": "医学专业词库",
+      "kind": "extra",
+      "language": "zh",
+      "version": "1.0.0",
+      "tag": "qingjian-dicts-v1",
+      "bytes": 1258291,
+      "qj_format": 1,
+      "license": "CC-BY-SA-4.0",
+      "description": "同步自青简词库仓库（qingjian-dicts），自动转换为 .yi 格式",
+      "author": {
+        "name": "青简词库",
+        "url": "https://github.com/qingjian-team/qingjian-dicts"
+      },
+      "official": true,
+      "min_app": "1.0.0"
+    },
+    {
+      "id": "law",
+      "name": "法律专业词库",
+      "kind": "extra",
+      "language": "zh",
+      "version": "1.0.0",
+      "tag": "qingjian-dicts-v1",
+      "bytes": 943718,
+      "qj_format": 1,
+      "license": "CC-BY-SA-4.0",
+      "description": "同步自青简词库仓库（qingjian-dicts），自动转换为 .yi 格式",
+      "author": {
+        "name": "青简词库",
+        "url": "https://github.com/qingjian-team/qingjian-dicts"
+      },
+      "official": true,
+      "min_app": "1.0.0"
+    },
+    {
+      "id": "computer",
+      "name": "计算机与信息技术词库",
+      "kind": "extra",
+      "language": "zh",
+      "version": "1.0.0",
+      "tag": "qingjian-dicts-v1",
+      "bytes": 1572864,
+      "qj_format": 1,
+      "license": "CC-BY-SA-4.0",
+      "description": "同步自青简词库仓库（qingjian-dicts），自动转换为 .yi 格式",
+      "author": {
+        "name": "青简词库",
+        "url": "https://github.com/qingjian-team/qingjian-dicts"
+      },
+      "official": true,
+      "min_app": "1.0.0"
     }
   ],
   "upstream_sources": [
+    {
+      "id": "qingjian-dicts",
+      "name": "青简词库仓库（.qjz 自动流式转换 .yi）",
+      "language": "zh",
+      "version": "latest",
+      "license": "CC-BY-SA-4.0 / GPL-3.0-or-later",
+      "source_repo": "https://github.com/qingjian-team/qingjian-dicts",
+      "external_urls": [
+        "https://raw.githubusercontent.com/qingjian-team/qingjian-dicts/main/index.json"
+      ],
+      "notes": "通过 scripts/sync_qingjian_dicts.py 与 .github/workflows/sync-qingjian-dicts.yml 自动流式转换魔数为 YIMA\\0\\0\\0\\0。"
+    },
     {
       "id": "zhiyi-pinyin-hant",
       "name": "繁體拼音词库源包（来自知意输入法 v1.9.0，需转 .yi）",

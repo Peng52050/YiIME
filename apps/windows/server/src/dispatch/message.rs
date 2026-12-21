@@ -13,10 +13,8 @@ use super::session::SessionInfo;
 
 impl Router {
     pub(super) fn dispatch(&mut self, message: ClientMessage) -> Option<ServerMessage> {
-        if matches!(
-            message,
-            ClientMessage::Key { .. } | ClientMessage::OpenSession { .. }
-        ) {
+        // 仅真实击键重置 120s 空闲裁剪计时器，防止后台空会话 OpenSession 握手打断工作集回收。
+        if matches!(message, ClientMessage::Key { .. }) {
             self.last_activity = Instant::now();
             self.idle_trimmed = false;
         }

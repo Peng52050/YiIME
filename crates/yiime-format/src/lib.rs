@@ -18,6 +18,7 @@ mod layout;
 mod migration;
 mod paths;
 pub mod qjz;
+pub use qjz as yiz;
 mod view;
 
 pub use error::FormatError;
@@ -49,6 +50,12 @@ pub const PREV_DICT_EXTENSION: &str = "ym";
 /// 统一二进制词库 / 方案缓存扩展名（YiIME 新标准 `.yi`）。
 pub const DICT_EXTENSION: &str = "yi";
 
+/// 统一压缩分发词库扩展名（Gzip 压缩 `.yi`，下载/导入时校验并解包为 `.yi`）。
+pub const COMPRESSED_DICT_EXTENSION: &str = "yiz";
+
+/// 历史兼容压缩词库扩展名（青简 `.qjz`）。
+pub const LEGACY_COMPRESSED_DICT_EXTENSION: &str = "qjz";
+
 /// 统一二进制语言模型扩展名（YiIME 新标准 `.yim`）。
 pub const MODEL_EXTENSION: &str = "yim";
 
@@ -79,6 +86,12 @@ pub fn is_dict_ext(ext: &str) -> bool {
     ext.eq_ignore_ascii_case(DICT_EXTENSION)
         || ext.eq_ignore_ascii_case(PREV_DICT_EXTENSION)
         || ext.eq_ignore_ascii_case(EXTENSION)
+}
+
+/// 判断扩展名是否为压缩分发词库（`.yiz` 或历史兼容 `.qjz`）。
+pub fn is_compressed_dict_ext(ext: &str) -> bool {
+    ext.eq_ignore_ascii_case(COMPRESSED_DICT_EXTENSION)
+        || ext.eq_ignore_ascii_case(LEGACY_COMPRESSED_DICT_EXTENSION)
 }
 
 /// 判断扩展名是否为语言模型容器（`.yim`、旧版 `.ymm` 或青简 `.qjm`）。

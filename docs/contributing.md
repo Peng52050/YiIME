@@ -65,7 +65,8 @@
 
 ## 版本号
 
-- `crates/*` 用 `version.workspace = true`；**`apps/*` 各壳是独立发布的产品，写死自己的 `version`**（Windows 读 `server/Cargo.toml`）。
+- **默认末尾递增（patch 位 `+1`）**：后续版本迭代如用户未特别注明，一律按末尾数字递增（例如 `1.1.0` → `1.1.1` → `1.1.2`），不擅自跃升次版本号或主版本号；仅在用户明确指定时才调整前两位。
+- `crates/*` 与 `apps/*` 统一继承根 `Cargo.toml` 的 `version.workspace = true`（改动后执行 `cargo update --workspace --offline` 同步 `Cargo.lock`）。
 - 发版之间带 `-dev`（两端都是 `0.1.3-dev`），打包脚本再接 git 短哈希成 `0.1.3-dev-1a2b3c4`（脏加 `+`，Cargo.toml 里只写 `-dev`）。
 - 发版提交去掉 `-dev` 打标签 `v<版本>`（三个平台共用一个 Release；单平台补丁用 `macos-v` / `windows-v` / `linux-v<版本>`），标签后再改成下一个 `-dev`；带 `-dev` 的标签 CI 拒绝；pkg / Inno 只认数字点号。
 

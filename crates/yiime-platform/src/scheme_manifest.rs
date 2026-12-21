@@ -68,7 +68,7 @@ pub struct ManifestScheme {
     #[serde(default)]
     pub disabled_dicts: Vec<String>,
 
-    /// 独立主词库模式：设为 true 时屏蔽系统内置 64 MB 通用大词库（general.ym）。
+    /// 独立主词库模式：设为 true 时屏蔽系统内置 64 MB 通用大词库（general.yi）。
     #[serde(default)]
     pub independent_dict: bool,
 

@@ -82,7 +82,10 @@ pub struct GeneralConfig {
     /// 横排时上 / 下键把单行展开成多行矩阵（左 / 右键改为移动候选高亮，Esc 第一下先收回）。缺省关：横排下的按键与以前一样。
     pub horizontal_grid: bool,
 
-    /// 横排时翻页键（主翻页键、额外翻页键、PageUp / PageDown、Tab）也把单行展开成矩阵，与 `↓` 展开同一套。
+    /// 竖排时光标在编码末尾按 `→` 直接展开多行矩阵（未展开时 `←` 保留修改拼音光标；展开后首格 `←` / 第 1 行 `↑` / `Esc` 收起回竖排）。
+    pub vertical_grid: bool,
+
+    /// 横竖排时翻页键（主翻页键、额外翻页键、PageUp / PageDown、Tab）也展开成多行矩阵。
     /// 缺省关：翻页键照旧整页翻（#805）。
     pub grid_page_keys: bool,
 
@@ -368,6 +371,10 @@ pub struct GeneralConfig {
     /// 学习输入习惯：按选择调整候选顺序、记新词与敲错纠正。关掉后不再记，已学的仍参与排序。
     pub learning: bool,
 
+    /// 系统词库自动调频排序：关闭后不再按历史词频/选词记录重排系统候选（仍保留手动造词、删词与手动置顶）。
+    #[serde(default = "default_auto_frequency")]
+    pub auto_frequency: bool,
+
     /// 把系统的文本替换（macOS「键盘 → 文本替换」）并进自定义短语：输入码敲全后短语排在候选前面，同权重时排在用户自己的短语之后。只有 macOS 用。
     pub system_text_replacements: bool,
 
@@ -377,6 +384,10 @@ pub struct GeneralConfig {
 
 /// 界面语言跟随系统的配置写法。
 pub const UI_LANGUAGE_SYSTEM: &str = "system";
+
+fn default_auto_frequency() -> bool {
+    true
+}
 
 /// 配置里没写界面语言时用的语言。
 pub const UI_LANGUAGE_DEFAULT: &str = "zh-Hans";
@@ -398,6 +409,7 @@ impl Default for GeneralConfig {
             v_mode_clipboard_cb: false,
             layout: LayoutMode::default(),
             horizontal_grid: false,
+            vertical_grid: false,
             grid_page_keys: false,
             vertical_reverse_above: false,
             renderer: CandidateRenderer::default(),
@@ -482,6 +494,7 @@ impl Default for GeneralConfig {
             log_level: LogLevel::default(),
             input_log: false,
             learning: true,
+            auto_frequency: true,
             system_text_replacements: true,
             menubar_indicator: true,
         }

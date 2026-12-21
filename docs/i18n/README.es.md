@@ -26,6 +26,15 @@ YiIME es un método de entrada pinyin inteligente, de código abierto y multipla
 
 El vídeo muestra YiIME escribiendo frases largas con un modelo de frases local en macOS.
 
+<details>
+<summary>▶ Ver demostración de funciones (clic para expandir)</summary>
+
+<video src="https://raw.githubusercontent.com/Peng52050/YiIME/main/Demo/YiIME-intro.mp4" controls preload="metadata" width="100%" poster="https://raw.githubusercontent.com/Peng52050/YiIME/main/assets/icon/yiime-mark.svg">
+  Your browser does not support embedded video. <a href="https://raw.githubusercontent.com/Peng52050/YiIME/main/Demo/YiIME-intro.mp4">Download to watch</a>.
+</video>
+
+</details>
+
 ## Lo más destacado
 
 - **Modelos de frases en el dispositivo**: dos modelos que funcionan totalmente sin conexión y se descargan en «Experimental» de los ajustes. Zhiyi, entrenado y cedido bajo licencia por el autor de [Zhiyi IME](https://github.com/dd1000001000/zhiyi_ime), lee el texto anterior al cursor para elegir el primer candidato; Hanzhang Tongbian, entrenado por YiIME, genera frases enteras directamente a partir del pinyin. Consulta [Frases, abreviaturas y corrección](https://github.com/Peng52050/YiIME/blob/main/docs/user/input/sentence.md).

@@ -144,20 +144,7 @@ impl RenderData {
                     frame.marker_opacity,
                     reranked,
                 );
-                let mut diff = frame.differs.get(i).cloned().unwrap_or_default();
-                let prefix_shift = if !marker.trim().is_empty() && frame.marker_position == "prefix"
-                {
-                    marker.trim().len() + 1
-                } else {
-                    0
-                };
-                if prefix_shift > 0 {
-                    for range in &mut diff {
-                        range.start += prefix_shift;
-                        range.end += prefix_shift;
-                    }
-                }
-                row.diff = diff;
+                row.diff = frame.differs.get(i).cloned().unwrap_or_default();
                 if grid {
                     let labelled =
                         Some(i / frame.columns) == highlight_row && !candidate.text.is_empty();
@@ -180,16 +167,7 @@ impl RenderData {
         self.phrase_aux_index = frame
             .phrase_aux_index
             .filter(|_| frame.windows_candidate_window_visible());
-        self.phrase_aux_prefix_scalars = if frame.marker_position == "prefix" {
-            frame
-                .markers
-                .get(frame.highlight)
-                .map(|raw| row::decode_marker(raw).0.trim())
-                .filter(|marker| !marker.is_empty())
-                .map_or(0, |marker| marker.chars().count() + 1)
-        } else {
-            0
-        };
+        self.phrase_aux_prefix_scalars = 0;
         self.footer = (frame.windows_candidate_chrome() && frame.page_count > 1)
             .then(|| format!("{}/{}", frame.page + 1, frame.page_count));
         self.pages_around = if frame.windows_candidate_chrome() {

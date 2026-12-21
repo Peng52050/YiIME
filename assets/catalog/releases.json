@@ -2,6 +2,40 @@
   "schema_version": 1,
   "releases": [
     {
+      "version": "1.1.0",
+      "channel": "stable",
+      "published_at": "2026-12-21T12:00:00Z",
+      "notes": [
+        "修复 yiime-settings 测试基线与资源路径一致性；统一便携模式下载与缺失资产检测路径",
+        "模型仓库入口与就地管控升级：知意模型仓库/魔搭离线包直达入口，静态模型卡片开关",
+        "系统词库自动调频排序开关 auto_frequency（默认 true）与「全局个人词库」更名",
+        ".yiz 压缩分发词库与三层校验（Gzip CRC32 + SHA-256 + 容器魔数归一）",
+        "sync-qingjian-dicts.yml 补齐 --latest=false 防污染 /releases/latest"
+      ],
+      "assets": [
+        {
+          "platform": "windows",
+          "arch": "x86_64",
+          "variant": "portable-lite",
+          "tag": "v1.1.0",
+          "name": "YiIME-1.1.0-windows-x86_64-portable-lite.zip",
+          "note": "精简版：不含离线语言模型与大通用词库，适合形码方案",
+          "bytes": 33631306,
+          "sha256": "c740ed2d03d5b252e3fe6ce6eb64459cccbe33b8a26065e92011fc4d1dd2d72a"
+        },
+        {
+          "platform": "windows",
+          "arch": "x86_64",
+          "variant": "portable",
+          "tag": "v1.1.0",
+          "name": "YiIME-1.1.0-windows-x86_64-portable.zip",
+          "note": "全量版：包含离线语言模型与大词库，适合拼音类方案",
+          "bytes": 111806078,
+          "sha256": "5f96a14a7cc69c740f8c3e62da8e3e0bc1adc045a2b7c50097ad47613c518c3b"
+        }
+      ]
+    },
+    {
       "version": "1.0.1",
       "channel": "stable",
       "published_at": "2026-12-20T15:03:35Z",

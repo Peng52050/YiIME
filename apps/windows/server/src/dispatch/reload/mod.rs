@@ -380,6 +380,7 @@ impl Router {
         self.reload_schemes(config);
         self.engine.set_traditional(config.general.traditional());
         self.engine.set_learning(config.general.learning);
+        self.engine.set_auto_frequency(config.general.auto_frequency);
         self.engine
             .set_auto_phrase(config.auto_phrase.enabled, config.auto_phrase.max_chars);
         self.engine.set_mode_keys(config.shortcut.mode);
@@ -547,8 +548,9 @@ impl Router {
         {
             reload.applied_static_lm = next_static_lm.to_owned();
             reload.applied_octagram_dir = next_octagram_dir.to_owned();
-            let lm_files = assembly::LanguageModelFiles::find(&reload.root.join("data/generated"));
             let user_models = reload.dirs.user.as_ref().map(|u| u.models());
+            let lm_files = assembly::LanguageModelFiles::find(&reload.root.join("data/generated"))
+                .or_else(|| user_models.as_deref().and_then(assembly::LanguageModelFiles::find));
             let oct_dir =
                 assembly::resolve_octagram_dir(next_octagram_dir, user_models.as_deref());
             assembly::install_language_models(

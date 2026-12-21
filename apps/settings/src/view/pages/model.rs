@@ -6,7 +6,7 @@ use std::time::SystemTime;
 use bamboo_slip::taffy::{FlexDirection, FlexWrap, NodeId, Style};
 use bamboo_slip::{
     Button, DownloadRow, DownloadState, FieldValue, Look, RenderError, SettingRow, Stepper, Ui,
-    Visual, fields, group, paragraph, section_title, toolbar,
+    Visual, fields, group, paragraph, section_title,
 };
 use yiime_download::{IndexState, Item, Status};
 #[cfg(feature = "yima-micro")]
@@ -80,13 +80,38 @@ pub fn model(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
         "model-zhiyi-repo",
         Message::Run(crate::system::action::Action::OpenZhiyiReleases),
     )?;
+    let zhiyi_models = Button::new("知意模型仓库").build(
+        ui,
+        theme,
+        "model-zhiyi-models-repo",
+        Message::Run(crate::system::action::Action::OpenZhiyiModelsRepo),
+    )?;
+    let zhiyi_modelscope = Button::new("知意魔搭离线包").build(
+        ui,
+        theme,
+        "model-zhiyi-modelscope",
+        Message::Run(crate::system::action::Action::OpenZhiyiModelScope),
+    )?;
     let network = Button::new(tr("cloud.network_btn")).build(
         ui,
         theme,
         "model-open-download-source",
         Message::Page(PageId::Cloud),
     )?;
-    out.push(toolbar(ui, theme, &[note, refresh, yiime_repo, zhiyi_repo, network])?);
+    let buttons = ui.scene().node(
+        Style {
+            flex_direction: FlexDirection::Row,
+            flex_wrap: FlexWrap::Wrap,
+            gap: page.gap(8.0),
+            ..Style::default()
+        },
+        Visual::Group,
+        &[refresh, yiime_repo, zhiyi_models, zhiyi_modelscope, zhiyi_repo, network],
+    )?;
+    if !text.is_empty() {
+        out.push(note);
+    }
+    out.push(buttons);
     out.extend(crate::view::pages::dictionaries::dual_source_diff_bar(ui, page)?);
     out.push(offline_import_card(ui, page)?);
 
@@ -399,13 +424,13 @@ fn card(ui: &mut Ui<Message>, page: &Page, entry: &ModelEntry) -> Result<Vec<Nod
     let item = Item::Model(entry.id.clone());
     let status = DownloadStatus::of(page, &item);
     let installed = entry.installed();
-    let switch = if installed && entry.engine != Engine::StaticLm {
-        Some(switch(page, on).build(
-            ui,
-            theme,
-            ("use", id),
-            Message::UseModel((!on).then(|| entry.id.clone())),
-        )?)
+    let switch = if installed {
+        let msg = if entry.engine == Engine::StaticLm {
+            Message::set("model", "static_lm", if on { "off" } else { "auto" })
+        } else {
+            Message::UseModel((!on).then(|| entry.id.clone()))
+        };
+        Some(switch(page, on).build(ui, theme, ("use", id), msg)?)
     } else {
         None
     };

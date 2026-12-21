@@ -73,6 +73,7 @@ pub fn unpack(source: &Path, target: &Path, expected: Kind) -> Result<Metadata, 
 }
 
 fn unpack_to(source: &Path, part: &Path, expected: Kind) -> Result<Metadata, FormatError> {
+    use std::io::{Seek, SeekFrom};
     let compressed = std::fs::metadata(source)?.len();
     let limit = unpack_limit(compressed);
     let decoder = GzDecoder::new(BufReader::new(File::open(source)?));
@@ -82,6 +83,23 @@ fn unpack_to(source: &Path, part: &Path, expected: Kind) -> Result<Metadata, For
     drop(output);
     if written > limit {
         return Err(FormatError::TooLarge);
+    }
+    // `.qjz` 解出后若带旧魔数（`QINGJIAN` / `YIM\0`），直接原地归一为 `YIMA\0\0\0\0`，
+    // 保证无论直写 `.yi`/`.yim`/`.yirev` 还是 `.qj` 都完成格式归一。
+    if written >= crate::Header::SIZE as u64 {
+        let mut file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(part)?;
+        let mut magic = [0u8; 8];
+        if file.read_exact(&mut magic).is_ok()
+            && crate::is_valid_magic(&magic)
+            && magic != crate::MAGIC
+        {
+            file.seek(SeekFrom::Start(0))?;
+            file.write_all(&crate::MAGIC)?;
+            file.flush()?;
+        }
     }
     // 校验完就放掉映射：Windows 上映射着的文件不能改名
     Ok(Container::open(part, expected)?.metadata().clone())

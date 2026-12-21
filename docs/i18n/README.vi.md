@@ -26,6 +26,15 @@ YiIME là bộ gõ pinyin thông minh, mã nguồn mở và đa nền tảng. Gh
 
 Video minh họa YiIME gõ câu dài bằng mô hình ghép câu cục bộ trên macOS.
 
+<details>
+<summary>▶ Xem video giới thiệu tính năng (nhấn để mở rộng)</summary>
+
+<video src="https://raw.githubusercontent.com/Peng52050/YiIME/main/Demo/YiIME-intro.mp4" controls preload="metadata" width="100%" poster="https://raw.githubusercontent.com/Peng52050/YiIME/main/assets/icon/yiime-mark.svg">
+  Your browser does not support embedded video. <a href="https://raw.githubusercontent.com/Peng52050/YiIME/main/Demo/YiIME-intro.mp4">Download to watch</a>.
+</video>
+
+</details>
+
 ## Điểm nổi bật
 
 - **Mô hình ghép câu trên thiết bị**: hai mô hình chạy hoàn toàn ngoại tuyến, tải về trong mục «Thử nghiệm» của phần cài đặt. Zhiyi do tác giả của [Zhiyi IME](https://github.com/dd1000001000/zhiyi_ime) huấn luyện và cấp phép, đọc phần chữ trước con trỏ để chọn từ gợi ý đầu tiên; Hanzhang Tongbian do YiIME tự huấn luyện, tạo cả câu trực tiếp từ pinyin. Xem [Ghép câu, viết tắt và sửa lỗi](https://github.com/Peng52050/YiIME/blob/main/docs/user/input/sentence.md).

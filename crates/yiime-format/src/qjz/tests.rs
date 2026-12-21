@@ -55,6 +55,60 @@ fn round_trips_and_reports_kind_and_metadata() {
 }
 
 #[test]
+fn yiz_round_trip_and_checksum_rejection() {
+    let dir = TempDir::new("yiz-crc");
+    let yi = dir.0.join("sample.yi");
+    let metadata = write_qj(&yi, Kind::Dictionary, "逸输入法测试词库");
+    let yiz = dir.0.join("sample.yiz");
+    crate::yiz::compress(&yi, &yiz).unwrap();
+    assert!(crate::yiz::is_qjz(&yiz));
+    assert!(crate::is_compressed_dict_ext("yiz"));
+    assert!(crate::is_compressed_dict_ext("qjz"));
+    assert!(!crate::is_compressed_dict_ext("yi"));
+
+    let out = dir.0.join("restored.yi");
+    assert_eq!(crate::yiz::unpack(&yiz, &out, Kind::Dictionary).unwrap(), metadata);
+    let restored_bytes = std::fs::read(&out).unwrap();
+    assert_eq!(&restored_bytes[..8], &crate::MAGIC);
+
+    // 篡改 .yiz 尾部 CRC32 / 载荷字节：解压必须失败且保留既有目标文件
+    let mut corrupted = std::fs::read(&yiz).unwrap();
+    let mid = corrupted.len() / 2;
+    corrupted[mid] ^= 0x5A;
+    let bad_yiz = dir.0.join("corrupted.yiz");
+    std::fs::write(&bad_yiz, &corrupted).unwrap();
+    let kept = dir.0.join("kept.yi");
+    std::fs::write(&kept, b"untouched").unwrap();
+    assert!(crate::yiz::unpack(&bad_yiz, &kept, Kind::Dictionary).is_err());
+    assert_eq!(std::fs::read(&kept).unwrap(), b"untouched");
+}
+
+#[test]
+fn normalizes_legacy_qingjian_magic_to_yima_on_unpack() {
+    use std::io::{Seek, SeekFrom};
+    let dir = TempDir::new("legacy-magic");
+    let qj = dir.0.join("medicine.qj");
+    let metadata = write_qj(&qj, Kind::Dictionary, "青简领域词库·医学");
+    {
+        let mut f = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&qj)
+            .unwrap();
+        f.seek(SeekFrom::Start(0)).unwrap();
+        f.write_all(b"QINGJIAN").unwrap();
+    }
+    let qjz = dir.0.join("medicine.qjz");
+    compress(&qj, &qjz).unwrap();
+
+    let target = dir.0.join("medicine.yi");
+    let unpacked = unpack(&qjz, &target, Kind::Dictionary).unwrap();
+    assert_eq!(unpacked, metadata);
+    let bytes = std::fs::read(&target).unwrap();
+    assert_eq!(&bytes[..8], &crate::MAGIC);
+}
+
+#[test]
 fn wrong_kind_keeps_old_target() {
     let dir = TempDir::new("wrong-kind");
     let qj = dir.0.join("glossary-ja.qj");

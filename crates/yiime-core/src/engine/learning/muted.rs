@@ -15,6 +15,9 @@ pub(in crate::engine) struct MutedLearner {
 
     /// 用户关掉了学习（`[general] learning = false`）。
     disabled: bool,
+
+    /// 用户关掉了系统词库自动调频排序（`[general] auto_frequency = false`）。
+    ignore_reads: bool,
 }
 
 impl MutedLearner {
@@ -23,6 +26,7 @@ impl MutedLearner {
             inner,
             private: false,
             disabled: false,
+            ignore_reads: false,
         }
     }
 
@@ -33,6 +37,13 @@ impl MutedLearner {
     pub(in crate::engine) fn set_disabled(&mut self, disabled: bool) -> bool {
         let changed = self.disabled != disabled;
         self.disabled = disabled;
+        changed
+    }
+
+    pub(in crate::engine) fn set_auto_frequency(&mut self, enabled: bool) -> bool {
+        let next = !enabled;
+        let changed = self.ignore_reads != next;
+        self.ignore_reads = next;
         changed
     }
 
@@ -70,31 +81,39 @@ impl Learner for MutedLearner {
     }
 
     fn record(&mut self, candidate: &Candidate) {
-        if !self.muted() {
+        if !self.muted() && !self.ignore_reads {
             self.inner.record(candidate);
         }
     }
 
     fn weight(&self, text: &str) -> u32 {
-        self.inner.weight(text)
+        if self.ignore_reads {
+            0
+        } else {
+            self.inner.weight(text)
+        }
     }
 
     fn has_weights(&self) -> bool {
-        self.inner.has_weights()
+        !self.ignore_reads && self.inner.has_weights()
     }
 
     fn record_choice(&mut self, input: &str, reading: &str, text: &str) {
-        if !self.muted() {
+        if !self.muted() && !self.ignore_reads {
             self.inner.record_choice(input, reading, text);
         }
     }
 
     fn choice_weight(&self, input: &str, text: &str) -> u32 {
-        self.inner.choice_weight(input, text)
+        if self.ignore_reads {
+            0
+        } else {
+            self.inner.choice_weight(input, text)
+        }
     }
 
     fn has_choices_for(&self, input: &str) -> bool {
-        self.inner.has_choices_for(input)
+        !self.ignore_reads && self.inner.has_choices_for(input)
     }
 
     fn record_raw(&mut self, input: &str) {

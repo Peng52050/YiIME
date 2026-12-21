@@ -6,7 +6,7 @@ use bamboo_slip::taffy::{AlignSelf, Dimension, NodeId, Style};
 
 use super::layout_style;
 use super::{Builder, Context};
-use crate::frame::{Preedit, PreeditStyle, Tone};
+use crate::frame::{MarkerPosition, Preedit, PreeditStyle, Tone};
 use crate::renderer::cue::GlyphCue;
 use crate::theme::file::node::{BoxSpec, Direction, NodeKind, NodeSpec, ToneFilter};
 use bamboo_slip::RenderError;
@@ -59,29 +59,95 @@ impl Builder<'_> {
                         style: text_style,
                     },
                 };
-                let node = self.scene.node(style, visual, &[])?;
-                if bind.as_deref() == Some("text")
-                    && !text_style.wrap
-                    && !text_style.truncate
-                    && self.cue_glyph.is_none()
-                    && let Some(row) = ctx.row
-                    && let Some(target) = &self.cue_target
-                    && target.still_visible(row.index, content)
+                let node = if bind.as_deref() == Some("text")
+                    && let Some(marker) = ctx.row.and_then(|row| row.row.marker.as_ref())
                 {
-                    let edges = self.text.char_edges(content, &text_style);
-                    if let Some(&end) = edges.get(target.scalar + 1)
-                        && let Some(&start) = edges.get(target.scalar)
-                        && end > start
+                    let mut m_style = text_style.clone();
+                    let scale = f32::from(marker.scale_pct.clamp(40, 100)) / 100.0;
+                    let alpha = f32::from(marker.opacity_pct.clamp(20, 100)) / 100.0;
+                    m_style.color = Color::rgba(
+                        m_style.color.r,
+                        m_style.color.g,
+                        m_style.color.b,
+                        (f32::from(m_style.color.a) * alpha).round() as u8,
+                    );
+                    m_style.size = (m_style.size * scale).max(6.0);
+                    m_style.points = (m_style.points * scale).max(6.0);
+                    m_style.line_height = (m_style.line_height * scale).max(7.0);
+                    let mut m_layout = Style::default();
+                    m_layout.align_self = Some(match marker.position {
+                        MarkerPosition::Superscript => AlignSelf::FLEX_START,
+                        MarkerPosition::Subscript => AlignSelf::FLEX_END,
+                        MarkerPosition::Prefix
+                        | MarkerPosition::Suffix
+                        | MarkerPosition::Comment => AlignSelf::CENTER,
+                    });
+                    let marker_node = self.scene.node(
+                        m_layout,
+                        Visual::Text {
+                            text: marker.text.clone(),
+                            style: m_style,
+                        },
+                        &[],
+                    )?;
+                    let text_node = self.scene.node(Style::default(), visual, &[])?;
+                    if bind.as_deref() == Some("text")
+                        && !text_style.wrap
+                        && !text_style.truncate
+                        && self.cue_glyph.is_none()
+                        && let Some(row) = ctx.row
+                        && let Some(target) = &self.cue_target
+                        && target.still_visible(row.index, content)
                     {
-                        self.cue_glyph = Some(GlyphCue {
-                            text: node,
-                            start,
-                            end,
-                            line_height: text_style.line_height,
-                            color: text_style.color,
-                        });
+                        let edges = self.text.char_edges(content, &text_style);
+                        if let Some(&end) = edges.get(target.scalar + 1)
+                            && let Some(&start) = edges.get(target.scalar)
+                            && end > start
+                        {
+                            self.cue_glyph = Some(GlyphCue {
+                                text: text_node,
+                                start,
+                                end,
+                                line_height: text_style.line_height,
+                                color: text_style.color,
+                            });
+                        }
                     }
-                }
+                    let mut wrap = layout_style::flex(style, Direction::Row);
+                    wrap.gap.width = bamboo_slip::taffy::LengthPercentage::length(2.0 * self.scale);
+                    wrap.align_items = bamboo_slip::taffy::AlignItems::CENTER;
+                    let children = if marker.position == MarkerPosition::Prefix {
+                        [marker_node, text_node]
+                    } else {
+                        [text_node, marker_node]
+                    };
+                    self.scene.node(wrap, Visual::Group, &children)?
+                } else {
+                    let node = self.scene.node(style, visual, &[])?;
+                    if bind.as_deref() == Some("text")
+                        && !text_style.wrap
+                        && !text_style.truncate
+                        && self.cue_glyph.is_none()
+                        && let Some(row) = ctx.row
+                        && let Some(target) = &self.cue_target
+                        && target.still_visible(row.index, content)
+                    {
+                        let edges = self.text.char_edges(content, &text_style);
+                        if let Some(&end) = edges.get(target.scalar + 1)
+                            && let Some(&start) = edges.get(target.scalar)
+                            && end > start
+                        {
+                            self.cue_glyph = Some(GlyphCue {
+                                text: node,
+                                start,
+                                end,
+                                line_height: text_style.line_height,
+                                color: text_style.color,
+                            });
+                        }
+                    }
+                    node
+                };
                 node
             }
             NodeKind::Icon { icon, size, color } => {

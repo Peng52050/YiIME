@@ -378,6 +378,15 @@ fn layout_checks(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rende
                 Message::set("general", "horizontal_grid", !general.horizontal_grid),
             )?;
         checks.push(grid);
+        let vgrid = Checkbox::new(general.vertical_grid, tr("appearance.vertical_grid"))
+            .disabled(general.layout != LayoutMode::Vertical)
+            .build(
+                ui,
+                theme,
+                "vertical-grid",
+                Message::set("general", "vertical_grid", !general.vertical_grid),
+            )?;
+        checks.push(vgrid);
     }
     if Feature::VerticalReverseAbove.here() {
         let reverse = Checkbox::new(
@@ -398,14 +407,12 @@ fn layout_checks(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rende
         checks.push(reverse);
     }
     if Feature::GridPageKeys.here() {
-        let paging = Checkbox::new(general.grid_page_keys, tr("appearance.grid_page_keys"))
-            .disabled(general.layout != LayoutMode::Horizontal)
-            .build(
-                ui,
-                theme,
-                "grid-page-keys",
-                Message::set("general", "grid_page_keys", !general.grid_page_keys),
-            )?;
+        let paging = Checkbox::new(general.grid_page_keys, tr("appearance.grid_page_keys")).build(
+            ui,
+            theme,
+            "grid-page-keys",
+            Message::set("general", "grid_page_keys", !general.grid_page_keys),
+        )?;
         checks.push(paging);
     }
     Ok(checks)

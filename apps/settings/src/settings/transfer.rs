@@ -188,9 +188,10 @@ mod tests {
         assert_eq!(count, 2);
 
         // 确认绝不含 .env
-        let archive = zip::ZipArchive::new(std::fs::File::open(&zip_path).unwrap()).unwrap();
-        for name in archive.file_names() {
-            assert!(!name.contains(".env"));
+        let mut archive = zip::ZipArchive::new(std::fs::File::open(&zip_path).unwrap()).unwrap();
+        for i in 0..archive.len() {
+            let entry = archive.by_index(i).unwrap();
+            assert!(!entry.name().contains(".env"));
         }
 
         // 修改配置再一键还原 + 自动创建 before-restore 快照

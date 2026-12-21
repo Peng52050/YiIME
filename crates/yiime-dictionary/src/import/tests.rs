@@ -135,6 +135,7 @@ fn strips_known_extensions() {
     assert_eq!(strip_extensions("law.dict.yaml"), "law");
     assert_eq!(strip_extensions("dict.tsv"), "dict");
     assert_eq!(strip_extensions("x.qj"), "x");
+    assert_eq!(strip_extensions("x.yiz"), "x");
     assert_eq!(strip_extensions("x.yi"), "x");
     assert_eq!(strip_extensions("x.ym"), "x");
     assert_eq!(target_name("regional.zh"), PathBuf::from("regional.zh.yi"));
@@ -217,6 +218,15 @@ fn imports_qjz_and_rejects_other_kinds() {
         dictionary.lookup(&["yi", "yuan", "lun"], false)[0].text,
         "一元论"
     );
+
+    let yiz_path = dir.join("domain-yiz.yiz");
+    qjz::compress(&packed.path, &yiz_path).unwrap();
+    let imported_yiz = import_dictionary(&yiz_path, &dir.join("dicts"), &[]).unwrap();
+    assert_eq!(
+        imported_yiz.imported.path.file_name().unwrap(),
+        "domain-yiz.yi"
+    );
+    assert_eq!(imported_yiz.imported.entries, 1);
 
     let glossary = dir.join("glossary.qj");
     yiime_format::Writer::new(Kind::Glossary, &Metadata::default())

@@ -236,7 +236,10 @@ fn main() -> ExitCode {
         language_model: if pure_shape_only {
             None
         } else {
-            LanguageModelFiles::find(&root.join("data/generated"))
+            LanguageModelFiles::find(&root.join("data/generated")).or_else(|| {
+                user.as_ref()
+                    .and_then(|u| LanguageModelFiles::find(&u.models()))
+            })
         },
         bundled_dicts_dir: bundled_dicts_dir.clone(),
         dictionaries: config.dictionaries.clone(),
@@ -282,6 +285,7 @@ fn main() -> ExitCode {
     // 拼音侧与形码侧在 `configure_schemes` 里一起装配（双拼 / 注音 / 混输都在那）
     engine.set_traditional(config.general.traditional());
     engine.set_learning(config.general.learning);
+    engine.set_auto_frequency(config.general.auto_frequency);
     engine.set_auto_phrase(config.auto_phrase.enabled, config.auto_phrase.max_chars);
     engine.set_mode_keys(config.shortcut.mode);
     engine.set_aux_mode(config.general.aux_code_mode());

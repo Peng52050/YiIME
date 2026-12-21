@@ -7,7 +7,7 @@ use std::process::Command;
 fn installed_wubi_resources_are_discovered() {
     if let Some(root) = std::env::var_os("YIMA_SETTINGS_SCHEME_PROBE") {
         let expected = PathBuf::from(root).join("data/generated/schemes/wubi86.qj");
-        let schemes = super::scan_code_schemes();
+        let schemes = super::scan_code_schemes_in(None);
         let wubi = schemes.iter().find(|scheme| scheme.id == "wubi86").unwrap();
         assert_eq!(wubi.table, expected);
         assert_eq!(wubi.meta.license, "Apache-2.0");

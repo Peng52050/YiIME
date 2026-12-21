@@ -65,7 +65,7 @@ pub enum Shortcut {
 
 impl Shortcut {
     #[cfg(test)]
-    pub const ALL: [Self; 30] = [
+    pub const ALL: [Self; 31] = [
         Self::Translation,
         Self::TranslationSecond,
         Self::TranslateSelection,

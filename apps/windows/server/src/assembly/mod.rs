@@ -243,12 +243,15 @@ pub(crate) fn load_static_language_model(
         };
         for name in base_names {
             let old = dir.join(name);
-            candidates.extend(
-                [old.with_extension("ymm"), old]
-                    .into_iter()
-                    .filter(|p| p.is_file()),
-            );
+            for p in [old.with_extension("yim"), old.with_extension("ymm"), old] {
+                if p.is_file() && !candidates.contains(&p) {
+                    candidates.push(p);
+                }
+            }
         }
+    }
+    if mode != "lite" && files.path().is_file() && !candidates.contains(&files.path().to_path_buf()) {
+        candidates.push(files.path().to_path_buf());
     }
 
     if candidates.is_empty() {

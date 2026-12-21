@@ -75,7 +75,16 @@ mod tests {
             .into_iter()
             .map(|entry| entry.id)
             .collect();
-        assert_eq!(ids, ["zhangju-full", "zhen-feather-1212"]);
+        assert_eq!(
+            ids,
+            [
+                "zhiyi-flash",
+                "zhiyi-feather",
+                "zhiyi-pumpkin",
+                "hanzhang-tongbian",
+                "zhangju-full"
+            ]
+        );
     }
 
     #[test]

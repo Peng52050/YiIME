@@ -25,6 +25,15 @@ YiIME is an open-source, cross-platform smart pinyin input method. Sentences, co
 
 
 
+<details>
+<summary>▶ Watch feature demo (click to expand)</summary>
+
+<video src="https://raw.githubusercontent.com/Peng52050/YiIME/main/Demo/YiIME-intro.mp4" controls preload="metadata" width="100%" poster="https://raw.githubusercontent.com/Peng52050/YiIME/main/assets/icon/yiime-mark.svg">
+  Your browser does not support embedded video. <a href="https://raw.githubusercontent.com/Peng52050/YiIME/main/Demo/YiIME-intro.mp4">Download to watch</a>.
+</video>
+
+</details>
+
 ## Highlights
 
 - **On-device sentence models**: two models that run fully offline, downloadable under "Experimental" in Settings. Zhiyi, trained and licensed by the author of [Zhiyi IME](https://github.com/dd1000001000/zhiyi_ime), reads the text before the cursor to pick the top candidate; Hanzhang Tongbian, trained by YiIME, writes whole sentences straight from the pinyin. See [Sentences, abbreviations and correction](https://github.com/Peng52050/YiIME/blob/main/docs/user/i18n/en/input/sentence.md).

@@ -24,9 +24,17 @@ pub struct DictionariesConfig {
     #[serde(default)]
     pub blocked: Vec<String>,
 
-    /// 独立主词库模式：开启后跳过随包及通用大词库（64 MB `general.ym` 及随包领域词库），仅加载方案与个人词库。
+    /// 独立主词库模式：开启后跳过随包及通用大词库（64 MB `general.yi` 及随包领域词库），仅加载方案与个人词库。
     #[serde(default)]
     pub independent_main_dict: bool,
+
+    /// 是否启用构字部件反查库（`component.yirev`）。关闭后仅卸载该反查表，不影响用户自导反查表与前缀。
+    #[serde(default = "default_true")]
+    pub component_reverse: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 /// 缺省打开的随包领域词库：成语四字全拼几乎不歧义，收益稳；其余按需打开。
@@ -40,6 +48,7 @@ impl Default for DictionariesConfig {
             disabled: Vec::new(),
             blocked: Vec::new(),
             independent_main_dict: false,
+            component_reverse: true,
         }
     }
 }

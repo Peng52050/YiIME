@@ -7,10 +7,10 @@ use std::sync::{Arc, Mutex};
 
 pub use self::slot::Slot;
 
-/// 一个进程最多同时开几条连接。DLL 一个 UI 线程一条，开很多窗口的资源管理器也远到不了这个数。
-pub const PER_PROCESS: usize = 64;
+/// 一个进程最多同时开几条连接（收敛空闲管道线程栈开销）。
+pub const PER_PROCESS: usize = 6;
 /// 全局最大并发管道连接数，防止多宿主并发时服务线程栈开销无界增长。
-pub const MAX_TOTAL: usize = 256;
+pub const MAX_TOTAL: usize = 48;
 
 /// 各客户端进程当前开着的连接数。
 #[derive(Default)]

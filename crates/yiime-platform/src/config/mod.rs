@@ -335,6 +335,8 @@ layout = "vertical"
 # 横排时 ↑ / ↓ 把单行展开成 6 行矩阵并换行（一行一页候选），← / → 改为在候选之间移动（拼音光标用 ⌥←/→、⌘←/→），
 # Esc 第一下先收回单行。缺省 false：横排下 ↑ / ↓ 逐个移动高亮、← / → 移动拼音光标，与以前一样。只有 macOS 用
 horizontal_grid = false
+# 竖排时光标在编码末尾按 → 直接展开多行网格（未展开时 ← 保留修改拼音光标）
+vertical_grid = true
 # 横排时翻页键（主翻页键、额外翻页键、PageUp / PageDown、Tab）也像 ↓ 一样展开成矩阵并换行，展开后一次翻一屏。
 # 缺省 false：翻页键照旧整页翻。macOS 与 Windows 用
 grid_page_keys = false
@@ -613,7 +615,7 @@ domains = ["idioms"]
 base = true
 # 要关掉的词库：自己导入、下载的，按文件名（不含扩展名）
 disabled = []
-# 独立主词库：true 时屏蔽 64 MB 通用大词库（general.ym）及随包领域词库，仅使用方案词库与个人词库
+# 独立主词库：true 时屏蔽 64 MB 通用大词库（general.yi）及随包领域词库，仅使用方案词库与个人词库
 independent_main_dict = false
 
 [aux_code]

@@ -8,8 +8,8 @@ use super::CandidateLayout;
 /// 矩阵视口显示几行（对齐微信/知意 5 行定高可视窗口）。
 pub const GRID_ROWS: usize = 5;
 
-/// 单格基准字宽（3 字等宽格，小字注释按实宽并算）。
-pub const BASE_CELL_EMS: f32 = 3.0;
+/// 单格基准字宽（3.6 em 等宽格，确保「实 (shi)」单字带短读音或辅码稳定只占 1 格，且保持 5 格整行省略阈值合理）。
+pub const BASE_CELL_EMS: f32 = 3.6;
 
 /// 一格最多按几个字宽留：长词自动跨多格，仅超整行宽时启用 70/30 中间省略。
 pub const MAX_CELL_EMS: f32 = 4.0;

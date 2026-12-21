@@ -198,6 +198,16 @@ pub fn send_reload_binaries() -> io::Result<()> {
     Ok(())
 }
 
+/// 在后台线程非阻塞地通知运行中的 `YiIMEServer` 重载已编译二进制资源，绝不阻塞 UI 主线程。
+pub fn send_reload_binaries_async() {
+    #[cfg(windows)]
+    std::thread::spawn(|| {
+        if let Err(error) = send_reload_binaries() {
+            tracing::debug!(%error, "后台通知 YiIMEServer 热重载跳过或失败");
+        }
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

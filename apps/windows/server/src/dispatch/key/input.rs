@@ -699,28 +699,46 @@ impl Router {
                 }
             }
             codes::TAB if event.modifiers.shift => {
-                self.page(-1);
+                if self.grid.is_some() {
+                    self.move_cells(-1);
+                } else {
+                    self.page(-1);
+                }
                 Effect::Navigated
             }
             codes::TAB if self.engine.english_mode() => {
                 Effect::Changed(Some(self.commit_highlighted()))
             }
-            // 中文模式 Tab：有整句补全就接受，否则下一页。
-            codes::TAB => match self.sentence.take() {
-                Some(sentence) => Effect::Changed(Some(self.engine.accept_prediction(&sentence))),
-                None => {
+            // 中文模式 Tab：矩阵展开时逐个候选往后走；未展开时有整句补全先接受，否则横竖排同构直接展开（关掉矩阵开关则翻页）。
+            codes::TAB => {
+                if self.grid.is_some() {
+                    self.move_cells(1);
+                    Effect::Navigated
+                } else if let Some(sentence) = self.sentence.take() {
+                    Effect::Changed(Some(self.engine.accept_prediction(&sentence)))
+                } else if self.candidate_count() > 0
+                    && (self.grid_keys()
+                        || (self.config.layout == yiime_platform::LayoutMode::Vertical
+                            && self.config.vertical_grid))
+                {
+                    self.move_rows(0);
+                    Effect::Navigated
+                } else {
                     self.page(1);
                     Effect::Navigated
                 }
-            },
+            }
             codes::DOWN if self.config.two_area_arrows() => self.two_area_key(Arrow::Down),
             // 竖排在光标上方倒着排时（1 号在最底）：↓ 没处可去时拿来开符号面板，↑ 改为往序号大的方向走
             codes::DOWN if self.candidates_reversed() && self.open_panel_from_key() => {
                 Effect::Navigated
             }
             codes::DOWN => {
-                // 横排矩阵开着：↓ 展开成矩阵 / 往下换行；否则按 highlight_keys 移高亮
-                if self.grid_keys() {
+                // 仅横排且开启展开开关（或矩阵已展开）时 ↓ 展开/往下换行；竖排 ↓ 始终选下一个候选
+                if self.grid.is_some()
+                    || (self.config.layout == yiime_platform::LayoutMode::Horizontal
+                        && self.grid_keys())
+                {
                     self.move_rows(1);
                     Effect::Navigated
                 } else {
@@ -739,8 +757,15 @@ impl Router {
             }
             codes::UP if self.config.two_area_arrows() => self.two_area_key(Arrow::Up),
             codes::UP => {
-                if self.grid_keys() {
-                    // ↑ 顶在第一排再往上：回到第一个候选（不是毫无动作）
+                if self.grid.is_some() {
+                    // 展开态下第一排再按 ↑：收起回单行（再按 Esc 才清空）
+                    if !self.move_rows(-1) {
+                        self.collapse_grid();
+                    }
+                    Effect::Navigated
+                } else if self.config.layout == yiime_platform::LayoutMode::Horizontal
+                    && self.grid_keys()
+                {
                     if !self.move_rows(-1) {
                         self.jump_to_first();
                     }

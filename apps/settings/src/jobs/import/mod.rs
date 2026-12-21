@@ -56,7 +56,7 @@ impl ImportJob {
             Kind::Dictionary => base
                 .add_filter(
                     tr("import.dictionary_files"),
-                    &["tsv", "txt", "yaml", "yml", "scel", "ym", "qj", "qjz"],
+                    &["tsv", "txt", "yaml", "yml", "scel", "yi", "yiz", "ym", "qj", "qjz"],
                 )
                 .set_title(tr("dictionaries.import")),
             Kind::CodeWords => base
@@ -68,7 +68,7 @@ impl ImportJob {
             Kind::CodeTable => base
                 .add_filter(
                     tr("import.code_table_files"),
-                    &["yaml", "yml", "txt", "tsv", "ym", "qj"],
+                    &["yaml", "yml", "txt", "tsv", "yi", "ym", "qj"],
                 )
                 .set_title(tr("input.import_code_table")),
         };
@@ -110,6 +110,14 @@ fn run(kind: Kind, sources: &[PathBuf], dir: &Path, code: Option<&CodeTarget>) -
             || source.display().to_string(),
             |name| name.to_string_lossy().into_owned(),
         );
+        if let Err(reason) = verify_optional_sidecar_sha256(source) {
+            tracing::warn!(source = %source.display(), %reason, "import rejected by SHA-256 sidecar");
+            lines.push(tr_args(
+                "import.failed",
+                &[("file", &file), ("error", &reason)],
+            ));
+            continue;
+        }
         let outcome = match kind {
             Kind::Dictionary => import::import_dictionary(source, dir, &borrowed).map(|done| {
                 let line = dictionary_line(&done);
@@ -185,6 +193,72 @@ fn run(kind: Kind, sources: &[PathBuf], dir: &Path, code: Option<&CodeTarget>) -
         imported,
         lines,
     }
+}
+
+/// 若源文件同目录存在 `<filename>.sha256` 或 `SHA256SUMS` 记录了该文件，自动核对 SHA-256 校验值；
+/// 不匹配直接拒绝导入，防止损坏或被篡改的 `.yiz` / `.yi` 入库。
+fn verify_optional_sidecar_sha256(source: &Path) -> Result<(), String> {
+    use sha2::{Digest, Sha256};
+    let Some(file_name) = source.file_name().and_then(|n| n.to_str()) else {
+        return Ok(());
+    };
+    let mut expected: Option<String> = None;
+    let sidecar = PathBuf::from(format!("{}.sha256", source.display()));
+    if sidecar.is_file()
+        && let Ok(text) = std::fs::read_to_string(&sidecar)
+        && let Some(token) = text.split_whitespace().next()
+        && token.len() == 64
+        && token.bytes().all(|b| b.is_ascii_hexdigit())
+    {
+        expected = Some(token.to_ascii_lowercase());
+    }
+    if expected.is_none()
+        && let Some(parent) = source.parent()
+    {
+        let sums = parent.join("SHA256SUMS");
+        if sums.is_file()
+            && let Ok(text) = std::fs::read_to_string(&sums)
+        {
+            for line in text.lines() {
+                let mut parts = line.split_whitespace();
+                let (Some(hash), Some(name)) = (parts.next(), parts.next()) else {
+                    continue;
+                };
+                let clean = name.trim_start_matches('*');
+                if clean == file_name
+                    && hash.len() == 64
+                    && hash.bytes().all(|b| b.is_ascii_hexdigit())
+                {
+                    expected = Some(hash.to_ascii_lowercase());
+                    break;
+                }
+            }
+        }
+    }
+    let Some(expected) = expected else {
+        return Ok(());
+    };
+    let mut file =
+        std::fs::File::open(source).map_err(|e| format!("无法读取文件校验值：{e}"))?;
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; 64 * 1024];
+    loop {
+        let n = std::io::Read::read(&mut file, &mut buf)
+            .map_err(|e| format!("读取文件校验失败：{e}"))?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    let actual: String = hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    if actual != expected {
+        return Err(format!("SHA-256 校验失败（期望 {expected}，实际 {actual}）"));
+    }
+    Ok(())
 }
 
 fn import_shape_words(

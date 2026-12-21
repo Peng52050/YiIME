@@ -13,6 +13,19 @@
 
 `python3 tools/release/releases_json.py --check` 按这些写法检查全部版本。
 
+## 1.1.0 · 2026-12-21 · stable
+
+- **修复 `yiime-settings` 测试基线与资源路径一致性**（Windows / 全平台）：修复 `apps/settings` 4 处过期测试夹具（10 条编译错误）；统一便携模式下 `UserDirs::downloads()` 与缺失资产检测路径（消除下载进 `data/` 后仍误报缺失）；修复构字部件反查库 `component.yirev` 独立识别、开关（`dictionaries.component_reverse`）与受管下载安全删除，以及章句静态模型 `.yim` 发现、后缀优先顺序（兼容 `lite` 不误载 `full`）、嵌套删除与卡片开关同步
+- **模型仓库入口与就地管控升级**（Windows / 全平台）：「语言模型」页新增独立的「知意模型仓库」（`dd1000001000/zhiyi_models`）与「知意魔搭离线包」直达入口，解除静态模型 `Engine::StaticLm` 卡片开关限制；「候选与交互 → 译文」支持清单内词表原地「下载」并在无条目时显式提示（不再静默或误跳）；「可下载词库」页为 `component-reverse` 与 `general`（复用 `independent_main_dict`）就地挂载开关
+- **系统词库自动调频排序开关与「全局个人词库」更名**（全平台）：新增 `[general] auto_frequency`（默认 `true`，位于「候选与交互 → 候选排序」），关闭后 `MutedLearner` 跳过历史词频/选词读写，保留手动造词、删词、个人词库与手动置顶；「导入全局拼音词库」更名为「导入全局个人词库」并同步繁简文案
+- **横排 `←/→` 选字、`Tab`/横排 `↓` 展开矩阵与来源标记修复**（Windows / 全平台）：解耦横排单行 `←/→` 与展开开关（`→` 至末尾自动选候选、`←` 先退候选再移拼音光标）；竖排 `↓` 保持逐项选词，横竖排 `Tab` 同构展开（展开态下 `Tab`/`Shift+Tab` 逐项移动、第一行按 `↑` 收起回单行）；`BASE_CELL_EMS` 校准为 `3.6` 确保「实 (shi)」占 1 格；横排候选格将 `comment`/`superscript`/`subscript` 来源标记镜像至独立 `code` 槽，修复非高亮项来源标记不可见
+- **设置全链路异步化与来源标记单一真源修复（Wave AH）**（Windows / 全平台）：新增非阻塞 `send_reload_binaries_async()`，将 `deploy_all_binaries()`、`save_and_deploy_scheme_dicts()`、外部主题/词库扫描与耗时子进程动作迁入后台线程（`mpsc` + `Waker`），根治设置窗口「逸输入法 (未响应)」；新增 `Row.marker: Option<RowMarker>` 单一真源由 `yiime-render` 公共层围绕正文一次性绘制全部 5 锚点，彻底消除横竖排双钻石图标与多余字面量 `^`/`_`
+- **横竖排同构多行展开、智能模型与译文原地下载（Wave AI）**（Windows / 全平台）：`frame.columns > 0` 统一路由至横排多行网格模板；新增 `[general] vertical_grid`（便携版默认开启）——竖排光标在末尾按 `→` 与 `Tab` 展开（未展开 `←` 保留改拼音光标，展开后首格 `←` / 第 1 行 `↑` / `Esc` 收起回竖排），并解除横竖排翻页键展开限制；「整句模型 / 本地整句模型」更名为 **「智能模型」**，修复顶栏 `列表更新于 ...` 挤压竖排，按参考图补齐知意（均衡 175 MB / 轻量 43 MB / 高精 204 MB）、含章·通变（42 MB）与含章·章句 5 卡片；「候选与交互 → 显示 → 译文」原地内嵌 `DownloadRow` 进度条、取消与删除（零跳转）
+- **词库中心重构、`qingjian-dicts` `.qjz`→`.yi` 双端直转与后台减负（Wave AJ）**（Windows / 全平台）：合并为「词库管理（核心置顶 + 更多分类词库折叠）」与「选配的释义表（德/西/日/越 + 导入本地与标准 UTF-8 Tab 格式范例）」；修正 `general.ym`→`general.yi`；修复 `qjz::unpack_to` 解包自动将旧魔数 `QINGJIAN`/`YIM\0` 归一为 `YIMA\0\0\0\0`，新增 `scripts/sync_qingjian_dicts.py` 与 `.github/workflows/sync-qingjian-dicts.yml` 每周自动流式转换同步；`YiIMEServer` 仅在真实击键 `ClientMessage::Key` 时重置 120s 空闲裁剪计时器，收敛命名管道上限（`PER_PROCESS = 6` / `MAX_TOTAL = 48`）；同步修订 `Todo/YiIME仓库.md` 确保全部下载链接与目录规范一致
+- **版本升级**：`Cargo.toml` 与全工作区 34 包统一为 `1.1.0`
+- **`.yiz` 压缩分发词库与三层校验**（Windows / 全平台）：新增 `.yiz`（Gzip 压缩 `.yi`，兼容 `.qjz`）；设置页导入过滤器补齐 `.yi` / `.yiz` 并支持同目录 `<file>.sha256` / `SHA256SUMS` 自动校验；`Install::DirectFile` 在完成 SHA-256 校验后自动流式解包 `.yiz` / `.qjz`、校验 CRC32/容器种类、归一 `YIMA` 魔数并原子落盘为 `.yi`；`sync-qingjian-dicts.yml` 补齐 `--latest=false` 防污染 `/releases/latest` 并直接输出 `.yiz`
+- **双便携包校验信息**（Windows）：完整版 `YiIME-1.1.0-windows-x86_64-portable.zip`（`111,806,078` B，SHA-256 `5f96a14a7cc69c740f8c3e62da8e3e0bc1adc045a2b7c50097ad47613c518c3b`）；精简版 `YiIME-1.1.0-windows-x86_64-portable-lite.zip`（`33,631,306` B，SHA-256 `c740ed2d03d5b252e3fe6ce6eb64459cccbe33b8a26065e92011fc4d1dd2d72a`）
+
 ## 1.0.1 · 2026-12-20 · stable
 
 - **方案简码「单字＋单字带符号」五梯队排序重构**（全平台）：明确并实现同编码五级优先序——`全局简码 ＞ 方案简码〔单字＋单字带符号〕 ＞ 同编码 GB2312 简体单字〔系统/导入/自定义/形码/叹词〕 ＞ 方案简码〔词组〕 ＞ 其余候选`，`啊！`/`啊？` 等单字带符号条目直入 T2 且豁免小字集标点误删；完整消费编码校验避免简拼首字母单字误挡多音节简码词组；同步修复多方案词库同词音下 `reserve` 500 截断与最终最大频次排序不一致（审计 `D2`/`D4`）

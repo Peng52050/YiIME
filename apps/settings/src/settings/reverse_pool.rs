@@ -77,18 +77,19 @@ mod tests {
 
     #[test]
     fn repeated_paint_only_scans_once_until_import_or_expiry() {
+        use std::cell::Cell;
         let pool = ReversePool::default();
         let now = Instant::now();
         let scans = Cell::new(0);
         let scan = || {
             scans.set(scans.get() + 1);
-            scans.get()
+            (scans.get(), 0)
         };
         for _ in 0..100 {
-            assert_eq!(pool.count(now, scan), 1);
+            assert_eq!(pool.count(now, "global", scan), (1, 0));
         }
-        assert_eq!(pool.count(now + MAX_AGE, scan), 2);
+        assert_eq!(pool.count(now + MAX_AGE, "global", scan), (2, 0));
         pool.invalidate();
-        assert_eq!(pool.count(now + MAX_AGE, scan), 3);
+        assert_eq!(pool.count(now + MAX_AGE, "global", scan), (3, 0));
     }
 }

@@ -31,7 +31,13 @@ impl Router {
             ArrowAction::Expand => {
                 self.move_rows(1);
             }
-            ArrowAction::Focus(focus) => self.focus = focus,
+            ArrowAction::Focus(focus) => {
+                if arrow == Arrow::Up && self.grid.is_some() {
+                    self.collapse_grid();
+                } else {
+                    self.focus = focus;
+                }
+            }
             ArrowAction::Stay => {}
         }
         Effect::Navigated
@@ -53,13 +59,36 @@ impl Router {
         Effect::Navigated
     }
 
-    /// `←` / `→`：缺省只走拼音光标；高亮键配成 `←` / `→` 或横排矩阵开着时两键一起管，
-    /// 把「拼音行 + 候选栏」当成一条从左到右的序列走——拼音行在左边，所以 `→` 先走光标、
-    /// 到末位溢出成选词，`←` 先退候选、到首位回光标（macOS 壳的 `move_cells` 是同一套规则）。
+    /// `←` / `→`：
+    /// - 展开态（`self.grid.is_some()`）：`←`/`→` 在网格内移动，首格按 `←` 收起回单行/竖排；
+    /// - 竖排未展开且高亮键为 `↑/↓`：按 `→` 先移拼音光标，若已在编码末尾且开启 `vertical_grid` 则展开多行网格；按 `←` 保留给回退修改拼音光标；
+    /// - 横排或高亮键配成 `←/→`：`→` 先走光标到末尾溢出选候选，`←` 先退候选到首位再回光标。
     pub(super) fn horizontal_key(&mut self, step: isize) -> Effect {
-        if self.config.highlight_keys == HighlightKeys::UpDown && !self.grid_keys() {
-            self.move_caret(step);
-            return Effect::Changed(None);
+        if self.grid.is_some() {
+            if step < 0 && self.highlight == 0 {
+                if self.config.layout == LayoutMode::Vertical {
+                    self.collapse_grid();
+                    return Effect::Navigated;
+                }
+                if self.move_caret(-1) {
+                    return Effect::Changed(None);
+                }
+                return Effect::Navigated;
+            }
+            self.move_cells(step);
+            return Effect::Navigated;
+        }
+        if self.config.highlight_keys == HighlightKeys::UpDown
+            && self.config.layout != LayoutMode::Horizontal
+        {
+            if self.move_caret(step) {
+                return Effect::Changed(None);
+            }
+            if step > 0 && self.config.vertical_grid && self.candidate_count() > 0 {
+                self.move_rows(0);
+                return Effect::Navigated;
+            }
+            return Effect::Navigated;
         }
         if step > 0 {
             if self.move_caret(1) {

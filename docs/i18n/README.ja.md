@@ -26,6 +26,15 @@
 
 動画では、macOS でローカルの文変換モデルを使って長い文を入力する様子を紹介しています。
 
+<details>
+<summary>▶ 機能デモを見る（クリックして展開）</summary>
+
+<video src="https://raw.githubusercontent.com/Peng52050/YiIME/main/Demo/YiIME-intro.mp4" controls preload="metadata" width="100%" poster="https://raw.githubusercontent.com/Peng52050/YiIME/main/assets/icon/yiime-mark.svg">
+  Your browser does not support embedded video. <a href="https://raw.githubusercontent.com/Peng52050/YiIME/main/Demo/YiIME-intro.mp4">Download to watch</a>.
+</video>
+
+</details>
+
 ## 特長
 
 - **端末上で動く文変換モデル**：完全にオフラインで動く 2 つのモデルを、設定の「実験的機能」からダウンロードできます。知意は[知意输入法](https://github.com/dd1000001000/zhiyi_ime)の作者が学習させ、提供を許諾したモデルで、カーソル前の文字を読んで第一候補を選びます。含章·通変は逸碼が独自に学習させたモデルで、ピンインから直接文を組み立てます。詳しくは[文の入力・略拼・修正](https://github.com/Peng52050/YiIME/blob/main/docs/user/input/sentence.md)を参照してください。

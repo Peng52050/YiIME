@@ -61,6 +61,8 @@ Windows 本机只 `cargo check --target x86_64-pc-windows-gnu`，真编译与真
 
 ## 约定
 
+- **版本号默认末尾递增**：后续没有特别注明时，版本升级一律只递增末尾修订号（patch 位 `+1`，如 `1.1.0` → `1.1.1`），并执行 `cargo update --workspace --offline` 同步 `Cargo.lock`。
+
 架构约束、代码组织、版本号、提交信息、文档同步、提交前检查与发版都在 `docs/contributing.md`，随本文件一起载入：
 
 @docs/contributing.md

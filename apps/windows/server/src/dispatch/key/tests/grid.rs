@@ -51,7 +51,7 @@ fn horizontal_grid_expands_and_navigates() {
     );
 }
 
-/// 矩阵展开着时翻页键一次翻一屏（六行），到头夹住。
+/// 矩阵展开着时 `Tab` 逐个候选往后走、`Shift+Tab` 往回走。
 #[test]
 fn horizontal_grid_page_keys_turn_screens() {
     let mut router = router(2);
@@ -64,12 +64,12 @@ fn horizontal_grid_page_keys_turn_screens() {
     router.config.horizontal_grid = true;
     compose(&mut router, "qq", normal);
     key(&mut router, 0x28, None, normal);
-    // Tab 翻一屏：从第二页跳过六行到最后一页
+    // Tab 展开态下逐个往后走：从下标 2 移到下标 3
     let frame = key(&mut router, 9, None, normal).2;
-    assert_eq!((frame.columns, frame.highlight, frame.page), (2, 8, 4));
-    // Shift + Tab 翻回一屏：夹回首行
+    assert_eq!((frame.columns, frame.highlight, frame.page), (2, 3, 1));
+    // Shift + Tab 往回走：回到下标 2
     let frame = key(&mut router, 9, None, shift).2;
-    assert_eq!((frame.highlight, frame.page), (0, 0));
+    assert_eq!((frame.highlight, frame.page), (2, 1));
 }
 
 /// 开了「翻页键展开」（`[general] grid_page_keys`，#805）：横排单行时翻页键展开成矩阵、高亮移到下一行，展开后方向键按矩阵走、
@@ -118,7 +118,9 @@ fn horizontal_grid_off_keeps_old_keys() {
     compose(&mut router, "qq", normal);
     let frame = key(&mut router, 0x28, None, normal).2;
     assert_eq!((frame.columns, frame.highlight), (0, 1));
-    // ← 移拼音光标：重查候选，高亮归零
+    // 横排单行 ← 先在候选中退回首项，再按 ← 才移动拼音光标
+    let frame = key(&mut router, 0x25, None, normal).2;
+    assert_eq!((frame.columns, frame.highlight, frame.cursor), (0, 0, 3));
     let frame = key(&mut router, 0x25, None, normal).2;
     assert_eq!((frame.columns, frame.highlight, frame.cursor), (0, 0, 1));
     // Alt + ←：没开矩阵，带修饰键的方向键归应用
@@ -195,12 +197,9 @@ fn horizontal_grid_up_at_the_first_row_returns_to_the_first_candidate() {
     assert_eq!(frame.highlight, 3);
     let frame = key(&mut router, UP, None, normal).2; // ↑ 回第一排（同列，下标 1）
     assert_eq!(frame.highlight, 1);
-    // 第一排再按 ↑：回到第一个候选
+    // 第一排再按 ↑：收起回单行（保留高亮位置）
     let frame = key(&mut router, UP, None, normal).2;
-    assert_eq!((frame.columns, frame.highlight, frame.page), (2, 0, 0));
-    // 已在第一个候选上再按 ↑：不动（帧照旧）
-    let frame = key(&mut router, UP, None, normal).2;
-    assert_eq!((frame.columns, frame.highlight), (2, 0));
+    assert_eq!((frame.columns, frame.highlight, frame.page), (0, 1, 0));
 }
 
 /// 横排、方向键分两区（高亮移动键选 ← / →）的路由器；`grid` 是开没开「横排时展开成多行」。
@@ -248,7 +247,10 @@ fn two_area_up_climbs_rows_then_returns_to_pinyin_and_opens_the_panel() {
     key(&mut router, DOWN, None, normal); // ↓ 展开，高亮到第二行（下标 2）
     assert_eq!(key(&mut router, UP, None, normal).2.highlight, 0);
     let frame = key(&mut router, UP, None, normal).2;
-    assert_eq!((frame.columns, frame.symbol_panel), (2, false));
+    assert_eq!((frame.columns, frame.symbol_panel), (0, false));
+    assert_eq!(router.focus, Focus::Candidates);
+    let frame = key(&mut router, UP, None, normal).2;
+    assert_eq!((frame.columns, frame.symbol_panel), (0, false));
     assert_eq!(router.focus, Focus::Pinyin);
 
     let mut router = two_area_router(false);
@@ -303,4 +305,58 @@ fn reversed_vertical_candidates_flip_up_and_down_arrows() {
     assert_eq!(r.highlight, 0);
     let _ = key(&mut r, 0x28, None, normal);
     assert!(r.panel_open());
+}
+
+#[test]
+fn vertical_grid_right_and_tab_expand_and_collapse() {
+    const LEFT: u32 = 0x25;
+    const UP: u32 = 0x26;
+    const RIGHT: u32 = 0x27;
+    const TAB: u32 = 0x09;
+    const ESC: u32 = 0x1B;
+
+    let mut r = router(2);
+    r.config.layout = LayoutMode::Vertical;
+    r.config.vertical_grid = true;
+    r.config.horizontal_grid = false;
+    r.config.highlight_keys = HighlightKeys::UpDown;
+
+    let normal = KeyModifiers::default();
+    compose(&mut r, "qq", normal);
+    assert_eq!(r.grid, None);
+
+    // 未展开时按 ←：保留给回退修改拼音光标，绝不展开网格
+    let left_collapsed = key(&mut r, LEFT, None, normal).2;
+    assert_eq!(left_collapsed.columns, 0);
+    assert!(left_collapsed.cursor < 3);
+
+    // 按 → 先移回拼音光标末尾，再按 → 展开多行网格
+    let _ = key(&mut r, RIGHT, None, normal);
+    let expanded = key(&mut r, RIGHT, None, normal).2;
+    assert!(expanded.columns > 0, "cursor at end + Right should expand");
+    assert_eq!(expanded.highlight, 0);
+
+    // 展开后按 → 在网格内移动
+    let moved = key(&mut r, RIGHT, None, normal).2;
+    assert!(moved.columns > 0);
+    assert_eq!(moved.highlight, 1);
+
+    // 按 ← 回到首格，再按 ← 收起回竖排
+    let back_first = key(&mut r, LEFT, None, normal).2;
+    assert!(back_first.columns > 0);
+    assert_eq!(back_first.highlight, 0);
+    let collapsed_by_left = key(&mut r, LEFT, None, normal).2;
+    assert_eq!(collapsed_by_left.columns, 0);
+
+    // Tab 直接展开，第 1 行按 ↑ 收起
+    let tab_expanded = key(&mut r, TAB, None, normal).2;
+    assert!(tab_expanded.columns > 0);
+    let collapsed_by_up = key(&mut r, UP, None, normal).2;
+    assert_eq!(collapsed_by_up.columns, 0);
+
+    // Tab 展开后按 Esc 收起
+    let tab_expanded2 = key(&mut r, TAB, None, normal).2;
+    assert!(tab_expanded2.columns > 0);
+    let collapsed_by_esc = key(&mut r, ESC, None, normal).2;
+    assert_eq!(collapsed_by_esc.columns, 0);
 }

@@ -822,7 +822,7 @@ impl super::Router {
         }
         requested.extend(config.reverse_lookup.tables.iter().cloned());
 
-        let dl_rev_dir = user_dirs.root().join("downloads").join("reverse");
+        let dl_rev_dir = user_dirs.downloads().join("reverse");
         let mut target_paths: Vec<PathBuf> = Vec::new();
         if requested.is_empty() {
             if let Some(build_dir) = &active_build_dir {
@@ -833,7 +833,11 @@ impl super::Router {
             if let Some(bundled) = &self.bundled_reverse {
                 collect_ymrev_sorted(bundled, &mut target_paths);
             }
-            collect_ymrev_sorted(&dl_rev_dir, &mut target_paths);
+            if dl_rev_dir != rev_dir
+                && self.bundled_reverse.as_deref() != Some(dl_rev_dir.as_path())
+            {
+                collect_ymrev_sorted(&dl_rev_dir, &mut target_paths);
+            }
         } else {
             for item in requested {
                 let t = item.trim();
@@ -882,6 +886,13 @@ impl super::Router {
             }
         }
 
+        if !config.dictionaries.component_reverse {
+            target_paths.retain(|p| {
+                !p.file_stem()
+                    .and_then(|s| s.to_str())
+                    .is_some_and(|s| s.eq_ignore_ascii_case("component"))
+            });
+        }
         let tables = self.load_reverse_paths(&target_paths);
         tracing::info!(count = tables.len(), "多路反查池已挂载");
         self.engine.set_reverse_tables(tables);

@@ -21,6 +21,15 @@ impl Engine {
         }
     }
 
+    /// 系统词库自动调频排序开关（`[general] auto_frequency`）：
+    /// 关闭后不再读取或写入历史词频/选词权重，保留手动造词、删词、个人词库与手动置顶。
+    pub fn set_auto_frequency(&mut self, enabled: bool) {
+        if self.learner.set_auto_frequency(enabled) {
+            self.forget_span_cache();
+            self.cancel_rescoring();
+        }
+    }
+
     /// 五笔连续上屏组词；不改变拼音学习规则、已有词与词频学习。
     pub fn set_auto_phrase(&mut self, enabled: bool, max_chars: usize) {
         let max_chars = max_chars.clamp(2, 10);

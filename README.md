@@ -23,15 +23,14 @@
 
 逸输入法（YiIME）是一款开源、跨平台的音形双擎智能输入法（内置全拼、九套双拼、繁體/粵拼/注音与逸码/易码/奕码/五笔等形码方案）。整句、纠错与学习都在你的设备上完成，没有账号，不上传你的输入。
 
+<details>
+<summary>▶ 观看功能演示视频（点击展开，可直接播放）</summary>
 
+<video src="https://raw.githubusercontent.com/Peng52050/YiIME/main/Demo/YiIME-intro.mp4" controls preload="metadata" width="100%" poster="https://raw.githubusercontent.com/Peng52050/YiIME/main/assets/icon/yiime-mark.svg">
+  你的浏览器不支持内嵌视频，请<a href="https://raw.githubusercontent.com/Peng52050/YiIME/main/Demo/YiIME-intro.mp4">点此下载观看</a>。
+</video>
 
-## 功能介绍视频
-
-[![观看《逸输入法 YiIME｜一封读书会邀请》](https://peng52050.github.io/YiIME/Demo/YiIME-intro-poster.png)](https://peng52050.github.io/YiIME/Demo/)
-
-[在线播放](https://peng52050.github.io/YiIME/Demo/) · [视频文件](Demo/YiIME-intro.mp4)（2 分 08 秒）
-
-通过一封读书会邀请，了解 Windows 便携版的安装与同步、候选窗、词库管理、辅码和 Rime 迁移。
+</details>
 
 ## 特色
 

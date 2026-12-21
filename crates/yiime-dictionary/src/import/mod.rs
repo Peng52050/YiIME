@@ -294,6 +294,7 @@ pub(crate) fn strip_extensions(file_name: &str) -> String {
         ".txt",
         ".scel",
         ".qjz",
+        ".yiz",
         ".qj",
         ".ym",
         ".yi",

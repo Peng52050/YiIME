@@ -34,7 +34,10 @@ pub struct RouterConfig {
     /// 横排时上 / 下键把单行展开成多行矩阵（`[general] horizontal_grid`）。
     pub horizontal_grid: bool,
 
-    /// 横排时翻页键也把单行展开成矩阵（`[general] grid_page_keys`）。
+    /// 竖排时光标在编码末尾按 `→` 展开多行矩阵（`[general] vertical_grid`）。
+    pub vertical_grid: bool,
+
+    /// 横竖排时翻页键也把单行/竖排展开成矩阵（`[general] grid_page_keys`）。
     pub grid_page_keys: bool,
 
     /// 候选窗口外观（`[general] appearance`，兼容旧写法见 [`yiime_platform::GeneralConfig::appearance`]）。
@@ -346,6 +349,7 @@ impl From<&Config> for RouterConfig {
             numpad_digit: config.general.numpad_digit,
             layout: config.general.layout,
             horizontal_grid: config.general.horizontal_grid,
+            vertical_grid: config.general.vertical_grid,
             grid_page_keys: config.general.grid_page_keys,
             appearance: config.general.appearance(),
             renderer: config.general.renderer,

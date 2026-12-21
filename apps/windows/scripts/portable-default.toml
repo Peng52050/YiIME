@@ -8,6 +8,7 @@ appearance = "system"
 adaptive_backdrop = true
 theme = "zhiyi"
 layout = "vertical"
+vertical_grid = true
 renderer = "yima"
 animations = true
 glass_backdrop = true

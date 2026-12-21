@@ -40,14 +40,18 @@ pub(crate) fn detect_missing_portable_assets() -> Vec<(&'static str, &'static st
     if !generated.is_dir() {
         return Vec::new();
     }
-    let user_downloads = crate::system::paths::user_dir().map(|d| d.join("downloads"));
+    let downloads = crate::jobs::download::downloads_dir();
+    let legacy_user_downloads = crate::system::paths::user_dir().map(|d| d.join("downloads"));
     let has_any = |bundled_rels: &[&str], download_rels: &[&str]| -> bool {
         if bundled_rels.iter().any(|rel| root.join(rel).is_file()) {
             return true;
         }
-        user_downloads.as_ref().is_some_and(|dl| {
-            download_rels.iter().any(|rel| dl.join(rel).is_file())
-        })
+        downloads
+            .as_ref()
+            .is_some_and(|dl| download_rels.iter().any(|rel| dl.join(rel).is_file()))
+            || legacy_user_downloads
+                .as_ref()
+                .is_some_and(|dl| download_rels.iter().any(|rel| dl.join(rel).is_file()))
     };
     let checks: [(&str, &[&str], &[&str], &str); 3] = [
         (

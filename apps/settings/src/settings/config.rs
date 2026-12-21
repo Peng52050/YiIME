@@ -83,7 +83,14 @@ impl Settings {
     }
 
     /// 开清单里的一个模型（写 `name`，知意再写用哪一版，最后打开 `enabled`），`None` 是关掉、不用模型（选的留着）。
+    /// 静态语言模型（`Engine::StaticLm`）单独读写 `model.static_lm`，不连带禁用神经模型或 Octagram。
     pub(super) fn use_model(&mut self, entry: Option<&ModelEntry>) {
+        if let Some(entry) = entry
+            && entry.engine == crate::jobs::model_index::Engine::StaticLm
+        {
+            self.write("model", "static_lm", "auto");
+            return;
+        }
         let model = entry.and_then(|entry| Some((entry, entry.engine.local_model()?)));
         let mut edits = vec![("model", "enabled", model.is_some().into())];
         if let Some((entry, model)) = model {
@@ -95,9 +102,17 @@ impl Settings {
         self.write_many(edits);
     }
 
+    /// 切换静态语言模型开关（关闭写 `"off"`，开启恢复 `"auto"`）。
+    pub(super) fn toggle_static_lm(&mut self, on: bool) {
+        self.write("model", "static_lm", if on { "auto" } else { "off" });
+    }
+
     /// 清单里的这个模型是不是正开着。
     pub fn model_on(&self, entry: &ModelEntry) -> bool {
         let model = &self.config.model;
+        if entry.engine == crate::jobs::model_index::Engine::StaticLm {
+            return model.normalized_static_lm() != "off";
+        }
         model.enabled
             && entry.engine.local_model() == Some(model.name)
             && (model.name != LocalModel::Zhiyi || model.zhiyi_model == entry.id)

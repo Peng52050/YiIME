@@ -152,6 +152,15 @@ pub fn candidates(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
         toggle_info(
             ui,
             page,
+            "系统词库自动调频排序",
+            Some("关闭后按词库与方案固定顺序显示候选，不再按历史词频重排（仍保留手动造词、删词与置顶）"),
+            ("general", "auto_frequency"),
+            general.auto_frequency,
+            false,
+        )?,
+        toggle_info(
+            ui,
+            page,
             tr("candidates.learning"),
             Some(tr("candidates.learning_info")),
             ("general", "learning"),
@@ -623,7 +632,7 @@ fn count(
         .build(ui, &page.theme)
 }
 
-/// 「译文」行：选了的学习语言没有释义表（没随包、也没下载）时，下面写一句并给「去下载」，点了到「词库」页。
+/// 「译文」行：直接在当前位置内嵌 DownloadRow 显示实时下载进度条、取消与删除按钮（零跳转）。
 fn translation_row(
     ui: &mut Ui<Message>,
     page: &Page,
@@ -634,30 +643,73 @@ fn translation_row(
     let mut row = SettingRow::new(tr("candidates.translation"))
         .info(tr("candidates.translation_info"))
         .control(language);
-    let missing = !general.learning_language_off()
-        && general
-            .learning_language
-            .parse::<Language>()
-            .is_ok_and(|language| !page.settings.library.glossary_languages.contains(&language));
-    if missing {
-        let download = Button::new(tr("candidates.translation_download")).build(
-            ui,
-            theme,
-            "glossary-download",
-            Message::Page(PageId::Dictionaries),
-        )?;
-        let note = paragraph(ui, theme, tr("candidates.translation_missing"), None)?;
-        row = row.below(ui.scene().node(
-            Style {
-                flex_direction: FlexDirection::Row,
-                align_items: AlignItems::CENTER,
-                justify_content: JustifyContent::SPACE_BETWEEN,
-                gap: page.gap(12.0),
-                ..Style::default()
-            },
-            Visual::Group,
-            &[note, download],
-        )?);
+    let parsed_lang = (!general.learning_language_off())
+        .then(|| general.learning_language.parse::<Language>().ok())
+        .flatten();
+    if let Some(lang) = parsed_lang {
+        let dict_id = format!("glossary-{}", lang.code());
+        let entry = page.settings.dict_index.entry(&dict_id);
+        let item = yiime_download::Item::Dict(dict_id.clone());
+        let status = crate::view::parts::download::DownloadStatus::of(page, &item);
+        let installed_user = page
+            .settings
+            .library
+            .glossaries
+            .iter()
+            .find(|g| g.stem == lang.code() || g.stem == dict_id);
+        let has_any = page.settings.library.glossary_languages.contains(&lang);
+        let show_inline = entry.is_some()
+            || !has_any
+            || installed_user.is_some()
+            || page.settings.download.stage_of(&item).is_some();
+        if show_inline {
+            if let Some(entry) = entry {
+                let outdated = installed_user.map(|g| g.version != entry.version);
+                let dl_row = bamboo_slip::DownloadRow::new(
+                    &entry.name,
+                    status.state(outdated),
+                    crate::view::parts::download::labels(),
+                )
+                .detail(&crate::view::parts::download::megabytes(entry.bytes))
+                .blocked(entry.needs_newer_app())
+                .armed(page.settings.dict_remove_armed.as_deref() == Some(dict_id.as_str()))
+                .build(
+                    ui,
+                    theme,
+                    ("inline-glossary", dict_id.as_str()),
+                    (
+                        Message::DownloadDict(dict_id.clone()),
+                        Message::CancelDownload(item.clone()),
+                        Message::RemoveDownload(dict_id.clone()),
+                    ),
+                )?;
+                row = row.below(dl_row);
+            } else if !has_any {
+                let note = paragraph(
+                    ui,
+                    theme,
+                    "当前清单暂无该语言可下载词表，可前往词库页刷新或导入本地释义表",
+                    None,
+                )?;
+                let go = Button::new("词库页").build(
+                    ui,
+                    theme,
+                    "glossary-open-dicts",
+                    Message::Page(PageId::Dictionaries),
+                )?;
+                row = row.below(ui.scene().node(
+                    Style {
+                        flex_direction: FlexDirection::Row,
+                        align_items: AlignItems::CENTER,
+                        justify_content: JustifyContent::SPACE_BETWEEN,
+                        gap: page.gap(12.0),
+                        ..Style::default()
+                    },
+                    Visual::Group,
+                    &[note, go],
+                )?);
+            }
+        }
     }
     row.build(ui, theme)
 }

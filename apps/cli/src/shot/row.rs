@@ -40,6 +40,7 @@ pub fn from_candidate(position: usize, candidate: &Candidate) -> Row {
         text: candidate.text.clone(),
         diff: Vec::new(),
         code: None,
+        marker: None,
         annotation,
         cloud: candidate.kind == CandidateKind::Cloud,
     }
