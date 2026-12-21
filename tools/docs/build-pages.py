@@ -159,5 +159,41 @@ open(os.path.join(OUT, "index.html"), "w", encoding="utf-8").write(
 # 生成 .nojekyll
 open(os.path.join(OUT, ".nojekyll"), "w").write("")
 
+# 独立演示页：GitHub README 会过滤 <video> 标签，故在 Pages 上提供可直接播放的视频页。
+VIDEO_RAW = "https://raw.githubusercontent.com/Peng52050/YiIME/main/Demo/YiIME-intro.mp4"
+DEMO_HTML = """<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>功能演示 · 逸输入法 YiIME</title>
+<style>
+:root{{--bg:#fff;--fg:#1a1a1a;--mut:#666;--bd:#e5e5e5;--acc:#2b6cb0}}
+@media(prefers-color-scheme:dark){{:root{{--bg:#16181d;--fg:#e8e8e8;--mut:#9aa0a6;--bd:#333;--acc:#63a4e0}}}}
+*{{box-sizing:border-box}}
+body{{margin:0;font-family:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--fg);line-height:1.7}}
+.wrap{{max-width:960px;margin:0 auto;padding:28px 20px}}
+h1{{font-size:28px;margin:0 0 6px}}
+p.sub{{color:var(--mut);margin:0 0 24px}}
+video{{width:100%;border-radius:12px;background:#000;box-shadow:0 8px 30px rgba(0,0,0,.18)}}
+a{{color:var(--acc)}}
+.back{{display:inline-block;margin-top:20px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>逸输入法 YiIME · 功能演示</h1>
+<p class="sub">本地智能，精准成句。演示视频约 18 MB，可直接在线播放。</p>
+<video src="{video}" controls preload="metadata" playsinline>
+  你的浏览器不支持内嵌视频，请<a href="{video}">点此下载观看</a>。
+</video>
+<p class="sub">若播放失败，可<a href="{video}">下载视频</a>或在<a href="https://github.com/Peng52050/YiIME/blob/main/Demo/YiIME-intro.mp4">GitHub 上打开</a>。</p>
+<a class="back" href="/docs/index.html">← 返回文档首页</a>
+</div>
+</body>
+</html>
+"""
+open(os.path.join(OUT, "demo.html"), "w", encoding="utf-8").write(DEMO_HTML.format(video=VIDEO_RAW))
+
 print("生成页面数:", len(pages))
 print("目标文件存在:", os.path.exists(os.path.join(OUT, "docs", "help", "index.html")))
