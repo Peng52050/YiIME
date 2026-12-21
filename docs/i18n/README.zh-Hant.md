@@ -74,6 +74,8 @@
 
 逸碼透過[官方管道](https://github.com/Peng52050/YiIME/releases/latest)免費提供。程式碼採用 [GPL-3.0-or-later](../../LICENSE) 授權；專案名稱與標誌不在程式碼授權範圍內。隨附資料各有其來源與授權，請見[資料來源清單](../design/landscape.md)。
 
+**模型檔案貢獻**：**特別感謝 [知意輸入法](https://github.com/dd1000001000/zhiyi_ime) 及其作者**慷慨提供並授權逸輸入法分發**知意系列神經語言模型檔案**（輕量 Feather、均衡 Flash、高精 Pumpkin 三檔）與章句 n-gram 靜態語言模型（zhiyi-ngram-zh-1017）的權重與訓練成果。正是這些高品質本地模型，讓逸輸入法的端側整句與神經重排體驗得以實現。模型由 [zhiyi_models](https://github.com/dd1000001000/zhiyi_models) 倉庫託管，授權與出處見[資料來源清單](../design/landscape.md)與 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)。
+
 ## Star History
 
 <p align="center">
