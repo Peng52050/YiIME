@@ -23,7 +23,7 @@
 
 逸输入法（YiIME）是一款开源、跨平台的音形双擎智能输入法（内置全拼、九套双拼、繁體/粵拼/注音与逸码/易码/奕码/五笔等形码方案）。整句、纠错与学习都在你的设备上完成，没有账号，不上传你的输入。
 
-<a href="https://github.com/Peng52050/YiIME/blob/main/Demo/YiIME-intro.mp4" title="▶ 点击观看功能演示视频">
+<a href="https://peng52050.github.io/YiIME/demo.html" title="▶ 点击观看功能演示视频">
   <img src="Demo/video-cover.svg" alt="▶ 点击观看功能演示视频" width="640">
 </a>
 
