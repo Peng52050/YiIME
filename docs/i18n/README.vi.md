@@ -26,7 +26,7 @@ YiIME là bộ gõ pinyin thông minh, mã nguồn mở và đa nền tảng. Gh
 
 Video minh họa YiIME gõ câu dài bằng mô hình ghép câu cục bộ trên macOS.
 
-<a href="https://github.com/Peng52050/YiIME/blob/main/Demo/YiIME-intro.mp4" title="▶ Watch feature demo">
+<a href="https://peng52050.github.io/YiIME/demo.html" title="▶ Watch feature demo">
   <img src="../../Demo/video-cover.svg" alt="▶ Watch feature demo" width="640">
 </a>
 
