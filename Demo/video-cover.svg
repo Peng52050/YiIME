@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0f2027"/>
+      <stop offset="0.5" stop-color="#203a43"/>
+      <stop offset="1" stop-color="#2c5364"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#63a4e0" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#63a4e0" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="960" height="540" fill="url(#bg)"/>
+  <circle cx="480" cy="250" r="200" fill="url(#glow)"/>
+  <text x="480" y="120" text-anchor="middle" font-family="-apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="42" font-weight="700" fill="#ffffff">逸输入法 YiIME</text>
+  <text x="480" y="168" text-anchor="middle" font-family="-apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="22" fill="#b9c6cf">本地智能，精准成句 · 功能演示</text>
+  <circle cx="480" cy="300" r="62" fill="#ffffff" fill-opacity="0.95"/>
+  <path d="M464 268 L520 300 L464 332 Z" fill="#203a43"/>
+  <text x="480" y="430" text-anchor="middle" font-family="-apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#cfe0ea">点击观看演示视频（约 18 MB）</text>
+  <text x="480" y="466" text-anchor="middle" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="15" fill="#8fa6b3">portable demo · Windows x86_64</text>
+</svg>
