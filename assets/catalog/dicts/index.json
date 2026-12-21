@@ -45,6 +45,27 @@
       "min_app": "1.0.0"
     },
     {
+      "id": "base",
+      "name": "基础词库",
+      "kind": "base",
+      "language": "zh",
+      "version": "1.0.1",
+      "tag": "assets-dicts-v1",
+      "bytes": 5882263,
+      "qj_format": 1,
+      "license": "MIT AND Unicode-3.0 AND CC-BY-SA-4.0 AND GPL-3.0-or-later",
+      "description": "随包核心词库（约 34 万条，13 万常用词 + 21 万补充词），关掉后只出单字。",
+      "author": {
+        "name": "青简",
+        "url": "https://qingjian.app"
+      },
+      "official": true,
+      "file": "base-v1.0.1.yiz",
+      "sha256": "cc846c4bb61118c181364a47167133356bc387c453aa9c391536d4adddec48b0",
+      "min_app": "1.0.0",
+      "raw_path": "assets/dicts/base-v1.0.1.yiz"
+    },
+    {
       "id": "glossary-de",
       "name": "德语释义表",
       "kind": "glossary",
@@ -131,6 +152,48 @@
       "sha256": "878812dae6156f422b2e650157c3152bdc5c1c8ad66d999030a6f089e2d10555",
       "min_app": "1.0.0",
       "raw_path": "assets/glossaries/glossary-vi-v1.0.0.yiz"
+    },
+    {
+      "id": "glossary-en",
+      "name": "英语释义表",
+      "kind": "glossary",
+      "language": "en",
+      "version": "1.0.0",
+      "tag": "assets-dicts-v1",
+      "bytes": 5685557,
+      "qj_format": 1,
+      "license": "CC-BY-SA-4.0",
+      "description": "中文词的英语释义，显示在候选词右侧。",
+      "author": {
+        "name": "青简",
+        "url": "https://qingjian.app"
+      },
+      "official": true,
+      "file": "glossary-en-v1.0.0.yiz",
+      "sha256": "ab52b0edf9831e7a310465984a2be1f8edbf0d4eba35c05a8b82d87068c9c94a",
+      "min_app": "1.0.0",
+      "raw_path": "assets/glossaries/glossary-en-v1.0.0.yiz"
+    },
+    {
+      "id": "glossary-zh",
+      "name": "英汉释义表",
+      "kind": "glossary",
+      "language": "zh",
+      "version": "1.0.0",
+      "tag": "assets-dicts-v1",
+      "bytes": 957643,
+      "qj_format": 1,
+      "license": "CC-BY-SA-4.0",
+      "description": "英语词的汉语释义（英汉释义表），用于生词本查义。",
+      "author": {
+        "name": "青简",
+        "url": "https://qingjian.app"
+      },
+      "official": true,
+      "file": "glossary-zh-v1.0.0.yiz",
+      "sha256": "b566ce413c6b8d168777bfcf8d2b9e1b3de40f36ffe50d1992e266bfef3ecec9",
+      "min_app": "1.0.0",
+      "raw_path": "assets/glossaries/glossary-zh-v1.0.0.yiz"
     },
     {
       "id": "domain-animals",
@@ -351,6 +414,27 @@
       "sha256": "976b36c3106711f0e54af323f3a826d034990102418ad1f753517863fc4d2fff",
       "min_app": "1.0.0",
       "raw_path": "assets/dicts/domain-poetry-lines-v1.0.0.yiz"
+    },
+    {
+      "id": "domain-idioms",
+      "name": "成语词库",
+      "kind": "extra",
+      "language": "zh",
+      "version": "1.0.0",
+      "tag": "assets-dicts-v1",
+      "bytes": 83560,
+      "qj_format": 1,
+      "license": "MIT AND CC-BY-SA-4.0",
+      "description": "成语词库，约 3,700 条成语（青简 / THUOCL）。",
+      "author": {
+        "name": "青简",
+        "url": "https://qingjian.app"
+      },
+      "official": true,
+      "file": "domain-idioms-v1.0.0.yiz",
+      "sha256": "51a79eda74f9aaaa3d81d0b83ec2e1fa1a80d7a1f80e162e9bded5cb6c034504",
+      "min_app": "1.0.0",
+      "raw_path": "assets/dicts/domain-idioms-v1.0.0.yiz"
     }
   ],
   "upstream_sources": [

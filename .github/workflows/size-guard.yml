@@ -1,0 +1,71 @@
+name: File Size Guard
+
+# 仓库规范 六 / 7.2：PR 单文件体积守卫
+#   默认：单文件 > 2 MB 拦截（图标 / 特批白名单除外）
+#   方案 B 白名单（§7.2-4）：
+#     assets/glossaries/*.yiz            ≤ 12 MB
+#     assets/dicts/*.yiz / *.yirev       ≤ 8 MB
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  size-guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 单文件体积守卫（> 2 MB 拦截，白名单除外）
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin "$BASE_REF"
+          python3 - <<'PY'
+          import fnmatch, os, subprocess, sys
+
+          DEFAULT_LIMIT = 2 * 1024 * 1024
+          MB = 1024 * 1024
+
+          def limit_for(path: str):
+              parts = path.split("/")
+              # 方案 B 白名单
+              if len(parts) == 3 and parts[0] == "assets" and parts[1] == "glossaries" and fnmatch.fnmatch(parts[2], "*.yiz"):
+                  return 12 * MB
+              if len(parts) == 3 and parts[0] == "assets" and parts[1] == "dicts" and (
+                  fnmatch.fnmatch(parts[2], "*.yiz") or fnmatch.fnmatch(parts[2], "*.yirev")
+              ):
+                  return 8 * MB
+              # 图标与演示素材特批
+              if path.startswith("assets/icon/") or path.startswith("Demo/"):
+                  return None
+              return DEFAULT_LIMIT
+
+          base = os.environ["BASE_REF"]
+          out = subprocess.check_output(
+              ["git", "diff", "--name-only", "--diff-filter=ACMR", f"origin/{base}...HEAD"], text=True
+          )
+          bad = []
+          n = 0
+          for f in out.splitlines():
+              if not os.path.isfile(f):
+                  continue
+              lim = limit_for(f)
+              if lim is None:
+                  continue
+              n += 1
+              size = os.path.getsize(f)
+              if size > lim:
+                  bad.append((f, size, lim))
+          if bad:
+              print("单文件体积守卫：以下文件超过上限（> 2 MB 或白名单上限）：", file=sys.stderr)
+              for f, size, lim in bad:
+                  print(f"  {f}: {size/1024/1024:.2f} MB > {lim/1024/1024:.0f} MB", file=sys.stderr)
+              sys.exit(1)
+          print(f"OK: 检查 {n} 个变更文件，均未超限")
+          PY
