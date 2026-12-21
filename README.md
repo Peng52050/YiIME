@@ -90,6 +90,7 @@
 ## 引用说明与致谢
 
 - **核心框架源自青简输入法**：逸输入法（YiIME）以开源项目 [青简输入法（Qingjian）](https://gitee.com/qingjian-team/qingjian) 为核心架构基础开发与适配，遵循 GPL-3.0-or-later 开源协议。**衷心感谢青简输入法团队**提供优秀的跨平台 Rust 输入法引擎、自绘渲染框架（`bamboo-slip` / `yiime-render`）与无私开源贡献。
+- **模型文件贡献**：**特别感谢 [知意输入法](https://github.com/dd1000001000/zhiyi_ime) 及其作者**慷慨提供并授权逸输入法分发**知意系列神经语言模型文件**（轻量 Feather、均衡 Flash、高精 Pumpkin 三档），以及章句 n-gram 静态语言模型（`zhiyi-ngram-zh-1017`）的权重与训练成果。正是这些高质量的本地模型，让逸输入法的端侧整句与神经重排体验得以实现。模型由 [zhiyi_models](https://github.com/dd1000001000/zhiyi_models) 仓库托管，许可证与出处见[数据来源清单](docs/design/landscape.md)与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 - **生态与方案参考**：同时感谢 [知意输入法](https://github.com/dd1000001000/zhiyi_ime)、[水杉输入法](https://github.com/metasequoiaime/msime-windows)、[万象拼音](https://github.com/amzxyz/rime-wanxiang)、[《顶功·集萃》](https://github.com/tansongchen/ding) 以及 [Rime](https://github.com/rime) 社区的开源贡献。
 
 ## Star History
