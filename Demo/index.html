@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>一封读书会邀请 · 逸输入法 YiIME</title>
+  <style>
+    :root {
+      font-family: system-ui, "Microsoft YaHei", sans-serif;
+      background: #0e172a;
+      color: #f5f8ff;
+    }
+    body { margin: 0; }
+    main { width: min(1080px, calc(100% - 2rem)); margin: 0 auto; padding: 2.5rem 0; }
+    a { color: #a9cdff; text-underline-offset: .2em; }
+    a:focus-visible { outline: 2px solid #a9cdff; outline-offset: 4px; }
+    h1 { font-size: clamp(1.65rem, 4vw, 2.6rem); margin: .7rem 0 .4rem; }
+    p { line-height: 1.65; }
+    .details { margin-top: 0; color: #b8c6dd; }
+    video {
+      display: block; width: 100%; aspect-ratio: 16 / 9;
+      background: #050912; border-radius: .75rem;
+    }
+    footer { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem 1.5rem; margin-top: .8rem; }
+    footer p { margin: 0; color: #b8c6dd; }
+    @media (prefers-reduced-motion: reduce) {
+      main { scroll-behavior: auto; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <a href="https://github.com/Peng52050/YiIME">逸输入法 YiIME</a>
+    <h1>一封读书会邀请</h1>
+    <p class="details">Windows 便携版功能介绍 · 2 分 08 秒 · 中文旁白与中英字幕</p>
+    <video id="intro" controls muted playsinline preload="metadata" poster="YiIME-intro-poster.png" aria-label="逸输入法功能介绍">
+      <source src="YiIME-intro.mp4" type="video/mp4">
+      <a href="YiIME-intro.mp4">打开 MP4 视频</a>
+    </video>
+    <footer>
+      <p>播放器默认静音，点按音量图标即可开启声音。</p>
+      <a href="YiIME-intro.mp4" download>下载 MP4</a>
+    </footer>
+  </main>
+  <script>
+    const video = document.getElementById('intro');
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      video.play().catch(() => {
+        // Keep native controls available if the browser blocks autoplay.
+      });
+    }
+  </script>
+</body>
+</html>
