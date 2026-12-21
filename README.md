@@ -25,6 +25,12 @@
 
 
 
+## 功能介绍视频
+
+[观看《逸输入法 YiIME｜一封读书会邀请》](Demo/YiIME-intro.mp4)（2 分 08 秒）
+
+通过一封读书会邀请，了解 Windows 便携版的安装与同步、候选窗、词库管理、辅码和 Rime 迁移。
+
 ## 特色
 
 - **端侧整句与多级语言模型**：支持离线 N-gram（L1 置信度短路门控）、知意神经重排（直接链接知意官方模型源）、含章整句与本地 Ollama / `llama-server` 环回免 Key 续写。扩展词库、方案、模型与主题索引统一托管在主仓库 [Peng52050/YiIME](https://github.com/Peng52050/YiIME/releases)（`assets-*` 通道 + 魔搭镜像兜底）。
