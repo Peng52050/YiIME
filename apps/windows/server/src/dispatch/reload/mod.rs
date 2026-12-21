@@ -348,18 +348,27 @@ impl Router {
             return;
         };
         let downloads = reload.dirs.downloads();
-        // 下载的删了、又没随包的：英文候选右侧留空
-        let english =
+        let config = Config::load(&reload.config_path).ok();
+        let zh_enabled = config
+            .as_ref()
+            .is_none_or(|c| c.dictionaries.is_glossary_enabled("glossary-zh"));
+        // 下载的删了、又没随包的、或被用户开关关掉的：英文候选右侧留空
+        let english = if zh_enabled {
             assembly::glossary_file(&reload.root, downloads.as_deref(), Language::Chinese)
-                .and_then(|path| assembly::load_english_glossary(&path));
+                .and_then(|path| assembly::load_english_glossary(&path))
+        } else {
+            None
+        };
         match english {
             Some(glossary) => self.engine.set_english_translator(Box::new(glossary)),
             None => self.engine.set_english_translator(Box::new(NoTranslator)),
         }
-        let language = match Config::load(&reload.config_path) {
-            Ok(config) => assembly::learning_language(&config),
-            Err(_) => reload.applied_language,
-        };
+        let language = config.as_ref().map_or(reload.applied_language, |c| {
+            assembly::learning_language(c).filter(|lang| {
+                c.dictionaries
+                    .is_glossary_enabled(&format!("glossary-{}", lang.code()))
+            })
+        });
         if swap_translator(&mut self.engine, language, &reload.root, &reload.dirs) {
             reload.applied_language = language;
         }
@@ -517,13 +526,20 @@ impl Router {
             attach_cloud(&mut self.engine, &config.predict, usage_path);
             reload.applied_predict = config.predict.clone();
         }
-        let language = assembly::learning_language(config);
+        let language = assembly::learning_language(config).filter(|lang| {
+            config
+                .dictionaries
+                .is_glossary_enabled(&format!("glossary-{}", lang.code()))
+        });
         if language != reload.applied_language
             && swap_translator(&mut self.engine, language, &reload.root, &reload.dirs)
         {
             reload.applied_language = language;
         }
+        let mut glossaries_toggled = false;
         if config.dictionaries != reload.applied_dictionaries {
+            glossaries_toggled = config.dictionaries.disabled_glossaries
+                != reload.applied_dictionaries.disabled_glossaries;
             reload.applied_dictionaries = config.dictionaries.clone();
             self.engine
                 .set_extra_dictionaries(reload.load_dictionaries());
@@ -564,6 +580,9 @@ impl Router {
         if aux_changed {
             // 配置改动时按常规 `[aux_code]` 重装，防止从 Rime 辅码方案切回常规方案或无辅码双拼时残留旧表
             self.reload_aux_codes(config);
+        }
+        if glossaries_toggled {
+            self.reload_glossaries();
         }
         // 若当前方案选了 `user/schemes/<id>` 下的 Rime `;` 辅码方案（如 `pinyin_simp`），
         // 在常规 aux_code 应用之后挂载，防止被 `[aux_code] enabled = false` 覆盖。

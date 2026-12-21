@@ -40,13 +40,13 @@ jobs:
           for f in dist/dicts/*.yiz dist/dicts/*.yi; do
             gh release upload qingjian-dicts-v1 "$f" --clobber
           done
-      - name: Commit updated catalog index
+      - name: Commit updated catalog index and Plan B .yiz assets
         if: inputs.dry_run != true
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add assets/catalog/dicts/index.json
+          git add assets/catalog/dicts/index.json assets/dicts/ assets/glossaries/ crates/yiime-download/src/dicts/builtin.json
           if ! git diff --cached --quiet; then
-            git commit -m "chore(catalog): sync qingjian-dicts index"
+            git commit -m "chore(catalog): sync qingjian-dicts Plan B assets & index"
             git push
           fi

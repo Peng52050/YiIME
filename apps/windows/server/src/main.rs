@@ -195,12 +195,18 @@ fn main() -> ExitCode {
         user.prepare();
     }
     let downloads = user.as_ref().map(UserDirs::downloads);
-    let glossary_path = language.and_then(|language| {
-        std::env::var_os("YIMA_GLOSSARY")
-            .map(PathBuf::from)
-            .or_else(|| glossary_file(&root, downloads.as_deref(), language))
-            .filter(|path| path.is_file())
-    });
+    let glossary_path = language
+        .filter(|lang| {
+            config
+                .dictionaries
+                .is_glossary_enabled(&format!("glossary-{}", lang.code()))
+        })
+        .and_then(|language| {
+            std::env::var_os("YIMA_GLOSSARY")
+                .map(PathBuf::from)
+                .or_else(|| glossary_file(&root, downloads.as_deref(), language))
+                .filter(|path| path.is_file())
+        });
     let glossary = language.zip(glossary_path);
     let bundled_dicts_dir = Some(root.join("data/generated/dicts")).filter(|dir| dir.is_dir());
     let bundled_codes_dir = Some(root.join("data/generated/codes")).filter(|dir| dir.is_dir());
@@ -208,12 +214,14 @@ fn main() -> ExitCode {
         && config.general.code().is_some();
     let mut spec = AssemblySpec {
         glossary: glossary.clone(),
-        english_glossary: if config.general.english_in_chinese || language.is_some() {
+        english_glossary: if (config.general.english_in_chinese || glossary.is_some())
+            && config.dictionaries.is_glossary_enabled("glossary-zh")
+        {
             glossary_file(&root, downloads.as_deref(), Language::Chinese)
         } else {
             None
         },
-        english: if config.general.english_in_chinese || language.is_some() {
+        english: if config.general.english_in_chinese || glossary.is_some() {
             generated(&root, "english.qj")
         } else {
             None
@@ -248,6 +256,7 @@ fn main() -> ExitCode {
         aux_code: config.aux_code.clone(),
         user: user.clone(),
         input_log: config.general.input_log,
+        stats_enabled: config.general.stats_enabled,
         octagram_dir: Some(config.model.octagram_dir.clone()),
         static_lm: Some(config.model.normalized_static_lm().to_owned()),
         ..AssemblySpec::new(&sample)

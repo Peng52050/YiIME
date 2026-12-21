@@ -8,8 +8,8 @@ use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    GWL_STYLE, GetForegroundWindow, GetShellWindow, GetWindowLongW, GetWindowRect, IsZoomed,
-    KillTimer, SW_HIDE, SW_SHOWNA, SetTimer, ShowWindow, WS_CAPTION,
+    GWL_STYLE, GetClassNameW, GetForegroundWindow, GetShellWindow, GetWindowLongW, GetWindowRect,
+    IsZoomed, KillTimer, SW_HIDE, SW_SHOWNA, SetTimer, ShowWindow, WS_CAPTION,
 };
 
 /// 状态条窗口上的定时器编号。
@@ -53,7 +53,7 @@ pub(super) fn on_timer(hwnd: HWND, hidden: &Cell<bool>, defer_reveal: bool) {
 /// 任务栏自动隐藏时它也盖满整屏，但用户要的是照常显示。
 fn foreground_is_fullscreen() -> bool {
     let hwnd = unsafe { GetForegroundWindow() };
-    if hwnd.is_invalid() || hwnd == unsafe { GetShellWindow() } {
+    if hwnd.is_invalid() || is_desktop_shell_window(hwnd) {
         return false;
     }
     let zoomed_with_caption = unsafe { IsZoomed(hwnd) }.as_bool()
@@ -80,4 +80,35 @@ fn foreground_is_fullscreen() -> bool {
         && window.top <= screen.top
         && window.right >= screen.right
         && window.bottom >= screen.bottom
+}
+
+/// 桌面壳窗口（含壁纸/多屏场景的 `WorkerW`）不应误判为全屏游戏而收起状态条。
+fn is_desktop_shell_window(hwnd: HWND) -> bool {
+    if hwnd == unsafe { GetShellWindow() } {
+        return true;
+    }
+    let mut class = [0u16; 64];
+    let len = unsafe { GetClassNameW(hwnd, &mut class) };
+    if len <= 0 {
+        return false;
+    }
+    let name = String::from_utf16_lossy(&class[..len as usize]);
+    is_desktop_shell_window_class(&name)
+}
+
+fn is_desktop_shell_window_class(name: &str) -> bool {
+    matches!(name, "Progman" | "WorkerW")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_desktop_shell_window_class;
+
+    #[test]
+    fn desktop_shell_classes_are_exempt_from_fullscreen() {
+        assert!(is_desktop_shell_window_class("Progman"));
+        assert!(is_desktop_shell_window_class("WorkerW"));
+        assert!(!is_desktop_shell_window_class("Notepad"));
+        assert!(!is_desktop_shell_window_class("UnityWndClass"));
+    }
 }

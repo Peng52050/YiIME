@@ -2,6 +2,39 @@
   "schema_version": 1,
   "releases": [
     {
+      "version": "1.1.1",
+      "channel": "stable",
+      "published_at": "2026-12-21T15:00:00Z",
+      "notes": [
+        "修复桌面新建文件/文件夹命名时无法输入中文（WAK.1）",
+        "形码方案下拉与顶部「内置」筛选解耦（WAK.2）",
+        "词库中心全量重构、系统词库设置归口与方案 B 仓库目录准备（WAK.3 / WAK.4）",
+        "YiIMEServer 首键快轨修复与后台资源精简（WAK.5 / WAF.1）"
+      ],
+      "assets": [
+        {
+          "platform": "windows",
+          "arch": "x86_64",
+          "variant": "portable-lite",
+          "tag": "v1.1.1",
+          "name": "YiIME-1.1.1-windows-x86_64-portable-lite.zip",
+          "note": "精简版：不含离线语言模型与大通用词库，适合形码方案",
+          "bytes": 33657809,
+          "sha256": "3070816ac66d01ceb0b83c8b86b0a2a5ab9e7bfee6d6e19a21c510ca81cdc61f"
+        },
+        {
+          "platform": "windows",
+          "arch": "x86_64",
+          "variant": "portable",
+          "tag": "v1.1.1",
+          "name": "YiIME-1.1.1-windows-x86_64-portable.zip",
+          "note": "全量版：包含离线语言模型与大词库，适合拼音类方案",
+          "bytes": 111835596,
+          "sha256": "a4ba49623346ad20432acb0c6803fd5bac221ddbd9fba538dabc47d4e3405a40"
+        }
+      ]
+    },
+    {
       "version": "1.1.0",
       "channel": "stable",
       "published_at": "2026-12-21T12:07:21Z",

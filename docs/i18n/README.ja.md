@@ -1,61 +1,34 @@
-<p align="center"><a href="../../README.md">简体中文</a> · <a href="README.zh-Hant.md">繁體中文</a> · <a href="README.en.md">English</a> · <b>日本語</b> · <a href="README.es.md">Español</a> · <a href="README.vi.md">Tiếng Việt</a> · <a href="README.de.md">Deutsch</a></p>
+<p align="center"><a href="../../README.md">简体中文</a> | <a href="README.zh-Hant.md">繁體中文</a> | <a href="README.en.md">English</a> | <b>日本語</b> | <a href="README.es.md">Español</a> | <a href="README.vi.md">Tiếng Việt</a> | <a href="README.de.md">Deutsch</a></p>
+
+<p align="center">
+  <img src="../../assets/icon/yiime-mark.svg" alt="逸输入法アイコン" height="108">
+</p>
 
 <h1 align="center">逸輸入法 YiIME</h1>
 
-<p align="center">ピンインと字形による入力、端末内での文変換に対応したオープンソースの中国語入力システムです。</p>
+<p align="center"><strong>ローカルの知能で、正確な一文を。</strong></p>
 
 <p align="center">
-  <a href="https://github.com/Peng52050/YiIME/releases/latest"><strong>ダウンロード</strong></a> ·
-  <a href="https://peng52050.github.io/YiIME/Demo/">デモを見る</a> ·
-  <a href="../../docs/user/index.md">使い方</a> ·
-  <a href="https://github.com/Peng52050/YiIME/issues/new/choose">フィードバック</a>
+  <a href="https://github.com/Peng52050/YiIME/releases/latest"><img src="https://img.shields.io/github/v/release/Peng52050/YiIME?label=stable" alt="stable release"></a>
+  <a href="https://github.com/Peng52050/YiIME/releases"><img src="https://img.shields.io/github/downloads/Peng52050/YiIME/total?label=downloads" alt="GitHub downloads"></a>
+  <a href="https://github.com/Peng52050/YiIME/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/Peng52050/YiIME/ci.yml?branch=main&amp;label=CI" alt="CI"></a>
+  <a href="https://github.com/Peng52050/YiIME/stargazers"><img src="https://img.shields.io/github/stars/Peng52050/YiIME?style=flat&amp;label=Stars" alt="GitHub Stars"></a>
+  <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="License: GPL-3.0-or-later"></a>
+  <a href="https://github.com/Peng52050/YiIME/blob/main/docs/user/getting-started/install.md"><img src="https://img.shields.io/badge/macOS-13%2B-blue?logo=apple&amp;logoColor=white" alt="macOS 13+"></a>
+  <a href="https://github.com/Peng52050/YiIME/blob/main/docs/user/getting-started/install.md"><img src="https://img.shields.io/badge/Windows-10%2F11-blue?logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTEuNHYxMS40SDB6TTEyLjYgMEgyNHYxMS40SDEyLjZ6TTAgMTIuNmgxMS40VjI0SDB6TTEyLjYgMTIuNkgyNFYyNEgxMi42eiIvPjwvc3ZnPg==" alt="Windows 10/11"></a>
+  <a href="https://github.com/Peng52050/YiIME/blob/main/docs/user/platforms/linux.md"><img src="https://img.shields.io/badge/Linux-Fcitx5%20%7C%20IBus%20%7C%20Fcitx4-blue?logo=linux&amp;logoColor=white" alt="Linux：Fcitx5、IBus、Fcitx4"></a>
+  <a href="https://github.com/Peng52050/YiIME/blob/main/docs/user/platforms/android.md"><img src="https://img.shields.io/badge/Android-8.0%2B%20preview-lightgrey?logo=android&amp;logoColor=white" alt="Android 8.0+：プレビュー版"></a>
 </p>
 
-<p align="center">
-  <a href="https://peng52050.github.io/YiIME/Demo/"><img src="../../Demo/intro-banner.png" alt="デモを見る · 読書会への招待状 · Windows ポータブル版 · 02:08" width="100%"></a>
-</p>
 
-<p align="center">
-  <a href="https://peng52050.github.io/YiIME/Demo/"><strong>読書会への招待状 · Windows ポータブル版</strong></a><br>
-  中国語音声 · 中国語・英語字幕 · <a href="../../Demo/YiIME-intro.mp4">動画ファイル</a>
-</p>
+逸碼はオープンソースでクロスプラットフォームの、スマートなピンイン入力システムです。文の変換、修正、学習はすべてお使いのデバイス上で行われます。アカウントは不要で、入力内容がアップロードされることはありません。
 
-<p align="center">
-  <a href="https://github.com/Peng52050/YiIME/releases/latest"><img src="https://img.shields.io/github/v/release/Peng52050/YiIME?label=Release&amp;color=2563eb" alt="GitHub Releases"></a>
-  <a href="https://github.com/Peng52050/YiIME/releases"><img src="https://img.shields.io/github/downloads/Peng52050/YiIME/total?label=Downloads&amp;color=087e8b" alt="GitHub Downloads"></a>
-  <a href="https://github.com/Peng52050/YiIME/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Peng52050/YiIME/ci.yml?branch=main&amp;label=CI" alt="CI"></a>
-  <a href="../../LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0--or--later-415879" alt="GPL-3.0-or-later"></a>
-</p>
 
-## ダウンロードと使い始め
+動画では、macOS でローカルの文変換モデルを使って長い文を入力する様子を紹介しています。
 
-| 入力方式 | Windows 版 |
-| --- | --- |
-| 全拼・双拼・文章入力 | [`portable.zip`](https://github.com/Peng52050/YiIME/releases/latest) |
-| 五筆・逸碼などの字形入力 | [`portable-lite.zip`](https://github.com/Peng52050/YiIME/releases/latest) |
-
-Windows 10 / 11 x64 · [ポータブル版の使い方](../user/getting-started/portable.md) · [リリース一覧](https://github.com/Peng52050/YiIME/releases)
-
-<details>
-<summary>インストールと他のプラットフォーム</summary>
-
-| プラットフォーム | インストール |
-|---|---|
-| macOS 13+、Windows 10 / 11 | [インストーラーをダウンロード](https://github.com/Peng52050/YiIME/releases)。手順は[インストール](https://github.com/Peng52050/YiIME/blob/main/docs/user/getting-started/install.md)を参照 |
-| Linux | deb / rpm パッケージ、AppImage、またはソースからインストール。候補は Fcitx5、IBus、Fcitx4 の候補パネルを使います。[Linux](https://github.com/Peng52050/YiIME/blob/main/docs/user/platforms/linux.md)を参照 |
-| Android 8.0+ | プレビュー版。arm64 の APK は [GitHub Releases](https://github.com/Peng52050/YiIME/releases) からダウンロード。有効にする手順は [Android](https://github.com/Peng52050/YiIME/blob/main/docs/user/platforms/android.md)、ソースからのビルドは [apps/android](../../apps/android/README.md) を参照 |
-
-各プラットフォームの対応機能は[プラットフォームごとの違い](https://github.com/Peng52050/YiIME/blob/main/docs/user/platforms/differences.md)を参照してください。インストール後、システムの入力ソースで逸碼を選べばすぐに入力できます。初めての方は[はじめての入力](https://github.com/Peng52050/YiIME/blob/main/docs/user/getting-started/first-input.md)からどうぞ。
-
-**公式の配布元**：現時点では次のものだけです。それ以外の場所で配布されている「逸碼」は公式のものではありません。
-
-- [公式サイトのダウンロードページ](https://github.com/Peng52050/YiIME/releases)
-- [GitHub Releases](https://github.com/Peng52050/YiIME/releases)
-- 各バージョンの更新履歴に記載された Quark ドライブのリンク
-
-逸碼は現在、どのパッケージマネージャーでも公開していません。
-
-</details>
+<a href="https://peng52050.github.io/YiIME/demo.html" title="▶ Watch feature demo">
+  <img src="../../Demo/video-cover.svg" alt="▶ Watch feature demo" width="640">
+</a>
 
 ## 特長
 
@@ -65,6 +38,24 @@ Windows 10 / 11 x64 · [ポータブル版の使い方](../user/getting-started/
 - **使うほど手になじむ**：選んだ語、自分で作った語、よく使う組み合わせが上位に来ます。[入力の癖](https://github.com/Peng52050/YiIME/blob/main/docs/user/personalize/habits.md)を参照してください。
 - **パソコンとスマホでやり取り**：同じネットワーク上のデバイス間で、コピーした文字や画像を同期します。サーバーは経由しません。[LAN でのクリップボード同期](https://github.com/Peng52050/YiIME/blob/main/docs/user/personalize/clipboard-sync.md)を参照してください。
 - **候補の横の訳語**：候補の右側に英語・日本語・スペイン語・ベトナム語・ドイツ語のいずれかの訳語を 1 つ添えます。表示しないこともできます。[候補の横の訳語](https://github.com/Peng52050/YiIME/blob/main/docs/user/learning/translation.md)を参照してください。
+
+## ダウンロードと使い始め
+
+| プラットフォーム | インストール |
+|---|---|
+| macOS 13+、Windows 10 / 11 | [インストーラーをダウンロード](https://github.com/Peng52050/YiIME/releases/latest)。手順は[インストール](https://github.com/Peng52050/YiIME/blob/main/docs/user/getting-started/install.md)を参照 |
+| Linux | deb / rpm パッケージ、AppImage、またはソースからインストール。候補は Fcitx5、IBus、Fcitx4 の候補パネルを使います。[Linux](https://github.com/Peng52050/YiIME/blob/main/docs/user/platforms/linux.md)を参照 |
+| Android 8.0+ | プレビュー版。arm64 の APK は [GitHub Releases](https://github.com/Peng52050/YiIME/releases/latest) からダウンロード。有効にする手順は [Android](https://github.com/Peng52050/YiIME/blob/main/docs/user/platforms/android.md)、ソースからのビルドは [apps/android](../../apps/android/README.md) を参照 |
+
+各プラットフォームの対応機能は[プラットフォームごとの違い](https://github.com/Peng52050/YiIME/blob/main/docs/user/platforms/differences.md)を参照してください。インストール後、システムの入力ソースで逸碼を選べばすぐに入力できます。初めての方は[はじめての入力](https://github.com/Peng52050/YiIME/blob/main/docs/user/getting-started/first-input.md)からどうぞ。
+
+**公式の配布元**：現時点では次のものだけです。それ以外の場所で配布されている「逸碼」は公式のものではありません。
+
+- [公式サイトのダウンロードページ](https://github.com/Peng52050/YiIME/releases/latest)
+- [GitHub Releases](https://github.com/Peng52050/YiIME/releases)
+- 各バージョンの更新履歴に記載された Quark ドライブのリンク
+
+逸碼は現在、どのパッケージマネージャーでも公開していません。
 
 ## データとプライバシー
 
@@ -83,10 +74,9 @@ Windows 10 / 11 x64 · [ポータブル版の使い方](../user/getting-started/
 
 逸碼は[公式チャネル](https://github.com/Peng52050/YiIME/releases/latest)で無料で提供しています。コードは [GPL-3.0-or-later](../../LICENSE) ライセンスです。プロジェクト名とロゴはコードのライセンスに含まれません。同梱データにはそれぞれの出典とライセンスがあります。[データ出典一覧](../design/landscape.md)を参照してください。
 
-**モデルファイルへの謝辞**：[知意输入法（Zhiyi IME）](https://github.com/dd1000001000/zhiyi_ime)とその作者の皆様が、知意ニューラル言語モデルファイル（Feather / Flash / Pumpkin の3段階）と章句 n-gram 静的言語モデル（zhiyi-ngram-zh-1017）の重みと学習成果を逸输入法へ提供・配布許諾されたことに、心より感謝いたします。これらの高品質なローカルモデルにより、端末上の文変換とニューラル再ランキングが実現しました。モデルは [zhiyi_models](https://github.com/dd1000001000/zhiyi_models) で管理されています。ライセンスと出典は[データ出典一覧](../design/landscape.md)と [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md) を参照してください。
+**モデルファイルへの謝辞**：[知意输入法（Zhiyi IME）](https://github.com/dd1000001000/zhiyi_ime)とその作者の皆様が、知意ニューラル言語モデルファイル（Feather / Flash / Pumpkin の3段階）と章句 n-gram 静的言語モデル（zhiyi-ngram-zh-1017）の重みと学習成果を逸输入法へ提供・配布許諾されたことに、心より感謝いたします。これらの高品質なローカルモデルにより、端末上の文変換とニューラル再ランキングが実現しました。モデルは [zhiyi_models](https://github.com/dd1000001000/zhiyi_models) で管理されています。ライセンスと出典は[データ出典一覧](../design/landscape.md)と [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) を参照してください。
 
-<details>
-<summary>Star History</summary>
+## Star History
 
 <p align="center">
   <a href="https://www.star-history.com/#Peng52050/YiIME&Date">
@@ -96,5 +86,3 @@ Windows 10 / 11 x64 · [ポータブル版の使い方](../user/getting-started/
     </picture>
   </a>
 </p>
-
-</details>

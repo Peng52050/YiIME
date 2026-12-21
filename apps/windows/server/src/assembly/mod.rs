@@ -53,9 +53,12 @@ pub fn assemble(spec: &AssemblySpec) -> Result<Engine, ServerError> {
     }
     if let Some(user) = &spec.user {
         let records = user.records();
+        if spec.stats_enabled {
+            engine = engine
+                .with_usage_meter(Box::new(UsageStats::open(&records)))
+                .with_panel_history(Box::new(PanelUsage::open(&records)));
+        }
         engine = engine
-            .with_usage_meter(Box::new(UsageStats::open(&records)))
-            .with_panel_history(Box::new(PanelUsage::open(&records)))
             .with_sequence_file(records.join("sequence.tsv"))
             .with_semicolon_phrases_dir(&user.root().join("schemes"), "pinyin")
             .with_symbols_dir(&user.root().join("schemes"))

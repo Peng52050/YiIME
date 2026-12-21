@@ -7,17 +7,19 @@
 use std::cell::{Cell, RefCell};
 use std::time::Instant;
 
-use windows::Win32::Foundation::{FALSE, LPARAM, RECT, TRUE, WPARAM};
+use windows::Win32::Foundation::{FALSE, HWND, LPARAM, RECT, TRUE, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
 };
+use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     MAPVK_VSC_TO_VK_EX, MapVirtualKeyW, VK_BACK, VK_CAPITAL, VK_LSHIFT, VK_RETURN, VK_RSHIFT,
     VK_SHIFT, VK_SPACE,
 };
 use windows::Win32::UI::TextServices::{ITfContext, ITfKeyEventSink_Impl};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GWL_STYLE, GetForegroundWindow, GetMessageTime, GetShellWindow, GetWindowLongW, GetWindowRect,
+    GUITHREADINFO, GWL_STYLE, GetClassNameW, GetForegroundWindow, GetGUIThreadInfo,
+    GetMessageTime, GetShellWindow, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId,
     IsZoomed, WS_CAPTION,
 };
 use windows::core::{BOOL, GUID, Ref, Result};
@@ -63,6 +65,7 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
         if !self.shared.composing() && self.should_passthrough_fullscreen() {
             return Ok(FALSE);
         }
+        let _ = self.ensure_foreground_from_keystroke();
         let event = self.key_event(vk, is_repeat(lparam));
         if self
             .pending_preflight
@@ -100,6 +103,7 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
         if !self.shared.composing() && self.should_passthrough_fullscreen() {
             return Ok(FALSE);
         }
+        let _ = self.ensure_foreground_from_keystroke();
         let event = self.key_event(vk, is_repeat(lparam));
         if let Some(pending) = self.pending_preflight.borrow_mut().take() {
             if self.preflight_matches(&pending, &pic, &event) {
@@ -435,13 +439,45 @@ impl TextService_Impl {
     /// 组句中功能键 / 方向键 / 可打印字符都吃；没在组句时数字 / 标点也先「测吃」送去转全角（中英各有一份开关），
     /// Server 不转的回 Passthrough 再放行；`?` 是问字前缀。
     /// 没在组句的数字另走 [`Self::preflight_digit`]：Passthrough 时 Test 就不吃。
+    /// 桌面的右键菜单（如新建文件夹/文件）关闭时可能只发了 `OnKillThreadFocus`，
+    /// 随后直接把焦点切进 `SysListView32` 的短暂 `Edit` 控件而不重发 `OnSetThreadFocus`。
+    /// 收到按键时再核对一次真实线程焦点，防止「Test 阶段吃了键、KeyDown 却 Abort 吞字」。
+    fn ensure_foreground_from_keystroke(&self) -> bool {
+        if self.shared.foreground() {
+            return true;
+        }
+        let current_tid = unsafe { GetCurrentThreadId() };
+        let mut gui = GUITHREADINFO {
+            cbSize: std::mem::size_of::<GUITHREADINFO>() as u32,
+            ..Default::default()
+        };
+        let has_gui_focus =
+            unsafe { GetGUIThreadInfo(current_tid, &mut gui) }.is_ok() && !gui.hwndFocus.is_invalid();
+        let fg_same_thread = {
+            let fg = unsafe { GetForegroundWindow() };
+            !fg.is_invalid() && unsafe { GetWindowThreadProcessId(fg, None) } == current_tid
+        };
+        let tsf_thread_focus = self
+            .thread_mgr
+            .borrow()
+            .as_ref()
+            .and_then(|mgr| unsafe { mgr.IsThreadFocus() }.ok())
+            .is_some_and(|focused| focused.as_bool());
+        if has_gui_focus || fg_same_thread || tsf_thread_focus {
+            log("foreground recovered on keystroke (missed OnSetThreadFocus)");
+            self.set_thread_focus(true);
+            return true;
+        }
+        false
+    }
+
     fn should_passthrough_fullscreen(&self) -> bool {
         let input = self.input_settings.get().unwrap_or_default();
         if !input.passthrough_fullscreen_games {
             return false;
         }
         let hwnd = unsafe { GetForegroundWindow() };
-        if hwnd.is_invalid() || hwnd == unsafe { GetShellWindow() } {
+        if hwnd.is_invalid() || is_desktop_shell_window(hwnd) {
             return false;
         }
         let zoomed_with_caption = unsafe { IsZoomed(hwnd) }.as_bool()
@@ -703,7 +739,7 @@ impl TextService_Impl {
         let Ok(context) = pic.ok() else {
             return Some(Next::Abort);
         };
-        if !self.shared.foreground() {
+        if !self.ensure_foreground_from_keystroke() {
             return Some(Next::Abort);
         }
         self.shared.set_last_context(Some(context.clone()));
@@ -1156,6 +1192,25 @@ fn eats_key(
     event
         .character
         .is_some_and(|c| c.is_ascii_punctuation() || c.is_ascii_digit())
+}
+
+/// 桌面壳窗口（壁纸幻灯片 / 聚焦 / 多屏下 `WorkerW` 常替代 `Progman` 成为全屏无标题栏前台）
+/// 不应被当作全屏游戏直通。
+fn is_desktop_shell_window(hwnd: HWND) -> bool {
+    if hwnd == unsafe { GetShellWindow() } {
+        return true;
+    }
+    let mut class = [0u16; 64];
+    let len = unsafe { GetClassNameW(hwnd, &mut class) };
+    if len <= 0 {
+        return false;
+    }
+    let name = String::from_utf16_lossy(&class[..len as usize]);
+    is_desktop_shell_window_class(&name)
+}
+
+fn is_desktop_shell_window_class(name: &str) -> bool {
+    matches!(name, "Progman" | "WorkerW")
 }
 
 #[cfg(test)]

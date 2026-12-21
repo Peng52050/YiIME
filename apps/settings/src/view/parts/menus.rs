@@ -79,27 +79,47 @@ pub fn scheme_options(page: &Page) -> Vec<(String, String)> {
                 .map(|scheme| (scheme.label().to_owned(), scheme.key().to_owned())),
         );
     }
+    // 防止取消勾选「内置」后当前正在使用的方案从下拉中消失导致显示空白/失同步。
+    let active_id = general.scheme.trim();
+    if !active_id.is_empty()
+        && active_id != Scheme::Off.key()
+        && !out.iter().any(|(_, id)| id == active_id)
+    {
+        let label = Scheme::ALL
+            .iter()
+            .find(|scheme| scheme.key() == active_id)
+            .map(|scheme| scheme.label().to_owned())
+            .or_else(|| {
+                page.settings
+                    .library
+                    .shuangpin_schemes
+                    .iter()
+                    .find(|entry| entry.id == active_id)
+                    .map(|entry| entry.label.clone())
+            })
+            .or_else(|| {
+                page.settings
+                    .library
+                    .aux_schemes
+                    .iter()
+                    .find(|entry| entry.stem == active_id)
+                    .map(|entry| entry.name.clone())
+            })
+            .unwrap_or_else(|| active_id.to_owned());
+        out.push((label, active_id.to_owned()));
+    }
     out
 }
 
-/// 形码下拉的选项（名字，配置写法）：「关」在最前，后面按内置/自定义显隐开关过滤。
+/// 形码下拉的选项（名字，配置写法）：「关」在最前，始终完整列出所有内置与导入的形码方案，
+/// 不受顶部主方案「内置」筛选开关影响。
 pub fn code_options(page: &Page) -> Vec<(String, String)> {
-    let general = &page.settings.config.general;
-    let show_builtin = general.show_builtin_schemes || !general.show_custom_schemes;
-    let show_custom = general.show_custom_schemes;
     std::iter::once((tr("common.off").to_owned(), CODE_OFF_KEY.to_owned()))
         .chain(
             page.settings
                 .library
                 .code_schemes
                 .iter()
-                .filter(|entry| {
-                    if entry.bundled {
-                        show_builtin
-                    } else {
-                        show_custom
-                    }
-                })
                 .map(|entry| (entry.label.clone(), entry.id.clone())),
         )
         .collect()

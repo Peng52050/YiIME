@@ -53,6 +53,11 @@ pub struct DictEntry {
     #[serde(default)]
     pub sha256: Option<String>,
 
+    /// 仓库内相对路径（方案 B：中小型 `.yiz` 存在 `assets/dicts/` 或 `assets/glossaries/`）。
+    /// 存在时优先从 `raw.githubusercontent.com/Peng52050/YiIME/main/{raw_path}` 直拉，失败再回退 Release。
+    #[serde(default)]
+    pub raw_path: Option<String>,
+
     /// 备选外链直下地址（如上游镜像）。
     #[serde(default)]
     pub external_urls: Vec<String>,
@@ -106,12 +111,25 @@ impl DictEntry {
             }
         };
         let install = if let Some(file) = &self.file {
+            let mut fallback_urls = Vec::new();
+            if let Some(raw) = self
+                .raw_path
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty() && !s.contains("..") && !s.starts_with('/'))
+            {
+                fallback_urls.push(format!(
+                    "https://raw.githubusercontent.com/Peng52050/YiIME/main/{}",
+                    raw.trim_start_matches('/')
+                ));
+            }
+            fallback_urls.extend(self.external_urls.iter().cloned());
             Install::DirectFile {
                 dest,
                 kind,
                 file: file.clone(),
                 sha256: self.sha256.clone(),
-                fallback_urls: self.external_urls.clone(),
+                fallback_urls,
             }
         } else {
             Install::Qjz { dest, kind }
@@ -149,6 +167,7 @@ mod tests {
             official: true,
             file: None,
             sha256: None,
+            raw_path: None,
             external_urls: Vec::new(),
         };
         assert_eq!(

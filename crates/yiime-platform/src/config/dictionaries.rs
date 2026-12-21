@@ -31,6 +31,10 @@ pub struct DictionariesConfig {
     /// 是否启用构字部件反查库（`component.yirev`）。关闭后仅卸载该反查表，不影响用户自导反查表与前缀。
     #[serde(default = "default_true")]
     pub component_reverse: bool,
+
+    /// 关掉的释义表（文件名主干，如 `glossary-de`、`glossary-ja`）。
+    #[serde(default)]
+    pub disabled_glossaries: Vec<String>,
 }
 
 fn default_true() -> bool {
@@ -49,6 +53,7 @@ impl Default for DictionariesConfig {
             blocked: Vec::new(),
             independent_main_dict: false,
             component_reverse: true,
+            disabled_glossaries: Vec::new(),
         }
     }
 }
@@ -62,5 +67,19 @@ impl DictionariesConfig {
     /// 随包领域词库是否启用。
     pub fn is_domain_enabled(&self, stem: &str) -> bool {
         self.domains.iter().any(|d| d == stem)
+    }
+
+    /// 释义表是否启用（按主干如 `glossary-de` 或语言代码如 `de` 兼容匹配）。
+    pub fn is_glossary_enabled(&self, stem: &str) -> bool {
+        let short = stem.strip_prefix("glossary-").unwrap_or(stem);
+        let full = if stem.starts_with("glossary-") {
+            stem.to_owned()
+        } else {
+            format!("glossary-{stem}")
+        };
+        !self
+            .disabled_glossaries
+            .iter()
+            .any(|d| d == stem || d == short || d == &full)
     }
 }

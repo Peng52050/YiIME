@@ -24,7 +24,7 @@ use windows::Win32::UI::TextServices::{
     ITfContext, ITfRange, TF_ANCHOR_START, TF_DEFAULT_SELECTION, TF_SELECTION,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    GUITHREADINFO, GetCursorPos, GetGUIThreadInfo, GetWindowThreadProcessId,
+    GUITHREADINFO, GetCursorPos, GetGUIThreadInfo, GetWindowRect, GetWindowThreadProcessId,
 };
 use windows::core::BOOL;
 
@@ -160,16 +160,26 @@ fn range_rect(context: &ITfContext, ec: u32, range: &ITfRange) -> Option<RECT> {
 /// 覆盖 `GetTextExt` 失败或返回空矩形的老控件 / 编辑器（#167）。
 fn gui_caret_rect(context: &ITfContext) -> Option<RECT> {
     let info = gui_thread_info(context)?;
-    if info.hwndCaret.is_invalid() || is_empty_rect(&info.rcCaret) {
-        return None;
+    if !info.hwndCaret.is_invalid() && !is_empty_rect(&info.rcCaret) {
+        let rect = map_rect_corners(info.rcCaret, |pt| unsafe {
+            ClientToScreen(info.hwndCaret, pt).as_bool()
+        })?;
+        if rect_on_real_monitor(&rect) {
+            return Some(to_physical(Some(info.hwndCaret), rect));
+        }
     }
-    let rect = map_rect_corners(info.rcCaret, |pt| unsafe {
-        ClientToScreen(info.hwndCaret, pt).as_bool()
-    })?;
-    if !rect_on_real_monitor(&rect) {
-        return None;
+    // 桌面重命名等 `TS_SS_TRANSITORY` 短暂 Win32 `Edit` 控件常拿不到 `rcCaret`，
+    // 退回到焦点编辑框自身矩形，避免候选框飞到鼠标位置。
+    if !info.hwndFocus.is_invalid() {
+        let mut rect = RECT::default();
+        if unsafe { GetWindowRect(info.hwndFocus, &mut rect) }.is_ok()
+            && !is_empty_rect(&rect)
+            && rect_on_real_monitor(&rect)
+        {
+            return Some(to_physical(Some(info.hwndFocus), rect));
+        }
     }
-    Some(to_physical(Some(info.hwndCaret), rect))
+    None
 }
 
 fn gui_thread_info(context: &ITfContext) -> Option<GUITHREADINFO> {

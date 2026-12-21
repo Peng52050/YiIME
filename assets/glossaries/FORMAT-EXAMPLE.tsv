@@ -1,0 +1,9 @@
+# 逸输入法（YiIME）本地释义表标准格式范例（UTF-8，制表符 Tab 分隔）
+# 以 `#` 开头的行为注释，空行自动忽略。
+# 每行格式：中文词<Tab>译文1[<Tab>译文2...]
+# 词性可选（如 `v. ` / `n. ` / `adj. `），设置页开启「显示词性」后自动解析展示。
+开发	v. develop	n. development
+输入法	n. input method
+词库	n. dictionary	n. lexicon
+人工智能	n. artificial intelligence
+开源	adj. open-source

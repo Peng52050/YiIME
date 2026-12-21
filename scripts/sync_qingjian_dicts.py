@@ -169,9 +169,16 @@ def sync(args: argparse.Namespace) -> int:
         size, digest = convert_qjz_to_yiz(combined_qjz, out_path)
         print(f"已转换 {item_id} -> {out_file} ({size} B, sha256={digest[:12]}…)")
 
+        sub = "glossaries" if item.get("kind") == "glossary" else "dicts"
+        raw_rel = f"assets/{sub}/{out_file}"
+        raw_dst = Path(raw_rel)
+        raw_dst.parent.mkdir(parents=True, exist_ok=True)
+        raw_dst.write_bytes(out_path.read_bytes())
+
         entry = dict(item)
         entry["tag"] = args.target_tag
         entry["file"] = out_file
+        entry["raw_path"] = raw_rel
         entry["bytes"] = size
         entry["sha256"] = digest
         entry["official"] = True
@@ -185,6 +192,13 @@ def sync(args: argparse.Namespace) -> int:
             json.dumps(local_catalog, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
         )
+        builtin_path = Path("crates/yiime-download/src/dicts/builtin.json")
+        if builtin_path.parent.is_dir():
+            builtin_data = {k: v for k, v in local_catalog.items() if k != "upstream_sources"}
+            builtin_path.write_text(
+                json.dumps(builtin_data, ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
+            )
         print(f"已更新目录索引 {catalog_path}（共转换 {converted_count} 项）")
     return 0
 

@@ -52,6 +52,9 @@ pub struct AssemblySpec {
     /// 是否写输入日志（`[general] input_log`）。
     pub input_log: bool,
 
+    /// 是否启用输入统计记录（`[general] stats_enabled`）；关闭时跳过统计文件加载以节省后台句柄与内存。
+    pub stats_enabled: bool,
+
     /// 启动时已解析好的 `[model] octagram_dir` 与 `static_lm`（避免装配阶段重复解析 `config.toml`）。
     pub octagram_dir: Option<String>,
     pub static_lm: Option<String>,
@@ -75,6 +78,7 @@ impl AssemblySpec {
             aux_code: AuxCodeConfig::default(),
             user: None,
             input_log: false,
+            stats_enabled: true,
             octagram_dir: None,
             static_lm: None,
         }

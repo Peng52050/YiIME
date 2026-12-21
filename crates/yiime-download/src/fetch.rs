@@ -171,15 +171,28 @@ async fn download(
         ..
     } = &target.install
     {
-        let mut urls: Vec<String> = hosts
+        // 方案 B：仓库 `assets/dicts/` 与 `assets/glossaries/` 的 raw 直链优先于 Release 附件，失败自动回退。
+        let mut urls: Vec<String> = Vec::new();
+        for url in fallback_urls
             .iter()
-            .map(|host| format!("{host}/{}/{file}", target.tag))
-            .collect();
+            .map(|u| u.trim())
+            .filter(|u| u.starts_with("https://raw.githubusercontent.com/Peng52050/YiIME/"))
+        {
+            urls.push(url.to_owned());
+        }
+        urls.extend(
+            hosts
+                .iter()
+                .map(|host| format!("{host}/{}/{file}", target.tag)),
+        );
         urls.extend(
             fallback_urls
                 .iter()
                 .map(|u| u.trim())
-                .filter(|u| u.starts_with("https://") || u.starts_with("http://"))
+                .filter(|u| {
+                    (u.starts_with("https://") || u.starts_with("http://"))
+                        && !u.starts_with("https://raw.githubusercontent.com/Peng52050/YiIME/")
+                })
                 .map(str::to_owned),
         );
         let archive_path = cancellable(

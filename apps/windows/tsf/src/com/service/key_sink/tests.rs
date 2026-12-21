@@ -6,8 +6,8 @@ use yiime_ipc::protocol::{KeyEvent, KeyModifiers};
 
 use super::{
     digit_passthrough_native, eats_key, eats_without_server, guard_backspace,
-    passthrough_digit_to_app, pronounce_key, should_preflight_passthrough,
-    should_preflight_syllable_jump,
+    is_desktop_shell_window_class, passthrough_digit_to_app, pronounce_key,
+    should_preflight_passthrough, should_preflight_syllable_jump,
 };
 use crate::com::key::event::to_key_event;
 use crate::com::service::next::Next;
@@ -26,6 +26,14 @@ fn with_modifiers(vk: u32, character: char, modifiers: KeyModifiers) -> KeyEvent
     let mut event = KeyEvent::new(vk, Some(character), modifiers);
     event.modifiers = modifiers;
     event
+}
+
+#[test]
+fn desktop_shell_classes_are_exempt_from_fullscreen_passthrough() {
+    assert!(is_desktop_shell_window_class("Progman"));
+    assert!(is_desktop_shell_window_class("WorkerW"));
+    assert!(!is_desktop_shell_window_class("Notepad"));
+    assert!(!is_desktop_shell_window_class("UnityWndClass"));
 }
 
 #[test]

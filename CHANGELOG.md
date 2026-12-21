@@ -13,6 +13,14 @@
 
 `python3 tools/release/releases_json.py --check` 按这些写法检查全部版本。
 
+## 1.1.1 · 2026-12-21 · stable
+
+- **修复桌面新建文件/文件夹命名时无法输入中文（WAK.1）**（Windows）：在 TSF `key_sink` 按键入口补充线程焦点自愈（`ensure_foreground_from_keystroke`），消除右键菜单关闭回落 `SysListView32` 短暂 `Edit` 控件时遗漏 `OnSetThreadFocus` 导致的 `Next::Abort` 吞字；TSF 与 `YiIMEServer` 全屏判定同步新增 `is_desktop_shell_window` 豁免 `Progman` 与 `WorkerW` 桌面壳窗口，防止壁纸/多屏场景误判为全屏游戏直通；`anchor.rs` 在 `TS_SS_TRANSITORY` 拿不到 `rcCaret` 时优先回退至焦点 `Edit` 控件矩形，避免候选框飞到鼠标位置
+- **形码方案下拉与顶部「内置」筛选解耦（WAK.2）**（Windows / 全平台）：`menus.rs` 中 `code_options()` 不再受 `show_builtin_schemes` 限制，始终展示「关 + 全部内置形码 + 已导入自定义形码」；同时 `scheme_options()` 在取消勾选「内置」后仍保底保留当前正在使用的主方案，防止下拉空白或失同步
+- **「词库中心」全量重构、系统词库设置归口与方案 B 仓库目录准备（WAK.3 / WAK.4）**（Windows / 全平台）：将原「候选」页的「候选旁释义（语言/词性/英语音标）」「系统词库自动调频排序」「中文模式下英文候选词库」统一迁入「词库中心」（自定义方案词库保持在「输入」页不动），移除词库页内全部外部网页跳转与方案跳转按钮；修复 `general` 开关绑定至 `dictionaries.disabled`、`component-reverse` 自动读写 `.version` sidecar 并兼容检测随包路径；新增 `dictionaries.disabled_glossaries` 支持全部选配释义表独立启停开关与热重载；将「导入本地释义表」升级为真实文件选择器（支持 UTF-8 Tab 分隔 `.tsv`/`.txt` 自动编译为 `.yi` 及 `.yi`/`.yiz`/`.qj`/`.qjz` 导入与魔数归一）；在本地准备好 `assets/dicts/`（10 份）与 `assets/glossaries/`（4 份 + `FORMAT-EXAMPLE.tsv`）共 14 份校验通过的方案 B `.yiz` 词包并同步 `index.json` / `builtin.json`（新增 `raw_path` 优先直链下载与 Release 自动回退）及 `sync_qingjian_dicts.py`
+- **`YiIMEServer` 首键快轨修复与后台资源精简（WAK.5 / WAF.1）**（Windows / 全平台）：收窄 `page_cache_key` 与 `topn_short_prefix` 对 `direct_aux_active()` 的拦截条件至 `len >= 3`，恢复 1–2 码直出辅码场景首键快轨；修复 `scheme/slot.rs` 将辅码方案（如 `拼音·四角`）误当自定义双拼刷告警日志的问题；关闭统计（`stats_enabled = false`）或未启用英文候选与外语释义时跳过 `UsageStats`、`PanelUsage` 与英文词表/释义预加载
+- **双便携包校验信息**（Windows）：完整版 `YiIME-1.1.1-windows-x86_64-portable.zip`（`111,835,596` B，SHA-256 `a4ba49623346ad20432acb0c6803fd5bac221ddbd9fba538dabc47d4e3405a40`）；精简版 `YiIME-1.1.1-windows-x86_64-portable-lite.zip`（`33,657,809` B，SHA-256 `3070816ac66d01ceb0b83c8b86b0a2a5ab9e7bfee6d6e19a21c510ca81cdc61f`）
+
 ## 1.1.0 · 2026-12-21 · stable
 
 - **修复 `yiime-settings` 测试基线与资源路径一致性**（Windows / 全平台）：修复 `apps/settings` 4 处过期测试夹具（10 条编译错误）；统一便携模式下 `UserDirs::downloads()` 与缺失资产检测路径（消除下载进 `data/` 后仍误报缺失）；修复构字部件反查库 `component.yirev` 独立识别、开关（`dictionaries.component_reverse`）与受管下载安全删除，以及章句静态模型 `.yim` 发现、后缀优先顺序（兼容 `lite` 不误载 `full`）、嵌套删除与卡片开关同步

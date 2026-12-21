@@ -207,9 +207,19 @@ impl Install {
                     }
                     // 直链文件若本身为 Gzip 压缩包（.yiz / .qjz），校验完 SHA-256 后自动流式解包、校验容器种类并归一魔数为 YIMA
                     if qjz::is_qjz(archive) {
-                        return qjz::unpack(archive, &target, *kind)
-                            .map(|_| ())
-                            .map_err(|error| DownloadError::UnpackFailed(error.to_string()));
+                        qjz::unpack(archive, &target, *kind)
+                            .map_err(|error| DownloadError::UnpackFailed(error.to_string()))?;
+                        let legacy = target.with_extension(yiime_format::EXTENSION);
+                        if target != legacy && legacy.is_file() {
+                            let _ = std::fs::remove_file(&legacy);
+                        }
+                        if target.extension().and_then(|e| e.to_str())
+                            == Some(yiime_format::EXTENSION)
+                        {
+                            let _ = yiime_format::upgrade_legacy_container(&target, *kind);
+                        }
+                        write_version_sidecar(&target, file);
+                        return Ok(());
                     }
                     std::fs::copy(archive, &staging)
                         .map_err(|error| DownloadError::CantWrite(error.to_string()))?;
@@ -222,9 +232,38 @@ impl Install {
                 }
                 std::fs::rename(&staging, &target)
                     .map_err(|error| DownloadError::CantInstall(error.to_string()))?;
+                write_version_sidecar(&target, file);
                 Ok(())
             }
         }
+    }
+}
+
+/// 从文件名（如 `component-reverse-v1.0.0.yirev`）提取版本号并写入 `<target>.version` sidecar，
+/// 供设置页识别反查库等非 `.yi` 容器是否需要更新。
+fn write_version_sidecar(target: &Path, filename: &str) {
+    let Some(version) = version_from_filename(filename) else {
+        return;
+    };
+    let sidecar = target.with_extension(format!(
+        "{}.version",
+        target
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .unwrap_or("bin")
+    ));
+    let _ = std::fs::write(sidecar, version);
+}
+
+fn version_from_filename(filename: &str) -> Option<&str> {
+    let stem = filename
+        .rsplit_once('.')
+        .map_or(filename, |(stem, _)| stem);
+    let (_, ver) = stem.rsplit_once("-v")?;
+    if !ver.is_empty() && ver.bytes().all(|b| b.is_ascii_digit() || b == b'.') {
+        Some(ver)
+    } else {
+        None
     }
 }
 

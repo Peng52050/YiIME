@@ -60,7 +60,7 @@ impl Engine {
         let scope = self.composition.scope();
         if scope.is_empty()
             || self.aux_filter().is_some()
-            || self.direct_aux_active()
+            || (self.direct_aux_active() && scope.len() >= 3)
             || (self.choice.is_some() && self.allows_neural_reranking())
             || self.sentence_scorer.is_some()
             || self.rescorer.is_some()
@@ -157,7 +157,7 @@ impl Engine {
     /// 供短输入快轨与首屏提示复用，无 `TOPN` 段或非短前缀时平滑返回 `None`。
     pub fn topn_short_prefix(&self, prefix: &str) -> Option<Vec<(&str, u32)>> {
         if self.aux_filter().is_some()
-            || self.direct_aux_active()
+            || (self.direct_aux_active() && prefix.len() >= 3)
             || self.shuangpin.is_some()
             || self.zhuyin
             || self.english_mode

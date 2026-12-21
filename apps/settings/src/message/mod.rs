@@ -154,6 +154,8 @@ pub enum Message {
     },
     /// 选文件导入万象 `tips_show.txt` / YAML / TSV，编译为 `user/schemes/tips.ymtip`。
     ImportTips,
+    /// 选文件导入本地释义表（`.tsv` / `.txt` / `.yi` / `.yiz` / `.qj` / `.qjz`），落盘至 `downloads/glossaries/`。
+    ImportGlossary,
     /// 选文件导入 Rime 反查词典（`.dict.yaml` / `.tsv`），编译存入全局 `schemes/public/` 或当前方案 `schemes/<id>/build/`。
     ImportReverse { global: bool },
     /// 检测有源表/词库改动后，一键全量编译二进制缓存并发送 IPC 通知 `YiIMEServer` 热重载。

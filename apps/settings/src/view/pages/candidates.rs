@@ -1,22 +1,18 @@
 //! 「候选」页：每页几个、译文、输出字形、拼音行声调，候选后面的 emoji / 颜文字 / 符号，排序（学习、本地整句模型），英文词。
 
-use bamboo_slip::taffy::{
-    AlignItems, Dimension, FlexDirection, FlexWrap, JustifyContent, NodeId, Style,
-};
+use bamboo_slip::taffy::{Dimension, FlexDirection, FlexWrap, JustifyContent, NodeId, Style};
 use bamboo_slip::{
-    Branch, Button, RenderError, SettingRow, Stepper, TextField, Ui, Visual, group, paragraph,
-    section_title,
+    Branch, Button, RenderError, SettingRow, Stepper, TextField, Ui, Visual, group, section_title,
 };
-use yiime_core::{ENGLISH_CANDIDATES_MAX, Language, TraditionalVariant, learning_languages};
+use yiime_core::TraditionalVariant;
 use yiime_platform::{EmojiCount, MAX_PAGE_SIZE, NumpadDigit};
 
 use crate::i18n::tr;
 use crate::message::{FieldId, Message, Popup};
-use crate::page_id::PageId;
 use crate::support::Feature;
 use crate::view::Page;
 use crate::view::parts::branch::{branch, nested};
-use crate::view::parts::controls::{choice, select, toggle_info, toggle_with};
+use crate::view::parts::controls::{choice, select, toggle_info};
 
 pub fn candidates(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderError> {
     let theme = &page.theme;
@@ -34,20 +30,6 @@ pub fn candidates(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
             Message::set("general", "page_size", (size - 1) as i64),
             Message::set("general", "page_size", (size + 1) as i64),
         )?;
-    let languages = learning_languages();
-    let language = languages
-        .iter()
-        .find(|(code, _)| *code == general.learning_language)
-        .map_or(general.learning_language.as_str(), |(_, label)| label);
-    let names: Vec<&str> = languages.iter().map(|(_, name)| *name).collect();
-    let language = select(
-        ui,
-        page,
-        Popup::LearningLanguage,
-        (language, &names),
-        120.0,
-        false,
-    )?;
     let traditional = select(
         ui,
         page,
@@ -63,29 +45,10 @@ pub fn candidates(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
         SettingRow::new(tr("candidates.page_size"))
             .control(stepper)
             .build(ui, theme)?,
-        translation_row(ui, page, language)?,
         SettingRow::new(tr("candidates.traditional"))
             .info(tr("candidates.traditional_info"))
             .control(traditional)
             .build(ui, theme)?,
-        toggle_info(
-            ui,
-            page,
-            tr("candidates.translation_pos"),
-            Some(tr("candidates.translation_pos_info")),
-            ("general", "translation_pos"),
-            general.translation_pos,
-            general.learning_language_off(),
-        )?,
-        toggle_info(
-            ui,
-            page,
-            tr("candidates.english_pronunciation"),
-            Some(tr("candidates.english_pronunciation_info")),
-            ("general", "show_english_pronunciation"),
-            general.show_english_pronunciation,
-            false,
-        )?,
     ];
     if Feature::NumpadDigit.here() {
         let numpad = choice(
@@ -149,15 +112,6 @@ pub fn candidates(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
     out.push(group(ui, theme, &rows)?);
 
     let rows = vec![
-        toggle_info(
-            ui,
-            page,
-            "系统词库自动调频排序",
-            Some("关闭后按词库与方案固定顺序显示候选，不再按历史词频重排（仍保留手动造词、删词与置顶）"),
-            ("general", "auto_frequency"),
-            general.auto_frequency,
-            false,
-        )?,
         toggle_info(
             ui,
             page,
@@ -524,87 +478,7 @@ pub fn candidates(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
     })?;
     out.push(section_title(ui, theme, tr("candidates.section_super_tips"))?);
     out.push(nested(ui, page, vec![st_branch])?);
-
-    let english = toggle_info(
-        ui,
-        page,
-        tr("candidates.english_in_chinese"),
-        Some("hello、compa → company"),
-        ("general", "english_in_chinese"),
-        general.english_in_chinese,
-        false,
-    )?;
-    let rows = vec![branch(ui, page, "english", english, |ui| {
-        Ok(vec![
-            SettingRow::new(tr("candidates.english_max"))
-                .info(tr("candidates.english_max_info"))
-                .control(english_max_stepper(
-                    ui,
-                    page,
-                    general.english_max_in_chinese(),
-                    !general.english_in_chinese,
-                )?)
-                .build(ui, theme)?,
-            SettingRow::new(tr("candidates.english_position"))
-                .info(tr("candidates.english_position_info"))
-                .control(english_min_stepper(
-                    ui,
-                    page,
-                    general.english_min_position(),
-                    !general.english_in_chinese,
-                )?)
-                .build(ui, theme)?,
-            toggle_with(
-                ui,
-                page,
-                tr("candidates.chinese_first"),
-                ("general", "chinese_first"),
-                general.chinese_first,
-                !general.english_in_chinese,
-            )?,
-        ])
-    })?];
-    out.push(section_title(ui, theme, tr("candidates.section_english"))?);
-    out.push(nested(ui, page, rows)?);
     Ok(out)
-}
-
-/// 中文模式下英文候选最多几个：1 到 [`ENGLISH_CANDIDATES_MAX`]。
-fn english_max_stepper(
-    ui: &mut Ui<Message>,
-    page: &Page,
-    current: usize,
-    disabled: bool,
-) -> Result<NodeId, RenderError> {
-    Stepper::new(&current.to_string())
-        .limits(current > 1, current < ENGLISH_CANDIDATES_MAX)
-        .disabled(disabled)
-        .build(
-            ui,
-            &page.theme,
-            "english-max",
-            Message::set("general", "english_max_in_chinese", (current - 1) as i64),
-            Message::set("general", "english_max_in_chinese", (current + 1) as i64),
-        )
-}
-
-/// 有中文候选时英文最高排到第几位：1–[`MAX_PAGE_SIZE`]，1 为不限制。
-fn english_min_stepper(
-    ui: &mut Ui<Message>,
-    page: &Page,
-    current: usize,
-    disabled: bool,
-) -> Result<NodeId, RenderError> {
-    Stepper::new(&current.to_string())
-        .limits(current > 1, current < MAX_PAGE_SIZE)
-        .disabled(disabled)
-        .build(
-            ui,
-            &page.theme,
-            "english-min-position",
-            Message::set("general", "english_min_position", (current - 1) as i64),
-            Message::set("general", "english_min_position", (current + 1) as i64),
-        )
 }
 
 /// 候选后面一次最多配几个：不显示、1–3 个。
@@ -630,86 +504,4 @@ fn count(
         .info(example)
         .control(control)
         .build(ui, &page.theme)
-}
-
-/// 「译文」行：直接在当前位置内嵌 DownloadRow 显示实时下载进度条、取消与删除按钮（零跳转）。
-fn translation_row(
-    ui: &mut Ui<Message>,
-    page: &Page,
-    language: NodeId,
-) -> Result<NodeId, RenderError> {
-    let theme = &page.theme;
-    let general = &page.settings.config.general;
-    let mut row = SettingRow::new(tr("candidates.translation"))
-        .info(tr("candidates.translation_info"))
-        .control(language);
-    let parsed_lang = (!general.learning_language_off())
-        .then(|| general.learning_language.parse::<Language>().ok())
-        .flatten();
-    if let Some(lang) = parsed_lang {
-        let dict_id = format!("glossary-{}", lang.code());
-        let entry = page.settings.dict_index.entry(&dict_id);
-        let item = yiime_download::Item::Dict(dict_id.clone());
-        let status = crate::view::parts::download::DownloadStatus::of(page, &item);
-        let installed_user = page
-            .settings
-            .library
-            .glossaries
-            .iter()
-            .find(|g| g.stem == lang.code() || g.stem == dict_id);
-        let has_any = page.settings.library.glossary_languages.contains(&lang);
-        let show_inline = entry.is_some()
-            || !has_any
-            || installed_user.is_some()
-            || page.settings.download.stage_of(&item).is_some();
-        if show_inline {
-            if let Some(entry) = entry {
-                let outdated = installed_user.map(|g| g.version != entry.version);
-                let dl_row = bamboo_slip::DownloadRow::new(
-                    &entry.name,
-                    status.state(outdated),
-                    crate::view::parts::download::labels(),
-                )
-                .detail(&crate::view::parts::download::megabytes(entry.bytes))
-                .blocked(entry.needs_newer_app())
-                .armed(page.settings.dict_remove_armed.as_deref() == Some(dict_id.as_str()))
-                .build(
-                    ui,
-                    theme,
-                    ("inline-glossary", dict_id.as_str()),
-                    (
-                        Message::DownloadDict(dict_id.clone()),
-                        Message::CancelDownload(item.clone()),
-                        Message::RemoveDownload(dict_id.clone()),
-                    ),
-                )?;
-                row = row.below(dl_row);
-            } else if !has_any {
-                let note = paragraph(
-                    ui,
-                    theme,
-                    "当前清单暂无该语言可下载词表，可前往词库页刷新或导入本地释义表",
-                    None,
-                )?;
-                let go = Button::new("词库页").build(
-                    ui,
-                    theme,
-                    "glossary-open-dicts",
-                    Message::Page(PageId::Dictionaries),
-                )?;
-                row = row.below(ui.scene().node(
-                    Style {
-                        flex_direction: FlexDirection::Row,
-                        align_items: AlignItems::CENTER,
-                        justify_content: JustifyContent::SPACE_BETWEEN,
-                        gap: page.gap(12.0),
-                        ..Style::default()
-                    },
-                    Visual::Group,
-                    &[note, go],
-                )?);
-            }
-        }
-    }
-    row.build(ui, theme)
 }

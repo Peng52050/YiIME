@@ -6,28 +6,46 @@ use std::time::SystemTime;
 
 use bamboo_slip::taffy::{FlexDirection, FlexWrap, NodeId, Style};
 use bamboo_slip::{
-    Button, DownloadRow, FieldValue, Link, Look, RenderError, Segmented, SettingRow, TextField, Ui,
-    Visual, field_points, fields, group, paragraph, section_title, toolbar,
+    Button, DownloadRow, FieldValue, Link, Look, RenderError, Segmented, SettingRow, Stepper,
+    TextField, Ui, Visual, field_points, fields, group, paragraph, section_title, toolbar,
 };
 
-use yiime_core::Language;
+use yiime_core::{ENGLISH_CANDIDATES_MAX, Language, learning_languages};
 use yiime_download::dicts::{DictEntry, IndexState};
 use yiime_download::{Item, Status};
+use yiime_platform::MAX_PAGE_SIZE;
 
 use crate::i18n::{tr, tr_args};
 use crate::jobs::dict_index::Shelf;
 use crate::jobs::download::describe;
 use crate::library::Kind;
-use crate::message::{FieldId, Message};
+use crate::message::{FieldId, Message, Popup};
 use crate::page_id::PageId;
 use crate::stats::language_name;
-use crate::support::Feature;
 use crate::view::Page;
-use crate::view::parts::controls::toggle_info;
+use crate::view::parts::branch::{branch, nested};
+use crate::view::parts::controls::{select, toggle_info, toggle_with};
 use crate::view::parts::download::{DownloadStatus, labels, megabytes};
 use crate::view::parts::lists::{
     domain_grid, entry_row, import_row, license_label, toggle_disabled, with_actions,
 };
+
+fn toggle_glossary_disabled(disabled: &[String], stem: &str) -> Message {
+    let list: Vec<String> = if disabled.iter().any(|name| name == stem) {
+        disabled
+            .iter()
+            .filter(|name| *name != stem)
+            .cloned()
+            .collect()
+    } else {
+        disabled
+            .iter()
+            .cloned()
+            .chain(std::iter::once(stem.to_owned()))
+            .collect()
+    };
+    Message::SetList("dictionaries", "disabled_glossaries", list)
+}
 
 fn import_link(
     ui: &mut Ui<Message>,
@@ -158,24 +176,6 @@ pub fn dictionaries(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Re
         "dictionaries.phrase_link_info",
     )?;
     actions.push(phrases);
-    if Feature::SchemeShortcodes.here() {
-        actions.push(import_link(
-            ui,
-            page,
-            (PageId::Input, "shortcodes.title"),
-            "dictionaries.shortcode_link",
-            "dictionaries.shortcode_link_info",
-        )?);
-    }
-    if Feature::AuxCode.here() {
-        actions.push(import_link(
-            ui,
-            page,
-            (PageId::Input, "input.import_code_table"),
-            "dictionaries.aux_link",
-            "dictionaries.aux_link_info",
-        )?);
-    }
     if !library.dictionaries.is_empty() || !library.code_words.is_empty() {
         let clear_dicts = crate::view::parts::actions::clear_button(
             ui,
@@ -193,29 +193,8 @@ pub fn dictionaries(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Re
     out.push(group(ui, theme, &rows)?);
     out.extend(dictionary_management(ui, page)?);
 
-    out.push(section_title(
-        ui,
-        theme,
-        tr("dictionaries.scheme_dictionaries"),
-    )?);
-    let open_schemes = Button::new(tr("dictionaries.scheme_open")).build(
-        ui,
-        theme,
-        "dictionary-open-schemes",
-        Message::OpenSchemesDir,
-    )?;
-    let scheme_help = SettingRow::new(tr("dictionaries.scheme_setup"))
-        .detail(tr("dictionaries.scheme_help"))
-        .stacked()
-        .control(open_schemes)
-        .build(ui, theme)?;
-    out.push(group(ui, theme, &[scheme_help])?);
-    if !library.scheme_dictionaries.is_empty() {
-        out.push(scheme_dictionaries(ui, page)?);
-    }
-    if let Some(("scheme_dict", text)) = &page.settings.notice {
-        out.push(paragraph(ui, theme, text, None)?);
-    }
+    // 系统词库行为与英文候选设置（从原「候选」页统一归口至「词库中心」）
+    out.extend(system_dict_behavior(ui, page)?);
 
     // 屏蔽词：导入的词库带进来一堆用不上的词时，把词挡掉（含它的整条都不出）
     out.push(section_title(
@@ -237,6 +216,150 @@ pub fn dictionaries(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Re
         out.extend(both_shelves(ui, page)?);
     }
     Ok(out)
+}
+
+/// 系统词库排序与英文候选词库设置（统一归口至词库中心；自定义方案词库保持在「输入」页）。
+fn system_dict_behavior(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderError> {
+    let theme = &page.theme;
+    let general = &page.settings.config.general;
+    let mut out = Vec::new();
+
+    out.push(section_title(ui, theme, "系统词库行为与英文候选")?);
+    let auto_freq = toggle_info(
+        ui,
+        page,
+        "系统词库自动调频排序",
+        Some("关闭后按词库与方案固定顺序显示候选，不再按历史词频重排（仍保留手动造词、删词与置顶）"),
+        ("general", "auto_frequency"),
+        general.auto_frequency,
+        false,
+    )?;
+    let english = toggle_info(
+        ui,
+        page,
+        tr("candidates.english_in_chinese"),
+        Some("hello、compa → company"),
+        ("general", "english_in_chinese"),
+        general.english_in_chinese,
+        false,
+    )?;
+    let english_branch = branch(ui, page, "english", english, |ui| {
+        Ok(vec![
+            SettingRow::new(tr("candidates.english_max"))
+                .info(tr("candidates.english_max_info"))
+                .control(english_max_stepper(
+                    ui,
+                    page,
+                    general.english_max_in_chinese(),
+                    !general.english_in_chinese,
+                )?)
+                .build(ui, theme)?,
+            SettingRow::new(tr("candidates.english_position"))
+                .info(tr("candidates.english_position_info"))
+                .control(english_min_stepper(
+                    ui,
+                    page,
+                    general.english_min_position(),
+                    !general.english_in_chinese,
+                )?)
+                .build(ui, theme)?,
+            toggle_with(
+                ui,
+                page,
+                tr("candidates.chinese_first"),
+                ("general", "chinese_first"),
+                general.chinese_first,
+                !general.english_in_chinese,
+            )?,
+        ])
+    })?;
+    out.push(nested(
+        ui,
+        page,
+        vec![bamboo_slip::Branch::leaf(auto_freq), english_branch],
+    )?);
+    Ok(out)
+}
+
+fn english_max_stepper(
+    ui: &mut Ui<Message>,
+    page: &Page,
+    current: usize,
+    disabled: bool,
+) -> Result<NodeId, RenderError> {
+    Stepper::new(&current.to_string())
+        .limits(current > 1, current < ENGLISH_CANDIDATES_MAX)
+        .disabled(disabled)
+        .build(
+            ui,
+            &page.theme,
+            "english-max",
+            Message::set("general", "english_max_in_chinese", (current - 1) as i64),
+            Message::set("general", "english_max_in_chinese", (current + 1) as i64),
+        )
+}
+
+fn english_min_stepper(
+    ui: &mut Ui<Message>,
+    page: &Page,
+    current: usize,
+    disabled: bool,
+) -> Result<NodeId, RenderError> {
+    Stepper::new(&current.to_string())
+        .limits(current > 1, current < MAX_PAGE_SIZE)
+        .disabled(disabled)
+        .build(
+            ui,
+            &page.theme,
+            "english-min-position",
+            Message::set("general", "english_min_position", (current - 1) as i64),
+            Message::set("general", "english_min_position", (current + 1) as i64),
+        )
+}
+
+/// 候选旁释义与音标设置（统一归口在「选配的释义表」区上方）。
+fn glossary_settings_group(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError> {
+    let theme = &page.theme;
+    let general = &page.settings.config.general;
+    let languages = learning_languages();
+    let current = languages
+        .iter()
+        .find(|(code, _)| *code == general.learning_language)
+        .map_or(general.learning_language.as_str(), |(_, label)| label);
+    let names: Vec<&str> = languages.iter().map(|(_, name)| *name).collect();
+    let language = select(
+        ui,
+        page,
+        Popup::LearningLanguage,
+        (current, &names),
+        120.0,
+        false,
+    )?;
+    let rows = vec![
+        SettingRow::new(tr("candidates.translation"))
+            .info(tr("candidates.translation_info"))
+            .control(language)
+            .build(ui, theme)?,
+        toggle_info(
+            ui,
+            page,
+            tr("candidates.translation_pos"),
+            Some(tr("candidates.translation_pos_info")),
+            ("general", "translation_pos"),
+            general.translation_pos,
+            general.learning_language_off(),
+        )?,
+        toggle_info(
+            ui,
+            page,
+            tr("candidates.english_pronunciation"),
+            Some(tr("candidates.english_pronunciation_info")),
+            ("general", "show_english_pronunciation"),
+            general.show_english_pronunciation,
+            false,
+        )?,
+    ];
+    group(ui, theme, &rows)
 }
 
 /// Moving an imported dictionary is independent of its disable switch or learned words.
@@ -314,57 +437,6 @@ fn dictionary_management(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId
     Ok(out)
 }
 
-fn scheme_dictionaries(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError> {
-    use bamboo_slip::Branch;
-    use yiime_platform::scheme_dict_cache::CacheState;
-
-    let theme = &page.theme;
-    let mut rows = Vec::new();
-    for (source, status) in &page.settings.library.scheme_dictionaries {
-        let key = ui.key(("scheme-dict", &source.scheme_dir, &source.source));
-        let open = page.expand_all || page.settings.expanded.contains(&key);
-        let head = SettingRow::new(source.name()).build(ui, theme)?;
-        let children = if open {
-            ui.region(key, |ui| {
-                let origin = tr_args(
-                    "dictionaries.cache_origin",
-                    &[("name", &source.scheme_name)],
-                );
-                let path = source.source.display().to_string();
-                let state = tr(match status {
-                    CacheState::Direct => "dictionaries.cache_direct",
-                    CacheState::Ready => "dictionaries.cache_ready",
-                    CacheState::Missing => "dictionaries.cache_missing",
-                    CacheState::Previous => "dictionaries.cache_previous",
-                    CacheState::Invalid => "dictionaries.cache_invalid",
-                });
-                let status = format!("{path} · {state}");
-                let mut detail = SettingRow::new(&origin).detail(&status).stacked();
-                if !source.is_precompiled() {
-                    let rebuild = Button::new(tr("dictionaries.cache_rebuild"))
-                        .disabled(page.settings.scheme_dict_rebuild.is_some())
-                        .build(
-                            ui,
-                            theme,
-                            "rebuild-scheme-dictionary",
-                            Message::RebuildSchemeDictionary(source.clone()),
-                        )?;
-                    detail = detail.control(rebuild);
-                }
-                Ok::<Vec<NodeId>, RenderError>(vec![detail.build(ui, theme)?])
-            })?
-        } else {
-            Vec::new()
-        };
-        rows.push(Branch {
-            head,
-            children,
-            expander: Some((key, open)),
-        });
-    }
-    crate::view::parts::branch::nested(ui, page, rows)
-}
-
 /// 下载、删除出错时的一句。
 fn notice(ui: &mut Ui<Message>, page: &Page) -> Result<Option<NodeId>, RenderError> {
     match &page.settings.notice {
@@ -397,24 +469,6 @@ fn both_shelves(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Render
     let refresh = Button::new(tr("scheme_favorites.dual_check_update"))
         .disabled(checking)
         .build(ui, theme, "dict-index", Message::CheckDualUpdates)?;
-    let yiime_repo = Button::new(tr("scheme_favorites.dual_yiime_repo")).build(
-        ui,
-        theme,
-        "dicts-yiime-repo",
-        Message::Run(crate::system::action::Action::OpenYiimeAssetsRelease),
-    )?;
-    let zhiyi_repo = Button::new(tr("scheme_favorites.dual_zhiyi_repo")).build(
-        ui,
-        theme,
-        "dicts-zhiyi-repo",
-        Message::Run(crate::system::action::Action::OpenZhiyiReleases),
-    )?;
-    let qingjian_sync = Button::new("青简词库源").build(
-        ui,
-        theme,
-        "dicts-qingjian-source",
-        Message::OpenLink("https://github.com/qingjian-team/qingjian-dicts".to_owned()),
-    )?;
     let actions = ui.scene().node(
         Style {
             flex_direction: FlexDirection::Row,
@@ -423,7 +477,7 @@ fn both_shelves(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Render
             ..Style::default()
         },
         Visual::Group,
-        &[refresh, yiime_repo, zhiyi_repo, qingjian_sync],
+        &[refresh],
     )?;
     out.push(actions);
     out.extend(dual_source_diff_bar(ui, page)?);
@@ -461,6 +515,7 @@ fn both_shelves(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Render
         theme,
         tr("dictionaries.section_download_glossaries"),
     )?);
+    out.push(glossary_settings_group(ui, page)?);
     let glossaries = shelf_entries(&index, Shelf::Glossaries);
     if glossaries.is_empty() {
         if index.status == Status::Fetched {
@@ -470,22 +525,22 @@ fn both_shelves(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Render
     } else {
         out.extend(shelf_groups(ui, page, Shelf::Glossaries, glossaries)?);
     }
-    // 导入本地释义表说明与标准 UTF-8 Tab 分隔格式范例
-    let open_gloss_dir = Button::new("打开释义表目录").build(
+    // 导入本地释义表：直接弹出文件选择器并自动转换/落盘，附标准 UTF-8 Tab 分隔格式范例
+    let import_gloss_btn = Button::new("选择文件导入").build(
         ui,
         theme,
-        "open-glossaries-dir",
-        Message::Run(crate::system::action::Action::OpenDataDir),
+        "import-local-glossary",
+        Message::ImportGlossary,
     )?;
     let local_gloss_row = SettingRow::new("导入本地释义表")
         .detail(
-            "将 `.yi` / `.qj` / `.qjz` 释义表放入用户数据 `glossaries/` 目录即可自动加载（支持 `.qjz` 自动解包归一为 `YIMA` 魔数）。\n\
-             标准 UTF-8 Tab 分隔格式范例：\n\
-             开发\tv.\tdevelop\n\
-             输入法\tn.\tinput method",
+            "支持导入 UTF-8 制表符分隔的 `.tsv` / `.txt`（自动编译为 `.yi`），或 `.yi` / `.yiz` / `.qj` / `.qjz` 释义表（自动解包归一为 `YIMA` 魔数）。\n\
+             标准 UTF-8 Tab 分隔格式范例（每行：中文词<Tab>译文，可带词性前缀）：\n\
+             开发\tv. develop\n\
+             输入法\tn. input method",
         )
         .stacked()
-        .control(open_gloss_dir)
+        .control(import_gloss_btn)
         .build(ui, theme)?;
     out.push(group(ui, theme, &[local_gloss_row])?);
     Ok(out)
@@ -585,38 +640,39 @@ pub(crate) fn downloads_for_shelf(
     let refresh = Button::new(tr("scheme_favorites.dual_check_update"))
         .disabled(checking)
         .build(ui, theme, "dict-index", Message::CheckDualUpdates)?;
-    let yiime_repo = Button::new(tr("scheme_favorites.dual_yiime_repo")).build(
-        ui,
-        theme,
-        "dicts-yiime-repo",
-        Message::Run(crate::system::action::Action::OpenYiimeAssetsRelease),
-    )?;
-    let zhiyi_repo = Button::new(tr("scheme_favorites.dual_zhiyi_repo")).build(
-        ui,
-        theme,
-        "dicts-zhiyi-repo",
-        Message::Run(crate::system::action::Action::OpenZhiyiReleases),
-    )?;
-    let network = Button::new(tr("cloud.network_btn")).build(
-        ui,
-        theme,
-        "dicts-open-download-source",
-        Message::Page(PageId::Cloud),
-    )?;
-    let mut out = vec![toolbar(ui, theme, &[tabs, refresh, yiime_repo, zhiyi_repo, network])?];
+    let mut out = vec![toolbar(ui, theme, &[tabs, refresh])?];
     let note = paragraph(ui, theme, &text, None)?;
     out.push(toolbar(ui, theme, &[note])?);
     out.extend(dual_source_diff_bar(ui, page)?);
+    if shelf == Shelf::Glossaries {
+        out.push(glossary_settings_group(ui, page)?);
+    }
     let region_key = ui.key(match shelf {
         Shelf::Dictionaries => "shelf-dicts",
         Shelf::Glossaries => "shelf-glossaries",
     });
     let groups = ui.region(region_key, |ui| shelf_groups(ui, page, shelf, shown))?;
     out.extend(groups);
+    if shelf == Shelf::Glossaries {
+        let import_gloss_btn = Button::new("选择文件导入").build(
+            ui,
+            theme,
+            "import-local-glossary-plain",
+            Message::ImportGlossary,
+        )?;
+        let local_gloss_row = SettingRow::new("导入本地释义表")
+            .detail(
+                "支持 `.tsv` / `.txt`（UTF-8 Tab 分隔：中文词<Tab>译文）及 `.yi` / `.yiz` / `.qj` / `.qjz`。",
+            )
+            .stacked()
+            .control(import_gloss_btn)
+            .build(ui, theme)?;
+        out.push(group(ui, theme, &[local_gloss_row])?);
+    }
     Ok(out)
 }
 
-/// 渲染双源（本仓库主源 · 知意备选/上游）差异对比栏；无上游检测结果时返回空。
+/// 渲染版本差异提示栏（纯页内状态展示，不提供外部网页跳转）。
 pub(crate) fn dual_source_diff_bar(
     ui: &mut Ui<Message>,
     page: &Page,
@@ -641,24 +697,7 @@ pub(crate) fn dual_source_diff_bar(
         )
     };
     let note = paragraph(ui, theme, &msg, None)?;
-    if !ahead {
-        return Ok(vec![toolbar(ui, theme, &[note])?]);
-    }
-    let sync_btn = Button::new(tr("scheme_favorites.dual_sync_workflow"))
-        .primary()
-        .build(
-            ui,
-            theme,
-            "dual-sync-workflow",
-            Message::Run(crate::system::action::Action::OpenYiimeSyncWorkflow),
-        )?;
-    let mirror_btn = Button::new(tr("scheme_favorites.missing_assets_mirror_link")).build(
-        ui,
-        theme,
-        "dual-mirror-link",
-        Message::Run(crate::system::action::Action::OpenZhiyiModelScope),
-    )?;
-    Ok(vec![toolbar(ui, theme, &[note, sync_btn, mirror_btn])?])
+    Ok(vec![toolbar(ui, theme, &[note])?])
 }
 
 /// 按语言分组，组的先后照清单里第一次出现的顺序；只有一种语言时调用方不写组名。
@@ -703,11 +742,29 @@ fn dict_row(ui: &mut Ui<Message>, page: &Page, entry: &DictEntry) -> Result<Node
     let stem = entry.stem();
     let outdated = if entry.kind == yiime_download::dicts::DictKind::Reverse {
         let rev_stem = entry.id.strip_suffix("-reverse").unwrap_or(&entry.id);
-        let dl_installed = crate::jobs::download::downloads_dir().is_some_and(|dl| {
-            dl.join("reverse").join(format!("{rev_stem}.yirev")).is_file()
-                || dl.join("reverse").join(format!("{rev_stem}.ymrev")).is_file()
+        let dl_file = crate::jobs::download::downloads_dir().and_then(|dl| {
+            [format!("{rev_stem}.yirev"), format!("{rev_stem}.ymrev")]
+                .into_iter()
+                .map(|name| dl.join("reverse").join(name))
+                .find(|p| p.is_file())
         });
-        dl_installed.then_some(false)
+        if let Some(path) = dl_file {
+            let sidecar = path.with_extension(format!(
+                "{}.version",
+                path.extension()
+                    .and_then(|ext| ext.to_str())
+                    .unwrap_or("yirev")
+            ));
+            let installed_ver = std::fs::read_to_string(sidecar).ok();
+            Some(installed_ver.as_deref().map(str::trim) != Some(entry.version.as_str()))
+        } else if crate::system::paths::bundled(&format!("data/reverse/{rev_stem}.yirev"))
+            .is_some()
+            || crate::system::paths::bundled(&format!("data/reverse/{rev_stem}.ymrev")).is_some()
+        {
+            Some(false)
+        } else {
+            None
+        }
     } else if entry.glossary_language().is_some() {
         library
             .glossaries
@@ -720,6 +777,12 @@ fn dict_row(ui: &mut Ui<Message>, page: &Page, entry: &DictEntry) -> Result<Node
             .iter()
             .find(|installed| installed.stem == stem)
             .map(|installed| installed.version != entry.version)
+            .or_else(|| {
+                (entry.id == "general"
+                    && (crate::system::paths::bundled("data/generated/general.yi").is_some()
+                        || crate::system::paths::bundled("data/dicts/general.yi").is_some()))
+                .then_some(false)
+            })
     };
     let status = DownloadStatus::of(page, &Item::Dict(entry.id.clone()));
     let native = theme.look != Look::Plain;
@@ -738,18 +801,30 @@ fn dict_row(ui: &mut Ui<Message>, page: &Page, entry: &DictEntry) -> Result<Node
                 Message::set("dictionaries", "component_reverse", !on),
             )?,
         )
-    } else if entry.id == "general" {
-        let on = !settings.config.dictionaries.independent_main_dict;
+    } else if entry.glossary_language().is_some() {
+        let on = settings.config.dictionaries.is_glossary_enabled(&stem);
+        Some(
+            crate::view::parts::controls::switch(page, on).build(
+                ui,
+                theme,
+                ("glossary-enable", id),
+                toggle_glossary_disabled(&settings.config.dictionaries.disabled_glossaries, &stem),
+            )?,
+        )
+    } else {
+        let on = settings.config.dictionaries.is_enabled(&stem);
         Some(
             crate::view::parts::controls::switch(page, on).build(
                 ui,
                 theme,
                 ("dict-enable", id),
-                Message::set("dictionaries", "independent_main_dict", on),
+                toggle_disabled(
+                    Kind::Dictionary,
+                    &settings.config.dictionaries.disabled,
+                    &stem,
+                ),
             )?,
         )
-    } else {
-        None
     };
     DownloadRow::new(&entry.name, status.state(outdated), labels())
         .detail(entry.description.trim_end_matches(['。', '.']))
