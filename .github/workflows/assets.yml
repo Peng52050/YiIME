@@ -89,6 +89,9 @@ jobs:
     if: ${{ inputs.sign_only != true }}
     runs-on: ubuntu-latest
     environment: assets
+    env:
+      # 仓库 .cargo/config.toml 的 target-dir 是本机 Windows 绝对路径，Linux runner 上必须用环境变量覆盖
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
     steps:
       - uses: actions/checkout@v4
 
