@@ -11,7 +11,9 @@ use std::time::Instant;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::{IDLE_RECLAIM_TIMEOUT, MAX_RPC_LINE_BYTES, PluginError, PluginManifest, validate_rpc_line};
+use crate::{
+    IDLE_RECLAIM_TIMEOUT, MAX_RPC_LINE_BYTES, PluginError, PluginManifest, validate_rpc_line,
+};
 
 /// JSON-RPC 2.0 请求帧。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -61,14 +63,19 @@ impl RpcResponse {
         let resp: Self = serde_json::from_slice(trimmed)
             .map_err(|e| PluginError::InvalidManifest(e.to_string()))?;
         if resp.jsonrpc != "2.0" {
-            return Err(PluginError::InvalidManifest("jsonrpc version must be 2.0".into()));
+            return Err(PluginError::InvalidManifest(
+                "jsonrpc version must be 2.0".into(),
+            ));
         }
         Ok(resp)
     }
 }
 
 /// 从任意 `BufRead` 中受限读取单行（防无换行超长输出打爆内存）。
-pub fn read_bounded_line(reader: &mut impl BufRead, out: &mut Vec<u8>) -> Result<usize, PluginError> {
+pub fn read_bounded_line(
+    reader: &mut impl BufRead,
+    out: &mut Vec<u8>,
+) -> Result<usize, PluginError> {
     out.clear();
     let mut total = 0usize;
     loop {
@@ -153,7 +160,9 @@ impl StdioPluginClient {
         self.last_used = Instant::now();
         let resp = RpcResponse::decode_line(&buf)?;
         if resp.id != id {
-            return Err(PluginError::InvalidManifest("json-rpc response id mismatch".into()));
+            return Err(PluginError::InvalidManifest(
+                "json-rpc response id mismatch".into(),
+            ));
         }
         Ok(resp)
     }
@@ -182,7 +191,8 @@ mod tests {
         let line = req.encode_line().unwrap();
         assert!(line.ends_with(b"\n"));
 
-        let mut reader = Cursor::new(br#"{"jsonrpc":"2.0","id":42,"result":{"scores":[1.0]}}"#.to_vec());
+        let mut reader =
+            Cursor::new(br#"{"jsonrpc":"2.0","id":42,"result":{"scores":[1.0]}}"#.to_vec());
         let mut buf = Vec::new();
         let n = read_bounded_line(&mut reader, &mut buf).unwrap();
         assert!(n > 0);

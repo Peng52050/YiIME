@@ -68,7 +68,8 @@ impl ThemeIndex {
                     });
                 }
             }
-            user_entries.sort_by(|a, b| natural_cmp(&a.name, &b.name).then_with(|| a.id.cmp(&b.id)));
+            user_entries
+                .sort_by(|a, b| natural_cmp(&a.name, &b.name).then_with(|| a.id.cmp(&b.id)));
             entries.extend(user_entries);
         }
         Self { entries }

@@ -45,7 +45,11 @@ pub fn current_cancel_token() -> Option<InferenceCancelToken> {
 }
 
 pub fn inference_cancelled() -> bool {
-    INFERENCE_CANCEL.with(|slot| slot.borrow().as_ref().is_some_and(InferenceCancelToken::is_cancelled))
+    INFERENCE_CANCEL.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .is_some_and(InferenceCancelToken::is_cancelled)
+    })
 }
 
 /// 整句生成时的输入任务模式，对应新版通变的 `<input:*>` 条件 token。

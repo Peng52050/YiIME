@@ -188,7 +188,9 @@ fn single_backspace_right_after_pair_requests_delete_pair_once() {
 #[test]
 fn complete_pair_from_shortcode_or_click_centers_caret() {
     let mut router = router();
-    router.engine.set_pair_rules(vec![], vec![("**".into(), "**".into())]);
+    router
+        .engine
+        .set_pair_rules(vec![], vec![("**".into(), "**".into())]);
     // 完整自定义对与内置对均应返回回退光标
     assert_eq!(
         router.engine.committed_symbol_pair("****", false),
@@ -221,17 +223,22 @@ fn complete_pair_from_shortcode_or_click_centers_caret() {
 fn rime_punctuation_choices_commit_brackets_with_space_under_single_char_lock_and_pick_char() {
     let mut cfg = RouterConfig::default();
     cfg.pick_char_pair = Some(('[', ']'));
-    let mut router = Router::new(Engine::new(Dictionary::parse("你\tni\t9000\n").unwrap()), cfg);
+    let mut router = Router::new(
+        Engine::new(Dictionary::parse("你\tni\t9000\n").unwrap()),
+        cfg,
+    );
     router.handle(ClientMessage::OpenSession {
         session: SessionId(1),
         app: None,
         protocol: PROTOCOL_VERSION,
     });
     router.engine.set_pair_punctuation(true, false);
-    router.engine.set_pair_rules(vec![], vec![("〔".into(), "〕".into())]);
     router
         .engine
-        .set_rime_punctuation("half_shape:\n  '[': ['〔〕', '〔', '【']\nfull_shape:\n  '[': ['〔〕', '〔', '【']\n");
+        .set_pair_rules(vec![], vec![("〔".into(), "〕".into())]);
+    router.engine.set_rime_punctuation(
+        "half_shape:\n  '[': ['〔〕', '〔', '【']\nfull_shape:\n  '[': ['〔〕', '〔', '【']\n",
+    );
     router.engine.toggle_single_char_lock();
 
     let chinese = KeyModifiers::default();

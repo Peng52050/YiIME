@@ -35,7 +35,9 @@ pub(super) fn append_overlays(
     // 1. 顶部 1px 内镜面微光边（仅深色圆角或玻璃材质面板，避免影响浅色/高对比主题）
     let radius = theme.window_radius();
     if radius > 0.5 && (theme.is_dark() || theme.has_material()) {
-        let inset_x = (radius * scale * 0.85).max(px * 4.0).min(content_width * 0.25);
+        let inset_x = (radius * scale * 0.85)
+            .max(px * 4.0)
+            .min(content_width * 0.25);
         let width = content_width - inset_x * 2.0;
         if width > 8.0 {
             let alpha = if theme.is_dark() { 30 } else { 96 };
@@ -274,13 +276,12 @@ mod tests {
                         .iter()
                         .find(|h| matches!(h.target, crate::HitTarget::Candidate(1)))
                         .expect("second candidate hit region");
-                    let sx = (rendered.content_x as f32
-                        + unhighlighted_hit.x
-                        + unhighlighted_hit.width
-                        - 4.0)
-                        .round()
-                        .clamp(0.0, (rendered.pixmap.width() - 1) as f32)
-                        as u32;
+                    let sx =
+                        (rendered.content_x as f32 + unhighlighted_hit.x + unhighlighted_hit.width
+                            - 4.0)
+                            .round()
+                            .clamp(0.0, (rendered.pixmap.width() - 1) as f32)
+                            as u32;
                     let sy = (rendered.content_y as f32 + unhighlighted_hit.y + 2.0)
                         .round()
                         .clamp(0.0, (rendered.pixmap.height() - 1) as f32)

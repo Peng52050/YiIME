@@ -44,10 +44,7 @@ impl Settings {
         let notice = match backup::write_backup_zip(&user_root, &target, layers) {
             Ok(count) => tr_args(
                 "advanced.backup_export_ok",
-                &[
-                    ("count", &count),
-                    ("path", &target.display().to_string()),
-                ],
+                &[("count", &count), ("path", &target.display().to_string())],
             ),
             Err(error) => error,
         };
@@ -120,9 +117,10 @@ impl Settings {
         self.notice = Some((
             SLOT,
             match result {
-                Ok((file, count)) => {
-                    tr_args("advanced.backup_created", &[("file", &file), ("count", &count)])
-                }
+                Ok((file, count)) => tr_args(
+                    "advanced.backup_created",
+                    &[("file", &file), ("count", &count)],
+                ),
                 Err(error) => error,
             },
         ));
@@ -181,7 +179,11 @@ mod tests {
         std::fs::write(&cfg, "[general]\npage_size = 7\n").unwrap();
         std::fs::write(root.join(".env"), "WEBDAV_PASSWORD=supersecret\n").unwrap();
         std::fs::create_dir_all(root.join("learning")).unwrap();
-        std::fs::write(root.join("learning/user_words.dict.yaml"), "逸码\tyi ma\t100\n").unwrap();
+        std::fs::write(
+            root.join("learning/user_words.dict.yaml"),
+            "逸码\tyi ma\t100\n",
+        )
+        .unwrap();
 
         let zip_path = root.join("out.zip");
         let count = write_backup_zip(&root, &zip_path, BackupLayers::default()).unwrap();
@@ -198,7 +200,11 @@ mod tests {
         std::fs::write(&cfg, "[general]\npage_size = 5\n").unwrap();
         let restored = restore_backup_zip(&root, &cfg, &zip_path).unwrap();
         assert_eq!(restored, 2);
-        assert!(std::fs::read_to_string(&cfg).unwrap().contains("page_size = 7"));
+        assert!(
+            std::fs::read_to_string(&cfg)
+                .unwrap()
+                .contains("page_size = 7")
+        );
         assert!(!list_snapshots(&root).is_empty());
 
         // 构造含 Zip-Slip 穿越路径的恶意压缩包应拒绝

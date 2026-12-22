@@ -264,7 +264,11 @@ pub fn merge_imported(
     let mut phrases = base.to_vec();
     let mut added = 0;
     for phrase in imported {
-        if !seen.insert((phrase.code.clone(), phrase.text.clone(), phrase.scheme.clone())) {
+        if !seen.insert((
+            phrase.code.clone(),
+            phrase.text.clone(),
+            phrase.scheme.clone(),
+        )) {
             continue;
         }
         phrases.push(phrase);
@@ -287,9 +291,7 @@ pub fn pin_for_scheme(
 ) -> bool {
     let top = phrases
         .iter()
-        .filter(|p| {
-            p.enabled && p.code == code && p.text != text && p.scheme.as_deref() == scheme
-        })
+        .filter(|p| p.enabled && p.code == code && p.text != text && p.scheme.as_deref() == scheme)
         .map(|p| p.weight)
         .max();
     let existing = phrases

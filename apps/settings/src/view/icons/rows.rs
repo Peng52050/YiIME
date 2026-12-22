@@ -49,7 +49,11 @@ const ROWS: [(PageId, &str, &str); 94] = [
     (PageId::Language, "language.menubar_indicator", "menubar"),
     (PageId::Appearance, "appearance.appearance", "sun"),
     (PageId::Appearance, "appearance.adaptive_backdrop", "sun"),
-    (PageId::Appearance, "appearance.reset_theme_defaults", "undo"),
+    (
+        PageId::Appearance,
+        "appearance.reset_theme_defaults",
+        "undo",
+    ),
     (PageId::Appearance, "appearance.layout", "layout"),
     (PageId::Appearance, "appearance.preedit", "edit"),
     (PageId::Appearance, "appearance.glass_backdrop", "window"),

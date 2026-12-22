@@ -68,8 +68,10 @@ impl DictEntry {
     ///
     /// `id` 与 `tag` 会拼进本地路径，不成名字的一律不列出来（清单是远端仓库给的）。
     pub fn listed(&self) -> bool {
-        let known = matches!(self.kind, DictKind::Base | DictKind::Extra | DictKind::Reverse)
-            || self.glossary_language().is_some();
+        let known = matches!(
+            self.kind,
+            DictKind::Base | DictKind::Extra | DictKind::Reverse
+        ) || self.glossary_language().is_some();
         known
             && self.qj_format >= FORMAT_VERSION
             && is_safe_name(&self.id)

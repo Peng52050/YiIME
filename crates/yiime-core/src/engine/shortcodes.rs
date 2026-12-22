@@ -106,9 +106,9 @@ impl ShortcodeTable {
         if p.is_empty() {
             return false;
         }
-        self.entries.keys().any(|k| {
-            k.starts_with(&p) && k.bytes().any(|b| b.is_ascii_punctuation())
-        })
+        self.entries
+            .keys()
+            .any(|k| k.starts_with(&p) && k.bytes().any(|b| b.is_ascii_punctuation()))
     }
 
     /// 合并另一张简码表（保留最大权重，按权重降序与先后顺序稳定去重）。
@@ -129,7 +129,10 @@ impl ShortcodeTable {
                 }
                 continue;
             }
-            let mut old_ws = self.weights.remove(&code).unwrap_or_else(|| vec![0; slot.len()]);
+            let mut old_ws = self
+                .weights
+                .remove(&code)
+                .unwrap_or_else(|| vec![0; slot.len()]);
             if old_ws.len() < slot.len() {
                 old_ws.resize(slot.len(), 0);
             }
@@ -156,7 +159,11 @@ impl ShortcodeTable {
                     .collect();
                 let mut next_seq = items.len();
                 for (i, word) in words.into_iter().enumerate() {
-                    let w = new_ws.as_ref().and_then(|ws| ws.get(i)).copied().unwrap_or(0);
+                    let w = new_ws
+                        .as_ref()
+                        .and_then(|ws| ws.get(i))
+                        .copied()
+                        .unwrap_or(0);
                     if let Some(&pos) = index.get(&word) {
                         items[pos].0 = items[pos].0.max(w);
                     } else {
@@ -224,10 +231,7 @@ impl ShortcodeTable {
             } else {
                 (cols[0], cols[1])
             };
-            let weight = cols
-                .get(2)
-                .and_then(|s| s.parse::<u32>().ok())
-                .unwrap_or(0);
+            let weight = cols.get(2).and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
             let code = normalize_code(code_raw);
             if code.is_empty() || word.is_empty() {
                 continue;
@@ -306,9 +310,7 @@ fn normalize_code(raw: &str) -> String {
     let mut out = String::new();
     for part in raw.split_whitespace() {
         for c in part.chars() {
-            if c.is_ascii_alphanumeric()
-                || matches!(c, '\'' | ';' | ',' | '.' | '/' | '-' | '_')
-            {
+            if c.is_ascii_alphanumeric() || matches!(c, '\'' | ';' | ',' | '.' | '/' | '-' | '_') {
                 out.push(c.to_ascii_lowercase());
             } else {
                 break;

@@ -14,7 +14,12 @@ pub(super) struct ReversePool {
 }
 
 impl ReversePool {
-    fn count(&self, time: Instant, scope: &str, scan: impl FnOnce() -> (usize, usize)) -> (usize, usize) {
+    fn count(
+        &self,
+        time: Instant,
+        scope: &str,
+        scan: impl FnOnce() -> (usize, usize),
+    ) -> (usize, usize) {
         if let Some((previous, cached_scope, counts)) = self.last_count.borrow().as_ref()
             && cached_scope == scope
             && time.saturating_duration_since(*previous) < MAX_AGE
@@ -38,13 +43,9 @@ fn count_ymrev_in(dir: &std::path::Path) -> usize {
             entries
                 .flatten()
                 .filter(|entry| {
-                    entry
-                        .path()
-                        .extension()
-                        .is_some_and(|ext| {
-                            ext.eq_ignore_ascii_case("yirev")
-                                || ext.eq_ignore_ascii_case("ymrev")
-                        })
+                    entry.path().extension().is_some_and(|ext| {
+                        ext.eq_ignore_ascii_case("yirev") || ext.eq_ignore_ascii_case("ymrev")
+                    })
                 })
                 .count()
         })

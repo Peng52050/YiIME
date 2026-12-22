@@ -56,7 +56,9 @@ impl ImportJob {
             Kind::Dictionary => base
                 .add_filter(
                     tr("import.dictionary_files"),
-                    &["tsv", "txt", "yaml", "yml", "scel", "yi", "yiz", "ym", "qj", "qjz"],
+                    &[
+                        "tsv", "txt", "yaml", "yml", "scel", "yi", "yiz", "ym", "qj", "qjz",
+                    ],
                 )
                 .set_title(tr("dictionaries.import")),
             Kind::CodeWords => base
@@ -238,8 +240,7 @@ fn verify_optional_sidecar_sha256(source: &Path) -> Result<(), String> {
     let Some(expected) = expected else {
         return Ok(());
     };
-    let mut file =
-        std::fs::File::open(source).map_err(|e| format!("无法读取文件校验值：{e}"))?;
+    let mut file = std::fs::File::open(source).map_err(|e| format!("无法读取文件校验值：{e}"))?;
     let mut hasher = Sha256::new();
     let mut buf = [0u8; 64 * 1024];
     loop {
@@ -256,7 +257,9 @@ fn verify_optional_sidecar_sha256(source: &Path) -> Result<(), String> {
         .map(|b| format!("{b:02x}"))
         .collect();
     if actual != expected {
-        return Err(format!("SHA-256 校验失败（期望 {expected}，实际 {actual}）"));
+        return Err(format!(
+            "SHA-256 校验失败（期望 {expected}，实际 {actual}）"
+        ));
     }
     Ok(())
 }

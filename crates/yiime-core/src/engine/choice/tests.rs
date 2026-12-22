@@ -62,7 +62,8 @@ impl crate::Learner for PreferLearnedShape {
 #[test]
 fn shape_only_keeps_order_without_requesting_neural_models() {
     let mut engine = test_engine().with_learner(Box::new(PreferLearnedShape));
-    let table = yiime_dictionary::CodeTable::parse("甲\tab\t50\n乙\tab\t10\n丙\tabc\t20\n").unwrap();
+    let table =
+        yiime_dictionary::CodeTable::parse("甲\tab\t50\n乙\tab\t10\n丙\tabc\t20\n").unwrap();
     engine.set_code_scheme(Some(crate::CodeScheme::new("test", table)));
     engine.set_phonetic(false);
     assert!(engine.uses_shape_only());
@@ -203,7 +204,10 @@ fn ttl_pin_promotes_within_ttl_expires_after_and_respects_privacy() {
 
     engine.set_private(true);
     engine.record_ttl_pin_at("ni", "拟", now + 10);
-    assert_eq!(engine.ttl_pins.get("ni").map(|p| p.text.as_str()), Some("泥"));
+    assert_eq!(
+        engine.ttl_pins.get("ni").map(|p| p.text.as_str()),
+        Some("泥")
+    );
 }
 
 #[test]

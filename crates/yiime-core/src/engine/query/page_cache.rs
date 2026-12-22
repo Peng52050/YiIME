@@ -179,11 +179,13 @@ mod tests {
         }
         assert_eq!(cache.len(), PAGE_CACHE_SLOTS);
         assert_eq!(cache.get(&k1), None);
-        assert!(cache
-            .get(&PageCacheKey {
-                scope: format!("k{}", PAGE_CACHE_SLOTS + 3),
-                version: v1,
-            })
-            .is_some());
+        assert!(
+            cache
+                .get(&PageCacheKey {
+                    scope: format!("k{}", PAGE_CACHE_SLOTS + 3),
+                    version: v1,
+                })
+                .is_some()
+        );
     }
 }

@@ -229,25 +229,22 @@ impl Router {
             .and_then(|r| r.dirs.bundled_schemes.as_deref());
         let ext = user_dirs.map(|u| u.schemes_dir(&general.schemes_dir));
         let local_root = user_dirs.map(|u| u.custom());
-        let catalog: Vec<(String, String, bool)> = yiime_platform::build_scheme_catalog(
-            local_root.as_deref(),
-            ext.as_deref(),
-            bundled,
-        )
-        .into_iter()
-        .map(|item| {
-            let active = if item.is_code {
-                active_code.as_deref() == item.id.strip_prefix("code:")
-            } else if active_code.is_some() {
-                false
-            } else if let Some(sp) = active_sp.as_deref() {
-                item.id == sp
-            } else {
-                item.id == active_scheme.key()
-            };
-            (item.id, item.label, active)
-        })
-        .collect();
+        let catalog: Vec<(String, String, bool)> =
+            yiime_platform::build_scheme_catalog(local_root.as_deref(), ext.as_deref(), bundled)
+                .into_iter()
+                .map(|item| {
+                    let active = if item.is_code {
+                        active_code.as_deref() == item.id.strip_prefix("code:")
+                    } else if active_code.is_some() {
+                        false
+                    } else if let Some(sp) = active_sp.as_deref() {
+                        item.id == sp
+                    } else {
+                        item.id == active_scheme.key()
+                    };
+                    (item.id, item.label, active)
+                })
+                .collect();
 
         let format_menu_label = |id: &str, label: &str| {
             let key = format!("scheme:{id}");
@@ -380,8 +377,7 @@ impl Router {
     /// 切到简体时把切走前那一档记进 `last_traditional`，下次切回去还是它。
     pub(super) fn toggle_traditional(&mut self) {
         let current = self.engine.traditional();
-        let mut edits: Vec<(&'static str, &'static str, toml_edit::Value)> =
-            Vec::with_capacity(2);
+        let mut edits: Vec<(&'static str, &'static str, toml_edit::Value)> = Vec::with_capacity(2);
         let next = if current == TraditionalVariant::Off {
             self.config.last_traditional
         } else {

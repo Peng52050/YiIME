@@ -45,7 +45,10 @@ impl PageId {
     pub const SIDEBAR_GROUPS: [(&'static str, &'static [Self]); 4] = [
         ("sidebar_groups.core", &[Self::Input, Self::Candidates]),
         ("sidebar_groups.dicts", &[Self::Dictionaries, Self::Phrases]),
-        ("sidebar_groups.appearance", &[Self::Appearance, Self::Shortcuts]),
+        (
+            "sidebar_groups.appearance",
+            &[Self::Appearance, Self::Shortcuts],
+        ),
         ("sidebar_groups.system", &[Self::Model, Self::Advanced]),
     ];
 

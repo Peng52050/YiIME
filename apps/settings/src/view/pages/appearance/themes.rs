@@ -582,7 +582,11 @@ fn theme_list_row(
             text: title,
             style: page.theme.text(
                 page.theme.small,
-                if is_current || is_previewing { 600 } else { 400 },
+                if is_current || is_previewing {
+                    600
+                } else {
+                    400
+                },
                 if is_current {
                     colors.selected_text
                 } else {

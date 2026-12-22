@@ -72,11 +72,31 @@ mod tests {
     #[test]
     fn limits_punctuation_and_applies_dynamic_relative_threshold() {
         let raw = vec![
-            NextWordCandidate { text: "，".into(), prob: 0.20, is_punctuation: true },
-            NextWordCandidate { text: "。".into(), prob: 0.15, is_punctuation: true },
-            NextWordCandidate { text: "在".into(), prob: 0.015, is_punctuation: false },
-            NextWordCandidate { text: "看".into(), prob: 0.0009, is_punctuation: false },
-            NextWordCandidate { text: "极低".into(), prob: 0.0001, is_punctuation: false },
+            NextWordCandidate {
+                text: "，".into(),
+                prob: 0.20,
+                is_punctuation: true,
+            },
+            NextWordCandidate {
+                text: "。".into(),
+                prob: 0.15,
+                is_punctuation: true,
+            },
+            NextWordCandidate {
+                text: "在".into(),
+                prob: 0.015,
+                is_punctuation: false,
+            },
+            NextWordCandidate {
+                text: "看".into(),
+                prob: 0.0009,
+                is_punctuation: false,
+            },
+            NextWordCandidate {
+                text: "极低".into(),
+                prob: 0.0001,
+                is_punctuation: false,
+            },
         ];
         // best_word = 0.015 -> relative = 0.00075 < min_prob(0.001) => keeps "看" (0.0009), drops "极低"
         let page = filter_next_words(raw, 5, 0.001, 0.05, 1);

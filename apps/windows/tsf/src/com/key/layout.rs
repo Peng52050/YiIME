@@ -117,17 +117,18 @@ mod tests {
         // 若 0xDE 非死键则自动切换到已验证存在的德语布局 (00000407) 死键 0xDC ('^')。
         let intl = TempLayout::load(w!("00020409"));
         let de;
-        let (hkl, dead_vk, follow_vk, follow_ch) =
-            if unsafe { ToUnicodeEx(0xDE, 0, &state, &mut probe_buf, 1 << 2, Some(intl.hkl)) } < 0 {
-                (intl.hkl, 0xDE, 0x45, 'e')
-            } else {
-                de = TempLayout::load(w!("00000407"));
-                if unsafe { ToUnicodeEx(0xDC, 0, &state, &mut probe_buf, 1 << 2, Some(de.hkl)) } >= 0
-                {
-                    return;
-                }
-                (de.hkl, 0xDC, 0x45, 'e')
-            };
+        let (hkl, dead_vk, follow_vk, follow_ch) = if unsafe {
+            ToUnicodeEx(0xDE, 0, &state, &mut probe_buf, 1 << 2, Some(intl.hkl))
+        } < 0
+        {
+            (intl.hkl, 0xDE, 0x45, 'e')
+        } else {
+            de = TempLayout::load(w!("00000407"));
+            if unsafe { ToUnicodeEx(0xDC, 0, &state, &mut probe_buf, 1 << 2, Some(de.hkl)) } >= 0 {
+                return;
+            }
+            (de.hkl, 0xDC, 0x45, 'e')
+        };
         for _ in 0..2 {
             assert_eq!(resolve(dead_vk, &state, hkl), None);
             // 每次预读后立即检查，避免两次 dead key 抵消副作用。

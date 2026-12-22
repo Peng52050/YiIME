@@ -82,13 +82,19 @@ pub fn list_snapshots(user_root: &Path) -> Vec<BackupSnapshot> {
         let meta = entry.metadata().ok();
         let size_kb = meta.as_ref().map_or(0, |m| m.len().div_ceil(1024));
         let modified = meta.and_then(|m| m.modified().ok());
-        items.push((modified, BackupSnapshot {
-            file_name: name.to_owned(),
-            label: format!("{name} ({size_kb} KB)"),
-            path,
-        }));
+        items.push((
+            modified,
+            BackupSnapshot {
+                file_name: name.to_owned(),
+                label: format!("{name} ({size_kb} KB)"),
+                path,
+            },
+        ));
     }
-    items.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.file_name.cmp(&a.1.file_name)));
+    items.sort_by(|a, b| {
+        b.0.cmp(&a.0)
+            .then_with(|| b.1.file_name.cmp(&a.1.file_name))
+    });
     items.into_iter().map(|(_, s)| s).collect()
 }
 
@@ -131,7 +137,12 @@ pub fn safe_archive_rel_path(name: &str) -> Option<PathBuf> {
     (!out.as_os_str().is_empty()).then_some(out)
 }
 
-fn collect_dir_files(base: &Path, prefix: &str, max_file: u64, out: &mut BTreeMap<String, PathBuf>) {
+fn collect_dir_files(
+    base: &Path,
+    prefix: &str,
+    max_file: u64,
+    out: &mut BTreeMap<String, PathBuf>,
+) {
     let Ok(rd) = fs::read_dir(base) else {
         return;
     };
@@ -185,7 +196,12 @@ pub fn collect_backup_files(user_root: &Path, layers: BackupLayers) -> BTreeMap<
         }
     }
     if layers.personal_data {
-        collect_dir_files(&user_root.join("learning"), "learning", 32 * 1024 * 1024, &mut map);
+        collect_dir_files(
+            &user_root.join("learning"),
+            "learning",
+            32 * 1024 * 1024,
+            &mut map,
+        );
         collect_dir_files(
             &user_root.join("schemes").join("public"),
             "schemes/public",
@@ -236,12 +252,9 @@ pub fn collect_backup_files(user_root: &Path, layers: BackupLayers) -> BTreeMap<
                     for bf in build_entries.filter_map(Result::ok) {
                         let candidate = bf.path();
                         if candidate.is_file()
-                            && candidate
-                                .extension()
-                                .is_some_and(|e| {
-                                    e.eq_ignore_ascii_case("yirev")
-                                        || e.eq_ignore_ascii_case("ymrev")
-                                })
+                            && candidate.extension().is_some_and(|e| {
+                                e.eq_ignore_ascii_case("yirev") || e.eq_ignore_ascii_case("ymrev")
+                            })
                             && let Some(fname) = candidate.file_name().and_then(|n| n.to_str())
                         {
                             map.insert(format!("schemes/{id}/build/{fname}"), candidate);
@@ -253,9 +266,19 @@ pub fn collect_backup_files(user_root: &Path, layers: BackupLayers) -> BTreeMap<
     }
     if layers.resources {
         collect_dir_files(&user_root.join("dicts"), "dicts", MAX_ENTRY_BYTES, &mut map);
-        collect_dir_files(&user_root.join("themes"), "themes", MAX_ENTRY_BYTES, &mut map);
+        collect_dir_files(
+            &user_root.join("themes"),
+            "themes",
+            MAX_ENTRY_BYTES,
+            &mut map,
+        );
         collect_dir_files(&user_root.join("codes"), "codes", MAX_ENTRY_BYTES, &mut map);
-        collect_dir_files(&user_root.join("reverse"), "reverse", MAX_ENTRY_BYTES, &mut map);
+        collect_dir_files(
+            &user_root.join("reverse"),
+            "reverse",
+            MAX_ENTRY_BYTES,
+            &mut map,
+        );
     }
     map
 }
@@ -316,7 +339,9 @@ pub fn write_backup_zip(
     writer
         .start_file(MANIFEST_NAME, opts)
         .map_err(|e| e.to_string())?;
-    writer.write_all(&manifest_json).map_err(|e| e.to_string())?;
+    writer
+        .write_all(&manifest_json)
+        .map_err(|e| e.to_string())?;
     let inner = writer.finish().map_err(|e| e.to_string())?;
     let _ = inner.sync_all();
 
@@ -330,7 +355,10 @@ pub fn write_backup_zip(
     Ok(entries.len())
 }
 
-pub fn create_local_snapshot(user_root: &Path, layers: BackupLayers) -> Result<(String, usize), String> {
+pub fn create_local_snapshot(
+    user_root: &Path,
+    layers: BackupLayers,
+) -> Result<(String, usize), String> {
     let name = format!("backup-{}.zip", timestamp_slug());
     let dst = backups_dir(user_root).join(&name);
     let count = write_backup_zip(user_root, &dst, layers)?;
@@ -381,13 +409,16 @@ pub fn restore_backup_zip(
             .get(&name)
             .ok_or_else(|| format!("manifest.json 未记录文件 {name}，拒绝还原"))?;
         let mut buf = Vec::with_capacity(entry.size() as usize);
-        entry.take(MAX_ENTRY_BYTES + 1).read_to_end(&mut buf).map_err(|e| e.to_string())?;
+        entry
+            .take(MAX_ENTRY_BYTES + 1)
+            .read_to_end(&mut buf)
+            .map_err(|e| e.to_string())?;
         if sha256_hex(&buf) != *expected_hash {
             return Err(format!("SHA-256 校验失败: {name}"));
         }
         if name == "config.toml" {
-            let text = std::str::from_utf8(&buf)
-                .map_err(|_| "config.toml 不是有效 UTF-8".to_owned())?;
+            let text =
+                std::str::from_utf8(&buf).map_err(|_| "config.toml 不是有效 UTF-8".to_owned())?;
             let _: yiime_platform::Config =
                 toml::from_str(text).map_err(|e| format!("备份中的 config.toml 格式有误: {e}"))?;
         }

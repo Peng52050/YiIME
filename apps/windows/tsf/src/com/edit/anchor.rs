@@ -445,7 +445,10 @@ mod tests {
             right: 191,
             bottom: 220,
         });
-        assert_eq!((same_line.left, same_line.top, same_line.bottom), (120, 200, 220));
+        assert_eq!(
+            (same_line.left, same_line.top, same_line.bottom),
+            (120, 200, 220)
+        );
         // Wrapped to next line -> X stays at 120, Y moves to 228..248
         let wrapped = tracker.combine(ScreenRect {
             left: 60,

@@ -13,7 +13,7 @@ use windows::Win32::Foundation::{
     ERROR_PIPE_BUSY, ERROR_PIPE_NOT_CONNECTED, GetLastError, HANDLE, WAIT_OBJECT_0, WAIT_TIMEOUT,
 };
 use windows::Win32::Storage::FileSystem::{
-    CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_FLAG_OVERLAPPED, FILE_SHARE_NONE, OPEN_EXISTING,
+    CreateFileW, FILE_FLAG_OVERLAPPED, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_NONE, OPEN_EXISTING,
     ReadFile, WriteFile,
 };
 use windows::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
@@ -38,7 +38,8 @@ pub struct PipeStream {
 
 impl PipeStream {
     fn from_handle(handle: HANDLE) -> io::Result<Self> {
-        let read_event = unsafe { CreateEventW(None, true, false, None) }.map_err(io::Error::from)?;
+        let read_event =
+            unsafe { CreateEventW(None, true, false, None) }.map_err(io::Error::from)?;
         let write_event = match unsafe { CreateEventW(None, true, false, None) } {
             Ok(ev) => ev,
             Err(err) => {
@@ -74,18 +75,27 @@ impl AsRawHandle for PipeStream {
     }
 }
 
-fn wait_overlapped(handle: HANDLE, event: HANDLE, ov: &OVERLAPPED, timeout_ms: u32) -> io::Result<usize> {
+fn wait_overlapped(
+    handle: HANDLE,
+    event: HANDLE,
+    ov: &OVERLAPPED,
+    timeout_ms: u32,
+) -> io::Result<usize> {
     let wait = unsafe { WaitForSingleObject(event, timeout_ms) };
     if wait == WAIT_OBJECT_0 {
         let mut transferred = 0u32;
-        unsafe { GetOverlappedResult(handle, ov, &mut transferred, false) }.map_err(io::Error::from)?;
+        unsafe { GetOverlappedResult(handle, ov, &mut transferred, false) }
+            .map_err(io::Error::from)?;
         return Ok(transferred as usize);
     }
     let _ = unsafe { CancelIoEx(handle, Some(ov)) };
     let mut transferred = 0u32;
     let _ = unsafe { GetOverlappedResult(handle, ov, &mut transferred, true) };
     if wait == WAIT_TIMEOUT {
-        Err(io::Error::new(io::ErrorKind::TimedOut, "named pipe I/O timed out"))
+        Err(io::Error::new(
+            io::ErrorKind::TimedOut,
+            "named pipe I/O timed out",
+        ))
     } else {
         Err(io::Error::last_os_error())
     }
@@ -119,7 +129,8 @@ impl Read for PipeStream {
             Err(_) => {
                 let code = unsafe { GetLastError() };
                 if code == ERROR_IO_PENDING {
-                    match wait_overlapped(self.handle, self.read_event, &ov, self.timeout_ms.get()) {
+                    match wait_overlapped(self.handle, self.read_event, &ov, self.timeout_ms.get())
+                    {
                         Ok(n) => Ok(n),
                         Err(e) if is_pipe_eof(&e) => Ok(0),
                         Err(e) => Err(e),

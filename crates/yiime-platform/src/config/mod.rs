@@ -92,8 +92,8 @@ pub use reverse_lookup::ReverseLookupConfig;
 pub use scheme::{Scheme, scheme_label, scheme_name};
 pub use shift_letter::ShiftLetter;
 pub use shortcut::{
-    KeyBinding, KeyConflict, KeyScope, PickCharKeys, ShortcutConfig,
-    gather_symbol_guide_conflict, validate_key_bindings,
+    KeyBinding, KeyConflict, KeyScope, PickCharKeys, ShortcutConfig, gather_symbol_guide_conflict,
+    validate_key_bindings,
 };
 pub use spelling_rules::{
     MAX_SPELLING_RULE_BYTES, SpellingInputError, SpellingRulesConfig, SpellingRulesSummary,

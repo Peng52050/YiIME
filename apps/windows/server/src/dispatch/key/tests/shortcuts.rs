@@ -205,7 +205,8 @@ fn symbol_guide_stays_intact_under_ding_shape_scheme() {
         ..yiime_core::DingRule::default()
     };
     let mut r = router(5);
-    r.engine.apply_prepared_symbol_guide(yiime_core::PreparedSymbolGuide::builtin());
+    r.engine
+        .apply_prepared_symbol_guide(yiime_core::PreparedSymbolGuide::builtin());
     r.engine.set_code_scheme(Some(scheme));
     r.engine.set_symbol_guide_key(Some('/'));
     let mods = yiime_platform::protocol::KeyModifiers::default();
@@ -222,7 +223,11 @@ fn slash_digit_key_enters_guide_instead_of_committing_zero() {
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
     let source = root.join("guide.yaml");
-    std::fs::write(&source, "'/0': ['零', '〇']\n'/1': ['①', '②']\n'/10': ['⑩']\n").unwrap();
+    std::fs::write(
+        &source,
+        "'/0': ['零', '〇']\n'/1': ['①', '②']\n'/10': ['⑩']\n",
+    )
+    .unwrap();
     yiime_core::import_shared_symbols(&source, &root).unwrap();
 
     let mut r = router(5);
@@ -255,8 +260,7 @@ fn slash_digit_key_enters_guide_instead_of_committing_zero() {
 
 #[test]
 fn symbols_yaml_half_shape_slash_never_hijacks_slash_digit_guide() {
-    let root =
-        std::env::temp_dir().join(format!("yima-test-symbols-yaml-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("yima-test-symbols-yaml-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
     let yaml_path = root.join("symbols.yaml");

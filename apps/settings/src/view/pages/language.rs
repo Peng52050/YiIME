@@ -171,18 +171,20 @@ pub fn language(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Render
                 ),
             ] {
                 if let Some(edit) = page.settings.fields.get(&fid) {
-                    let input = TextField::new(edit)
-                        .placeholder(ph)
-                        .width(180.0)
-                        .build(
-                            ui,
-                            theme,
-                            ("field", fid),
-                            move |edit| Message::Edit(fid, edit),
-                            Some(Message::Commit(fid)),
-                            Some(Message::Cancel(fid)),
-                        )?;
-                    sub.push(SettingRow::new(title).info(info).control(input).build(ui, theme)?);
+                    let input = TextField::new(edit).placeholder(ph).width(180.0).build(
+                        ui,
+                        theme,
+                        ("field", fid),
+                        move |edit| Message::Edit(fid, edit),
+                        Some(Message::Commit(fid)),
+                        Some(Message::Cancel(fid)),
+                    )?;
+                    sub.push(
+                        SettingRow::new(title)
+                            .info(info)
+                            .control(input)
+                            .build(ui, theme)?,
+                    );
                 }
             }
             Ok(sub)
@@ -337,34 +339,30 @@ fn language_queue_rows(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>,
             if idx > 0 {
                 up_vec.swap(idx - 1, idx);
             }
-            let up_btn = Button::new("↑")
-                .disabled(idx == 0)
-                .build(
-                    ui,
-                    theme,
-                    ("lang-queue-up", lang.key().to_owned()),
-                    Message::SetList(
-                        "general.language_queue",
-                        "enabled",
-                        up_vec.iter().map(|l| l.key().to_owned()).collect(),
-                    ),
-                )?;
+            let up_btn = Button::new("↑").disabled(idx == 0).build(
+                ui,
+                theme,
+                ("lang-queue-up", lang.key().to_owned()),
+                Message::SetList(
+                    "general.language_queue",
+                    "enabled",
+                    up_vec.iter().map(|l| l.key().to_owned()).collect(),
+                ),
+            )?;
             let mut down_vec = enabled.clone();
             if idx + 1 < down_vec.len() {
                 down_vec.swap(idx, idx + 1);
             }
-            let down_btn = Button::new("↓")
-                .disabled(idx + 1 >= enabled.len())
-                .build(
-                    ui,
-                    theme,
-                    ("lang-queue-down", lang.key().to_owned()),
-                    Message::SetList(
-                        "general.language_queue",
-                        "enabled",
-                        down_vec.iter().map(|l| l.key().to_owned()).collect(),
-                    ),
-                )?;
+            let down_btn = Button::new("↓").disabled(idx + 1 >= enabled.len()).build(
+                ui,
+                theme,
+                ("lang-queue-down", lang.key().to_owned()),
+                Message::SetList(
+                    "general.language_queue",
+                    "enabled",
+                    down_vec.iter().map(|l| l.key().to_owned()).collect(),
+                ),
+            )?;
             controls.push(up_btn);
             controls.push(down_btn);
         }

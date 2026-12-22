@@ -20,7 +20,9 @@ pub fn portable_root() -> Option<PathBuf> {
     let anchor = module_dir();
     portable_root_from(
         anchor.as_deref(),
-        std::env::var_os("YIIME_PORTABLE").or_else(|| std::env::var_os("YIMA_PORTABLE")).as_deref(),
+        std::env::var_os("YIIME_PORTABLE")
+            .or_else(|| std::env::var_os("YIMA_PORTABLE"))
+            .as_deref(),
     )
 }
 

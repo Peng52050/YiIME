@@ -76,7 +76,10 @@ mod rime_privacy_tests {
         engine.set_privacy(InputPrivacy::Standard);
         assert!(engine.in_rime_choices());
         let q = engine.query().unwrap();
-        assert_eq!(q.candidates.items.first().map(|c| c.text.as_str()), Some("〔〕"));
+        assert_eq!(
+            q.candidates.items.first().map(|c| c.text.as_str()),
+            Some("〔〕")
+        );
         assert_eq!(engine.commit(&q.candidates.items[0]), "〔〕");
         assert!(!engine.in_rime_choices());
     }

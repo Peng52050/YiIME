@@ -38,7 +38,8 @@ pub(crate) const GUID_TRADITIONAL: GUID = GUID::from_u128(0x9bd77850_55e8_45cd_a
 
 /// 轮切方案保留键标识。
 pub(crate) const GUID_SWITCH_SCHEME: GUID = GUID::from_u128(0x9bd77850_55e8_45cd_aa35_1c02ea349002);
-pub(crate) const GUID_TOGGLE_STATUS_BAR: GUID = GUID::from_u128(0x9bd77850_55e8_45cd_aa35_1c02ea349003);
+pub(crate) const GUID_TOGGLE_STATUS_BAR: GUID =
+    GUID::from_u128(0x9bd77850_55e8_45cd_aa35_1c02ea349003);
 
 /// 顶功 42顶/3定 切换保留键标识。
 pub(crate) const GUID_DING_MODE: GUID = GUID::from_u128(0x9bd77850_55e8_45cd_aa35_1c02ea349004);
@@ -328,7 +329,10 @@ mod tests {
         ];
         let mut seen = std::collections::HashSet::new();
         for guid in guids {
-            assert!(seen.insert(guid.to_u128()), "duplicate preserved key GUID: {guid:?}");
+            assert!(
+                seen.insert(guid.to_u128()),
+                "duplicate preserved key GUID: {guid:?}"
+            );
         }
         for i in 0..super::ALT_COMPOSING_SLOTS {
             assert!(seen.insert(super::alt_composing_guid(i).to_u128()));

@@ -20,7 +20,11 @@ pub fn find_compatible_file(path: &Path) -> Option<PathBuf> {
     let container_choices: Option<[&str; 3]> = if ext.is_some_and(is_dict_ext) {
         Some([DICT_EXTENSION, PREV_DICT_EXTENSION, EXTENSION])
     } else if ext.is_some_and(is_model_ext) {
-        Some([MODEL_EXTENSION, PREV_MODEL_EXTENSION, LEGACY_MODEL_EXTENSION])
+        Some([
+            MODEL_EXTENSION,
+            PREV_MODEL_EXTENSION,
+            LEGACY_MODEL_EXTENSION,
+        ])
     } else {
         None
     };

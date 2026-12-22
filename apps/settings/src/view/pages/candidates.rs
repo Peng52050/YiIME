@@ -476,7 +476,11 @@ pub fn candidates(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
         )?);
         Ok(children)
     })?;
-    out.push(section_title(ui, theme, tr("candidates.section_super_tips"))?);
+    out.push(section_title(
+        ui,
+        theme,
+        tr("candidates.section_super_tips"),
+    )?);
     out.push(nested(ui, page, vec![st_branch])?);
     Ok(out)
 }

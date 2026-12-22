@@ -192,20 +192,30 @@ fn load_scheme_table_mode(
     };
     let build = match local_schemes_root {
         Some(local_schemes)
-            if !crate::user_dirs::UserDirs::same_path(scheme_dir, &local_schemes.join(&scheme.id))
-                && !crate::user_dirs::UserDirs::new(
-                    local_schemes.parent().unwrap_or(local_schemes).to_path_buf(),
-                    local_schemes.to_path_buf(),
-                )
-                .is_external_scheme_dir(scheme_dir) =>
+            if !crate::user_dirs::UserDirs::same_path(
+                scheme_dir,
+                &local_schemes.join(&scheme.id),
+            ) && !crate::user_dirs::UserDirs::new(
+                local_schemes
+                    .parent()
+                    .unwrap_or(local_schemes)
+                    .to_path_buf(),
+                local_schemes.to_path_buf(),
+            )
+            .is_external_scheme_dir(scheme_dir) =>
         {
             scheme_dir.join("build")
         }
         Some(local_schemes) => local_schemes.join(&scheme.id).join("build"),
         None => scheme_dir.join("build"),
     };
-    let cache =
-        ManagedCache::with_build_dir(build.clone(), scheme_dir, &scheme.table, "aux", &scheme.label);
+    let cache = ManagedCache::with_build_dir(
+        build.clone(),
+        scheme_dir,
+        &scheme.table,
+        "aux",
+        &scheme.label,
+    );
     let compiled = (|| {
         let content = character_index_fingerprint(scheme, scheme_dir)?;
         // 只迁移与当前源指纹完全一致、由旧版创建的索引；不扫旧目录里的任意词库。
@@ -250,7 +260,8 @@ fn load_scheme_table_mode(
                     let path = if copied {
                         candidate
                     } else {
-                        yiime_dictionary::import_character_aux_code_table(&scheme.table, stage)?.path
+                        yiime_dictionary::import_character_aux_code_table(&scheme.table, stage)?
+                            .path
                     };
                     if character_index_fingerprint(scheme, scheme_dir)? != content {
                         return Err(yiime_dictionary::DictionaryError::Corrupt(

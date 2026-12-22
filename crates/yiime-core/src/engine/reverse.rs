@@ -141,8 +141,18 @@ impl ReverseTable {
             RevStorage::Mmap { map, .. } => {
                 let pos = HEADER_SIZE + index * ENTRY_SIZE;
                 RevEntry {
-                    key_off: u32::from_le_bytes([map[pos], map[pos + 1], map[pos + 2], map[pos + 3]]),
-                    text_off: u32::from_le_bytes([map[pos + 4], map[pos + 5], map[pos + 6], map[pos + 7]]),
+                    key_off: u32::from_le_bytes([
+                        map[pos],
+                        map[pos + 1],
+                        map[pos + 2],
+                        map[pos + 3],
+                    ]),
+                    text_off: u32::from_le_bytes([
+                        map[pos + 4],
+                        map[pos + 5],
+                        map[pos + 6],
+                        map[pos + 7],
+                    ]),
                     key_len: u16::from_le_bytes([map[pos + 8], map[pos + 9]]),
                     text_len: u16::from_le_bytes([map[pos + 10], map[pos + 11]]),
                     cat: map[pos + 12],
@@ -336,7 +346,8 @@ impl ReverseTable {
         let len = self.len();
         let blob = self.blob_slice();
         let count = u32::try_from(len).map_err(|_| "反查词条数超出 u32 上限".to_owned())?;
-        let blob_len = u32::try_from(blob.len()).map_err(|_| "反查文本池超出 u32 上限".to_owned())?;
+        let blob_len =
+            u32::try_from(blob.len()).map_err(|_| "反查文本池超出 u32 上限".to_owned())?;
         let total = HEADER_SIZE + len * ENTRY_SIZE + blob.len();
         let mut buf = Vec::with_capacity(total);
         buf.extend_from_slice(REV_BIN_MAGIC);
@@ -605,7 +616,9 @@ fn normalize_query(cat: ReverseCategory, raw: &str) -> String {
             .filter(|c| !matches!(c, '\'' | ' ' | '\t'))
             .map(|c| c.to_ascii_lowercase())
             .collect(),
-        ReverseCategory::Stroke | ReverseCategory::ShapeCode | ReverseCategory::StandalonePinyin => raw
+        ReverseCategory::Stroke
+        | ReverseCategory::ShapeCode
+        | ReverseCategory::StandalonePinyin => raw
             .trim()
             .chars()
             .filter(|c| c.is_ascii_alphanumeric())
@@ -694,7 +707,11 @@ impl super::Engine {
 
     /// 空缓冲区时敲符号 `c` 是否可直接起手多路反查（如默认 `` ` ``）。
     pub fn reverse_accepts_start(&self, c: char) -> bool {
-        if !self.reverse_cfg.enabled || self.zhuyin || self.has_custom_phrase() || c.is_ascii_alphanumeric() {
+        if !self.reverse_cfg.enabled
+            || self.zhuyin
+            || self.has_custom_phrase()
+            || c.is_ascii_alphanumeric()
+        {
             return false;
         }
         self.reverse_routes()
@@ -851,8 +868,11 @@ impl super::Engine {
                             }
                         }
                     }
-                    let mut comp =
-                        self.external_reverse_candidates(ReverseCategory::Chaizi, body, REVERSE_LIMIT);
+                    let mut comp = self.external_reverse_candidates(
+                        ReverseCategory::Chaizi,
+                        body,
+                        REVERSE_LIMIT,
+                    );
                     if comp.is_empty() {
                         for hit in crate::chaizi::lookup(body, REVERSE_LIMIT) {
                             let text = hit.ch.to_string();
@@ -921,7 +941,9 @@ impl super::Engine {
                 }
                 hits
             }
-            ReverseCategory::ShapeCode => self.external_reverse_candidates(category, body, REVERSE_LIMIT),
+            ReverseCategory::ShapeCode => {
+                self.external_reverse_candidates(category, body, REVERSE_LIMIT)
+            }
         };
         self.annotate_reverse_echo(&mut items);
         crate::Query {
@@ -1138,6 +1160,9 @@ sort: original
             stroke_prefix: String::new(),
             ..ReverseSettings::default()
         });
-        assert_eq!(engine.custom_reverse_route("`bh"), Some((ReverseCategory::Chaizi, "bh")));
+        assert_eq!(
+            engine.custom_reverse_route("`bh"),
+            Some((ReverseCategory::Chaizi, "bh"))
+        );
     }
 }

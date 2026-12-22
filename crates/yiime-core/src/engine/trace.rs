@@ -288,10 +288,7 @@ mod tests {
             mode: TraceMode::Error,
             ..policy
         }));
-        assert_eq!(
-            should_sample(7, 11, 13, 500),
-            should_sample(7, 11, 13, 500)
-        );
+        assert_eq!(should_sample(7, 11, 13, 500), should_sample(7, 11, 13, 500));
     }
 
     #[test]

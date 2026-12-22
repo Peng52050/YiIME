@@ -1013,8 +1013,13 @@ mod tests {
         ] {
             for &dark in dark_modes {
                 let theme = lib.resolve(id, dark);
-                let backdrop = if dark { (0.12, 0.13, 0.16) } else { (0.95, 0.96, 0.98) };
-                let surface = composite_over(theme.color(&ColorRef::Variable("surface".into())), backdrop);
+                let backdrop = if dark {
+                    (0.12, 0.13, 0.16)
+                } else {
+                    (0.95, 0.96, 0.98)
+                };
+                let surface =
+                    composite_over(theme.color(&ColorRef::Variable("surface".into())), backdrop);
                 for var in ["text", "gloss", "faint"] {
                     let fg = composite_over(theme.color(&ColorRef::Variable(var.into())), surface);
                     let ratio = contrast_ratio(fg, surface);
@@ -1023,8 +1028,10 @@ mod tests {
                         "theme {id} (dark={dark}) `{var}` contrast {ratio:.2} < 4.5"
                     );
                 }
-                let accent = composite_over(theme.color(&ColorRef::Variable("accent".into())), surface);
-                let hl_text = composite_over(theme.color(&ColorRef::Variable("hl_text".into())), accent);
+                let accent =
+                    composite_over(theme.color(&ColorRef::Variable("accent".into())), surface);
+                let hl_text =
+                    composite_over(theme.color(&ColorRef::Variable("hl_text".into())), accent);
                 let hl_ratio = contrast_ratio(hl_text, accent);
                 assert!(
                     hl_ratio >= 4.5,
@@ -1054,10 +1061,26 @@ mod tests {
             let cand = normal.font("candidate");
             let idx = normal.font("index");
             let ann = normal.font("annotation");
-            assert!((cand.size - 18.7).abs() < 0.01, "{id} candidate size={}", cand.size);
-            assert!((cand.line_height - 24.0).abs() < 0.01, "{id} candidate lh={}", cand.line_height);
-            assert!((idx.size - 15.0).abs() < 0.01, "{id} index size={}", idx.size);
-            assert!((ann.size - 14.0).abs() < 0.01, "{id} annotation size={}", ann.size);
+            assert!(
+                (cand.size - 18.7).abs() < 0.01,
+                "{id} candidate size={}",
+                cand.size
+            );
+            assert!(
+                (cand.line_height - 24.0).abs() < 0.01,
+                "{id} candidate lh={}",
+                cand.line_height
+            );
+            assert!(
+                (idx.size - 15.0).abs() < 0.01,
+                "{id} index size={}",
+                idx.size
+            );
+            assert!(
+                (ann.size - 14.0).abs() < 0.01,
+                "{id} annotation size={}",
+                ann.size
+            );
 
             let frame = crate::Frame {
                 preedit: Some(crate::Preedit {
@@ -1074,10 +1097,15 @@ mod tests {
                 next_page: true,
                 ..crate::Frame::default()
             };
-            let mut renderer = crate::Renderer::new(bamboo_slip::FontLibrary::system("zh-CN").unwrap());
-            let vn = renderer.render(&frame, crate::Layout::Vertical, &normal, 1.0).unwrap();
+            let mut renderer =
+                crate::Renderer::new(bamboo_slip::FontLibrary::system("zh-CN").unwrap());
+            let vn = renderer
+                .render(&frame, crate::Layout::Vertical, &normal, 1.0)
+                .unwrap();
             let compact = normal.with_compact(true);
-            let vc = renderer.render(&frame, crate::Layout::Vertical, &compact, 1.0).unwrap();
+            let vc = renderer
+                .render(&frame, crate::Layout::Vertical, &compact, 1.0)
+                .unwrap();
             assert!(
                 vc.content_height < vn.content_height,
                 "{id} vertical compact height {} should be < normal {}",
@@ -1090,8 +1118,12 @@ mod tests {
                 vc.content_width,
                 vn.content_width
             );
-            let hn = renderer.render(&frame, crate::Layout::Horizontal, &normal, 1.0).unwrap();
-            let hc = renderer.render(&frame, crate::Layout::Horizontal, &compact, 1.0).unwrap();
+            let hn = renderer
+                .render(&frame, crate::Layout::Horizontal, &normal, 1.0)
+                .unwrap();
+            let hc = renderer
+                .render(&frame, crate::Layout::Horizontal, &compact, 1.0)
+                .unwrap();
             assert!(
                 hc.content_height < hn.content_height,
                 "{id} horizontal compact height {} should be < normal {}",
@@ -1100,8 +1132,14 @@ mod tests {
             );
             println!(
                 "{id:20} V: {}x{} -> {}x{} | H: {}x{} -> {}x{}",
-                vn.content_width, vn.content_height, vc.content_width, vc.content_height,
-                hn.content_width, hn.content_height, hc.content_width, hc.content_height
+                vn.content_width,
+                vn.content_height,
+                vc.content_width,
+                vc.content_height,
+                hn.content_width,
+                hn.content_height,
+                hc.content_width,
+                hc.content_height
             );
         }
     }

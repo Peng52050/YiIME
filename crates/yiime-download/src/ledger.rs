@@ -195,7 +195,10 @@ mod tests {
         let recorded = InstallLedger::record_file(&dir, "c.yi", &dir.join("a.yaml")).unwrap();
         assert_eq!(recorded, sha256_hex(b"user-custom"));
         assert_eq!(
-            InstallLedger::load(&dir).hashes.get("c.yi").map(String::as_str),
+            InstallLedger::load(&dir)
+                .hashes
+                .get("c.yi")
+                .map(String::as_str),
             Some(recorded.as_str())
         );
         let _ = std::fs::remove_dir_all(&dir);

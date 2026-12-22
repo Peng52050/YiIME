@@ -59,8 +59,6 @@ mod slash_symbols;
 mod symbol_files;
 pub mod trace;
 pub mod typo_suppressions;
-pub use typo_suppressions::{MAX_TYPO_SUPPRESSIONS, TypoSuppressions};
-pub use trace::{QueryBudget, QueryTrace, TopKCollector, TraceMode, TracePolicy, mix64, should_sample};
 pub use slash_symbols::SYMBOLS_BIN_FILE;
 pub use symbol_files::{
     PreparedSymbolGuide, SEMICOLON_PHRASE_FILE, SYMBOLS_SHARED_DIR, SemicolonSplitPreview,
@@ -72,6 +70,10 @@ pub use symbol_files::{
     semicolon_file_snapshot, semicolon_status, split_semicolon_and_shortcodes, symbol_file_issues,
     symbol_file_snapshot, symbol_files_for_scheme, symbol_guide_status, symbol_shortcut_conflicts,
 };
+pub use trace::{
+    QueryBudget, QueryTrace, TopKCollector, TraceMode, TracePolicy, mix64, should_sample,
+};
+pub use typo_suppressions::{MAX_TYPO_SUPPRESSIONS, TypoSuppressions};
 mod spacing;
 mod statistics;
 mod timings;

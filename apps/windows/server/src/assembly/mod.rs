@@ -178,7 +178,10 @@ pub(crate) fn install_language_models(
 }
 
 /// 按配置或默认 `user/models` 目录解析 `.gram` 所在目录。
-pub(crate) fn resolve_octagram_dir(configured: &str, user_models: Option<&Path>) -> Option<PathBuf> {
+pub(crate) fn resolve_octagram_dir(
+    configured: &str,
+    user_models: Option<&Path>,
+) -> Option<PathBuf> {
     let raw = configured.trim();
     if !raw.is_empty() {
         return Some(PathBuf::from(raw));
@@ -251,7 +254,8 @@ pub(crate) fn load_static_language_model(
             }
         }
     }
-    if mode != "lite" && files.path().is_file() && !candidates.contains(&files.path().to_path_buf()) {
+    if mode != "lite" && files.path().is_file() && !candidates.contains(&files.path().to_path_buf())
+    {
         candidates.push(files.path().to_path_buf());
     }
 

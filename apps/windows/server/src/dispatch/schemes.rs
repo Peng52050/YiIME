@@ -119,8 +119,8 @@ impl Router {
         let custom_root = user_dirs.custom();
         let local_schemes_dir = custom_root.join("schemes");
         let schemes_dir = user_dirs.schemes_dir(&config.general.schemes_dir);
-        let schemes_override = (!config.general.schemes_dir.trim().is_empty())
-            .then(|| schemes_dir.as_path());
+        let schemes_override =
+            (!config.general.schemes_dir.trim().is_empty()).then(|| schemes_dir.as_path());
         let manifest = yiime_platform::scheme_manifest::SchemeManifest::load_with_local_overrides(
             &schemes_dir,
             Some(&local_schemes_dir),
@@ -132,7 +132,11 @@ impl Router {
             .general
             .custom_shuangpin()
             .as_deref()
-            .is_some_and(|id| manifest.find(id, yiime_platform::aux_schemes::KIND).is_some());
+            .is_some_and(|id| {
+                manifest
+                    .find(id, yiime_platform::aux_schemes::KIND)
+                    .is_some()
+            });
         let has_explicit_aux =
             !manifest_aux && config.aux_code.enabled && !config.aux_code.scheme.trim().is_empty();
         if !has_explicit_aux && let Some(custom_id) = config.general.custom_shuangpin() {
@@ -202,7 +206,10 @@ impl Router {
                 .or_else(|| {
                     manifest.schemes.iter().find(|s| {
                         s.id.trim() == active_scheme_id
-                            && !s.kind.trim().eq_ignore_ascii_case(yiime_platform::code_schemes::KIND)
+                            && !s
+                                .kind
+                                .trim()
+                                .eq_ignore_ascii_case(yiime_platform::code_schemes::KIND)
                     })
                 })
         {
@@ -223,8 +230,8 @@ impl Router {
             let override_dir = user_dirs
                 .is_external_scheme_dir(&dict_dir)
                 .then(|| user_dirs.scheme_override_toml_dir(&active_scheme_id, &dict_dir));
-            let compiled_lexicon = build_dir
-                .join(yiime_platform::scheme_dict_cache::rime_tree::COMPILED_LEXICON_FILE);
+            let compiled_lexicon =
+                build_dir.join(yiime_platform::scheme_dict_cache::rime_tree::COMPILED_LEXICON_FILE);
             let plan =
                 yiime_platform::scheme_dict_cache::rime_tree::discover_scheme_dict_plan_with_override(
                     &dict_dir,
@@ -384,7 +391,10 @@ impl Router {
                             item.primary == AuxCodeGatherKey || item.secondary == AuxCodeGatherKey
                         });
                     if let Some(conflict) = conflict {
-                        tracing::warn!(?conflict, "Ignored conflicting scheme auxiliary gather key");
+                        tracing::warn!(
+                            ?conflict,
+                            "Ignored conflicting scheme auxiliary gather key"
+                        );
                     } else {
                         self.engine
                             .set_aux_gather_key(Some(key), config.general.page_keys());
@@ -491,8 +501,8 @@ impl Router {
         let custom = user_dirs.custom();
         let local_schemes_dir = custom.join("schemes");
         let schemes_dir = user_dirs.schemes_dir(&current_cfg.general.schemes_dir);
-        let schemes_override = (!current_cfg.general.schemes_dir.trim().is_empty())
-            .then(|| schemes_dir.as_path());
+        let schemes_override =
+            (!current_cfg.general.schemes_dir.trim().is_empty()).then(|| schemes_dir.as_path());
         let manifest = yiime_platform::scheme_manifest::SchemeManifest::load_with_local_overrides(
             &schemes_dir,
             Some(&local_schemes_dir),
@@ -566,8 +576,16 @@ impl Router {
             if item.is_code || item.id == "pinyin" || ring.iter().any(|e| e.id == item.id) {
                 continue;
             }
-            let explicitly_listed = current_cfg.general.enabled_schemes.iter().any(|s| s == &item.id)
-                || current_cfg.general.favorite_schemes.iter().any(|s| s == &item.id)
+            let explicitly_listed = current_cfg
+                .general
+                .enabled_schemes
+                .iter()
+                .any(|s| s == &item.id)
+                || current_cfg
+                    .general
+                    .favorite_schemes
+                    .iter()
+                    .any(|s| s == &item.id)
                 || item.id == active_key;
             if explicitly_listed {
                 ring.push(RingEntry {
@@ -745,7 +763,8 @@ impl super::Router {
         let schemes_dir = user_dirs.schemes_dir(&config.general.schemes_dir);
         let public_rev_dir = local_schemes_dir.join(yiime_core::SYMBOLS_SHARED_DIR);
         let active_id = config.general.scheme.trim();
-        let active_build_dir = (!active_id.is_empty()).then(|| local_schemes_dir.join(active_id).join("build"));
+        let active_build_dir =
+            (!active_id.is_empty()).then(|| local_schemes_dir.join(active_id).join("build"));
 
         // 1) 收集需增量编译的反查词典源：`user/reverse/*` -> `user/reverse/`，方案内 `dicts/*reverse*` -> 本地 `schemes/<id>/build/`
         let mut sources: Vec<(PathBuf, PathBuf)> = Vec::new();
@@ -778,7 +797,8 @@ impl super::Router {
                         for df in dict_files.flatten() {
                             let p = df.path();
                             if p.is_file() && is_reverse_source_file(&p, true) {
-                                let dst = build_dir.join(format!("{}.yirev", strip_reverse_ext(&p)));
+                                let dst =
+                                    build_dir.join(format!("{}.yirev", strip_reverse_ext(&p)));
                                 sources.push((p, dst));
                             }
                         }
@@ -898,7 +918,10 @@ impl super::Router {
         self.engine.set_reverse_tables(tables);
     }
 
-    fn load_reverse_paths(&mut self, target_paths: &[PathBuf]) -> Vec<std::sync::Arc<yiime_core::ReverseTable>> {
+    fn load_reverse_paths(
+        &mut self,
+        target_paths: &[PathBuf],
+    ) -> Vec<std::sync::Arc<yiime_core::ReverseTable>> {
         let mut tables = Vec::with_capacity(target_paths.len());
         for path in target_paths {
             let (len, mtime) = file_stamp(path);

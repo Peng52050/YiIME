@@ -85,7 +85,10 @@ mod tests {
                     }
                 ));
             }
-            other => panic!("expected ReloadBinaries to be forwarded, got {:?}", matches!(other, Inbound::Reject)),
+            other => panic!(
+                "expected ReloadBinaries to be forwarded, got {:?}",
+                matches!(other, Inbound::Reject)
+            ),
         }
         assert!(matches!(
             sessions.inbound(ClientMessage::Poll {

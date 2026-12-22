@@ -35,9 +35,11 @@ impl Engine {
             return Vec::new();
         };
         let mut hits = if keys.contains('?') {
-            scheme
-                .table
-                .lookup_wildcard(keys, '?', limit.min(yiime_dictionary::WILDCARD_MAX_RESULTS))
+            scheme.table.lookup_wildcard(
+                keys,
+                '?',
+                limit.min(yiime_dictionary::WILDCARD_MAX_RESULTS),
+            )
         } else {
             scheme.table.lookup(keys, limit)
         };
@@ -293,8 +295,7 @@ impl Engine {
                             .join("'"),
                     );
                 }
-                let prefer_sentence =
-                    exact_count_direct == 0 || first_path.segments.len() >= 2;
+                let prefer_sentence = exact_count_direct == 0 || first_path.segments.len() >= 2;
                 let mut lead_words = Vec::new();
                 if let Some(seg0) = first_path.segments.first()
                     && seg0.end < keys.len()
@@ -315,11 +316,7 @@ impl Engine {
                 let mut combined = Vec::new();
                 let mut dup = HashSet::new();
                 if prefer_sentence {
-                    for c in sentence_items
-                        .into_iter()
-                        .chain(lead_words)
-                        .chain(items)
-                    {
+                    for c in sentence_items.into_iter().chain(lead_words).chain(items) {
                         if dup.insert(c.text.clone()) {
                             combined.push(c);
                         }
@@ -443,7 +440,11 @@ impl Engine {
                         // WAM.1（源自 weasel-next/tiger_sentence）：多字整句切分中对极低频生僻单字施加隔离惩罚（单打该字完全不受影响）。
                         let rare_penalty = if hit.text.chars().count() == 1
                             && hit.frequency <= 10
-                            && hit.text.chars().next().is_some_and(|ch| ('\u{4E00}'..='\u{9FFF}').contains(&ch))
+                            && hit
+                                .text
+                                .chars()
+                                .next()
+                                .is_some_and(|ch| ('\u{4E00}'..='\u{9FFF}').contains(&ch))
                             && len >= 3
                         {
                             -1.2
@@ -455,7 +456,8 @@ impl Engine {
                         } else {
                             -4.5
                         };
-                        let step = lm + choice + split_cost + len_bonus + rare_penalty - (idx as f64) * 0.02;
+                        let step = lm + choice + split_cost + len_bonus + rare_penalty
+                            - (idx as f64) * 0.02;
                         let mut segments = parent.segments.clone();
                         segments.push(NoPatternSeg {
                             end,

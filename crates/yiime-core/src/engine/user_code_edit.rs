@@ -141,16 +141,10 @@ impl Engine {
             .learner
             .inner_mut()
             .restore_user_code_word_exact(undo.record.as_ref())?;
-        if restored
-            && let Some(dir) = &self.user_words_yaml_dir
-        {
-            let yaml_path =
-                super::user_words_yaml::user_words_yaml_path(dir, Some(&undo.scheme));
-            let _ = super::user_words_yaml::append_user_word_yaml(
-                &yaml_path,
-                &undo.text,
-                &undo.code,
-            );
+        if restored && let Some(dir) = &self.user_words_yaml_dir {
+            let yaml_path = super::user_words_yaml::user_words_yaml_path(dir, Some(&undo.scheme));
+            let _ =
+                super::user_words_yaml::append_user_word_yaml(&yaml_path, &undo.text, &undo.code);
         }
         Ok(restored)
     }

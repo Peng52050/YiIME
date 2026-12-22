@@ -55,7 +55,10 @@ pub(crate) fn input_context(context: &ITfContext, ec: u32) -> InputContext {
 }
 
 /// 引导键可在组字前按下。检查输入范围：仅在明确密码框下拒绝，`Incognito` 与 `Standard` 均返回可用级别。
-pub(crate) fn verify_word_guide_scope(context: &ITfContext, client_id: u32) -> Option<InputPrivacy> {
+pub(crate) fn verify_word_guide_scope(
+    context: &ITfContext,
+    client_id: u32,
+) -> Option<InputPrivacy> {
     if focus_window_is_password() {
         return None;
     }
@@ -65,7 +68,13 @@ pub(crate) fn verify_word_guide_scope(context: &ITfContext, client_id: u32) -> O
         verified: verified.clone(),
     }
     .into();
-    super::update::request(context, client_id, session, TF_ES_READ | TF_ES_ASYNCDONTCARE).ok()?;
+    super::update::request(
+        context,
+        client_id,
+        session,
+        TF_ES_READ | TF_ES_ASYNCDONTCARE,
+    )
+    .ok()?;
     verified.get().filter(|&lvl| lvl != InputPrivacy::Password)
 }
 

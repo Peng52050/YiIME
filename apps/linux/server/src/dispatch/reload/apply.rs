@@ -91,7 +91,10 @@ impl Router {
             tracing::warn!(%error, "invalid custom phrases, keeping previous phrases");
         }
         self.config = RouterConfig::from(config);
-        self.config.page_size = self.config.page_size.clamp(1, yiime_platform::MAX_PAGE_SIZE);
+        self.config.page_size = self
+            .config
+            .page_size
+            .clamp(1, yiime_platform::MAX_PAGE_SIZE);
         if !self.config.english_mode {
             for info in self.sessions.values_mut() {
                 info.english = false;

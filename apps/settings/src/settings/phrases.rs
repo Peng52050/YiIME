@@ -2,7 +2,9 @@
 
 use bamboo_slip::TextEdit;
 use yiime_core::CustomPhrase;
-use yiime_core::custom_phrase::{DEFAULT_WEIGHT, merge_imported, parse_weight, resolve_phrase_code};
+use yiime_core::custom_phrase::{
+    DEFAULT_WEIGHT, merge_imported, parse_weight, resolve_phrase_code,
+};
 use yiime_platform::{Config, export_phrases, import_phrases};
 
 use super::Settings;

@@ -552,7 +552,9 @@ impl Router {
                 return Some(Effect::Changed(Some(self.restore_bare_question(english))));
             }
             if self.engine.bare_reverse_symbol().is_some() {
-                return Some(Effect::Changed(Some(self.restore_bare_reverse_symbol(english))));
+                return Some(Effect::Changed(Some(
+                    self.restore_bare_reverse_symbol(english),
+                )));
             }
         }
         Some(match route {
@@ -1226,7 +1228,9 @@ impl Router {
         let expression = self.engine.expression_mode();
         if self.engine.expression_input(c)
             || (self.engine.unicode_entry() && (c.is_ascii_digit() || c == '+'))
-            || (c == ';' && self.engine.phrase_aux_focus().is_none() && self.engine.takes_semicolon())
+            || (c == ';'
+                && self.engine.phrase_aux_focus().is_none()
+                && self.engine.takes_semicolon())
             || self.engine.takes_aux_gather(c)
         {
             self.engine.push(c);

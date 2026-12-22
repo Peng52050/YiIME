@@ -453,13 +453,23 @@ mod app {
             let _ = std::fs::create_dir_all(&dir);
             let file = HSTRING::from(dir.as_os_str());
             unsafe {
-                let _ = ShellExecuteW(None, w!("open"), &file, PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL);
+                let _ = ShellExecuteW(
+                    None,
+                    w!("open"),
+                    &file,
+                    PCWSTR::null(),
+                    PCWSTR::null(),
+                    SW_SHOWNORMAL,
+                );
             }
         }
     }
 
     fn add_defender_exclusion() {
-        let Some(root) = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)) else {
+        let Some(root) = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(Path::to_path_buf))
+        else {
             return;
         };
         let esc = root.to_string_lossy().replace('\'', "''");
@@ -469,7 +479,13 @@ mod app {
         );
         let ok = if is_elevated() {
             Command::new("powershell.exe")
-                .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &format!("Add-MpPreference -ExclusionPath '{esc}'")])
+                .args([
+                    "-NoProfile",
+                    "-WindowStyle",
+                    "Hidden",
+                    "-Command",
+                    &format!("Add-MpPreference -ExclusionPath '{esc}'"),
+                ])
                 .status()
                 .is_ok_and(|s| s.success())
         } else {
@@ -486,7 +502,10 @@ mod app {
         };
         if ok {
             set_op_status("操作状态：已请求将便携版目录加入 Windows Defender 排除项");
-            msg_info(&format!("已将目录加入 Windows Defender 排除项（防误删 yiime_tsf.dll）：\n{}", root.display()));
+            msg_info(&format!(
+                "已将目录加入 Windows Defender 排除项（防误删 yiime_tsf.dll）：\n{}",
+                root.display()
+            ));
         } else {
             msg_err("添加排除项失败或已取消管理员授权。");
         }
@@ -495,7 +514,9 @@ mod app {
     fn ensure_tsf_dll_backup_or_restore() {
         let Some(bin) = bin_dir() else { return };
         let dll = bin.join("yiime_tsf.dll");
-        let root = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf));
+        let root = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(Path::to_path_buf));
         let Some(root) = root else { return };
         let bak_dir = root.join("data").join("backup");
         let bak = bak_dir.join("yiime_tsf.dll.bak");
@@ -715,9 +736,8 @@ mod app {
                 let ask = HSTRING::from(format!(
                     "已注销并停止服务，但以下程序仍占用 yiime_tsf.dll：\n\n{list}\n\n检测到资源管理器占用，是否一键重启资源管理器以尝试立即释放？"
                 ));
-                let choice = unsafe {
-                    MessageBoxW(None, &ask, w!("yima"), MB_YESNO | MB_ICONQUESTION)
-                };
+                let choice =
+                    unsafe { MessageBoxW(None, &ask, w!("yima"), MB_YESNO | MB_ICONQUESTION) };
                 if choice == IDYES {
                     let _ = crate::rm_locks::restart_explorer();
                     locks = crate::rm_locks::query_with_retry(&dll);
@@ -1166,9 +1186,9 @@ mod app {
                     let body = HSTRING::from(
                         "无法完成系统输入法 (TSF) 全新注册（可能是 yiime_tsf.dll 缺失、被占用或被安全软件拦截）。\n\n是否改用「免注册临时模式」直接启动输入法？",
                     );
-                    let fallback = unsafe {
-                        MessageBoxW(None, &body, w!("yima"), MB_YESNO | MB_ICONQUESTION)
-                    } == IDYES;
+                    let fallback =
+                        unsafe { MessageBoxW(None, &body, w!("yima"), MB_YESNO | MB_ICONQUESTION) }
+                            == IDYES;
                     if fallback {
                         let _ = start_hook_mode(true);
                     }

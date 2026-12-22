@@ -210,8 +210,8 @@ fn main() -> ExitCode {
     let glossary = language.zip(glossary_path);
     let bundled_dicts_dir = Some(root.join("data/generated/dicts")).filter(|dir| dir.is_dir());
     let bundled_codes_dir = Some(root.join("data/generated/codes")).filter(|dir| dir.is_dir());
-    let pure_shape_only = config.general.scheme() == yiime_platform::Scheme::Off
-        && config.general.code().is_some();
+    let pure_shape_only =
+        config.general.scheme() == yiime_platform::Scheme::Off && config.general.code().is_some();
     let mut spec = AssemblySpec {
         glossary: glossary.clone(),
         english_glossary: if (config.general.english_in_chinese || glossary.is_some())

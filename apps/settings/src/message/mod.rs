@@ -125,8 +125,12 @@ pub enum Message {
     CheckSymbols,
     RestoreSymbols,
     /// 导入/恢复分号 `;` 引导表（全局通用或当前方案专用；混合文件自动分流）。
-    ImportSemicolon { global: bool },
-    RestoreSemicolon { global: bool },
+    ImportSemicolon {
+        global: bool,
+    },
+    RestoreSemicolon {
+        global: bool,
+    },
     ImportSemicolonShortcodesSplit,
     /// 单文件读取 Rime `.yaml` 配置，自动备份并分流写入模糊音/容错/纠错/标点/符号/翻页与候选数。
     /// 导入单个 Rime `.yaml` 配置文件并分流写入 `config.toml` / 符号表。
@@ -160,7 +164,9 @@ pub enum Message {
     /// 选文件导入本地释义表（`.tsv` / `.txt` / `.yi` / `.yiz` / `.qj` / `.qjz`），落盘至 `downloads/glossaries/`。
     ImportGlossary,
     /// 选文件导入 Rime 反查词典（`.dict.yaml` / `.tsv`），编译存入全局 `schemes/public/` 或当前方案 `schemes/<id>/build/`。
-    ImportReverse { global: bool },
+    ImportReverse {
+        global: bool,
+    },
     /// 检测有源表/词库改动后，一键全量编译二进制缓存并发送 IPC 通知 `YiIMEServer` 热重载。
     DeployAllBinaries,
     /// 高级页 WebDAV 云同步动作（测试连接 / 上传 / 拉取 / 双向同步）。
@@ -261,7 +267,10 @@ pub enum Message {
     /// 恢复使用默认 `user/schemes` 自定义方案目录。
     ClearSchemesDir,
     /// 从「已发现自定义方案」列表中一键启用某个自定义方案。
-    ActivateCustomScheme { id: String, is_code: bool },
+    ActivateCustomScheme {
+        id: String,
+        is_code: bool,
+    },
     /// 混合保存模式：提交方案/辅码待编辑字段、刷新本地方案清单并触碰配置促使服务端即时重载。
     ApplyAndReloadSchemes,
     /// 搜索框里打字。

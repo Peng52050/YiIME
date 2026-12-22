@@ -187,7 +187,8 @@ mod wh3_english_punctuation_tests {
     #[test]
     fn english_half_width_skips_rime_half_shape_punctuation() {
         let mut engine = Engine::new(Dictionary::default());
-        engine.set_rime_punctuation("half_shape:\n  ',': { commit: '，' }\n  '/': [ '、', '／' ]\n");
+        engine
+            .set_rime_punctuation("half_shape:\n  ',': { commit: '，' }\n  '/': [ '、', '／' ]\n");
         assert_eq!(
             engine.rime_punctuation(',', false, false, false),
             Some(PairEdit::Insert {

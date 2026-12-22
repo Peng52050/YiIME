@@ -311,16 +311,14 @@ impl Engine {
                         .code
                         .as_ref()
                         .is_some_and(crate::CodeScheme::no_pattern_active))
-                    .then(|| {
-                        candidate
-                            .aux_code
-                            .as_deref()
-                            .filter(|c| {
-                                !c.is_empty() && c.len() < scope.len() && scope.starts_with(c)
-                            })
-                            .map(|c| (c.len(), c.to_owned()))
-                    })
-                    .flatten();
+                .then(|| {
+                    candidate
+                        .aux_code
+                        .as_deref()
+                        .filter(|c| !c.is_empty() && c.len() < scope.len() && scope.starts_with(c))
+                        .map(|c| (c.len(), c.to_owned()))
+                })
+                .flatten();
                 let (consumed, input) = prefix_consumed.unwrap_or_else(|| self.whole_scope());
                 self.learner
                     .record_choice(&input, &reading, &candidate.text);

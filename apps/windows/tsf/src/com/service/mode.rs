@@ -72,7 +72,9 @@ impl TextService_Impl {
             .set_candidate_style(crate::com::candidates::Style::from_settings(&input));
         // 若常驻保留键即将变化，先撤掉组句期动态保留键，避免改绑到同一纯 Ctrl+字母组合时冲突。
         let pronounce = input.pronounce.filter(|combo| combo.modifiers.option);
-        let ding_mode = input.toggle_ding_mode.filter(|combo| combo.modifiers.option);
+        let ding_mode = input
+            .toggle_ding_mode
+            .filter(|combo| combo.modifiers.option);
         let alt_composing = collect_alt_composing_combos(&input);
         let translate_selection = input
             .translate_selection

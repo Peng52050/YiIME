@@ -412,7 +412,10 @@ fn matches_pick_char_accepts_plain_and_shifted_combo() {
         shift: true,
         ..Default::default()
     };
-    assert!(matches_pick_char(Some(combo), &with_modifiers(0x50, 'p', ctrl)));
+    assert!(matches_pick_char(
+        Some(combo),
+        &with_modifiers(0x50, 'p', ctrl)
+    ));
     assert!(matches_pick_char(
         Some(combo),
         &with_modifiers(0x50, 'P', ctrl_shift)

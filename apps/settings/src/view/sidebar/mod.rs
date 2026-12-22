@@ -113,7 +113,12 @@ pub(super) fn navigation(
         let mut items = Vec::new();
         for &id in pages.iter().filter(|id| id.shown()) {
             let selected = id == owner;
-            let item = decorate(ui, page, NavItem::new(id.sidebar_label()).selected(selected), id)?;
+            let item = decorate(
+                ui,
+                page,
+                NavItem::new(id.sidebar_label()).selected(selected),
+                id,
+            )?;
             items.push(item.build(ui, theme, id, Message::Page(id))?);
         }
         Ok(items)

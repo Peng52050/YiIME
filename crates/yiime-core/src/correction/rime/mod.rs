@@ -377,7 +377,10 @@ fn unwrap_directive_line(raw: &str, line: usize) -> Result<Option<&str>, RimeRul
         .filter(|rest| rest.starts_with(char::is_whitespace))
         .unwrap_or(raw)
         .trim_start();
-    let quoted = body.chars().next().filter(|quote| matches!(quote, '\'' | '"'));
+    let quoted = body
+        .chars()
+        .next()
+        .filter(|quote| matches!(quote, '\'' | '"'));
     let body = if let Some(quote) = quoted {
         let inner = &body[1..];
         let Some(close) = closing_quote(inner, quote) else {

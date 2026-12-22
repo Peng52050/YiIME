@@ -65,7 +65,13 @@ pub fn content(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError>
     );
     let mut children = vec![start];
     if look == Look::Fluent {
-        children.push(text(ui, page, page.settings.page.sidebar_owner().sidebar_label(), 28.0, 600)?);
+        children.push(text(
+            ui,
+            page,
+            page.settings.page.sidebar_owner().sidebar_label(),
+            28.0,
+            600,
+        )?);
     }
     let tabs: Vec<_> = page
         .settings

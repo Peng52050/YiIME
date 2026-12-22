@@ -200,7 +200,15 @@ mod tests {
         let px = Arc::new(Pixmap::new(4, 4).unwrap());
         let total = MAX_PREVIEW_CACHE + 4;
         for i in 0..total {
-            let key = (format!("theme-{i}"), false, false, true, 5, 1.0f32.to_bits(), [14.0f32.to_bits(), 11.0f32.to_bits()]);
+            let key = (
+                format!("theme-{i}"),
+                false,
+                false,
+                true,
+                5,
+                1.0f32.to_bits(),
+                [14.0f32.to_bits(), 11.0f32.to_bits()],
+            );
             previews.touch_or_insert(key, Arc::clone(&px));
         }
         assert_eq!(previews.cache.len(), MAX_PREVIEW_CACHE);
@@ -208,6 +216,11 @@ mod tests {
         assert!(!previews.cache.keys().any(|k| k.0 == "theme-0"));
         assert!(!previews.cache.keys().any(|k| k.0 == "theme-3"));
         assert!(previews.cache.keys().any(|k| k.0 == "theme-4"));
-        assert!(previews.cache.keys().any(|k| k.0 == format!("theme-{}", total - 1)));
+        assert!(
+            previews
+                .cache
+                .keys()
+                .any(|k| k.0 == format!("theme-{}", total - 1))
+        );
     }
 }

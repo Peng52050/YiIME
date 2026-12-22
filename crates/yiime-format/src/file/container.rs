@@ -289,7 +289,8 @@ impl Container {
             .get(&tag)
             .ok_or(FormatError::MissingSection(tag))?;
         if self.flags & crate::FLAG_UTF8_VALIDATED != 0 {
-            Text::mapped_trusted(Arc::clone(&self.map), offset, length).ok_or(FormatError::Truncated)
+            Text::mapped_trusted(Arc::clone(&self.map), offset, length)
+                .ok_or(FormatError::Truncated)
         } else {
             Text::mapped(Arc::clone(&self.map), offset, length).ok_or(FormatError::Malformed {
                 tag,
@@ -310,7 +311,8 @@ fn prefetch_mmap_async(map: Arc<Mmap>) {
         virtual_address: *const c_void,
         number_of_bytes: usize,
     }
-    type PrefetchFn = unsafe extern "system" fn(*mut c_void, usize, *const MemoryRangeEntry, u32) -> i32;
+    type PrefetchFn =
+        unsafe extern "system" fn(*mut c_void, usize, *const MemoryRangeEntry, u32) -> i32;
 
     #[link(name = "kernel32")]
     unsafe extern "system" {

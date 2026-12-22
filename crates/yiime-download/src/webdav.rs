@@ -271,7 +271,11 @@ fn merge_config(current: &str, remote: &str) -> Result<String, String> {
 fn approved_learning(config: &WebDavConfig) -> Vec<&'static str> {
     let mut paths = Vec::new();
     if config.sync_user_words {
-        paths.extend(["user-words.tsv", "user-code-words.tsv", "user_words.dict.yaml"]);
+        paths.extend([
+            "user-words.tsv",
+            "user-code-words.tsv",
+            "user_words.dict.yaml",
+        ]);
     }
     if config.sync_frequency {
         paths.extend(["user.tsv", "user-english.tsv"]);
@@ -576,7 +580,11 @@ sync_scenes = true
         let dir = std::env::temp_dir().join(format!("yima-webdav-yaml-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("user_words.yima.dict.yaml"), "---\nname: user_words\n...\n逸码\tdkje\t100\n").unwrap();
+        std::fs::write(
+            dir.join("user_words.yima.dict.yaml"),
+            "---\nname: user_words\n...\n逸码\tdkje\t100\n",
+        )
+        .unwrap();
         std::fs::write(dir.join("unrelated.dict.yaml"), "foo\tbar\t1\n").unwrap();
         let mut cfg = WebDavConfig::default();
         cfg.sync_user_words = true;

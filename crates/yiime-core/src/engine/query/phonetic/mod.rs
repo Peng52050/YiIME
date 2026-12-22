@@ -213,11 +213,7 @@ impl Engine {
         let correction = if early_correction.is_some() {
             early_correction
         } else if unlikely && !head_wins {
-            let target = if sp {
-                keys
-            } else {
-                scope
-            };
+            let target = if sp { keys } else { scope };
             self.active_correction(target)
         } else {
             None

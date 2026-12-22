@@ -56,7 +56,12 @@ pub fn advanced(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Render
         page.settings.backup_layers[0],
         tr("advanced.backup_layer_core"),
     )
-    .build(ui, theme, "backup-layer-core", Message::ToggleBackupLayer(0))?;
+    .build(
+        ui,
+        theme,
+        "backup-layer-core",
+        Message::ToggleBackupLayer(0),
+    )?;
     let layer_personal = Checkbox::new(
         page.settings.backup_layers[1],
         tr("advanced.backup_layer_personal"),
@@ -198,8 +203,10 @@ pub fn advanced(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Render
         false,
     )?;
     let dav_interval_mins = webdav.effective_interval_minutes().min(240);
-    let dav_interval_label =
-        tr_args("advanced.webdav_interval_mins", &[("n", &dav_interval_mins)]);
+    let dav_interval_label = tr_args(
+        "advanced.webdav_interval_mins",
+        &[("n", &dav_interval_mins)],
+    );
     let dav_interval = SettingRow::new(tr("advanced.webdav_interval"))
         .info(tr("advanced.webdav_interval_info"))
         .control(
@@ -250,24 +257,30 @@ pub fn advanced(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Render
         webdav.sync_scenes,
         busy,
     )?;
-    let btn_test = Button::new(tr("advanced.webdav_test")).disabled(busy).build(
-        ui,
-        theme,
-        "webdav-test",
-        Message::WebDav(WebDavAction::Test),
-    )?;
-    let btn_upload = Button::new(tr("advanced.webdav_upload")).disabled(busy).build(
-        ui,
-        theme,
-        "webdav-upload",
-        Message::WebDav(WebDavAction::Upload),
-    )?;
-    let btn_pull = Button::new(tr("advanced.webdav_pull")).disabled(busy).build(
-        ui,
-        theme,
-        "webdav-pull",
-        Message::WebDav(WebDavAction::Pull),
-    )?;
+    let btn_test = Button::new(tr("advanced.webdav_test"))
+        .disabled(busy)
+        .build(
+            ui,
+            theme,
+            "webdav-test",
+            Message::WebDav(WebDavAction::Test),
+        )?;
+    let btn_upload = Button::new(tr("advanced.webdav_upload"))
+        .disabled(busy)
+        .build(
+            ui,
+            theme,
+            "webdav-upload",
+            Message::WebDav(WebDavAction::Upload),
+        )?;
+    let btn_pull = Button::new(tr("advanced.webdav_pull"))
+        .disabled(busy)
+        .build(
+            ui,
+            theme,
+            "webdav-pull",
+            Message::WebDav(WebDavAction::Pull),
+        )?;
     let btn_sync = Button::new(tr("advanced.webdav_sync"))
         .primary()
         .disabled(busy)
@@ -277,11 +290,8 @@ pub fn advanced(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Render
             "webdav-sync",
             Message::WebDav(WebDavAction::Sync),
         )?;
-    let btn_clear = crate::view::parts::actions::clear_button(
-        ui,
-        page,
-        crate::message::ClearTarget::WebDav,
-    )?;
+    let btn_clear =
+        crate::view::parts::actions::clear_button(ui, page, crate::message::ClearTarget::WebDav)?;
     let dav_btns = ui.scene().node(
         Style {
             flex_direction: FlexDirection::Row,

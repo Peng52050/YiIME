@@ -109,10 +109,15 @@ impl Engine {
             return Err(ExplicitWordError::ProtectedWord);
         }
         if !self.phonetic {
-            let scheme = self.code.as_ref().ok_or(ExplicitWordError::UnsupportedInput)?;
+            let scheme = self
+                .code
+                .as_ref()
+                .ok_or(ExplicitWordError::UnsupportedInput)?;
             let derived = code
                 .map(str::trim)
-                .filter(|s| !s.is_empty() && s.len() <= 10 && s.bytes().all(|b| b.is_ascii_alphanumeric()))
+                .filter(|s| {
+                    !s.is_empty() && s.len() <= 10 && s.bytes().all(|b| b.is_ascii_alphanumeric())
+                })
                 .map(|s| s.to_ascii_lowercase())
                 .or_else(|| scheme.derive_explicit_phrase_code(word))
                 .ok_or(ExplicitWordError::MissingReadings)?;
@@ -150,8 +155,8 @@ impl Engine {
                 }
             }
         }
-        let aligned = align_mixed_syllables(word, syllables)
-            .ok_or(ExplicitWordError::MissingReadings)?;
+        let aligned =
+            align_mixed_syllables(word, syllables).ok_or(ExplicitWordError::MissingReadings)?;
         let hints = vec![None; word.chars().count()];
         let formatted = format_user_word_code(
             word,
@@ -233,7 +238,9 @@ impl Engine {
                     | CandidateKind::Generated
             )
         };
-        kind_ok && candidate.text.chars().all(is_makeable_char) && candidate.text.chars().any(crate::sentence::is_han)
+        kind_ok
+            && candidate.text.chars().all(is_makeable_char)
+            && candidate.text.chars().any(crate::sentence::is_han)
     }
 
     fn prepare_word(&self, candidate: &Candidate) -> Result<PreparedWord, ExplicitWordError> {
@@ -273,7 +280,10 @@ impl Engine {
             if !text.chars().all(crate::sentence::is_han) {
                 return Err(ExplicitWordError::MissingReadings);
             }
-            let scheme = self.code.as_ref().ok_or(ExplicitWordError::UnsupportedInput)?;
+            let scheme = self
+                .code
+                .as_ref()
+                .ok_or(ExplicitWordError::UnsupportedInput)?;
             let code = scheme
                 .derive_explicit_phrase_code(text)
                 .or_else(|| self.fallback_shape_phrase_code(count))
@@ -463,7 +473,10 @@ fn align_mixed_syllables(text: &str, syllables: Vec<String>) -> Option<Vec<Strin
     if syllables.len() == chars.len() {
         return Some(syllables);
     }
-    let han_count = chars.iter().filter(|&&c| crate::sentence::is_han(c)).count();
+    let han_count = chars
+        .iter()
+        .filter(|&&c| crate::sentence::is_han(c))
+        .count();
     if syllables.len() == han_count && han_count < chars.len() {
         let mut iter = syllables.into_iter();
         let mut aligned = Vec::with_capacity(chars.len());

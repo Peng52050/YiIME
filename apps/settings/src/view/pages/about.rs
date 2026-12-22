@@ -146,7 +146,11 @@ pub fn about(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
     let license = note(ui, page, None, tr("about.license"))?;
     out.push(group(ui, theme, &[license])?);
 
-    out.push(section_title(ui, theme, tr("about.section_acknowledgements"))?);
+    out.push(section_title(
+        ui,
+        theme,
+        tr("about.section_acknowledgements"),
+    )?);
     let acks_open = page.settings.acks_open;
     let acks_toggle = Button::new(if acks_open {
         tr("about.collapse")

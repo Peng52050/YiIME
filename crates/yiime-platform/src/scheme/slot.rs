@@ -91,27 +91,19 @@ impl SchemeSlot {
     ) -> PreparedScheme {
         let schemes_override = user_dir.and_then(|u| {
             let raw = config.general.schemes_dir.trim();
-            (!raw.is_empty())
-                .then(|| crate::UserDirs::at(u.to_path_buf()).schemes_dir(raw))
+            (!raw.is_empty()).then(|| crate::UserDirs::at(u.to_path_buf()).schemes_dir(raw))
         });
         let pinyin = config.general.scheme();
         let id = config.general.custom_shuangpin();
         let shuangpin = match (pinyin, id.as_deref()) {
             (Scheme::Custom, Some(id)) => {
-                let found = shuangpin_schemes::find_in(
-                    id,
-                    user_dir,
-                    schemes_override.as_deref(),
-                    bundled,
-                );
+                let found =
+                    shuangpin_schemes::find_in(id, user_dir, schemes_override.as_deref(), bundled);
                 if found.is_none() {
-                    let is_aux_scheme = crate::aux_schemes::list_in(
-                        user_dir,
-                        schemes_override.as_deref(),
-                        bundled,
-                    )
-                    .iter()
-                    .any(|entry| entry.id == id);
+                    let is_aux_scheme =
+                        crate::aux_schemes::list_in(user_dir, schemes_override.as_deref(), bundled)
+                            .iter()
+                            .any(|entry| entry.id == id);
                     if !is_aux_scheme {
                         tracing::warn!(
                             id,
@@ -124,12 +116,7 @@ impl SchemeSlot {
             _ => None,
         };
         let entry = config.general.code().and_then(|id| {
-            let found = code_schemes::find_in(
-                &id,
-                user_dir,
-                schemes_override.as_deref(),
-                bundled,
-            );
+            let found = code_schemes::find_in(&id, user_dir, schemes_override.as_deref(), bundled);
             if found.is_none() {
                 tracing::warn!(id, "code scheme unavailable, falling back to pinyin");
             }

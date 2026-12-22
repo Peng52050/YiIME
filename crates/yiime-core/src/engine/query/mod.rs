@@ -22,8 +22,8 @@ mod fusing;
 mod generating;
 mod lookup;
 mod modes;
-mod nine_key;
 pub mod next_words;
+mod nine_key;
 pub mod page_cache;
 pub mod paging_pool;
 mod phonetic;
@@ -438,9 +438,7 @@ impl Engine {
         }
         // 用户明确关闭「词库置顶」时保留其正常排序，否则简码（全局 ≥ 方案）在重排之后最高；
         // 直接辅码（syllable_aux）场景下仍优先保留精确简码命中，仅显式辅码过滤态（aux_filter）让路。
-        if self.shortcode_priority == super::ShortcodePriority::Top
-            && self.aux_filter().is_none()
-        {
+        if self.shortcode_priority == super::ShortcodePriority::Top && self.aux_filter().is_none() {
             self.insert_shortcodes(&mut query.candidates.items);
         }
         self.insert_next_marks(&mut query.candidates.items);
@@ -457,7 +455,8 @@ impl Engine {
                             )
                             .is_some()
                 });
-                let synthesized = self.synthesize_phrase_aux_candidates(code, &query.candidates.items);
+                let synthesized =
+                    self.synthesize_phrase_aux_candidates(code, &query.candidates.items);
                 query.candidates.items.extend(synthesized);
                 if query.candidates.items.is_empty()
                     && let Some(original) = self.original_phrase_aux()
@@ -543,7 +542,11 @@ impl Engine {
                         + c.aux_code.as_ref().map_or(0, String::len)
                 })
                 .sum::<usize>()
-                + entry.corrected_alternates.iter().map(String::len).sum::<usize>()
+                + entry
+                    .corrected_alternates
+                    .iter()
+                    .map(String::len)
+                    .sum::<usize>()
                 + entry.query.tail.len()
                 + 256;
             self.page_cache.borrow_mut().insert_budgeted(
@@ -648,7 +651,11 @@ impl Engine {
             self.shuangpin.as_deref(),
             self.zhuyin,
             &self.fuzzy,
-            if self.direct_aux_active() { self.aux_gather_key } else { None },
+            if self.direct_aux_active() {
+                self.aux_gather_key
+            } else {
+                None
+            },
         ) {
             return Ok(self.query_raw(keys, rest, start));
         }

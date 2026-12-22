@@ -474,7 +474,10 @@ mod tests {
     #[test]
     fn pending_learning_flush_does_not_busy_spin_while_composing() {
         let dict = yiime_dictionary::Dictionary::parse("你\tni\t10\n").unwrap();
-        let mut router = Router::new(yiime_core::Engine::new(dict), crate::dispatch::RouterConfig::default());
+        let mut router = Router::new(
+            yiime_core::Engine::new(dict),
+            crate::dispatch::RouterConfig::default(),
+        );
         router.engine.push('n');
         assert!(!router.engine.composition().is_empty());
         router.pending_learning_flush = Some(Instant::now() - Duration::from_secs(1));
@@ -509,9 +512,16 @@ mod tests {
                 String::new()
             };
             router.set_surrounding(session, ctx);
-            router.engine.set_input(if step % 2 == 0 { "nihao" } else { "shijie" });
+            router
+                .engine
+                .set_input(if step % 2 == 0 { "nihao" } else { "shijie" });
             let query = router.engine.query().unwrap();
-            let first = query.candidates.items.first().cloned().expect("expected candidate");
+            let first = query
+                .candidates
+                .items
+                .first()
+                .cloned()
+                .expect("expected candidate");
             // 模拟异步重排请求 / 轮询与用户提交交错发生
             let _ = router.engine.request_rescoring();
             router.advance_rescoring();
@@ -520,7 +530,10 @@ mod tests {
             assert_eq!(committed, expected_text, "step {step} committed wrong text");
             commits += 1;
             expected_commits += 1;
-            assert!(router.engine.composition().is_empty(), "step {step} leaked composition");
+            assert!(
+                router.engine.composition().is_empty(),
+                "step {step} leaked composition"
+            );
             router.engine.clear();
             // 验证跨窗口焦点切换后不会产生重复或延迟提交
             router.set_surrounding(SessionId(((step + 1) % 3 + 1) as u64), String::new());

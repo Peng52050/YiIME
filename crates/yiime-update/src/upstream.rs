@@ -15,8 +15,7 @@ pub const ZHIYI_REPO_URL: &str = "https://github.com/dd1000001000/zhiyi_ime";
 /// 知意输入法最新发布页。
 pub const ZHIYI_RELEASES_URL: &str = "https://github.com/dd1000001000/zhiyi_ime/releases/latest";
 /// 知意输入法 Releases Atom 订阅源。
-pub const ZHIYI_RELEASES_ATOM_URL: &str =
-    "https://github.com/dd1000001000/zhiyi_ime/releases.atom";
+pub const ZHIYI_RELEASES_ATOM_URL: &str = "https://github.com/dd1000001000/zhiyi_ime/releases.atom";
 /// 知意输入法 ModelScope 国内备用镜像页。
 pub const ZHIYI_MODELSCOPE_URL: &str =
     "https://www.modelscope.cn/models/dd1000001000/zhiyi_packages/files";
@@ -77,7 +76,10 @@ pub fn parse_zhiyi_deps_lock(tag: &str, bytes: &[u8]) -> Option<ZhiyiLockSummary
 }
 
 /// 拉取指定知意 tag 对应的 `scripts/deps.lock.json` 摘要。
-pub fn fetch_zhiyi_deps_lock(current_version: &str, tag: &str) -> Result<ZhiyiLockSummary, UpdateError> {
+pub fn fetch_zhiyi_deps_lock(
+    current_version: &str,
+    tag: &str,
+) -> Result<ZhiyiLockSummary, UpdateError> {
     let url = format!(
         "https://raw.githubusercontent.com/dd1000001000/zhiyi_ime/{tag}/scripts/deps.lock.json"
     );
@@ -324,7 +326,19 @@ mod tests {
         let summary = parse_zhiyi_deps_lock("v1.9.1", json).expect("lock summary");
         assert_eq!(summary.tag, "v1.9.1");
         assert_eq!(summary.ngram_sha256.as_deref(), Some("abc123"));
-        assert!(summary.laya_url_base.as_deref().unwrap().contains("huggingface.co"));
-        assert!(summary.dict_url.as_deref().unwrap().contains("/v1.9.1/data/pinyin.dict.db.zip"));
+        assert!(
+            summary
+                .laya_url_base
+                .as_deref()
+                .unwrap()
+                .contains("huggingface.co")
+        );
+        assert!(
+            summary
+                .dict_url
+                .as_deref()
+                .unwrap()
+                .contains("/v1.9.1/data/pinyin.dict.db.zip")
+        );
     }
 }

@@ -148,7 +148,9 @@ fn matches_update_target(actual: &Path, expected_paths: &[PathBuf]) -> bool {
         }
         // 支持 Windows 下将旧版运行中的 YiIMEServer.exe 重命名（如 .old/.bak）后直接放入新版的热更新场景
         match (
-            std::fs::canonicalize(actual).ok().and_then(|p| p.parent().map(Path::to_path_buf)),
+            std::fs::canonicalize(actual)
+                .ok()
+                .and_then(|p| p.parent().map(Path::to_path_buf)),
             target.parent(),
         ) {
             (Some(actual_dir), Some(target_dir)) => actual_dir
@@ -159,14 +161,18 @@ fn matches_update_target(actual: &Path, expected_paths: &[PathBuf]) -> bool {
     })
 }
 
-fn owned_for_paths(expected_paths: &[PathBuf], allow_renamed_in_dir: bool) -> io::Result<Vec<(Handle, ServiceId, u32)>> {
+fn owned_for_paths(
+    expected_paths: &[PathBuf],
+    allow_renamed_in_dir: bool,
+) -> io::Result<Vec<(Handle, ServiceId, u32)>> {
     let mut canonical: Vec<PathBuf> = Vec::new();
     for path in expected_paths {
         if let Ok(resolved) = std::fs::canonicalize(path) {
-            if !canonical
-                .iter()
-                .any(|existing| existing.as_os_str().eq_ignore_ascii_case(resolved.as_os_str()))
-            {
+            if !canonical.iter().any(|existing| {
+                existing
+                    .as_os_str()
+                    .eq_ignore_ascii_case(resolved.as_os_str())
+            }) {
                 canonical.push(resolved);
             }
         } else if path.is_absolute()
@@ -336,7 +342,10 @@ pub(super) fn stop_for_update(expected: &Path, extra_paths: &[PathBuf]) -> io::R
         if exited(process.0) {
             continue;
         }
-        let signaled = id.open(Signal::Stop, true).and_then(|event| event.signal()).is_ok();
+        let signaled = id
+            .open(Signal::Stop, true)
+            .and_then(|event| event.signal())
+            .is_ok();
         let waited_cleanly = if signaled {
             let remaining = deadline.saturating_duration_since(Instant::now());
             let waited = unsafe { WaitForSingleObject(process.0, remaining.as_millis() as u32) };
@@ -346,11 +355,14 @@ pub(super) fn stop_for_update(expected: &Path, extra_paths: &[PathBuf]) -> io::R
         };
         if !waited_cleanly && !exited(process.0) {
             let term = unsafe { OpenProcess(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, false, pid) }
-                .map_err(|error| io::Error::other(format!("无法打开旧服务进程进行清理：{error}")))?;
+                .map_err(|error| {
+                    io::Error::other(format!("无法打开旧服务进程进行清理：{error}"))
+                })?;
             let term = Handle(term);
             if !exited(term.0) {
-                unsafe { TerminateProcess(term.0, 0) }
-                    .map_err(|error| io::Error::other(format!("无法结束旧服务进程 (PID {pid})：{error}")))?;
+                unsafe { TerminateProcess(term.0, 0) }.map_err(|error| {
+                    io::Error::other(format!("无法结束旧服务进程 (PID {pid})：{error}"))
+                })?;
                 if unsafe { WaitForSingleObject(term.0, 3000) } != WAIT_OBJECT_0 {
                     return Err(io::Error::new(
                         io::ErrorKind::TimedOut,

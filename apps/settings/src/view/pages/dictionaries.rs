@@ -169,18 +169,15 @@ pub fn dictionaries(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Re
     let (dict_kind, dict_detail) = if let (true, Some(target)) = (import_shape, &shape_target) {
         (
             Kind::CodeWords,
-            tr_args("dictionaries.shape_import_info", &[("scheme", &target.label)]),
+            tr_args(
+                "dictionaries.shape_import_info",
+                &[("scheme", &target.label)],
+            ),
         )
     } else {
         (Kind::Dictionary, tr("dictionaries.import_info").to_owned())
     };
-    let unified_import = import_row(
-        ui,
-        page,
-        dict_kind,
-        tr("dictionaries.import"),
-        &dict_detail,
-    )?;
+    let unified_import = import_row(ui, page, dict_kind, tr("dictionaries.import"), &dict_detail)?;
     actions.push(unified_import);
     let phrases = import_link(
         ui,
@@ -243,7 +240,9 @@ fn system_dict_behavior(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>
         ui,
         page,
         "系统词库自动调频排序",
-        Some("关闭后按词库与方案固定顺序显示候选，不再按历史词频重排（仍保留手动造词、删词与置顶）"),
+        Some(
+            "关闭后按词库与方案固定顺序显示候选，不再按历史词频重排（仍保留手动造词、删词与置顶）",
+        ),
         ("general", "auto_frequency"),
         general.auto_frequency,
         false,
@@ -467,7 +466,10 @@ fn both_shelves(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Render
     let mut core_dicts = Vec::new();
     let mut more_dicts = Vec::new();
     for entry in dicts {
-        if matches!(entry.id.as_str(), "base-phrases" | "general" | "component-reverse") {
+        if matches!(
+            entry.id.as_str(),
+            "base-phrases" | "general" | "component-reverse"
+        ) {
             core_dicts.push(entry);
         } else {
             more_dicts.push(entry);
@@ -475,7 +477,11 @@ fn both_shelves(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Render
     }
     let mut out = vec![section_title(ui, theme, "词库与释义表更新")?];
     out.extend(notice(ui, page)?);
-    let text = status_text(&index, core_dicts.is_empty() && more_dicts.is_empty(), tr("dictionaries.no_downloads"));
+    let text = status_text(
+        &index,
+        core_dicts.is_empty() && more_dicts.is_empty(),
+        tr("dictionaries.no_downloads"),
+    );
     if !text.is_empty() {
         out.push(paragraph(ui, theme, &text, None)?);
     }
@@ -517,7 +523,11 @@ fn both_shelves(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Render
             "toggle-more-category-dicts",
             Message::Expand(expand_key),
         )?;
-        out.push(section_title(ui, theme, tr("dictionaries.section_download_dicts"))?);
+        out.push(section_title(
+            ui,
+            theme,
+            tr("dictionaries.section_download_dicts"),
+        )?);
         out.push(toolbar(ui, theme, &[toggle_btn])?);
         if expanded {
             out.extend(shelf_groups(ui, page, Shelf::Dictionaries, more_dicts)?);
@@ -771,8 +781,7 @@ fn dict_row(ui: &mut Ui<Message>, page: &Page, entry: &DictEntry) -> Result<Node
             ));
             let installed_ver = std::fs::read_to_string(sidecar).ok();
             Some(installed_ver.as_deref().map(str::trim) != Some(entry.version.as_str()))
-        } else if crate::system::paths::bundled(&format!("data/reverse/{rev_stem}.yirev"))
-            .is_some()
+        } else if crate::system::paths::bundled(&format!("data/reverse/{rev_stem}.yirev")).is_some()
             || crate::system::paths::bundled(&format!("data/reverse/{rev_stem}.ymrev")).is_some()
         {
             Some(false)
@@ -813,50 +822,42 @@ fn dict_row(ui: &mut Ui<Message>, page: &Page, entry: &DictEntry) -> Result<Node
     });
     let extra_switch = if entry.id == "base-phrases" {
         let on = settings.config.dictionaries.base;
-        Some(
-            crate::view::parts::controls::switch(page, on).build(
-                ui,
-                theme,
-                ("dict-enable", id),
-                Message::set("dictionaries", "base", !on),
-            )?,
-        )
+        Some(crate::view::parts::controls::switch(page, on).build(
+            ui,
+            theme,
+            ("dict-enable", id),
+            Message::set("dictionaries", "base", !on),
+        )?)
     } else if entry.kind == yiime_download::dicts::DictKind::Reverse
         && entry.id == "component-reverse"
     {
         let on = settings.config.dictionaries.component_reverse;
-        Some(
-            crate::view::parts::controls::switch(page, on).build(
-                ui,
-                theme,
-                ("dict-enable", id),
-                Message::set("dictionaries", "component_reverse", !on),
-            )?,
-        )
+        Some(crate::view::parts::controls::switch(page, on).build(
+            ui,
+            theme,
+            ("dict-enable", id),
+            Message::set("dictionaries", "component_reverse", !on),
+        )?)
     } else if entry.glossary_language().is_some() {
         let on = settings.config.dictionaries.is_glossary_enabled(&stem);
-        Some(
-            crate::view::parts::controls::switch(page, on).build(
-                ui,
-                theme,
-                ("glossary-enable", id),
-                toggle_glossary_disabled(&settings.config.dictionaries.disabled_glossaries, &stem),
-            )?,
-        )
+        Some(crate::view::parts::controls::switch(page, on).build(
+            ui,
+            theme,
+            ("glossary-enable", id),
+            toggle_glossary_disabled(&settings.config.dictionaries.disabled_glossaries, &stem),
+        )?)
     } else {
         let on = settings.config.dictionaries.is_enabled(&stem);
-        Some(
-            crate::view::parts::controls::switch(page, on).build(
-                ui,
-                theme,
-                ("dict-enable", id),
-                toggle_disabled(
-                    Kind::Dictionary,
-                    &settings.config.dictionaries.disabled,
-                    &stem,
-                ),
-            )?,
-        )
+        Some(crate::view::parts::controls::switch(page, on).build(
+            ui,
+            theme,
+            ("dict-enable", id),
+            toggle_disabled(
+                Kind::Dictionary,
+                &settings.config.dictionaries.disabled,
+                &stem,
+            ),
+        )?)
     };
     DownloadRow::new(&entry.name, status.state(outdated), labels())
         .detail(entry.description.trim_end_matches(['。', '.']))

@@ -229,7 +229,11 @@ pub struct Router {
     reverse_cache: HashMap<PathBuf, (u64, u64, std::sync::Arc<yiime_core::ReverseTable>)>,
 
     /// 本机零文本「个人输入效率看板」统计（`user/profile_stats.json`，跳过密码/无痕态，空闲落盘）。
-    profile_stats: Option<(PathBuf, yiime_platform::profile_stats::ProfileStatsStore, bool)>,
+    profile_stats: Option<(
+        PathBuf,
+        yiime_platform::profile_stats::ProfileStatsStore,
+        bool,
+    )>,
 }
 
 impl Router {
@@ -446,7 +450,10 @@ impl Router {
         self.vietnamese_words = words;
     }
 
-    pub fn set_vietnamese_glossary(&mut self, glossary: Option<yiime_translate::LayeredTranslator>) {
+    pub fn set_vietnamese_glossary(
+        &mut self,
+        glossary: Option<yiime_translate::LayeredTranslator>,
+    ) {
         self.vietnamese_glossary = glossary;
     }
 

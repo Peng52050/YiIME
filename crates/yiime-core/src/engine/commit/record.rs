@@ -241,10 +241,22 @@ mod tests {
     fn wab7_auto_word_sanitized_corpus_benchmark() {
         // 16 个单字两两组合可形成 240 个合成未登录双字词（仅作脱敏基准，无真实用户数据）
         const CHARS: [(&str, &str); 16] = [
-            ("甲", "jia"), ("乙", "yi"), ("丙", "bing"), ("丁", "ding"),
-            ("戊", "wu"), ("己", "ji"), ("庚", "geng"), ("辛", "xin"),
-            ("壬", "ren"), ("癸", "kui"), ("子", "zi"), ("丑", "chou"),
-            ("寅", "yin"), ("卯", "mao"), ("辰", "chen"), ("巳", "si"),
+            ("甲", "jia"),
+            ("乙", "yi"),
+            ("丙", "bing"),
+            ("丁", "ding"),
+            ("戊", "wu"),
+            ("己", "ji"),
+            ("庚", "geng"),
+            ("辛", "xin"),
+            ("壬", "ren"),
+            ("癸", "kui"),
+            ("子", "zi"),
+            ("丑", "chou"),
+            ("寅", "yin"),
+            ("卯", "mao"),
+            ("辰", "chen"),
+            ("巳", "si"),
         ];
         let mut dict_src = String::new();
         for (ch, py) in CHARS {
@@ -252,19 +264,24 @@ mod tests {
         }
         let pairs: Vec<_> = CHARS
             .iter()
-            .flat_map(|a| CHARS.iter().filter(move |b| b.0 != a.0).map(move |b| (*a, *b)))
+            .flat_map(|a| {
+                CHARS
+                    .iter()
+                    .filter(move |b| b.0 != a.0)
+                    .map(move |b| (*a, *b))
+            })
             .take(200)
             .collect();
         assert_eq!(pairs.len(), 200);
 
         // 1. 显式 ExplicitOnly（与 GeneralConfig/YiIMEServer 默认一致）：200 组重复同缓冲组合，零自动造词
         let learned_explicit = Arc::new(Mutex::new(Vec::new()));
-        let mut engine = Engine::new(Dictionary::parse(&dict_src).unwrap()).with_learner(
-            Box::new(CountingLearner {
+        let mut engine = Engine::new(Dictionary::parse(&dict_src).unwrap()).with_learner(Box::new(
+            CountingLearner {
                 learned: learned_explicit.clone(),
                 ..Default::default()
-            }),
-        );
+            },
+        ));
         engine.set_auto_word_mode(AutoWordMode::ExplicitOnly);
         for &(a, b) in &pairs {
             for _ in 0..AUTO_WORD_THRESHOLD_SAME_BUFFER {

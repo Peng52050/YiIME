@@ -287,7 +287,10 @@ fn built_in_preset_requires_table_and_loads_rules_from_packed_id() {
     assert!(code_schemes::list(None, Some(&bundling)).is_empty());
     yiime_dictionary::CodeTable::parse(STANDARD_CODES)
         .unwrap()
-        .write_qj(&bundling.join("yima.qj"), &yiime_format::Metadata::default())
+        .write_qj(
+            &bundling.join("yima.qj"),
+            &yiime_format::Metadata::default(),
+        )
         .unwrap();
     let entries = code_schemes::list(None, Some(&bundling));
     assert_eq!(entries.len(), 1);
@@ -648,7 +651,8 @@ fn no_pattern_validation_and_scheme_slot_enable_dp_without_ab_partition() {
         no_conflict_top: true,
         forbid_minor_start: false,
     };
-    rule.validate_for_mode(CodeInputMode::DingNoPattern).unwrap();
+    rule.validate_for_mode(CodeInputMode::DingNoPattern)
+        .unwrap();
     let rules = CodeRules {
         mode: Some("no_pattern".into()),
         ding_category: Some("no_pattern".into()),

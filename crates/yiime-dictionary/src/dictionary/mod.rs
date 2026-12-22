@@ -425,7 +425,11 @@ impl Dictionary {
                     return Err(DictionaryError::Corrupt("tone spill out of order or range"));
                 }
             }
-            for slot in slots.first().into_iter().chain(slots.last().filter(|_| slots.len() > 1)) {
+            for slot in slots
+                .first()
+                .into_iter()
+                .chain(slots.last().filter(|_| slots.len() > 1))
+            {
                 let s = slot.text_start as usize;
                 if texts.get(s..s + usize::from(slot.text_len)).is_none() {
                     return Err(DictionaryError::Corrupt(
@@ -433,7 +437,11 @@ impl Dictionary {
                     ));
                 }
             }
-            for entry in index.first().into_iter().chain(index.last().filter(|_| index.len() > 1)) {
+            for entry in index
+                .first()
+                .into_iter()
+                .chain(index.last().filter(|_| index.len() > 1))
+            {
                 let s = entry.key_start as usize;
                 if keys.get(s..s + usize::from(entry.key_len)).is_none() {
                     return Err(DictionaryError::Corrupt("key points outside the key arena"));
@@ -606,14 +614,13 @@ impl Dictionary {
             &self.readings
         };
         let computed_buckets;
-        let buckets = if self.prefix_buckets.as_slice().len() == BUCKET_PAIRS_LEN
-            || self.index.is_empty()
-        {
-            &self.prefix_buckets
-        } else {
-            computed_buckets = PrefixBuckets::build(self);
-            &computed_buckets
-        };
+        let buckets =
+            if self.prefix_buckets.as_slice().len() == BUCKET_PAIRS_LEN || self.index.is_empty() {
+                &self.prefix_buckets
+            } else {
+                computed_buckets = PrefixBuckets::build(self);
+                &computed_buckets
+            };
         let (rdx_texts, rdx_slots) = readings.encode_mapped();
         let mut writer = Writer::new(Kind::Dictionary, &metadata)?
             .section(TEXT_TAG, self.texts.as_bytes())

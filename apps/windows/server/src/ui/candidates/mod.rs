@@ -510,12 +510,12 @@ impl CandidateWindow {
                 true
             }
             Appearance::System => {
-                let (adaptive, theme_default_dark) = self
-                    .painter
-                    .borrow()
-                    .as_ref()
-                    .map_or((true, false), |p| {
-                        (p.adaptive_backdrop, p.theme().locked_dark().unwrap_or(false))
+                let (adaptive, theme_default_dark) =
+                    self.painter.borrow().as_ref().map_or((true, false), |p| {
+                        (
+                            p.adaptive_backdrop,
+                            p.theme().locked_dark().unwrap_or(false),
+                        )
                     });
                 if adaptive {
                     if !self.shown_visible.get() {

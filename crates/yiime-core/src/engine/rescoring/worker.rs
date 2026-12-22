@@ -89,7 +89,8 @@ impl RescoreWorker {
                     let generated = job.generate.map(|(context, keys, mode)| {
                         let started = std::time::Instant::now();
                         let texts = {
-                            let _cancel = crate::sentence::guard_inference_serial(job.serial, &valid);
+                            let _cancel =
+                                crate::sentence::guard_inference_serial(job.serial, &valid);
                             scorer.generate_scored(
                                 &context,
                                 &keys,
@@ -125,7 +126,8 @@ impl RescoreWorker {
                         let scores = if refs.is_empty() {
                             Vec::new()
                         } else {
-                            let _cancel = crate::sentence::guard_inference_serial(job.serial, &valid);
+                            let _cancel =
+                                crate::sentence::guard_inference_serial(job.serial, &valid);
                             scorer.score_with_mode(&context, &keys, mode, &refs)
                         };
                         ((context, keys, mode, texts), scores)

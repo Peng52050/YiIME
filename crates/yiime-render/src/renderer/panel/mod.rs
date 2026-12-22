@@ -491,13 +491,14 @@ impl Renderer {
                         }
                         Some(bamboo_slip::Fill::Solid(c))
                     }
-                    (None, Some(pct)) => resolve_fill(theme, scale, &spec.background, |s| m.color(s))
-                        .map(|f| {
+                    (None, Some(pct)) => {
+                        resolve_fill(theme, scale, &spec.background, |s| m.color(s)).map(|f| {
                             crate::renderer::build::apply_glass_tint_alpha(
                                 f,
                                 crate::renderer::build::glass_tint_alpha(pct),
                             )
-                        }),
+                        })
+                    }
                     (None, None) => None,
                 };
                 Visual::Box(BoxPaint {

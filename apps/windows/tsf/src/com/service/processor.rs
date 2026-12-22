@@ -164,7 +164,8 @@ impl ITfTextInputProcessor_Impl for TextService_Impl {
         if self.shared.foreground()
             && let Ok(stream) = crate::client::pipe::connect_default()
         {
-            let _ = crate::client::EngineClient::notify_ime_switched(stream, crate::com::session_id());
+            let _ =
+                crate::client::EngineClient::notify_ime_switched(stream, crate::com::session_id());
         }
         self.pending_preflight.borrow_mut().take();
         self.shared.reset();

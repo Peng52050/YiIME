@@ -170,7 +170,10 @@ impl Engine {
                 continue;
             }
             let allow_t3_kind = if scope_has_punct {
-                matches!(candidate.kind, CandidateKind::Code | CandidateKind::Custom(_))
+                matches!(
+                    candidate.kind,
+                    CandidateKind::Code | CandidateKind::Custom(_)
+                )
             } else {
                 matches!(
                     candidate.kind,
@@ -180,10 +183,11 @@ impl Engine {
                         | CandidateKind::Shortcut
                 )
             };
-            let is_gb2312_single = allow_t3_kind && {
-                let mut chars = candidate.text.chars();
-                matches!((chars.next(), chars.next()), (Some(ch), None) if super::gb2312::is_gb2312_han(ch))
-            };
+            let is_gb2312_single = allow_t3_kind
+                && {
+                    let mut chars = candidate.text.chars();
+                    matches!((chars.next(), chars.next()), (Some(ch), None) if super::gb2312::is_gb2312_han(ch))
+                };
             let same_code = is_gb2312_single
                 && match candidate.kind {
                     CandidateKind::Chinese => {
@@ -258,9 +262,7 @@ impl Engine {
     /// 整段正好是这几个键时按快捷候选给（#880）。双拼里 `ng` 是 neng，能 留在第一、嗯 排第二；
     /// hm / hng 在双拼里是别的音、注音里不是这些键，都不给。
     fn insert_interjection(&self, items: &mut Vec<Candidate>, scope: &str) {
-        if self.zhuyin
-            || (self.super_abbreviation && self.super_abbrev.erased.contains(scope))
-        {
+        if self.zhuyin || (self.super_abbreviation && self.super_abbrev.erased.contains(scope)) {
             return;
         }
         let shuangpin = self.shuangpin.is_some();

@@ -58,19 +58,14 @@ pub(super) fn resolve_rime_punctuation_source(path: &Path) -> Option<String> {
         if in_punctuator && indent <= punct_indent {
             in_punctuator = false;
         }
-        if in_punctuator
-            && let Some(rest) = trimmed.strip_prefix("import_preset:")
-        {
+        if in_punctuator && let Some(rest) = trimmed.strip_prefix("import_preset:") {
             let preset = rest
                 .split('#')
                 .next()
                 .unwrap_or_default()
                 .trim()
                 .trim_matches(|c| c == '\'' || c == '"');
-            if !preset.is_empty()
-                && !preset.contains(['/', '\\', '.'])
-                && preset != "default"
-            {
+            if !preset.is_empty() && !preset.contains(['/', '\\', '.']) && preset != "default" {
                 let candidate = dir.join(format!("{preset}.yaml"));
                 if let Some(preset_src) = read_rime_source(&candidate)
                     && RimePunctuation::parse(&preset_src).is_ok()
@@ -263,7 +258,9 @@ impl Settings {
         else {
             return;
         };
-        let Some(source) = resolve_rime_punctuation_source(&file).or_else(|| read_rime_source(&file)) else {
+        let Some(source) =
+            resolve_rime_punctuation_source(&file).or_else(|| read_rime_source(&file))
+        else {
             self.notice = Some((NOTICE, tr("language.rime_unreadable").to_owned()));
             return;
         };
@@ -296,7 +293,9 @@ impl Settings {
                 self.notice = Some((NOTICE, tr("language.rime_invalid").to_owned()));
                 return;
             };
-            table.merge_source("").unwrap_or_else(|_| raw_value.to_owned())
+            table
+                .merge_source("")
+                .unwrap_or_else(|_| raw_value.to_owned())
         };
         let saved =
             self.write_many([("general", "rime_punctuation", toml_edit::Value::from(value))]);
@@ -339,7 +338,10 @@ impl Settings {
                     parts.push(tr_args("notice.rime_fuzzy", &[("n", &report.fuzzy_added)]));
                 }
                 if report.tolerant_added > 0 {
-                    parts.push(tr_args("notice.rime_tolerant", &[("n", &report.tolerant_added)]));
+                    parts.push(tr_args(
+                        "notice.rime_tolerant",
+                        &[("n", &report.tolerant_added)],
+                    ));
                 }
                 if report.correction_added > 0 {
                     parts.push(tr_args(
@@ -355,10 +357,16 @@ impl Settings {
                     ));
                 }
                 if report.punctuation_count > 0 {
-                    parts.push(tr_args("notice.rime_punct", &[("n", &report.punctuation_count)]));
+                    parts.push(tr_args(
+                        "notice.rime_punct",
+                        &[("n", &report.punctuation_count)],
+                    ));
                 }
                 if report.symbols_count > 0 {
-                    parts.push(tr_args("notice.rime_symbols", &[("n", &report.symbols_count)]));
+                    parts.push(tr_args(
+                        "notice.rime_symbols",
+                        &[("n", &report.symbols_count)],
+                    ));
                 }
                 if report.semicolon_added > 0 {
                     parts.push(tr_args(
@@ -388,7 +396,10 @@ impl Settings {
                     parts.push(tr_args("notice.rime_page_keys", &[("keys", &pk)]));
                 }
                 let summary = if parts.is_empty() {
-                    tr_args("notice.rime_imported_empty", &[("name", &report.source_name)])
+                    tr_args(
+                        "notice.rime_imported_empty",
+                        &[("name", &report.source_name)],
+                    )
                 } else {
                     let joined = parts.join(tr("common.list_separator"));
                     tr_args(
@@ -441,7 +452,10 @@ impl Settings {
             } else {
                 "language.semicolon_import_scheme"
             }))
-            .add_filter(tr("shortcodes.files"), &["txt", "tsv", "yaml", "yml", "source"]);
+            .add_filter(
+                tr("shortcodes.files"),
+                &["txt", "tsv", "yaml", "yml", "source"],
+            );
         if schemes.is_dir() {
             dialog = dialog.set_directory(&schemes);
         }
@@ -544,10 +558,8 @@ impl Settings {
             self.notice = Some(("semicolon-guide", tr("common.no_data_dir").to_owned()));
             return;
         };
-        let preview = yiime_core::ShortcodeTable::preview_import(
-            &raw,
-            yiime_core::ShortcodeColumns::Auto,
-        );
+        let preview =
+            yiime_core::ShortcodeTable::preview_import(&raw, yiime_core::ShortcodeColumns::Auto);
         let scope_name = self.shortcode_name(&scope);
         match yiime_core::ShortcodeTable::import_previewed(&schemes, &scope, preview.table, true) {
             Ok(count) => {

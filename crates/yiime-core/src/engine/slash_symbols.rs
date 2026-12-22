@@ -434,11 +434,7 @@ fn normalize_symbol_key(key_raw: &str) -> Option<String> {
     }
 }
 
-fn push_unique_items(
-    entries: &mut BTreeMap<String, Vec<String>>,
-    code: &str,
-    items: Vec<String>,
-) {
+fn push_unique_items(entries: &mut BTreeMap<String, Vec<String>>, code: &str, items: Vec<String>) {
     let slot = entries.entry(code.to_owned()).or_default();
     for item in items {
         if !item.is_empty() && !slot.contains(&item) {
@@ -724,14 +720,12 @@ impl SemicolonPhrases {
     /// 再叠加 `方案专用`（`<scope>/pinyin_phrase.txt`），同键以方案专用优先。
     pub(super) fn load_for_scheme(schemes_dir: &Path, scope: Option<&str>) -> Self {
         let global_path = super::symbol_files::semicolon_global_read_path(schemes_dir);
-        let mut table = global_path
-            .as_deref()
-            .map(Self::load)
-            .unwrap_or_default();
+        let mut table = global_path.as_deref().map(Self::load).unwrap_or_default();
         if let Some(id) = scope
             && super::ShortcodeTable::valid_scope(id)
             && !id.eq_ignore_ascii_case(super::SYMBOLS_SHARED_DIR)
-            && let Some(scoped_path) = super::symbol_files::semicolon_scoped_read_path(schemes_dir, id)
+            && let Some(scoped_path) =
+                super::symbol_files::semicolon_scoped_read_path(schemes_dir, id)
         {
             let scoped = Self::load(&scoped_path);
             for (code, words) in scoped.entries {
@@ -1100,7 +1094,10 @@ impl Engine {
         let scope = self.composition.scope();
         let mut hits = self.semicolon_phrases.lookup_hits(scope);
         for extra in self.symbol_guide.lookup_semicolon(scope) {
-            if !hits.iter().any(|c| c.text == extra.text && c.reading == extra.reading) {
+            if !hits
+                .iter()
+                .any(|c| c.text == extra.text && c.reading == extra.reading)
+            {
                 hits.push(extra);
             }
         }
@@ -1254,7 +1251,10 @@ symbols:
     fn parses_patch_symbols_yaml_with_tab_and_ignores_punctuator_shapes() {
         let yaml = "config_version: '1.3'\npatch:\npunctuator:\n  full_shape:\n    '/' : [ ／, ÷ ]\n    ';' : { commit: ； }\n  half_shape:\n    '/' : [ 、, '/', ／ ]\n  symbols:\n    '/tab' : '\t'\n    '/zxh' : [ '*', ＊, ',', '\"' ] # 星号\n    '/bd' : [\n      '，',\n      '。'\n    ]\n";
         let guide = SymbolGuide::parse(yaml);
-        assert_eq!(guide.entries.get("tab").map(Vec::as_slice), Some(["\t".into()].as_slice()));
+        assert_eq!(
+            guide.entries.get("tab").map(Vec::as_slice),
+            Some(["\t".into()].as_slice())
+        );
         assert_eq!(guide.entries["zxh"], ["*", "＊", ",", "\""]);
         assert_eq!(guide.entries["bd"], ["，", "。"]);
         assert!(!guide.entries.contains_key(""));

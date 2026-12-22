@@ -472,7 +472,10 @@ impl SchemeManifest {
                     match std::fs::read_to_string(&toml_path) {
                         Ok(raw) => match toml::from_str::<toml::Value>(&raw) {
                             Ok(val) => {
-                                let table = val.get("table").and_then(|v| v.as_str()).unwrap_or("table.tsv");
+                                let table = val
+                                    .get("table")
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or("table.tsv");
                                 format!("未找到有效码表（{table}）或 Rime .dict.yaml")
                             }
                             Err(e) => format!("scheme.toml 格式有误：{e}"),
@@ -682,10 +685,8 @@ kind = "aux"
 
     #[test]
     fn loads_local_scheme_toml_even_without_manifest_file() {
-        let dir = std::env::temp_dir().join(format!(
-            "yima-manifest-local-only-{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("yima-manifest-local-only-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let scheme_dir = dir.join("my_custom");
         std::fs::create_dir_all(&scheme_dir).unwrap();

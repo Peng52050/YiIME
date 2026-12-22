@@ -18,9 +18,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::TextServices::{ITfContext, ITfKeyEventSink_Impl};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GUITHREADINFO, GWL_STYLE, GetClassNameW, GetForegroundWindow, GetGUIThreadInfo,
-    GetMessageTime, GetShellWindow, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId,
-    IsZoomed, WS_CAPTION,
+    GUITHREADINFO, GWL_STYLE, GetClassNameW, GetForegroundWindow, GetGUIThreadInfo, GetMessageTime,
+    GetShellWindow, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, IsZoomed, WS_CAPTION,
 };
 use windows::core::{BOOL, GUID, Ref, Result};
 
@@ -451,8 +450,8 @@ impl TextService_Impl {
             cbSize: std::mem::size_of::<GUITHREADINFO>() as u32,
             ..Default::default()
         };
-        let has_gui_focus =
-            unsafe { GetGUIThreadInfo(current_tid, &mut gui) }.is_ok() && !gui.hwndFocus.is_invalid();
+        let has_gui_focus = unsafe { GetGUIThreadInfo(current_tid, &mut gui) }.is_ok()
+            && !gui.hwndFocus.is_invalid();
         let fg_same_thread = {
             let fg = unsafe { GetForegroundWindow() };
             !fg.is_invalid() && unsafe { GetWindowThreadProcessId(fg, None) } == current_tid

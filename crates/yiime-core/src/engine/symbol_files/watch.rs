@@ -154,9 +154,9 @@ fn validate_guide_lines(text: &str) -> io::Result<()> {
         }
         let indent = raw.len() - raw.trim_start().len();
         if pending_bracket {
-            if super::super::slash_symbols::find_closing_bracket(
-                crate::punctuation::strip_comment(line),
-            )
+            if super::super::slash_symbols::find_closing_bracket(crate::punctuation::strip_comment(
+                line,
+            ))
             .is_some()
             {
                 pending_bracket = false;

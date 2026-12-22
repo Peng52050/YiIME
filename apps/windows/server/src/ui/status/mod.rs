@@ -468,8 +468,12 @@ pub(super) fn notify_foreground_changed(new_fg: HWND) {
 }
 
 pub(super) fn notify_foreground_location_changed() {
-    let entries: Vec<(HWND, Rc<Placement>)> = PLACEMENTS
-        .with(|map| map.borrow().iter().map(|(&k, v)| (HWND(k as *mut _), v.clone())).collect());
+    let entries: Vec<(HWND, Rc<Placement>)> = PLACEMENTS.with(|map| {
+        map.borrow()
+            .iter()
+            .map(|(&k, v)| (HWND(k as *mut _), v.clone()))
+            .collect()
+    });
     for (hwnd, placement) in entries {
         fullscreen::on_timer(
             hwnd,

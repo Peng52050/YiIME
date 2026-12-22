@@ -3,7 +3,9 @@
 use core::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use windows::Win32::UI::TextServices::{ITfLangBarItemSink, TF_LBI_ICON, TF_LBI_STATUS, TF_LBI_TEXT};
+use windows::Win32::UI::TextServices::{
+    ITfLangBarItemSink, TF_LBI_ICON, TF_LBI_STATUS, TF_LBI_TEXT,
+};
 
 use yiime_ipc::{SwitchKey, SwitchKeys, ThirdInputMethod};
 
@@ -224,9 +226,7 @@ impl ModeState {
         if n == 0 {
             return "逸".to_owned();
         }
-        core::str::from_utf8(&buf[..n])
-            .unwrap_or("逸")
-            .to_owned()
+        core::str::from_utf8(&buf[..n]).unwrap_or("逸").to_owned()
     }
 
     /// 通知系统重取图标 / 文字（先快照再回调，防止宿主流式重入 `UnadviseSink` 引起借用冲突）。

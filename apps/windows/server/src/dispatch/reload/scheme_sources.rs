@@ -205,13 +205,7 @@ fn probe_with_cache(
         .as_deref()
         .map(SchemeManifest::load_checked)
         .transpose();
-    let snapshot = source_snapshot_cached(
-        &config,
-        dirs,
-        bundled,
-        manifest.as_ref(),
-        hash_cache,
-    );
+    let snapshot = source_snapshot_cached(&config, dirs, bundled, manifest.as_ref(), hash_cache);
     if previous == Some(&snapshot) {
         return None;
     }
@@ -329,7 +323,10 @@ fn prepare(
         .or_else(|| {
             manifest.schemes.iter().find(|s| {
                 s.id.trim() == phonetic
-                    && !s.kind.trim().eq_ignore_ascii_case(yiime_platform::code_schemes::KIND)
+                    && !s
+                        .kind
+                        .trim()
+                        .eq_ignore_ascii_case(yiime_platform::code_schemes::KIND)
             })
         })
         .filter(|entry| config.general.scheme().is_on() && !entry.dicts.is_empty());
@@ -349,17 +346,18 @@ fn prepare(
             return None;
         }
         let local_schemes = user.custom().join("schemes");
-        let dir = if yiime_platform::code_schemes::is_single_scheme_root(&root, Some(&local_schemes))
-            && root.file_name().and_then(|n| n.to_str()) == Some(phonetic)
-        {
-            yiime_platform::code_schemes::unwrap_single_scheme_dir(&root)
-        } else {
-            declaration
-                .resolve_path(&root)
-                .filter(|path| path.is_dir())
-                .map(|path| yiime_platform::code_schemes::unwrap_single_scheme_dir(&path))
-                .unwrap_or_else(|| root.join(phonetic))
-        };
+        let dir =
+            if yiime_platform::code_schemes::is_single_scheme_root(&root, Some(&local_schemes))
+                && root.file_name().and_then(|n| n.to_str()) == Some(phonetic)
+            {
+                yiime_platform::code_schemes::unwrap_single_scheme_dir(&root)
+            } else {
+                declaration
+                    .resolve_path(&root)
+                    .filter(|path| path.is_dir())
+                    .map(|path| yiime_platform::code_schemes::unwrap_single_scheme_dir(&path))
+                    .unwrap_or_else(|| root.join(phonetic))
+            };
         let build_dir = user.scheme_build_dir(phonetic, &dir);
         let name = if declaration.name.trim().is_empty() {
             phonetic

@@ -119,10 +119,9 @@ impl UpdateCheck {
                 match self.zhiyi_available() {
                     Some(rel) => tr_args("about.zhiyi_new_version", &[("version", &rel.version)]),
                     None => match &self.zhiyi.latest {
-                        Some(rel) => tr_args(
-                            "about.zhiyi_up_to_date",
-                            &[("version", &rel.version)],
-                        ),
+                        Some(rel) => {
+                            tr_args("about.zhiyi_up_to_date", &[("version", &rel.version)])
+                        }
                         None => tr("about.zhiyi_no_release").to_owned(),
                     },
                 }

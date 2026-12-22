@@ -424,11 +424,9 @@ pub fn symbol_shortcut_conflicts(
     symbol_key: Option<char>,
     word_making_key: Option<char>,
 ) -> (bool, bool) {
-    let mut has_semi = semicolon_global_read_path(dir)
-        .is_some_and(|p| !SemicolonPhrases::load(&p).is_empty());
-    if !has_semi
-        && let Ok(entries) = std::fs::read_dir(dir)
-    {
+    let mut has_semi =
+        semicolon_global_read_path(dir).is_some_and(|p| !SemicolonPhrases::load(&p).is_empty());
+    if !has_semi && let Ok(entries) = std::fs::read_dir(dir) {
         has_semi = entries
             .flatten()
             .map(|e| e.path())
@@ -514,9 +512,7 @@ pub fn semicolon_status(schemes: &Path, scope: &str) -> SemicolonStatus {
         .map_or(0, |t| t.len());
     let has_global_backup = [USE_SYMBOLS_BACKUP_FILE, SEMICOLON_BACKUP_FILE]
         .iter()
-        .any(|f| {
-            schemes.join(SYMBOLS_SHARED_DIR).join(f).is_file() || schemes.join(f).is_file()
-        });
+        .any(|f| schemes.join(SYMBOLS_SHARED_DIR).join(f).is_file() || schemes.join(f).is_file());
     let scheme_path = semicolon_scoped_read_path(schemes, scope);
     let scheme_count = scheme_path
         .as_deref()
@@ -682,10 +678,7 @@ pub fn restore_semicolon_phrases(schemes: &Path, scope: Option<&str>) -> io::Res
     let dir = semicolon_target_dir(schemes, scope)?;
     let dst = dir.join(USE_SYMBOLS_BIN_FILE);
     let backup = dir.join(USE_SYMBOLS_BACKUP_FILE);
-    let mut candidates = vec![
-        backup.clone(),
-        dir.join(SEMICOLON_BACKUP_FILE),
-    ];
+    let mut candidates = vec![backup.clone(), dir.join(SEMICOLON_BACKUP_FILE)];
     if scope.is_none() || scope == Some(SYMBOLS_SHARED_DIR) {
         candidates.push(schemes.join(USE_SYMBOLS_BACKUP_FILE));
         candidates.push(schemes.join(SEMICOLON_BACKUP_FILE));
@@ -756,11 +749,11 @@ pub fn clear_semicolon_phrases(schemes: &Path, scope: Option<&str>) -> io::Resul
     }
     for legacy_dir in legacy_dirs {
         for name in [
-        USE_SYMBOLS_BIN_FILE,
-        LEGACY_GUIDE_BIN_FILE,
-        USE_SYMBOLS_TXT_FILE,
-        SEMICOLON_PHRASE_FILE,
-    ] {
+            USE_SYMBOLS_BIN_FILE,
+            LEGACY_GUIDE_BIN_FILE,
+            USE_SYMBOLS_TXT_FILE,
+            SEMICOLON_PHRASE_FILE,
+        ] {
             let legacy = legacy_dir.join(name);
             if legacy.is_file() {
                 if let Some(current) = read_optional(&legacy)?
@@ -878,16 +871,12 @@ pub fn migrate_legacy_scheme_files(schemes: &Path) -> io::Result<usize> {
             let simp_prev = format!("{name}_simp.previous");
             let simp_bin = format!("{name}_simp.yisc");
             let simp_bin_old = format!("{name}_simp.ymsc");
-            for file in scheme_static
-                .iter()
-                .copied()
-                .chain([
-                    simp_src.as_str(),
-                    simp_prev.as_str(),
-                    simp_bin.as_str(),
-                    simp_bin_old.as_str(),
-                ])
-            {
+            for file in scheme_static.iter().copied().chain([
+                simp_src.as_str(),
+                simp_prev.as_str(),
+                simp_bin.as_str(),
+                simp_bin_old.as_str(),
+            ]) {
                 let src = dir.join(file);
                 let dst = build.join(file);
                 if src.is_file() && !dst.exists() {
@@ -901,7 +890,8 @@ pub fn migrate_legacy_scheme_files(schemes: &Path) -> io::Result<usize> {
                 for sub in sub_entries.filter_map(Result::ok) {
                     let p = sub.path();
                     if p.is_file()
-                        && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("ymrev"))
+                        && p.extension()
+                            .is_some_and(|e| e.eq_ignore_ascii_case("ymrev"))
                         && let Some(fname) = p.file_name()
                     {
                         let dst = build.join(fname);
@@ -1172,25 +1162,40 @@ mod tests {
         assert_eq!(merged.exact_unique(";;"), Some("；"));
         assert_eq!(merged.exact_unique(";a"), Some("→"));
 
-        assert_eq!(clear_semicolon_phrases(&dir, Some("pinyin_simp")).unwrap(), 1);
+        assert_eq!(
+            clear_semicolon_phrases(&dir, Some("pinyin_simp")).unwrap(),
+            1
+        );
         assert_eq!(
             SemicolonPhrases::load_for_scheme(&dir, Some("pinyin_simp")).exact_unique(";a"),
             Some("@")
         );
-        assert_eq!(restore_semicolon_phrases(&dir, Some("pinyin_simp")).unwrap(), 1);
+        assert_eq!(
+            restore_semicolon_phrases(&dir, Some("pinyin_simp")).unwrap(),
+            1
+        );
         assert_eq!(
             SemicolonPhrases::load_for_scheme(&dir, Some("pinyin_simp")).exact_unique(";a"),
             Some("→")
         );
         // 验证方案专用产物全部落在 <id>/build/ 下（二进制 use_symbols.ymsym），方案根目录 0 污染
-        assert!(dir.join("pinyin_simp").join("build").join(USE_SYMBOLS_BIN_FILE).is_file());
+        assert!(
+            dir.join("pinyin_simp")
+                .join("build")
+                .join(USE_SYMBOLS_BIN_FILE)
+                .is_file()
+        );
         assert!(!dir.join("pinyin_simp").join(USE_SYMBOLS_BIN_FILE).exists());
         assert!(!dir.join("pinyin_simp").join(SEMICOLON_PHRASE_FILE).exists());
 
         // 验证旧版 pinyin_phrase.txt 只读回退兼容
         let legacy_dir = dir.join("legacy_semi");
         std::fs::create_dir_all(legacy_dir.join("build")).unwrap();
-        std::fs::write(legacy_dir.join("build").join(SEMICOLON_PHRASE_FILE), "★\t;x\t0\n").unwrap();
+        std::fs::write(
+            legacy_dir.join("build").join(SEMICOLON_PHRASE_FILE),
+            "★\t;x\t0\n",
+        )
+        .unwrap();
         assert_eq!(
             SemicolonPhrases::load_for_scheme(&dir, Some("legacy_semi")).exact_unique(";x"),
             Some("★")
@@ -1203,11 +1208,27 @@ mod tests {
         std::fs::write(dir.join("symbols.yaml"), "'/zz': ['⚡']\n").unwrap();
         std::fs::write(dir.join("tips.tsv"), "a\t提示\n").unwrap();
         std::fs::create_dir_all(dir.join("custom_test")).unwrap();
-        std::fs::write(dir.join("custom_test").join("scheme.toml"), "id = \"custom_test\"\n").unwrap();
-        std::fs::write(dir.join("custom_test").join("custom_test.schema.yaml"), "schema:\n").unwrap();
-        std::fs::write(dir.join("custom_test").join("custom_test.dict.yaml"), "---\nname: t\n").unwrap();
+        std::fs::write(
+            dir.join("custom_test").join("scheme.toml"),
+            "id = \"custom_test\"\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("custom_test").join("custom_test.schema.yaml"),
+            "schema:\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("custom_test").join("custom_test.dict.yaml"),
+            "---\nname: t\n",
+        )
+        .unwrap();
         std::fs::write(dir.join("custom_test").join("shortcodes.source"), "a\t阿\n").unwrap();
-        std::fs::write(dir.join("custom_test").join("custom_test_simp.source"), "a\t啊\n").unwrap();
+        std::fs::write(
+            dir.join("custom_test").join("custom_test_simp.source"),
+            "a\t啊\n",
+        )
+        .unwrap();
         let moved = migrate_legacy_scheme_files(&dir).unwrap();
         assert!(moved >= 4);
         assert!(dir.join("scheme.toml").is_file());
@@ -1215,10 +1236,28 @@ mod tests {
         assert!(dir.join(SYMBOLS_SHARED_DIR).join("symbols.yaml").is_file());
         assert!(dir.join(SYMBOLS_SHARED_DIR).join("tips.tsv").is_file());
         assert!(dir.join("custom_test").join("scheme.toml").is_file());
-        assert!(dir.join("custom_test").join("custom_test.schema.yaml").is_file());
-        assert!(dir.join("custom_test").join("custom_test.dict.yaml").is_file());
-        assert!(dir.join("custom_test").join("build").join("shortcodes.source").is_file());
-        assert!(dir.join("custom_test").join("build").join("custom_test_simp.source").is_file());
+        assert!(
+            dir.join("custom_test")
+                .join("custom_test.schema.yaml")
+                .is_file()
+        );
+        assert!(
+            dir.join("custom_test")
+                .join("custom_test.dict.yaml")
+                .is_file()
+        );
+        assert!(
+            dir.join("custom_test")
+                .join("build")
+                .join("shortcodes.source")
+                .is_file()
+        );
+        assert!(
+            dir.join("custom_test")
+                .join("build")
+                .join("custom_test_simp.source")
+                .is_file()
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1275,12 +1314,24 @@ punctuator:
         assert!(import_shared_symbols(&rime_yaml, &dir).unwrap() >= 5);
         assert_eq!(import_shared_symbols(&custom_txt, &dir).unwrap(), 7);
         assert!(dir.join(SYMBOLS_SHARED_DIR).join(YAML_FILE).is_file());
-        assert!(dir.join(SYMBOLS_SHARED_DIR).join(SYMBOLS_BIN_FILE).is_file());
-        assert!(dir.join(SYMBOLS_SHARED_DIR).join(USE_SYMBOLS_BIN_FILE).is_file());
+        assert!(
+            dir.join(SYMBOLS_SHARED_DIR)
+                .join(SYMBOLS_BIN_FILE)
+                .is_file()
+        );
+        assert!(
+            dir.join(SYMBOLS_SHARED_DIR)
+                .join(USE_SYMBOLS_BIN_FILE)
+                .is_file()
+        );
 
         // 顺序 2：再次导入 Rime symbols.yaml 也不会覆盖 use_symbols.ymsym
         assert!(import_shared_symbols(&rime_yaml, &dir).unwrap() >= 5);
-        assert!(dir.join(SYMBOLS_SHARED_DIR).join(USE_SYMBOLS_BIN_FILE).is_file());
+        assert!(
+            dir.join(SYMBOLS_SHARED_DIR)
+                .join(USE_SYMBOLS_BIN_FILE)
+                .is_file()
+        );
 
         // 热监视校验器也能正确编译带多行数组和 '[97]' 的 Rime symbols.yaml
         let mut recompiler = SharedSymbolRecompiler::default();
@@ -1341,22 +1392,30 @@ punctuator:
         // 直接将 symbols.yaml 与 use_symbols.txt 放入 public/ 目录也能自动双表加载
         let direct_dir = dir.join("direct");
         std::fs::create_dir_all(direct_dir.join(SYMBOLS_SHARED_DIR)).unwrap();
-        std::fs::write(direct_dir.join(SYMBOLS_SHARED_DIR).join(YAML_FILE), rime_content).unwrap();
         std::fs::write(
-            direct_dir.join(SYMBOLS_SHARED_DIR).join(USE_SYMBOLS_TXT_FILE),
+            direct_dir.join(SYMBOLS_SHARED_DIR).join(YAML_FILE),
+            rime_content,
+        )
+        .unwrap();
+        std::fs::write(
+            direct_dir
+                .join(SYMBOLS_SHARED_DIR)
+                .join(USE_SYMBOLS_TXT_FILE),
             txt_content,
         )
         .unwrap();
-        let mut direct_engine = crate::Engine::new(
-            yiime_dictionary::Dictionary::parse("你\tni\t100\n").unwrap(),
-        )
-        .with_symbols_dir(&direct_dir)
-        .with_semicolon_phrases_dir(&direct_dir, "pinyin");
+        let mut direct_engine =
+            crate::Engine::new(yiime_dictionary::Dictionary::parse("你\tni\t100\n").unwrap())
+                .with_symbols_dir(&direct_dir)
+                .with_semicolon_phrases_dir(&direct_dir, "pinyin");
         direct_engine.set_symbol_guide_key(Some('/'));
         direct_engine.set_input("/zxh");
         assert_eq!(direct_engine.query().unwrap().candidates.items[0].text, "*");
         direct_engine.set_input(";;");
-        assert_eq!(direct_engine.semicolon_exact_unique().as_deref(), Some("；"));
+        assert_eq!(
+            direct_engine.semicolon_exact_unique().as_deref(),
+            Some("；")
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }

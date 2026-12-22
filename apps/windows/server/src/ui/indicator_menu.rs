@@ -149,7 +149,8 @@ fn run_popup(owner: HWND, state: &IndicatorMenu) -> Option<StatusEvent> {
             None => unsafe { AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null()) },
         };
         // 在「中文 / 英文」分隔线之后挂入「切换方案」常用方案子菜单
-        if idx == 2 && !state.schemes.is_empty()
+        if idx == 2
+            && !state.schemes.is_empty()
             && let Ok(sub) = unsafe { CreatePopupMenu() }
         {
             for (s_idx, s) in state.schemes.iter().enumerate() {

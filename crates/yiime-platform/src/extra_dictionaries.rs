@@ -146,9 +146,10 @@ fn open_first(candidates: &[(String, usize, PathBuf)], is_user: bool) -> Option<
 fn open(stem: &str, path: &Path, packed: bool, is_user: bool) -> Option<Dictionary> {
     let migrated;
     let load_path = if packed {
-        migrated = yiime_format::upgrade_legacy_on_read(path, yiime_format::Kind::Dictionary, |p| {
-            Dictionary::open_qj(p).map(|_| ())
-        });
+        migrated =
+            yiime_format::upgrade_legacy_on_read(path, yiime_format::Kind::Dictionary, |p| {
+                Dictionary::open_qj(p).map(|_| ())
+            });
         migrated.as_path()
     } else {
         path

@@ -69,9 +69,8 @@ impl Settings {
         match target {
             ClearTarget::FuzzyCustom => {
                 if !self.config.fuzzy.custom.is_empty() {
-                    self.undo_clear = Some(UndoSnapshot::FuzzyCustom(
-                        self.config.fuzzy.custom.clone(),
-                    ));
+                    self.undo_clear =
+                        Some(UndoSnapshot::FuzzyCustom(self.config.fuzzy.custom.clone()));
                     self.write_list("fuzzy", "custom", &[]);
                 }
                 self.reset_field(FieldId::FuzzyCustom);
@@ -203,8 +202,8 @@ impl Settings {
                     ClearTarget::SemicolonScheme => Some(self.config.shortcode_scope()),
                     _ => None,
                 };
-                let removed = yiime_core::clear_semicolon_phrases(&schemes, scope.as_deref())
-                    .unwrap_or(0);
+                let removed =
+                    yiime_core::clear_semicolon_phrases(&schemes, scope.as_deref()).unwrap_or(0);
                 if matches!(target, ClearTarget::SemicolonGlobal) {
                     self.semicolon_split_shortcodes = None;
                 }
@@ -231,7 +230,8 @@ impl Settings {
                 };
                 let dir = root.join(&scope);
                 let mut count = 0usize;
-                let build_or_public = if scope.eq_ignore_ascii_case(yiime_core::SYMBOLS_SHARED_DIR) {
+                let build_or_public = if scope.eq_ignore_ascii_case(yiime_core::SYMBOLS_SHARED_DIR)
+                {
                     dir.clone()
                 } else {
                     dir.join("build")
@@ -312,7 +312,8 @@ impl Settings {
                 ));
             }
             ClearTarget::CustomCodeTables => {
-                let stems: Vec<String> = self.library.codes.iter().map(|e| e.stem.clone()).collect();
+                let stems: Vec<String> =
+                    self.library.codes.iter().map(|e| e.stem.clone()).collect();
                 let mut count = 0usize;
                 for stem in stems {
                     if crate::library::remove(Kind::CodeTable, &stem).is_ok() {
@@ -339,19 +340,28 @@ impl Settings {
             UndoSnapshot::FuzzyCustom(rules) => {
                 self.write_list("fuzzy", "custom", &rules);
                 self.reset_field(FieldId::FuzzyCustom);
-                self.notice = Some((ClearTarget::FuzzyCustom.slot(), tr("common.restored").to_owned()));
+                self.notice = Some((
+                    ClearTarget::FuzzyCustom.slot(),
+                    tr("common.restored").to_owned(),
+                ));
             }
             UndoSnapshot::TolerantSpelling(rules) => {
                 self.write("tolerant_spelling_rules", "rules", rules.as_str());
                 self.tolerant_spelling_editor =
                     super::spelling::SpellingEditor::new(SpellingKind::Tolerant, &rules);
-                self.notice = Some((ClearTarget::TolerantSpelling.slot(), tr("common.restored").to_owned()));
+                self.notice = Some((
+                    ClearTarget::TolerantSpelling.slot(),
+                    tr("common.restored").to_owned(),
+                ));
             }
             UndoSnapshot::SpellingCorrection(rules) => {
                 self.write("spelling_rules", "rules", rules.as_str());
                 self.spelling_editor =
                     super::spelling::SpellingEditor::new(SpellingKind::Correction, &rules);
-                self.notice = Some((ClearTarget::SpellingCorrection.slot(), tr("common.restored").to_owned()));
+                self.notice = Some((
+                    ClearTarget::SpellingCorrection.slot(),
+                    tr("common.restored").to_owned(),
+                ));
             }
             UndoSnapshot::RimePunctuation(rules) => {
                 self.write("general", "rime_punctuation", rules.as_str());
@@ -359,7 +369,10 @@ impl Settings {
                     *edit = bamboo_slip::TextEdit::multiline(&rules);
                 }
                 self.notify_server_reload();
-                self.notice = Some((ClearTarget::RimePunctuation.slot(), tr("common.restored").to_owned()));
+                self.notice = Some((
+                    ClearTarget::RimePunctuation.slot(),
+                    tr("common.restored").to_owned(),
+                ));
             }
             UndoSnapshot::RimeImported {
                 fuzzy_custom,
@@ -398,8 +411,16 @@ impl Settings {
                             toml_edit::Value::from(rime_punctuation.as_str()),
                         ),
                         ("general", "pair_custom", toml_edit::Value::Array(pair_arr)),
-                        ("general", "page_size", toml_edit::Value::from(page_size as i64)),
-                        ("general", "page_keys", toml_edit::Value::from(page_keys.as_str())),
+                        (
+                            "general",
+                            "page_size",
+                            toml_edit::Value::from(page_size as i64),
+                        ),
+                        (
+                            "general",
+                            "page_keys",
+                            toml_edit::Value::from(page_keys.as_str()),
+                        ),
                     ],
                 ) {
                     self.apply_loaded_config(config);
@@ -409,13 +430,18 @@ impl Settings {
                         *edit = bamboo_slip::TextEdit::multiline(&rime_punctuation);
                     }
                     self.notify_server_reload();
-                    self.notice =
-                        Some((ClearTarget::RimeImported.slot(), tr("common.restored").to_owned()));
+                    self.notice = Some((
+                        ClearTarget::RimeImported.slot(),
+                        tr("common.restored").to_owned(),
+                    ));
                 }
             }
             UndoSnapshot::CustomPhrases(phrases) => {
                 if self.write_phrases(&phrases).is_ok() {
-                    self.notice = Some((ClearTarget::CustomPhrases.slot(), tr("common.restored").to_owned()));
+                    self.notice = Some((
+                        ClearTarget::CustomPhrases.slot(),
+                        tr("common.restored").to_owned(),
+                    ));
                 }
             }
         }

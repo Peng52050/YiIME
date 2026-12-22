@@ -179,7 +179,10 @@ impl Settings {
                 let mut chars = text.chars();
                 let valid = match (chars.next(), chars.next()) {
                     (Some(c), None)
-                        if yiime_core::is_valid_aux_code_key(c, self.config.general.page_keys()) =>
+                        if yiime_core::is_valid_aux_code_key(
+                            c,
+                            self.config.general.page_keys(),
+                        ) =>
                     {
                         Some(c)
                     }
@@ -189,8 +192,10 @@ impl Settings {
                     let s = ch.to_string();
                     self.write("aux_code", "separator", s.as_str());
                     self.write("general", "aux_code_key", s.as_str());
-                    self.notice =
-                        Some(("aux_custom", tr_args("notice.aux_sep_saved", &[("key", &ch)])));
+                    self.notice = Some((
+                        "aux_custom",
+                        tr_args("notice.aux_sep_saved", &[("key", &ch)]),
+                    ));
                 } else {
                     self.notice = Some(("aux_custom", tr("notice.aux_sep_invalid").to_owned()));
                 }
@@ -286,7 +291,8 @@ impl Settings {
                         }
                     }
                     _ => {
-                        self.notice = Some(("super_tips", tr("notice.tips_key_invalid").to_owned()));
+                        self.notice =
+                            Some(("super_tips", tr("notice.tips_key_invalid").to_owned()));
                     }
                 }
             }
@@ -302,8 +308,7 @@ impl Settings {
                         "reverse_lookup",
                         tr("notice.rev_prefix_disabled").to_owned(),
                     ));
-                } else if !norm.chars().all(|c| c.is_ascii_graphic()) || norm.chars().count() > 2
-                {
+                } else if !norm.chars().all(|c| c.is_ascii_graphic()) || norm.chars().count() > 2 {
                     self.notice =
                         Some(("reverse_lookup", tr("notice.rev_prefix_invalid").to_owned()));
                 } else {

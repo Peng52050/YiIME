@@ -36,7 +36,9 @@ pub fn bundled_codes_dir() -> Option<PathBuf> {
 /// 随包的形码方案目录 `Resources/schemes/`；包里没有是 `None`。用户方案由
 /// [`yiime_platform::code_schemes`] 在用户数据目录里找。
 pub fn bundled_schemes_dir() -> Option<PathBuf> {
-    let dir = resources_dir().ok()?.join(yiime_platform::code_schemes::DIR);
+    let dir = resources_dir()
+        .ok()?
+        .join(yiime_platform::code_schemes::DIR);
     dir.is_dir().then_some(dir)
 }
 

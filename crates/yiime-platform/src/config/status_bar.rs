@@ -90,11 +90,7 @@ impl StatusBarConfig {
                 return custom;
             }
         }
-        if let Some(custom) = self
-            .badges
-            .get(lang_key)
-            .and_then(|v| Self::clamp_badge(v))
-        {
+        if let Some(custom) = self.badges.get(lang_key).and_then(|v| Self::clamp_badge(v)) {
             return custom;
         }
         if let Some(from_scheme) = scheme_toml_badge.and_then(Self::clamp_badge) {

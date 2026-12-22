@@ -306,7 +306,10 @@ fn shape_scheme_explicit_word_creates_and_persists_per_scheme_yaml() {
     assert_eq!(committed, "的一");
     assert_eq!(made.text, "的一");
     assert_eq!(made.code, "dkje");
-    assert!(!dir.yaml().exists(), "shape explicit words must not write pinyin YAML");
+    assert!(
+        !dir.yaml().exists(),
+        "shape explicit words must not write pinyin YAML"
+    );
     let yima_yaml = dir.0.join("user_words.yima.dict.yaml");
     assert!(
         std::fs::read_to_string(&yima_yaml)
@@ -389,7 +392,11 @@ fn shape_scheme_explicit_word_creates_and_persists_per_scheme_yaml() {
         .remove_exact_user_code_word(&target)
         .unwrap()
         .expect("deletion should succeed");
-    assert!(!std::fs::read_to_string(&yima_yaml).unwrap().contains("的一\t"));
+    assert!(
+        !std::fs::read_to_string(&yima_yaml)
+            .unwrap()
+            .contains("的一\t")
+    );
     assert!(restarted.restore_exact_user_code_word(&undo).unwrap());
     assert!(
         std::fs::read_to_string(&yima_yaml)

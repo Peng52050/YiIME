@@ -152,8 +152,7 @@ impl RenderData {
                         row.index = String::new();
                     }
                     // 超整行最大字宽时启用 70/30 头尾保留中间 `…` 省略，防止展开矩阵被超长整句撑爆
-                    let max_row_ems =
-                        (frame.columns as f32) * yiime_core::candidate::MAX_CELL_EMS;
+                    let max_row_ems = (frame.columns as f32) * yiime_core::candidate::MAX_CELL_EMS;
                     let (display, ellipsized) =
                         yiime_core::candidate::truncate_middle_70_30(&row.text, max_row_ems);
                     if ellipsized {

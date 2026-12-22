@@ -82,8 +82,14 @@ fn marker_is_a_single_glyph_underline_and_preserves_text_and_hit_geometry() {
                     }
                 }
             }
-            assert!(backdrop_pixels > 0, "{layout:?}: expected WX.2 pill backdrop");
-            assert!(ink_bounds.2 > ink_bounds.0 + 10, "{layout:?}: {ink_bounds:?}");
+            assert!(
+                backdrop_pixels > 0,
+                "{layout:?}: expected WX.2 pill backdrop"
+            );
+            assert!(
+                ink_bounds.2 > ink_bounds.0 + 10,
+                "{layout:?}: {ink_bounds:?}"
+            );
             let ink_height = ink_bounds.3 - ink_bounds.1 + 1;
             assert!((3..=5).contains(&ink_height), "{layout:?}: {ink_bounds:?}");
             assert!(bounds.0 <= ink_bounds.0 && bounds.2 >= ink_bounds.2);

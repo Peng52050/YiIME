@@ -108,7 +108,8 @@ impl FrequencyLearner {
             if let Some(dir) = path.parent() {
                 let yaml_path = yiime_core::user_words_yaml_path(dir, Some(&edit.key.0));
                 if yaml_path.is_file() {
-                    let _ = yiime_core::remove_user_code_word_yaml(&yaml_path, &edit.key.1, &edit.code);
+                    let _ =
+                        yiime_core::remove_user_code_word_yaml(&yaml_path, &edit.key.1, &edit.code);
                 }
             }
             self.code_words.remove_record(&edit.key);

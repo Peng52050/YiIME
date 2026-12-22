@@ -96,12 +96,7 @@ pub fn validate_stored_zip_package(bytes: &[u8]) -> Result<Vec<String>, &'static
     let mut pos = 0;
     let mut entries = Vec::new();
     while pos + 30 <= bytes.len() {
-        let sig = u32::from_le_bytes([
-            bytes[pos],
-            bytes[pos + 1],
-            bytes[pos + 2],
-            bytes[pos + 3],
-        ]);
+        let sig = u32::from_le_bytes([bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]]);
         if sig != 0x0403_4b50 {
             break;
         }
@@ -120,7 +115,9 @@ pub fn validate_stored_zip_package(bytes: &[u8]) -> Result<Vec<String>, &'static
         let header_end = pos + 30;
         let name_end = header_end + name_len;
         let data_start = name_end + extra_len;
-        let data_end = data_start.checked_add(comp_size).ok_or("zip size overflow")?;
+        let data_end = data_start
+            .checked_add(comp_size)
+            .ok_or("zip size overflow")?;
         if data_end > bytes.len() {
             return Err("truncated zip entry");
         }
@@ -157,12 +154,7 @@ pub fn extract_stored_zip_package(
     let mut written = Vec::with_capacity(entries.len());
     let mut pos = 0;
     while pos + 30 <= bytes.len() {
-        let sig = u32::from_le_bytes([
-            bytes[pos],
-            bytes[pos + 1],
-            bytes[pos + 2],
-            bytes[pos + 3],
-        ]);
+        let sig = u32::from_le_bytes([bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]]);
         if sig != 0x0403_4b50 {
             break;
         }

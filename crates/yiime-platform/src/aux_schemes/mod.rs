@@ -41,7 +41,8 @@ pub fn list_in(
             &schemes_dir,
             local_opt,
         );
-        for (id, content_dir) in crate::code_schemes::collect_candidate_dirs(&schemes_dir, local_opt)
+        for (id, content_dir) in
+            crate::code_schemes::collect_candidate_dirs(&schemes_dir, local_opt)
         {
             if let Some(entry) = read_named(&id, &content_dir, false) {
                 match entries.iter_mut().find(|bundled| bundled.id == entry.id) {

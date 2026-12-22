@@ -657,6 +657,9 @@ mod page_discard_tests {
         assert_eq!(aligned_inner_page_range(4096, 4096), Some((4096, 4096)));
         assert_eq!(aligned_inner_page_range(4097, 8190), None);
         assert_eq!(aligned_inner_page_range(4097, 8191), Some((8192, 4096)));
-        assert_eq!(aligned_inner_page_range(4096 + 128, 4096 * 3), Some((8192, 8192)));
+        assert_eq!(
+            aligned_inner_page_range(4096 + 128, 4096 * 3),
+            Some((8192, 8192))
+        );
     }
 }

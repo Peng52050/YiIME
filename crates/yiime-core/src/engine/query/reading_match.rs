@@ -115,7 +115,11 @@ pub fn keep_shuangpin_for_decoded(
         return true;
     }
     readings.iter().any(|decoded| {
-        let units: Vec<_> = decoded.units().iter().filter(|u| !u.is_separator()).collect();
+        let units: Vec<_> = decoded
+            .units()
+            .iter()
+            .filter(|u| !u.is_separator())
+            .collect();
         if units.is_empty() {
             return false;
         }

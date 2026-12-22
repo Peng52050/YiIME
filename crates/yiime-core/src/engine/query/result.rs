@@ -46,7 +46,8 @@ pub(crate) fn spelling_for(segmentations: &[Segmentation], candidate: Option<&Ca
             .iter()
             .zip(syllables)
             .map(|(typed, read)| {
-                match yiime_dictionary::canonical_syllable(read).strip_prefix(typed.pattern().text) {
+                match yiime_dictionary::canonical_syllable(read).strip_prefix(typed.pattern().text)
+                {
                     Some("") => 2,
                     Some(_) => 1,
                     None => 0,

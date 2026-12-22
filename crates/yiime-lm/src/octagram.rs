@@ -378,7 +378,8 @@ impl LanguageModel for OctagramModel {
                     let ctx = if e.len() + p.len() <= ctx_buf.len() {
                         ctx_buf[..e.len()].copy_from_slice(e.as_bytes());
                         ctx_buf[e.len()..e.len() + p.len()].copy_from_slice(p.as_bytes());
-                        let s = unsafe { std::str::from_utf8_unchecked(&ctx_buf[..e.len() + p.len()]) };
+                        let s =
+                            unsafe { std::str::from_utf8_unchecked(&ctx_buf[..e.len() + p.len()]) };
                         return self.score_rime_context(s, word);
                     } else {
                         let mut ctx = String::with_capacity(e.len() + p.len());
@@ -461,8 +462,13 @@ impl LanguageModel for CompositeLanguageModel {
         history: Option<u32>,
         word: Option<u32>,
     ) -> Option<f64> {
-        self.fallback
-            .log_prob_trigram_by_id(has_previous, at_sentence_second, previous, history, word)
+        self.fallback.log_prob_trigram_by_id(
+            has_previous,
+            at_sentence_second,
+            previous,
+            history,
+            word,
+        )
     }
 
     fn log_prob_trigram_composite(
@@ -810,7 +816,10 @@ mod tests {
             _ => None,
         })
         .unwrap();
-        assert!(strong < 0.0 && weak < strong, "strong={strong}, weak={weak}");
+        assert!(
+            strong < 0.0 && weak < strong,
+            "strong={strong}, weak={weak}"
+        );
         assert!(score_rime_context_with("甲", "乙", |_| None).is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }

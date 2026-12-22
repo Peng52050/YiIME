@@ -26,8 +26,8 @@ use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWi
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, GetKeyState, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT,
     KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, SendInput, VIRTUAL_KEY, VK_CAPITAL,
-    VK_CONTROL, VK_DELETE, VK_LCONTROL, VK_LEFT, VK_LSHIFT, VK_LWIN, VK_MENU, VK_RCONTROL, VK_RMENU,
-    VK_RSHIFT, VK_RWIN, VK_SHIFT,
+    VK_CONTROL, VK_DELETE, VK_LCONTROL, VK_LEFT, VK_LSHIFT, VK_LWIN, VK_MENU, VK_RCONTROL,
+    VK_RMENU, VK_RSHIFT, VK_RWIN, VK_SHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, DispatchMessageW, EVENT_OBJECT_FOCUS, EVENT_SYSTEM_FOREGROUND, GUITHREADINFO,
@@ -72,7 +72,8 @@ struct HookMutex(HANDLE);
 
 impl HookMutex {
     fn acquire() -> Option<Self> {
-        let Ok(handle) = (unsafe { CreateMutexW(None, false, w!("Local\\YiIMEServerHook")) }) else {
+        let Ok(handle) = (unsafe { CreateMutexW(None, false, w!("Local\\YiIMEServerHook")) })
+        else {
             return None;
         };
         if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {

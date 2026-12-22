@@ -194,7 +194,10 @@ fn short_badge(raw: &str) -> String {
     if trimmed.chars().all(|c| c.is_ascii()) {
         trimmed.chars().take(2).collect()
     } else {
-        trimmed.chars().next().map_or_else(|| "逸".to_owned(), |c| c.to_string())
+        trimmed
+            .chars()
+            .next()
+            .map_or_else(|| "逸".to_owned(), |c| c.to_string())
     }
 }
 
@@ -275,7 +278,13 @@ fn make_text_badge_icon(text: &str, light_taskbar: bool) -> Result<HICON> {
         let _ = DeleteObject(dib_ss.into());
         let stride = size.div_ceil(16) * 2;
         let zero_mask = vec![0u8; stride * size];
-        let mono = CreateBitmap(size as i32, size as i32, 1, 1, Some(zero_mask.as_ptr().cast()));
+        let mono = CreateBitmap(
+            size as i32,
+            size as i32,
+            1,
+            1,
+            Some(zero_mask.as_ptr().cast()),
+        );
         let info = ICONINFO {
             fIcon: true.into(),
             xHotspot: 0,
@@ -305,12 +314,7 @@ fn make_bmi(side: i32) -> BITMAPINFO {
     }
 }
 
-unsafe extern "system" fn wndproc(
-    hwnd: HWND,
-    msg: u32,
-    wparam: WPARAM,
-    lparam: LPARAM,
-) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     let inner = TRAYS.with(|map| map.borrow().get(&(hwnd.0 as isize)).cloned());
     if let Some(inner) = inner {
         if inner.taskbar_created != 0 && msg == inner.taskbar_created && inner.visible.get() {

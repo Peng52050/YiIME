@@ -593,7 +593,9 @@ impl Shortcut {
             | Self::ToggleTraditional => {
                 let key = match &press.key {
                     KeyCode::Space => Some(' '),
-                    KeyCode::Character(text) => single(text).filter(|key| KeyCombo::is_supported_key(*key)),
+                    KeyCode::Character(text) => {
+                        single(text).filter(|key| KeyCombo::is_supported_key(*key))
+                    }
                     _ => None,
                 }
                 .ok_or(tr("shortcut.need_combo"))?;
@@ -603,8 +605,7 @@ impl Shortcut {
                 if matches!(
                     self,
                     Self::SwitchScheme | Self::ToggleStatusBar | Self::ToggleDingMode
-                )
-                    && !(modifiers.control || modifiers.option || modifiers.command)
+                ) && !(modifiers.control || modifiers.option || modifiers.command)
                 {
                     return Err(tr("shortcut.need_command_modifier").to_owned());
                 }
@@ -1093,7 +1094,15 @@ mod tests {
                 .is_err()
         );
         // SwitchScheme and ToggleDingMode reject Shift-only bindings (require Ctrl/Alt/Win)
-        assert!(Shortcut::SwitchScheme.accept(&press("h", shift), &config).is_err());
-        assert!(Shortcut::ToggleDingMode.accept(&press("d", shift), &config).is_err());
+        assert!(
+            Shortcut::SwitchScheme
+                .accept(&press("h", shift), &config)
+                .is_err()
+        );
+        assert!(
+            Shortcut::ToggleDingMode
+                .accept(&press("d", shift), &config)
+                .is_err()
+        );
     }
 }

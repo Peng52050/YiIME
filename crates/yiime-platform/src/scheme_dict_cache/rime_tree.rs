@@ -185,7 +185,8 @@ fn resolve_rime_table_file(base_dir: &Path, table_ref: &str) -> Option<(String, 
         }
     }
     let fallback_rel = candidates.into_iter().next()?;
-    let fallback_abs = safe_rel_path(base_dir, &fallback_rel).unwrap_or_else(|| base_dir.join(&fallback_rel));
+    let fallback_abs =
+        safe_rel_path(base_dir, &fallback_rel).unwrap_or_else(|| base_dir.join(&fallback_rel));
     Some((fallback_rel, fallback_abs))
 }
 
@@ -232,9 +233,7 @@ fn find_root_schema_and_dict(scheme_dir: &Path) -> (Option<PathBuf>, Option<Path
             if in_translator && indent <= trans_indent {
                 in_translator = false;
             }
-            if in_translator
-                && let Some(val) = trimmed.strip_prefix("dictionary:")
-            {
+            if in_translator && let Some(val) = trimmed.strip_prefix("dictionary:") {
                 let dict_name = val
                     .split('#')
                     .next()
@@ -260,7 +259,9 @@ fn parse_import_tables_recursive(
     out: &mut Vec<RimeImportItem>,
     seen_rel: &mut HashSet<String>,
 ) {
-    let canonical = dict_path.canonicalize().unwrap_or_else(|_| dict_path.to_path_buf());
+    let canonical = dict_path
+        .canonicalize()
+        .unwrap_or_else(|_| dict_path.to_path_buf());
     if !visited.insert(canonical) {
         return;
     }
@@ -302,12 +303,18 @@ fn parse_import_tables_recursive(
             (true, rest)
         } else if let Some(commented) = trimmed.strip_prefix('#') {
             let c_trim = commented.trim_start();
-            if let Some(rest) = c_trim.strip_prefix("- ").or_else(|| c_trim.strip_prefix('-')) {
+            if let Some(rest) = c_trim
+                .strip_prefix("- ")
+                .or_else(|| c_trim.strip_prefix('-'))
+            {
                 (false, rest)
             } else {
                 // 纯注释行：记作当前子分组标题（跳过纯分隔线或 URL）
                 let grp = c_trim.trim();
-                if !grp.is_empty() && !grp.starts_with("http") && !grp.chars().all(|c| c == '-' || c == '=') {
+                if !grp.is_empty()
+                    && !grp.starts_with("http")
+                    && !grp.chars().all(|c| c == '-' || c == '=')
+                {
                     current_group = grp.to_owned();
                 }
                 continue;
@@ -336,7 +343,12 @@ fn parse_import_tables_recursive(
                     resolved_path: resolved_path.clone(),
                 });
             }
-            if exists && resolved_path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("yaml")) {
+            if exists
+                && resolved_path
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .is_some_and(|e| e.eq_ignore_ascii_case("yaml"))
+            {
                 sub_dicts_to_recurse.push(resolved_path);
             }
         }
@@ -367,7 +379,13 @@ pub fn discover_scheme_dict_plan_with_override(
     let mut visited = HashSet::new();
     let mut seen_rel = HashSet::new();
     if let Some(ref root_dict) = root_dict_file {
-        parse_import_tables_recursive(scheme_dir, root_dict, &mut visited, &mut items, &mut seen_rel);
+        parse_import_tables_recursive(
+            scheme_dir,
+            root_dict,
+            &mut visited,
+            &mut items,
+            &mut seen_rel,
+        );
     }
 
     // 优先读取本地 `override_toml_dir/scheme.toml`（针对外部只读目录），其次读 `<scheme_dir>/scheme.toml`
@@ -409,7 +427,8 @@ pub fn discover_scheme_dict_plan_with_override(
             // 允许用户在 scheme.toml 中添加未写在 import_tables 的自备子表
             for extra in explicit_dicts {
                 let norm = extra.trim().replace('\\', "/");
-                if !norm.is_empty() && !items.iter().any(|it| it.rel_path == norm)
+                if !norm.is_empty()
+                    && !items.iter().any(|it| it.rel_path == norm)
                     && let Some(abs) = safe_rel_path(scheme_dir, &norm)
                 {
                     items.push(RimeImportItem {
@@ -472,11 +491,9 @@ pub fn save_scheme_dict_selection_in(
     let path = toml_dir.join("scheme.toml");
     let existing = match fs::read_to_string(&path) {
         Ok(text) => text,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {
-            YONG_SCHEME_TOML_TEMPLATE
-                .replace("{id}", scheme_id)
-                .replace("{name}", scheme_id)
-        }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => YONG_SCHEME_TOML_TEMPLATE
+            .replace("{id}", scheme_id)
+            .replace("{name}", scheme_id),
         Err(e) => return Err(e),
     };
     let mut doc = existing
@@ -542,9 +559,10 @@ fn stat_stamp(scheme_dir: &Path, p: &Path) -> Option<DeploySourceStamp> {
         .ok()
         .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
         .map_or(0, |d| d.as_nanos());
-    let rel = p
-        .strip_prefix(scheme_dir)
-        .map_or_else(|_| p.to_string_lossy().into_owned(), |r| r.to_string_lossy().replace('\\', "/"));
+    let rel = p.strip_prefix(scheme_dir).map_or_else(
+        |_| p.to_string_lossy().into_owned(),
+        |r| r.to_string_lossy().replace('\\', "/"),
+    );
     Some(DeploySourceStamp {
         rel_path: rel,
         modified_nanos,
@@ -795,7 +813,11 @@ pub fn scheme_bundle_needs_deploy_in(
     }
     // 检查当前方案 config 中新增的启用表是否不在 manifest 中
     let plan = discover_scheme_dict_plan_with_override(scheme_dir, override_toml_dir);
-    let old_set: HashSet<&str> = manifest.sources.iter().map(|s| s.rel_path.as_str()).collect();
+    let old_set: HashSet<&str> = manifest
+        .sources
+        .iter()
+        .map(|s| s.rel_path.as_str())
+        .collect();
     for item in plan.items {
         if item.enabled && item.exists {
             let norm = item.rel_path.replace('\\', "/");

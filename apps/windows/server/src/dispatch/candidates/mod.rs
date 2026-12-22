@@ -33,9 +33,10 @@ impl Router {
             if self.last_shown.take().is_some() {
                 self.candidates.hide();
             }
-        } else if let Some(rect) = self.last_rect.or_else(|| {
-            word_notice_only.then(cursor_fallback_rect).flatten()
-        }) {
+        } else if let Some(rect) = self
+            .last_rect
+            .or_else(|| word_notice_only.then(cursor_fallback_rect).flatten())
+        {
             let mode = self.input_mode();
             let key_hint = frame
                 .windows_candidate_chrome()

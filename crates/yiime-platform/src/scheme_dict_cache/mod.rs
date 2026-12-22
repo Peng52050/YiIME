@@ -71,9 +71,13 @@ impl Source {
     fn managed_in(&self, build_dir: Option<&Path>) -> ManagedCache {
         let name = display_name(&self.scheme_dir, &self.scheme_name, "scheme");
         match build_dir {
-            Some(build) => {
-                ManagedCache::with_build_dir(build.to_path_buf(), &self.scheme_dir, &self.source, "dict", &name)
-            }
+            Some(build) => ManagedCache::with_build_dir(
+                build.to_path_buf(),
+                &self.scheme_dir,
+                &self.source,
+                "dict",
+                &name,
+            ),
             None => ManagedCache::new(&self.scheme_dir, &self.source, "dict", &name),
         }
     }
@@ -169,9 +173,11 @@ impl Source {
         content_fingerprint(&self.source)
             .map_err(DictionaryError::from)
             .and_then(|content| {
-                if let Some((path, dict)) = self.managed_in(build_dir).load_current(content, |path| {
-                    open_nonempty(path).map(|dict| (path.to_owned(), dict))
-                }) {
+                if let Some((path, dict)) =
+                    self.managed_in(build_dir).load_current(content, |path| {
+                        open_nonempty(path).map(|dict| (path.to_owned(), dict))
+                    })
+                {
                     self.cleanup_legacy_in(build_dir, content, &path);
                     Ok(dict)
                 } else {
@@ -185,7 +191,8 @@ impl Source {
         if self.is_precompiled() {
             return Ok(());
         }
-        self.build_in(None, content_fingerprint(&self.source)?).map(drop)
+        self.build_in(None, content_fingerprint(&self.source)?)
+            .map(drop)
     }
 
     /// 在指定的 `build_dir`（如本地 `user/schemes/<id>/build`）中重建缓存，避免写入外部方案目录。

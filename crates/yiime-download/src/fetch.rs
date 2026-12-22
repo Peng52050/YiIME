@@ -326,7 +326,13 @@ async fn download(
     let mut archive = BufWriter::with_capacity(IO_BUF_BYTES, archive_file);
     let mut whole = Sha256::new();
     for (cached_part, expected_bytes) in cached_parts {
-        append_part_to_archive(&cached_part, expected_bytes, &mut archive, &mut whole, &mut buf)?;
+        append_part_to_archive(
+            &cached_part,
+            expected_bytes,
+            &mut archive,
+            &mut whole,
+            &mut buf,
+        )?;
         let _ = std::fs::remove_file(&cached_part);
     }
     archive
@@ -404,8 +410,8 @@ async fn download_direct_file(
                     response = send_part_request(client, url, 0).await?;
                 }
                 let mut response = response.error_for_status().map_err(describe)?;
-                let resuming = resume_from > 0
-                    && response.status() == reqwest::StatusCode::PARTIAL_CONTENT;
+                let resuming =
+                    resume_from > 0 && response.status() == reqwest::StatusCode::PARTIAL_CONTENT;
                 let total = if resuming {
                     response
                         .headers()
@@ -449,7 +455,11 @@ async fn download_direct_file(
                 } else {
                     let out = File::create(&partial_path)
                         .map_err(|error| DownloadError::CantWrite(error.to_string()))?;
-                    (BufWriter::with_capacity(IO_BUF_BYTES, out), Sha256::new(), 0)
+                    (
+                        BufWriter::with_capacity(IO_BUF_BYTES, out),
+                        Sha256::new(),
+                        0,
+                    )
                 };
                 let mut reported = Instant::now();
                 shared.set(Stage::Downloading {

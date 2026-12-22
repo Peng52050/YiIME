@@ -352,7 +352,8 @@ mod tests {
             pick_char: Some("ctrl+u".parse().unwrap()),
             ..InputSettings::default()
         };
-        let mask = bit('j') | bit('k') | bit('l') | bit('p') | bit('g') | bit('t') | bit('u') | bit('w');
+        let mask =
+            bit('j') | bit('k') | bit('l') | bit('p') | bit('g') | bit('t') | bit('u') | bit('w');
         let plan = desired_composing_keys(true, &input, mask, &[]);
         assert_eq!(plan.syllable_jump_mask, bit('w'));
     }

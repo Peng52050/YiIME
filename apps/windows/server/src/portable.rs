@@ -30,8 +30,7 @@ mod imp {
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     const CLSID_KEY: &str = r"CLSID\{4FDCA82D-E923-49BF-9E75-BB906B93B8BB}";
     const CLSID_INPROC_KEY: &str = r"CLSID\{4FDCA82D-E923-49BF-9E75-BB906B93B8BB}\InprocServer32";
-    const CTF_TIP_KEY: &str =
-        r"SOFTWARE\Microsoft\CTF\TIP\{4FDCA82D-E923-49BF-9E75-BB906B93B8BB}";
+    const CTF_TIP_KEY: &str = r"SOFTWARE\Microsoft\CTF\TIP\{4FDCA82D-E923-49BF-9E75-BB906B93B8BB}";
     const TSF_DLL_NAME: &str = "yiime_tsf.dll";
 
     struct RegistryOperation(HANDLE);
@@ -39,7 +38,8 @@ mod imp {
     impl RegistryOperation {
         fn try_begin() -> Option<Self> {
             let handle =
-                unsafe { CreateMutexW(None, false, w!("Global\\YiIMEPortableTsfRegistry")) }.ok()?;
+                unsafe { CreateMutexW(None, false, w!("Global\\YiIMEPortableTsfRegistry")) }
+                    .ok()?;
             let wait = unsafe { WaitForSingleObject(handle, 0) };
             if wait == WAIT_OBJECT_0 || wait == WAIT_ABANDONED {
                 Some(Self(handle))
@@ -88,7 +88,9 @@ mod imp {
             let ok = ensure_registered_with_uac();
             if !silent {
                 if ok {
-                    msg_info("YiIME 便携版已注册启用。\n请按 Win + Space 切换到「YiIME」即可使用。");
+                    msg_info(
+                        "YiIME 便携版已注册启用。\n请按 Win + Space 切换到「YiIME」即可使用。",
+                    );
                 } else {
                     msg_err("YiIME 便携版注册未完成（需要管理员权限）。");
                 }
@@ -141,7 +143,9 @@ mod imp {
             }
             if ans == IDYES {
                 if ensure_registered_with_uac() {
-                    msg_info("YiIME 便携版已注册启用。\n请按 Win + Space 切换到「YiIME」即可使用。");
+                    msg_info(
+                        "YiIME 便携版已注册启用。\n请按 Win + Space 切换到「YiIME」即可使用。",
+                    );
                 } else {
                     msg_err(
                         "未能完成管理员注册，请右键以管理员身份运行或在「设置 → 高级」中重试。",
@@ -269,8 +273,12 @@ mod imp {
                     .status()
                 {
                     Ok(status) if status.success() => {}
-                    Ok(status) => tracing::warn!(?status, dir = %icon_dir.display(), "状态栏图标目录 ACL 授权失败"),
-                    Err(error) => tracing::warn!(%error, dir = %icon_dir.display(), "执行 icacls 失败"),
+                    Ok(status) => {
+                        tracing::warn!(?status, dir = %icon_dir.display(), "状态栏图标目录 ACL 授权失败")
+                    }
+                    Err(error) => {
+                        tracing::warn!(%error, dir = %icon_dir.display(), "执行 icacls 失败")
+                    }
                 }
             }
         }
@@ -292,8 +300,12 @@ mod imp {
                     .status()
                 {
                     Ok(status) if status.success() => {}
-                    Ok(status) => tracing::warn!(?status, path = %resource.display(), "TSF 目录/DLL ACL 授权失败"),
-                    Err(error) => tracing::warn!(%error, path = %resource.display(), "执行 icacls 失败"),
+                    Ok(status) => {
+                        tracing::warn!(?status, path = %resource.display(), "TSF 目录/DLL ACL 授权失败")
+                    }
+                    Err(error) => {
+                        tracing::warn!(%error, path = %resource.display(), "执行 icacls 失败")
+                    }
                 }
             }
         }

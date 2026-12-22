@@ -14,7 +14,13 @@ use crate::scheme_dict_cache::rime_tree::{
 use crate::{Config, UserDirs};
 
 const SOURCE_SYMBOL_NAMES: &[&str] = &["symbols.yaml", "symbols.yml", "symbols.txt"];
-const SOURCE_TIPS_NAMES: &[&str] = &["tips_show.txt", "tips.txt", "tips.yaml", "tips.yml", "tips.tsv"];
+const SOURCE_TIPS_NAMES: &[&str] = &[
+    "tips_show.txt",
+    "tips.txt",
+    "tips.yaml",
+    "tips.yml",
+    "tips.tsv",
+];
 
 #[derive(Debug, Clone, Default)]
 pub struct DeployCheckReport {
@@ -214,10 +220,7 @@ mod tests {
 
     #[test]
     fn detects_dirty_rime_and_symbols_and_clears_after_deploy_all() {
-        let root = std::env::temp_dir().join(format!(
-            "yima-deploy-check-{}",
-            std::process::id()
-        ));
+        let root = std::env::temp_dir().join(format!("yima-deploy-check-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         let user = UserDirs::at(root.clone());
         user.prepare();
@@ -230,32 +233,40 @@ mod tests {
         .unwrap();
         let public = user.root().join("schemes").join("public");
         fs::create_dir_all(&public).unwrap();
-        fs::write(
-            public.join("symbols.txt"),
-            "/xh\t★\n",
-        )
-        .unwrap();
+        fs::write(public.join("symbols.txt"), "/xh\t★\n").unwrap();
 
         let before = check_dirty(&user);
         assert!(before.is_dirty());
-        assert!(before.dirty_items.iter().any(|s| s.contains("demo/rime-bundle")));
-        assert!(before.dirty_items.iter().any(|s| s.contains("public/symbols")));
+        assert!(
+            before
+                .dirty_items
+                .iter()
+                .any(|s| s.contains("demo/rime-bundle"))
+        );
+        assert!(
+            before
+                .dirty_items
+                .iter()
+                .any(|s| s.contains("public/symbols"))
+        );
 
         let summary = deploy_all(&user, &Config::default()).unwrap();
         assert_eq!(summary.compiled_schemes, 1);
         assert_eq!(summary.compiled_symbols, 1);
 
         let after = check_dirty(&user);
-        assert!(!after.is_dirty(), "remaining dirty items: {:?}", after.dirty_items);
+        assert!(
+            !after.is_dirty(),
+            "remaining dirty items: {:?}",
+            after.dirty_items
+        );
         let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
     fn external_chinese_schemes_build_strictly_in_local_user_dir() {
-        let root = std::env::temp_dir().join(format!(
-            "yima-ext-scheme-isolation-{}",
-            std::process::id()
-        ));
+        let root =
+            std::env::temp_dir().join(format!("yima-ext-scheme-isolation-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         let user_root = root.join("user");
         let ext_root = root.join("external_schemes");
@@ -300,7 +311,11 @@ mod tests {
         assert_eq!(aux[0].label, "雾凇拼音");
 
         let codes = crate::code_schemes::list_in(Some(&user_root), Some(&ext_root), None);
-        assert!(codes.iter().any(|c| c.id == "纯中文形码" && c.label == "纯中文形码"));
+        assert!(
+            codes
+                .iter()
+                .any(|c| c.id == "纯中文形码" && c.label == "纯中文形码")
+        );
 
         let dirty_before = check_dirty_for(&user, &cfg);
         assert!(dirty_before.is_dirty());

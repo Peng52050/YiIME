@@ -110,7 +110,10 @@ pub fn build_flow_spans(layout: &CandidateLayout, columns: usize) -> Vec<GridSpa
         let Some(candidate) = cell.candidate() else {
             continue;
         };
-        let ann = candidate.aux_code.as_deref().or(candidate.reading.as_deref());
+        let ann = candidate
+            .aux_code
+            .as_deref()
+            .or(candidate.reading.as_deref());
         let mut ems = estimate_ems(&candidate.text, ann);
         if matches!(cell, super::Cell::Cloud(_)) {
             ems += CLOUD_EMS;

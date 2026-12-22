@@ -113,13 +113,22 @@ pub fn model(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
             ..Style::default()
         },
         Visual::Group,
-        &[refresh, yiime_repo, zhiyi_models, zhiyi_modelscope, zhiyi_repo, network],
+        &[
+            refresh,
+            yiime_repo,
+            zhiyi_models,
+            zhiyi_modelscope,
+            zhiyi_repo,
+            network,
+        ],
     )?;
     if !text.is_empty() {
         out.push(note);
     }
     out.push(buttons);
-    out.extend(crate::view::pages::dictionaries::dual_source_diff_bar(ui, page)?);
+    out.extend(crate::view::pages::dictionaries::dual_source_diff_bar(
+        ui, page,
+    )?);
     out.push(offline_import_card(ui, page)?);
 
     for entry in index
@@ -294,7 +303,11 @@ fn model_controls(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
             ui,
             theme,
             "model-pause-delay",
-            Message::set("model", "pause_delay_ms", pause_ms.saturating_sub(20).max(60) as i64),
+            Message::set(
+                "model",
+                "pause_delay_ms",
+                pause_ms.saturating_sub(20).max(60) as i64,
+            ),
             Message::set("model", "pause_delay_ms", (pause_ms + 20).min(1000) as i64),
         )?;
     let pause_row = SettingRow::new(tr("model.pause_delay"))
@@ -314,7 +327,11 @@ fn model_controls(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
             ui,
             theme,
             "model-max-context",
-            Message::set("model", "max_context_chars", max_ctx.saturating_sub(16) as i64),
+            Message::set(
+                "model",
+                "max_context_chars",
+                max_ctx.saturating_sub(16) as i64,
+            ),
             Message::set("model", "max_context_chars", (max_ctx + 16).min(128) as i64),
         )?;
     let ctx_row = SettingRow::new(tr("model.max_context"))
@@ -334,8 +351,16 @@ fn model_controls(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
             ui,
             theme,
             "model-confidence-gate",
-            Message::set("model", "confidence_gate", (gate_steps - 1).max(0) as f64 / 2.0),
-            Message::set("model", "confidence_gate", (gate_steps + 1).min(20) as f64 / 2.0),
+            Message::set(
+                "model",
+                "confidence_gate",
+                (gate_steps - 1).max(0) as f64 / 2.0,
+            ),
+            Message::set(
+                "model",
+                "confidence_gate",
+                (gate_steps + 1).min(20) as f64 / 2.0,
+            ),
         )?;
     let gate_row = SettingRow::new(tr("model.confidence_gate"))
         .info(tr("model.confidence_gate_info"))
@@ -402,8 +427,16 @@ fn model_controls(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
             ui,
             theme,
             "model-next-marks",
-            Message::set("model", "next_marks_per_page", marks.saturating_sub(1) as i64),
-            Message::set("model", "next_marks_per_page", (marks + 1).min(MAX_NEXT_MARKS_PER_PAGE) as i64),
+            Message::set(
+                "model",
+                "next_marks_per_page",
+                marks.saturating_sub(1) as i64,
+            ),
+            Message::set(
+                "model",
+                "next_marks_per_page",
+                (marks + 1).min(MAX_NEXT_MARKS_PER_PAGE) as i64,
+            ),
         )?;
     let marks_row = SettingRow::new(tr("model.next_marks"))
         .info(tr("model.next_marks_info"))
@@ -421,7 +454,13 @@ fn model_controls(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
         "model-idle-unload",
         (&idle_labels, idle_idx),
         false,
-        |index| Message::set("model", "idle_unload_minutes", IDLE_UNLOAD_OPTIONS[index].0 as i64),
+        |index| {
+            Message::set(
+                "model",
+                "idle_unload_minutes",
+                IDLE_UNLOAD_OPTIONS[index].0 as i64,
+            )
+        },
     )?;
     let idle_row = SettingRow::new("空闲自动休眠释放内存")
         .info("超时无击键后释放大型神经模型并保留静态章句/词频热态，恢复打字时后台异步无感热唤醒（微擎 4M 常驻免休眠）。")
@@ -640,10 +679,18 @@ fn ollama_section(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
         Visual::Group,
         &[toggled, refresh, probe],
     )?;
-    let ollama_pick_dir_btn =
-        Button::new(tr("model.ollama_pick_dir")).build(ui, theme, "pick-ollama-dir", Message::PickOllamaDir)?;
-    let ollama_clear_dir_btn =
-        Button::new(tr("common.clear")).build(ui, theme, "clear-ollama-dir", Message::ClearOllamaDir)?;
+    let ollama_pick_dir_btn = Button::new(tr("model.ollama_pick_dir")).build(
+        ui,
+        theme,
+        "pick-ollama-dir",
+        Message::PickOllamaDir,
+    )?;
+    let ollama_clear_dir_btn = Button::new(tr("common.clear")).build(
+        ui,
+        theme,
+        "clear-ollama-dir",
+        Message::ClearOllamaDir,
+    )?;
     let ollama_dir_controls = ui.scene().node(
         Style {
             flex_direction: FlexDirection::Row,
@@ -696,7 +743,10 @@ fn ollama_section(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
             "ollama",
         )?,
         SettingRow::new(tr("model.ollama_dir"))
-            .info(&tr_args("model.ollama_dir_info", &[("dir", &ollama_dir_text)]))
+            .info(&tr_args(
+                "model.ollama_dir_info",
+                &[("dir", &ollama_dir_text)],
+            ))
             .control(ollama_dir_controls)
             .build(ui, theme)?,
         SettingRow::new(tr("model.ollama_download"))

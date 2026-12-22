@@ -61,7 +61,8 @@ fn default_light() -> String {
 
 impl ZhiyiSkinManifest {
     pub fn parse_json(bytes: &[u8]) -> Result<Self, String> {
-        let manifest: Self = serde_json::from_slice(bytes).map_err(|e| format!("skin.json 解析失败：{e}"))?;
+        let manifest: Self =
+            serde_json::from_slice(bytes).map_err(|e| format!("skin.json 解析失败：{e}"))?;
         if let Some(bg) = manifest.background.as_deref()
             && !is_safe_skin_rel_path(bg)
         {
@@ -135,11 +136,7 @@ pub fn resolve_follow_system_skin<'a>(
         };
     }
     let chosen = if system_dark { skin_dark } else { skin_light }.trim();
-    if chosen.is_empty() {
-        "zhiyi"
-    } else {
-        chosen
-    }
+    if chosen.is_empty() { "zhiyi" } else { chosen }
 }
 
 /// 校验皮肤 zip 内相对路径（严防 Zip-Slip / 绝对路径 / Windows 盘符）。
@@ -311,12 +308,20 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("yima-zhiyi-skin-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join(SKIN_JSON_FILE), br#"{"name":"Zhiyi Demo","base":"dark"}"#).unwrap();
+        std::fs::write(
+            dir.join(SKIN_JSON_FILE),
+            br#"{"name":"Zhiyi Demo","base":"dark"}"#,
+        )
+        .unwrap();
         let theme = super::super::Theme::from_skin_zhiyi_dir(&dir, "zhiyi-demo", true).unwrap();
         assert_eq!(theme.id(), "zhiyi-demo");
         assert_eq!(theme.name(), "Zhiyi Demo");
         assert_eq!(theme.locked_dark(), Some(true));
-        std::fs::write(dir.join(SKIN_JSON_FILE), br#"{"name":"Bad","background":"../secret.png"}"#).unwrap();
+        std::fs::write(
+            dir.join(SKIN_JSON_FILE),
+            br#"{"name":"Bad","background":"../secret.png"}"#,
+        )
+        .unwrap();
         assert!(super::super::Theme::from_skin_zhiyi_dir(&dir, "zhiyi-demo", false).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -121,10 +121,9 @@ impl Router {
             .ok()
             .flatten()
         });
-        let tips_stamp = dirs
-            .user
-            .as_ref()
-            .map_or(0, |u| yiime_core::TipsTable::dir_stamp(&u.root().join("schemes")));
+        let tips_stamp = dirs.user.as_ref().map_or(0, |u| {
+            yiime_core::TipsTable::dir_stamp(&u.root().join("schemes"))
+        });
         if let Some(user) = &dirs.user {
             let report = yiime_platform::deploy::check_dirty_for(user, config);
             if report.is_dirty() {
@@ -198,7 +197,8 @@ impl Router {
                     .spawn(move || {
                         let outcome =
                             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                                let Some(password) = yiime_platform::load_webdav_password(&user_dir)
+                                let Some(password) =
+                                    yiime_platform::load_webdav_password(&user_dir)
                                 else {
                                     return Ok("WebDAV 定时同步跳过：未保存密码凭据".to_owned());
                                 };
@@ -263,10 +263,12 @@ impl Router {
                                     &scope,
                                 ),
                             );
-                            self.engine.reload_semicolon_phrases_dir(&schemes_dir, &scope);
-                        } else {
                             self.engine
-                                .apply_prepared_symbol_guide(yiime_core::PreparedSymbolGuide::builtin());
+                                .reload_semicolon_phrases_dir(&schemes_dir, &scope);
+                        } else {
+                            self.engine.apply_prepared_symbol_guide(
+                                yiime_core::PreparedSymbolGuide::builtin(),
+                            );
                         }
                     }
                     reload.shortcode_scope = scope;
@@ -335,7 +337,8 @@ impl Router {
             let schemes_dir = user.root().join("schemes");
             let scope = effective_config.shortcode_scope();
             effective_config.apply_shortcodes(&mut self.engine, &user.custom());
-            self.engine.reload_semicolon_phrases_dir(&schemes_dir, &scope);
+            self.engine
+                .reload_semicolon_phrases_dir(&schemes_dir, &scope);
             self.engine.apply_prepared_symbol_guide(
                 yiime_core::PreparedSymbolGuide::load_for_scheme(&schemes_dir, &scope),
             );
@@ -398,8 +401,10 @@ impl Router {
         self.reload_schemes(config);
         self.engine.set_traditional(config.general.traditional());
         self.engine.set_learning(config.general.learning);
-        self.engine.set_auto_frequency(config.general.auto_frequency);
-        self.engine.set_sentence_input(config.general.sentence_input);
+        self.engine
+            .set_auto_frequency(config.general.auto_frequency);
+        self.engine
+            .set_sentence_input(config.general.sentence_input);
         self.engine
             .set_auto_phrase(config.auto_phrase.enabled, config.auto_phrase.max_chars);
         self.engine.set_mode_keys(config.shortcut.mode);
@@ -580,9 +585,12 @@ impl Router {
             reload.applied_octagram_dir = next_octagram_dir.to_owned();
             let user_models = reload.dirs.user.as_ref().map(|u| u.models());
             let lm_files = assembly::LanguageModelFiles::find(&reload.root.join("data/generated"))
-                .or_else(|| user_models.as_deref().and_then(assembly::LanguageModelFiles::find));
-            let oct_dir =
-                assembly::resolve_octagram_dir(next_octagram_dir, user_models.as_deref());
+                .or_else(|| {
+                    user_models
+                        .as_deref()
+                        .and_then(assembly::LanguageModelFiles::find)
+                });
+            let oct_dir = assembly::resolve_octagram_dir(next_octagram_dir, user_models.as_deref());
             assembly::install_language_models(
                 &mut self.engine,
                 lm_files.as_ref(),

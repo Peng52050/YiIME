@@ -126,15 +126,15 @@ impl Painter {
                         &settings.theme,
                         false,
                     )
-                        .with_text_sizes(TextSizes {
-                            candidate: candidate.get(),
-                            annotation: annotation.get(),
-                        })
-                        .with_candidate_weight(settings.candidate_weight)
-                        .with_user_font(!settings.font.is_empty())
-                        .with_animations(settings.animations)
-                        .with_compact(settings.compact_panel)
-                        .with_corner_radius(settings.corner_radius.map(f32::from));
+                    .with_text_sizes(TextSizes {
+                        candidate: candidate.get(),
+                        annotation: annotation.get(),
+                    })
+                    .with_candidate_weight(settings.candidate_weight)
+                    .with_user_font(!settings.font.is_empty())
+                    .with_animations(settings.animations)
+                    .with_compact(settings.compact_panel)
+                    .with_corner_radius(settings.corner_radius.map(f32::from));
                     painter.reverse_above = settings.reverse_above;
                     painter.glass_backdrop = settings.glass_backdrop;
                     painter.glass_opacity = settings.glass_opacity;

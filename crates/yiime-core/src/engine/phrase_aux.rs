@@ -185,7 +185,9 @@ impl Engine {
             };
             seen_chars.push(ch);
             let learned = u64::from(self.learner.choice_weight(target_syl, hit.text));
-            let score = learned.saturating_mul(1_000_000).saturating_add(u64::from(hit.frequency));
+            let score = learned
+                .saturating_mul(1_000_000)
+                .saturating_add(u64::from(hit.frequency));
             char_hits.push((converted_ch, matched_aux.into_owned(), score));
         }
         char_hits.sort_by(|a, b| b.2.cmp(&a.2));
@@ -195,10 +197,7 @@ impl Engine {
             replaced[focus.index] = ch;
             let text: String = replaced.into_iter().collect();
             if existing.iter().any(|c| c.text == text)
-                || self
-                    .blocked
-                    .iter()
-                    .any(|word| text.contains(word.as_str()))
+                || self.blocked.iter().any(|word| text.contains(word.as_str()))
             {
                 continue;
             }
@@ -326,7 +325,9 @@ mod tests {
         let after = texts(&engine);
         assert!(
             after.contains(&"权力".to_owned())
-                || after.iter().any(|w| w.starts_with('利') || w.ends_with('力'))
+                || after
+                    .iter()
+                    .any(|w| w.starts_with('利') || w.ends_with('力'))
         );
         engine.clear_aux();
         assert!(texts(&engine).contains(&"权利".to_owned()));
@@ -383,7 +384,9 @@ mod tests {
         )]);
         engine.set_aux_enabled(true);
         engine.set_phrase_aux_enabled(true);
-        engine.set_delimiter_single_char_first(crate::engine::DelimiterSingleCharMode::AuxAndTrailing);
+        engine.set_delimiter_single_char_first(
+            crate::engine::DelimiterSingleCharMode::AuxAndTrailing,
+        );
         "womendouhao".chars().for_each(|k| engine.push(k));
         let base = pick(&engine, "我们都好");
 

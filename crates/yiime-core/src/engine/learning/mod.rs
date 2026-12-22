@@ -354,16 +354,16 @@ impl Engine {
         }
         if !forgotten.is_nothing() {
             if let Some(path) = &self.user_words_yaml {
-                let res = if candidate.kind == CandidateKind::Code && !candidate.syllables.is_empty()
-                {
-                    super::user_words_yaml::remove_user_code_word_yaml(
-                        path,
-                        &candidate.text,
-                        &candidate.syllables.join(""),
-                    )
-                } else {
-                    super::user_words_yaml::remove_user_word_yaml(path, &candidate.text)
-                };
+                let res =
+                    if candidate.kind == CandidateKind::Code && !candidate.syllables.is_empty() {
+                        super::user_words_yaml::remove_user_code_word_yaml(
+                            path,
+                            &candidate.text,
+                            &candidate.syllables.join(""),
+                        )
+                    } else {
+                        super::user_words_yaml::remove_user_word_yaml(path, &candidate.text)
+                    };
                 if let Err(error) = res {
                     tracing::warn!(error_kind = ?error.kind(), "删除用户词 YAML 失败");
                 }

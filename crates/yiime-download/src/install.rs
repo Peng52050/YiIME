@@ -141,10 +141,13 @@ impl Install {
                     if target != legacy && legacy.is_file() {
                         let _ = std::fs::remove_file(&legacy);
                     }
-                    if target.extension().and_then(|e| e.to_str()) == Some(yiime_format::EXTENSION) {
+                    if target.extension().and_then(|e| e.to_str()) == Some(yiime_format::EXTENSION)
+                    {
                         let _ = yiime_format::upgrade_legacy_container(&target, *kind);
                     }
-                    if let Err(error) = crate::ledger::InstallLedger::record_file(downloads, dest, &target) {
+                    if let Err(error) =
+                        crate::ledger::InstallLedger::record_file(downloads, dest, &target)
+                    {
                         tracing::warn!(dest, %error, "failed to record qjz install in ledger");
                     }
                 })
@@ -223,7 +226,9 @@ impl Install {
                             let _ = yiime_format::upgrade_legacy_container(&target, *kind);
                         }
                         write_version_sidecar(&target, file);
-                        if let Err(error) = crate::ledger::InstallLedger::record_file(downloads, dest, &target) {
+                        if let Err(error) =
+                            crate::ledger::InstallLedger::record_file(downloads, dest, &target)
+                        {
                             tracing::warn!(dest, %error, "failed to record direct yiz install in ledger");
                         }
                         return Ok(());
@@ -240,7 +245,9 @@ impl Install {
                 std::fs::rename(&staging, &target)
                     .map_err(|error| DownloadError::CantInstall(error.to_string()))?;
                 write_version_sidecar(&target, file);
-                if let Err(error) = crate::ledger::InstallLedger::record_file(downloads, dest, &target) {
+                if let Err(error) =
+                    crate::ledger::InstallLedger::record_file(downloads, dest, &target)
+                {
                     tracing::warn!(dest, %error, "failed to record direct install in ledger");
                 }
                 Ok(())
@@ -266,9 +273,7 @@ fn write_version_sidecar(target: &Path, filename: &str) {
 }
 
 fn version_from_filename(filename: &str) -> Option<&str> {
-    let stem = filename
-        .rsplit_once('.')
-        .map_or(filename, |(stem, _)| stem);
+    let stem = filename.rsplit_once('.').map_or(filename, |(stem, _)| stem);
     let (_, ver) = stem.rsplit_once("-v")?;
     if !ver.is_empty() && ver.bytes().all(|b| b.is_ascii_digit() || b == b'.') {
         Some(ver)
@@ -1109,9 +1114,7 @@ mod tests {
             sha256: Some(digest),
             fallback_urls: Vec::new(),
         };
-        ok_install
-            .run(&yiz, &dir.join("work"), &dl, "v1")
-            .unwrap();
+        ok_install.run(&yiz, &dir.join("work"), &dl, "v1").unwrap();
         let installed = std::fs::read(dl.join("dicts/medicine.yi")).unwrap();
         assert_eq!(&installed[..8], &yiime_format::MAGIC);
 
@@ -1201,8 +1204,10 @@ mod tests {
 
     #[test]
     fn archive_install_writes_and_updates_release_tag() {
-        let root =
-            std::env::temp_dir().join(format!("yiime-download-install-test-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!(
+            "yiime-download-install-test-{}",
+            std::process::id()
+        ));
         let _ = std::fs::remove_dir_all(&root);
         let downloads = root.join("downloads");
         let work1 = root.join("work1");
@@ -1359,8 +1364,10 @@ mod tests {
 
     #[test]
     fn offline_import_supports_zip_dir_qjm_and_targz() {
-        let root =
-            std::env::temp_dir().join(format!("yiime-download-offline-test-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!(
+            "yiime-download-offline-test-{}",
+            std::process::id()
+        ));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let downloads = root.join("downloads");
@@ -1494,10 +1501,8 @@ mod tests {
 
     #[test]
     fn import_offline_model_dispatches_non_model_stored_zip_packages() {
-        let root = std::env::temp_dir().join(format!(
-            "yima-offline-dispatch-{}",
-            std::process::id()
-        ));
+        let root =
+            std::env::temp_dir().join(format!("yima-offline-dispatch-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let pkg = root.join("yima-offline-reverse-component-v1.zip");

@@ -98,8 +98,12 @@ impl Action {
             Self::OpenTrellis => open(TRELLIS_URL).map(|()| String::new()),
             Self::OpenZhiyiReleases => open(ZHIYI_RELEASES_URL).map(|()| String::new()),
             Self::OpenZhiyiModelsRepo => open(ZHIYI_MODELS_REPO_URL).map(|()| String::new()),
-            Self::OpenZhiyiModelScope => open(yiime_update::ZHIYI_MODELSCOPE_URL).map(|()| String::new()),
-            Self::OpenYiimeAssetsRelease => open(yiime_update::YIIME_ASSETS_RELEASE_URL).map(|()| String::new()),
+            Self::OpenZhiyiModelScope => {
+                open(yiime_update::ZHIYI_MODELSCOPE_URL).map(|()| String::new())
+            }
+            Self::OpenYiimeAssetsRelease => {
+                open(yiime_update::YIIME_ASSETS_RELEASE_URL).map(|()| String::new())
+            }
             Self::OpenDownload => open(yiime_update::DOWNLOAD_URL).map(|()| String::new()),
             Self::StartPortableServer => launch_portable_server(&[])
                 .map(|()| tr("action.portable_server_started").to_owned()),

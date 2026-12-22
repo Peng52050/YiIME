@@ -65,11 +65,15 @@ fn decode_phrases_bin(bytes: &[u8]) -> Option<Vec<CustomPhrase>> {
     for _ in 0..count {
         let code_len = u16::from_le_bytes(bytes.get(pos..pos + 2)?.try_into().ok()?) as usize;
         pos += 2;
-        let code = std::str::from_utf8(bytes.get(pos..pos + code_len)?).ok()?.to_owned();
+        let code = std::str::from_utf8(bytes.get(pos..pos + code_len)?)
+            .ok()?
+            .to_owned();
         pos += code_len;
         let text_len = u32::from_le_bytes(bytes.get(pos..pos + 4)?.try_into().ok()?) as usize;
         pos += 4;
-        let text = std::str::from_utf8(bytes.get(pos..pos + text_len)?).ok()?.to_owned();
+        let text = std::str::from_utf8(bytes.get(pos..pos + text_len)?)
+            .ok()?
+            .to_owned();
         pos += text_len;
         let weight = u32::from_le_bytes(bytes.get(pos..pos + 4)?.try_into().ok()?);
         pos += 4;

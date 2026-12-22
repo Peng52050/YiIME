@@ -29,7 +29,9 @@ impl CodeInputMode {
             "fixed_4" | "fixed4" => Self::Fixed4,
             "ding_set" | "dingset" => Self::DingSet,
             "ding_sparse" | "dingsparse" => Self::DingSparse,
-            "no_pattern" | "ding_no_pattern" | "nopattern" | "无格式顶功" => Self::DingNoPattern,
+            "no_pattern" | "ding_no_pattern" | "nopattern" | "无格式顶功" => {
+                Self::DingNoPattern
+            }
             _ => Self::Auto,
         }
     }
@@ -751,7 +753,10 @@ impl GrammarSpec {
     }
 
     pub fn to_ding_rule(&self) -> DingRule {
-        let minor = if self.minor_keys.is_empty() && !self.alphabet.is_empty() && self.category != DingCategory::NoPattern {
+        let minor = if self.minor_keys.is_empty()
+            && !self.alphabet.is_empty()
+            && self.category != DingCategory::NoPattern
+        {
             Self::set_diff(&self.alphabet, &self.major_keys)
         } else {
             self.minor_keys.clone()

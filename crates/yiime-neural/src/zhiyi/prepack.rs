@@ -207,7 +207,8 @@ pub fn ymq8_tensor_slice(bytes: &[u8], index: usize) -> Result<&[u8], &'static s
         return Err("ymq8 tensor table out of bounds");
     }
     let offset = u64::from_le_bytes(bytes[entry_base..entry_base + 8].try_into().unwrap()) as usize;
-    let len = u64::from_le_bytes(bytes[entry_base + 8..entry_base + 16].try_into().unwrap()) as usize;
+    let len =
+        u64::from_le_bytes(bytes[entry_base + 8..entry_base + 16].try_into().unwrap()) as usize;
     let start = (header.data_offset as usize)
         .checked_add(offset)
         .ok_or("ymq8 tensor offset overflow")?;

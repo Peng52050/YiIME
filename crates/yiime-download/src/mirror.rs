@@ -133,7 +133,12 @@ pub fn parse_user_mirrors(text: &str) -> Vec<Mirror> {
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map_or_else(
-                || format!("{}https://raw.githubusercontent.com/", ensure_trailing_slash(release)),
+                || {
+                    format!(
+                        "{}https://raw.githubusercontent.com/",
+                        ensure_trailing_slash(release)
+                    )
+                },
                 ensure_trailing_slash,
             );
         out.push(Mirror {
@@ -183,10 +188,8 @@ pub fn sniff_ranked(mirrors: Vec<Mirror>, timeout: Duration) -> Vec<(Mirror, Opt
             })
         })
         .collect();
-    let mut results: Vec<(Mirror, Option<Duration>)> = handles
-        .into_iter()
-        .filter_map(|h| h.join().ok())
-        .collect();
+    let mut results: Vec<(Mirror, Option<Duration>)> =
+        handles.into_iter().filter_map(|h| h.join().ok()).collect();
     results.sort_by(|a, b| match (a.1, b.1) {
         (Some(da), Some(db)) => da.cmp(&db),
         (Some(_), None) => std::cmp::Ordering::Less,
@@ -286,8 +289,10 @@ mod tests {
         let mirrors = builtin_mirrors();
         let gh = &mirrors[0];
         let fast = mirrors.iter().find(|m| m.id == "ghfast").unwrap();
-        let raw_url = "https://raw.githubusercontent.com/Peng52050/YiIME/main/assets/dicts/index.json";
-        let rel_url = "https://github.com/Peng52050/YiIME/releases/download/assets-core-v1/general.yi";
+        let raw_url =
+            "https://raw.githubusercontent.com/Peng52050/YiIME/main/assets/dicts/index.json";
+        let rel_url =
+            "https://github.com/Peng52050/YiIME/releases/download/assets-core-v1/general.yi";
         assert_eq!(gh.rewrite_url(raw_url), raw_url);
         assert_eq!(
             fast.rewrite_url(raw_url),
@@ -327,15 +332,21 @@ custom2|https://m2.example.com/|https://r2.example.com/
         remember_mirror(&downloads, "ghfast");
 
         let primary = vec![
-            "https://raw.githubusercontent.com/Peng52050/YiIME/main/assets/dicts/base-v1.0.1.yiz".to_owned(),
-            "https://github.com/Peng52050/YiIME/releases/download/assets-core-v1/general-v1.0.1.yi".to_owned(),
+            "https://raw.githubusercontent.com/Peng52050/YiIME/main/assets/dicts/base-v1.0.1.yiz"
+                .to_owned(),
+            "https://github.com/Peng52050/YiIME/releases/download/assets-core-v1/general-v1.0.1.yi"
+                .to_owned(),
         ];
         let external = vec!["https://example.com/fallback.zip".to_owned()];
         let expanded = expand_direct_candidates(&primary, &external, Some(&downloads), true);
         assert_eq!(expanded[0].mirror_id.as_deref(), Some("ghfast"));
         assert!(expanded[0].url.starts_with("https://ghfast.top/"));
         assert!(expanded[0].verify_primary_sha);
-        assert!(expanded.iter().any(|c| c.url == primary[0] && c.verify_primary_sha));
+        assert!(
+            expanded
+                .iter()
+                .any(|c| c.url == primary[0] && c.verify_primary_sha)
+        );
         let ext = expanded.last().unwrap();
         assert_eq!(ext.url, external[0]);
         assert!(!ext.verify_primary_sha);

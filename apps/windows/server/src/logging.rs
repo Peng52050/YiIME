@@ -29,8 +29,8 @@ pub fn init(level: LogLevel) -> Option<tracing_appender::non_blocking::WorkerGua
     use tracing_subscriber::prelude::*;
 
     let env_filter = EnvFilter::try_from_default_env().ok();
-    let has_env = env_filter.is_some()
-        && std::env::var_os("RUST_LOG").is_some_and(|v| !v.is_empty());
+    let has_env =
+        env_filter.is_some() && std::env::var_os("RUST_LOG").is_some_and(|v| !v.is_empty());
     ENV_OVERRIDE.store(has_env, Ordering::Relaxed);
 
     // 关键保障：`off` 且未设 RUST_LOG 时零目录、零文件、零后台写线程。

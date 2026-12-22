@@ -60,7 +60,10 @@ pub fn upgrade_legacy_on_read<E: std::fmt::Display>(
     validate: impl Fn(&Path) -> Result<(), E>,
 ) -> PathBuf {
     let (legacy_exts, new_ext) = if matches!(kind, Kind::Model | Kind::TrigramModel) {
-        ([PREV_MODEL_EXTENSION, LEGACY_MODEL_EXTENSION], MODEL_EXTENSION)
+        (
+            [PREV_MODEL_EXTENSION, LEGACY_MODEL_EXTENSION],
+            MODEL_EXTENSION,
+        )
     } else {
         ([PREV_DICT_EXTENSION, EXTENSION], DICT_EXTENSION)
     };
@@ -94,7 +97,8 @@ pub fn upgrade_legacy_on_read<E: std::fmt::Display>(
         }
         Err(_) => {
             let _ = fs::remove_file(&staged);
-            if matches!(regular_file(&target), Ok(true)) && verify(&target, kind, &validate).is_ok() {
+            if matches!(regular_file(&target), Ok(true)) && verify(&target, kind, &validate).is_ok()
+            {
                 let _ = fs::remove_file(path);
                 target
             } else {
@@ -189,7 +193,10 @@ pub fn remove_replaced_owned_cache_with_section<E: std::fmt::Display>(
 
 fn check_names(legacy: &Path, target: &Path, kind: Kind) -> io::Result<()> {
     let (olds, new) = if matches!(kind, Kind::Model | Kind::TrigramModel) {
-        ([PREV_MODEL_EXTENSION, LEGACY_MODEL_EXTENSION], MODEL_EXTENSION)
+        (
+            [PREV_MODEL_EXTENSION, LEGACY_MODEL_EXTENSION],
+            MODEL_EXTENSION,
+        )
     } else {
         ([PREV_DICT_EXTENSION, EXTENSION], DICT_EXTENSION)
     };

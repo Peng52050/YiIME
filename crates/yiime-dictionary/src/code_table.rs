@@ -78,7 +78,7 @@ impl MappedCodeTable {
         let full_code_len = u32::from_le_bytes(info[8..12].try_into().ok()?) as usize;
         let next_order = u32::from_le_bytes(info[12..16].try_into().ok()?) as usize;
         let extra_keys = u128::from_le_bytes(info[16..32].try_into().ok()?);
-        for chunk in rows.chunks_exact(ROW_BYTES) {
+        for chunk in rows.as_chunks::<ROW_BYTES>().0 {
             let code_off = u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]) as usize;
             let text_off = u32::from_le_bytes([chunk[4], chunk[5], chunk[6], chunk[7]]) as usize;
             let code_len = u16::from_le_bytes([chunk[8], chunk[9]]) as usize;
@@ -153,7 +153,7 @@ impl MappedCodeTable {
 }
 
 /// 形码码表。词目按 `(编码, 词频降序)` 排好，同前缀的是一段连续区间。
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct CodeTable {
     entries: Vec<Entry>,
     mapped: Option<MappedCodeTable>,
@@ -162,20 +162,6 @@ pub struct CodeTable {
     next_order: usize,
     full_codes: BTreeMap<char, String>,
     extra_keys: u128,
-}
-
-impl Default for CodeTable {
-    fn default() -> Self {
-        Self {
-            entries: Vec::new(),
-            mapped: None,
-            total_frequency: 0,
-            full_code_len: 0,
-            next_order: 0,
-            full_codes: BTreeMap::new(),
-            extra_keys: 0,
-        }
-    }
 }
 
 /// 形码编码合法字符：ASCII 可打印非数字字符（支持 `a-z` 及 `` ` ``、`;`、`/`、`\` 等符号键）。
@@ -530,12 +516,10 @@ impl CodeTable {
         }
         const MAX_SCANNED_ROWS: usize = 8192;
         let mut hits = Vec::with_capacity(max_hits);
-        let mut scanned = 0usize;
-        for i in lo..total {
+        for (scanned, i) in (lo..total).enumerate() {
             if scanned >= MAX_SCANNED_ROWS || hits.len() >= max_hits {
                 break;
             }
-            scanned += 1;
             let (row_code, row_text, _, freq) = self.row_at(i);
             if !fixed_prefix.is_empty() && !row_code.starts_with(&fixed_prefix) {
                 break;
@@ -830,9 +814,15 @@ mod tests {
         }
         let table = CodeTable::parse(&src).unwrap();
         let hits = table.lookup_wildcard("ab?d", '?', 10);
-        assert_eq!(hits.iter().map(|m| m.text).collect::<Vec<_>>(), vec!["乙", "甲"]);
+        assert_eq!(
+            hits.iter().map(|m| m.text).collect::<Vec<_>>(),
+            vec!["乙", "甲"]
+        );
         let lead = table.lookup_wildcard("?bc", '?', 10);
-        assert_eq!(lead.iter().map(|m| m.text).collect::<Vec<_>>(), vec!["丙", "词28", "甲"]);
+        assert_eq!(
+            lead.iter().map(|m| m.text).collect::<Vec<_>>(),
+            vec!["丙", "词28", "甲"]
+        );
         let capped = table.lookup_wildcard("z??k", '?', 100);
         assert_eq!(capped.len(), WILDCARD_MAX_RESULTS);
     }

@@ -278,7 +278,9 @@ fn segment_longest_prefix_inner<'a>(
         && let Ok(segs) = segment_with_spelling(prefix, extra, options)
     {
         let prefix_len = prefix.len();
-        if let Ok((rest_segs, tail)) = segment_longest_prefix_inner(&input[prefix_len..], extra, options) {
+        if let Ok((rest_segs, tail)) =
+            segment_longest_prefix_inner(&input[prefix_len..], extra, options)
+        {
             let mut combined = Vec::with_capacity(segs.len() * rest_segs.len());
             for a in &segs {
                 for b in &rest_segs {

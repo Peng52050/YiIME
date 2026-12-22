@@ -200,7 +200,9 @@ mod tests {
         let mut candidate = candidate_with_gloss();
         candidate.translation.as_mut().unwrap().senses_mut()[0].part_of_speech = None;
         for show_pos in [true, false] {
-            let row = from_candidate(0, &candidate, false, show_pos, false, "", "", 0.65, 0.8, false);
+            let row = from_candidate(
+                0, &candidate, false, show_pos, false, "", "", 0.65, 0.8, false,
+            );
             let joined: String = row
                 .annotation
                 .iter()
@@ -280,16 +282,7 @@ mod tests {
     fn super_comment_marker_renders_in_suffix_prefix_and_comment() {
         let candidate = candidate_with_gloss();
         let suffix = from_candidate(
-            0,
-            &candidate,
-            false,
-            true,
-            false,
-            "★",
-            "suffix",
-            0.65,
-            0.8,
-            false,
+            0, &candidate, false, true, false, "★", "suffix", 0.65, 0.8, false,
         );
         assert_eq!(suffix.text, "开发");
         assert!(suffix.code.is_none());
@@ -304,16 +297,7 @@ mod tests {
         );
 
         let prefix = from_candidate(
-            0,
-            &candidate,
-            false,
-            true,
-            false,
-            "◈",
-            "prefix",
-            0.65,
-            0.8,
-            false,
+            0, &candidate, false, true, false, "◈", "prefix", 0.65, 0.8, false,
         );
         assert_eq!(prefix.text, "开发");
         assert!(prefix.code.is_none());
@@ -328,16 +312,7 @@ mod tests {
         );
 
         let comment = from_candidate(
-            0,
-            &candidate,
-            false,
-            true,
-            false,
-            "[造]",
-            "comment",
-            0.65,
-            0.8,
-            false,
+            0, &candidate, false, true, false, "[造]", "comment", 0.65, 0.8, false,
         );
         assert_eq!(comment.text, "开发");
         assert!(comment.code.is_none());

@@ -73,7 +73,8 @@ impl FocusTarget {
     pub(crate) fn control_is_password(self) -> bool {
         const ES_PASSWORD_BIT: u32 = 0x0020;
         let hwnd = HWND(self.control as *mut std::ffi::c_void);
-        !hwnd.is_invalid() && (unsafe { GetWindowLongW(hwnd, GWL_STYLE) } as u32 & ES_PASSWORD_BIT) != 0
+        !hwnd.is_invalid()
+            && (unsafe { GetWindowLongW(hwnd, GWL_STYLE) } as u32 & ES_PASSWORD_BIT) != 0
     }
 }
 

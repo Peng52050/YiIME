@@ -42,20 +42,20 @@ impl Settings {
         }
         names
             .iter()
-        .map(|name| {
-            let path = root.join(name);
-            let count = crate::library::removal::learned_record_count(&path).map_or_else(
-                |_| tr("library.count_unknown").to_owned(),
-                |n| n.to_string(),
-            );
-            let path = path.display();
-            tr_args(
-                "library.learned_file",
-                &[("path", &path), ("count", &count)],
-            )
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
+            .map(|name| {
+                let path = root.join(name);
+                let count = crate::library::removal::learned_record_count(&path).map_or_else(
+                    |_| tr("library.count_unknown").to_owned(),
+                    |n| n.to_string(),
+                );
+                let path = path.display();
+                tr_args(
+                    "library.learned_file",
+                    &[("path", &path), ("count", &count)],
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
     }
 
     /// 当前激活自定义方案目录与 ID（支持外部 `schemes_dir`、单方案根目录及 `schemes.toml` `path` 映射，优先形码其次双拼）。
@@ -82,7 +82,9 @@ impl Settings {
             }
             let direct = schemes.join(id);
             if direct.is_dir() {
-                return Some(yiime_platform::code_schemes::unwrap_single_scheme_dir(&direct));
+                return Some(yiime_platform::code_schemes::unwrap_single_scheme_dir(
+                    &direct,
+                ));
             }
             None
         };
@@ -166,19 +168,20 @@ impl Settings {
         self.scheme_bundle_rx = Some(rx);
         self.notice = Some(("scheme_dict_mgr", "正在后台编译并部署方案词库…".to_owned()));
         std::thread::spawn(move || {
-            let outcome = yiime_platform::scheme_dict_cache::rime_tree::compile_scheme_rime_bundle_in(
-                &local_schemes,
-                &dir,
-                &build_dir,
-                ovr_dir_owned.as_deref(),
-                &id,
-            )
-            .map(|stats| {
-                yiime_platform::deploy::send_reload_binaries_async();
-                let dirty = yiime_platform::deploy::check_dirty_for(&dirs, &config).dirty_items;
-                let scanned = Library::scan_for(&config);
-                (scheme_name, stats, dirty, scanned)
-            });
+            let outcome =
+                yiime_platform::scheme_dict_cache::rime_tree::compile_scheme_rime_bundle_in(
+                    &local_schemes,
+                    &dir,
+                    &build_dir,
+                    ovr_dir_owned.as_deref(),
+                    &id,
+                )
+                .map(|stats| {
+                    yiime_platform::deploy::send_reload_binaries_async();
+                    let dirty = yiime_platform::deploy::check_dirty_for(&dirs, &config).dirty_items;
+                    let scanned = Library::scan_for(&config);
+                    (scheme_name, stats, dirty, scanned)
+                });
             let _ = tx.send(outcome);
             if let Some(waker) = waker {
                 waker.wake();

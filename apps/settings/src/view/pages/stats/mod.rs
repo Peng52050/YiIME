@@ -47,7 +47,8 @@ pub fn stats(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
         page.settings.config.general.stats_enabled,
         false,
     )?;
-    let clear_btn = Button::new(tr("common.clear")).build(ui, theme, "clear-stats", Message::ClearStats)?;
+    let clear_btn =
+        Button::new(tr("common.clear")).build(ui, theme, "clear-stats", Message::ClearStats)?;
     let clear_row = with_notice(
         ui,
         page,

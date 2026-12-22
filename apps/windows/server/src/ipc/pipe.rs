@@ -13,7 +13,9 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::Instant;
 
-use windows::Win32::Foundation::{ERROR_ACCESS_DENIED, ERROR_PIPE_CONNECTED, HANDLE, HLOCAL, LocalFree};
+use windows::Win32::Foundation::{
+    ERROR_ACCESS_DENIED, ERROR_PIPE_CONNECTED, HANDLE, HLOCAL, LocalFree,
+};
 use windows::Win32::Security::Authorization::{
     ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
 };
@@ -81,11 +83,7 @@ pub fn serve_pipe(
     if let Some(legacy) = legacy {
         let legacy_sddl = legacy_pipe_sddl(&me)?;
         let legacy_sd = SecurityDescriptor::new(&legacy_sddl);
-        let legacy_first = create_instance(
-            &HSTRING::from(legacy),
-            legacy_sd.get(),
-            true,
-        );
+        let legacy_first = create_instance(&HSTRING::from(legacy), legacy_sd.get(), true);
         match legacy_first {
             Ok(first) => {
                 let listener = Listener {
@@ -148,8 +146,8 @@ pub fn serve_pipe(
                 if now >= due {
                     guarded("tick", || router.tick());
                     // 至少保留 10ms 下限，从结构上杜绝未清零 deadline 触发 0ms 活锁并饿死按键。
-                    due =
-                        Instant::now() + router.next_tick().max(std::time::Duration::from_millis(10));
+                    due = Instant::now()
+                        + router.next_tick().max(std::time::Duration::from_millis(10));
                     continue;
                 }
                 let wait = if announced {

@@ -141,7 +141,11 @@ pub(super) fn encode_section(dict: &Dictionary) -> Vec<u8> {
     let mut keys = Vec::with_capacity(map.len());
     let mut postings = Vec::new();
     for ((key, key_len), mut bucket) in map {
-        bucket.sort_by(|a, b| b.score.cmp(&a.score).then_with(|| a.entry_index.cmp(&b.entry_index)));
+        bucket.sort_by(|a, b| {
+            b.score
+                .cmp(&a.score)
+                .then_with(|| a.entry_index.cmp(&b.entry_index))
+        });
         let first = postings.len() as u32;
         let count = bucket.len() as u32;
         postings.extend(bucket);
@@ -153,9 +157,7 @@ pub(super) fn encode_section(dict: &Dictionary) -> Vec<u8> {
             count,
         });
     }
-    keys.sort_by(|a, b| {
-        a.key[..a.key_len as usize].cmp(&b.key[..b.key_len as usize])
-    });
+    keys.sort_by(|a, b| a.key[..a.key_len as usize].cmp(&b.key[..b.key_len as usize]));
     let header = TopnHeader {
         version: TopnHeader::VERSION,
         entry_count: dict.slots.len() as u32,

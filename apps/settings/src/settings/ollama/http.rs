@@ -185,7 +185,12 @@ pub(super) fn pull_model(
         if let Some(err_val) = value.get("error") {
             let detail = err_val
                 .as_str()
-                .map(|s| s.chars().filter(|c| !c.is_control()).take(120).collect::<String>())
+                .map(|s| {
+                    s.chars()
+                        .filter(|c| !c.is_control())
+                        .take(120)
+                        .collect::<String>()
+                })
                 .unwrap_or_default();
             return Err(if detail.is_empty() {
                 tr("ollama_runtime.pull_failed").into()

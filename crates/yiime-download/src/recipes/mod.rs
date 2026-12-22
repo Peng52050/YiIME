@@ -130,7 +130,9 @@ pub fn parse_recipe_spec(input: &str) -> Result<RecipeSpec, DownloadError> {
         || !is_valid_segment(repo)
         || !is_valid_segment(branch)
     {
-        return Err(DownloadError::BadIndex(format!("unsafe recipe spec: {trimmed}")));
+        return Err(DownloadError::BadIndex(format!(
+            "unsafe recipe spec: {trimmed}"
+        )));
     }
     Ok(RecipeSpec {
         id: repo.to_ascii_lowercase(),
@@ -169,7 +171,9 @@ pub fn extract_rime_zip_to_scheme_dir(
     ledger: &mut InstallLedger,
 ) -> Result<RecipeInstallReport, DownloadError> {
     if zip_bytes.len() as u64 > MAX_RECIPE_ZIP_BYTES {
-        return Err(DownloadError::BadIndex("recipe zip exceeds 128 MiB limit".to_owned()));
+        return Err(DownloadError::BadIndex(
+            "recipe zip exceeds 128 MiB limit".to_owned(),
+        ));
     }
     let mut archive = ZipArchive::new(Cursor::new(zip_bytes))
         .map_err(|e| DownloadError::BadIndex(format!("invalid recipe zip: {e}")))?;
@@ -292,20 +296,17 @@ pub fn install_recipe(
         let mut last_err = DownloadError::Unreachable;
         for cand in &candidates {
             match client.get(&cand.url).send().await {
-                Ok(resp) if resp.status().is_success() => {
-                    match resp.bytes().await {
-                        Ok(bytes) if (bytes.len() as u64) <= MAX_RECIPE_ZIP_BYTES => {
-                            return Ok((bytes.to_vec(), cand.mirror_id.clone()));
-                        }
-                        Ok(_) => {
-                            last_err =
-                                DownloadError::BadIndex("recipe zip exceeds 128 MiB".to_owned());
-                        }
-                        Err(e) => {
-                            last_err = DownloadError::CantStart(e.to_string());
-                        }
+                Ok(resp) if resp.status().is_success() => match resp.bytes().await {
+                    Ok(bytes) if (bytes.len() as u64) <= MAX_RECIPE_ZIP_BYTES => {
+                        return Ok((bytes.to_vec(), cand.mirror_id.clone()));
                     }
-                }
+                    Ok(_) => {
+                        last_err = DownloadError::BadIndex("recipe zip exceeds 128 MiB".to_owned());
+                    }
+                    Err(e) => {
+                        last_err = DownloadError::CantStart(e.to_string());
+                    }
+                },
                 Ok(_) => last_err = DownloadError::Unreachable,
                 Err(e) => last_err = DownloadError::CantStart(e.to_string()),
             }

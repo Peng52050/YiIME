@@ -79,9 +79,8 @@ impl ManualSequence {
             out.push_str(&delta.to_string());
             out.push('\n');
         }
-        let _ = crate::storage::write_atomic(path, |w| {
-            std::io::Write::write_all(w, out.as_bytes())
-        });
+        let _ =
+            crate::storage::write_atomic(path, |w| std::io::Write::write_all(w, out.as_bytes()));
     }
 
     pub(super) fn adjust(&mut self, code: &str, word: &str, action: SequenceAction) -> bool {

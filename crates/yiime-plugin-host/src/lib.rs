@@ -115,11 +115,13 @@ impl PluginManifest {
         let path = plugin_dir.join("plugin.json");
         let meta = fs::metadata(&path)?;
         if meta.len() > MAX_MANIFEST_BYTES {
-            return Err(PluginError::InvalidManifest("manifest exceeds 64 KiB".into()));
+            return Err(PluginError::InvalidManifest(
+                "manifest exceeds 64 KiB".into(),
+            ));
         }
         let raw = fs::read_to_string(&path)?;
-        let manifest: Self = serde_json::from_str(&raw)
-            .map_err(|e| PluginError::InvalidManifest(e.to_string()))?;
+        let manifest: Self =
+            serde_json::from_str(&raw).map_err(|e| PluginError::InvalidManifest(e.to_string()))?;
         manifest.validate()?;
         Ok(manifest)
     }
@@ -152,7 +154,9 @@ impl PluginManifest {
             ));
         }
         if self.capabilities.is_empty() {
-            return Err(PluginError::InvalidManifest("capabilities cannot be empty".into()));
+            return Err(PluginError::InvalidManifest(
+                "capabilities cannot be empty".into(),
+            ));
         }
         if self.capabilities.contains(&PluginCapability::Voice) && self.voice.is_none() {
             return Err(PluginError::InvalidManifest(
@@ -184,7 +188,8 @@ pub fn is_valid_plugin_id(id: &str) -> bool {
         return false;
     }
     id.len() <= 64
-        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '_' | '-'))
+        && chars
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '_' | '-'))
 }
 
 /// 计算整个插件目录的确定性 SHA-256 摘要（跳过 `__pycache__`，发现 symlink/junction 立即拒绝）。
@@ -296,7 +301,9 @@ impl ConsentStore {
             return Err(PluginError::ConsentRequired(plugin_id.into()));
         }
         if manifest.voice.as_ref().is_some_and(|v| v.cloud) && !rec.voice_cloud_confirmed {
-            return Err(PluginError::VoiceCloudConfirmationRequired(plugin_id.into()));
+            return Err(PluginError::VoiceCloudConfirmationRequired(
+                plugin_id.into(),
+            ));
         }
         Ok(())
     }

@@ -64,12 +64,18 @@ impl ImportTarget {
             }
             return Err(tr("shortcodes.no_entries").to_owned());
         }
-        let file_name = if self.scope.eq_ignore_ascii_case(yiime_core::SYMBOLS_SHARED_DIR) {
+        let file_name = if self
+            .scope
+            .eq_ignore_ascii_case(yiime_core::SYMBOLS_SHARED_DIR)
+        {
             "public_simp.source".to_owned()
         } else {
             format!("{}_simp.source", self.scope)
         };
-        let target = if self.scope.eq_ignore_ascii_case(yiime_core::SYMBOLS_SHARED_DIR) {
+        let target = if self
+            .scope
+            .eq_ignore_ascii_case(yiime_core::SYMBOLS_SHARED_DIR)
+        {
             self.root.join(&self.scope).join(file_name)
         } else {
             self.root.join(&self.scope).join("build").join(file_name)

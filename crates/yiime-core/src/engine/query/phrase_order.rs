@@ -35,7 +35,11 @@ impl Engine {
             let ordered_segs = segmentations
                 .iter()
                 .filter(|seg| seg.incomplete_count() == 0)
-                .chain(segmentations.iter().filter(|seg| seg.incomplete_count() > 0));
+                .chain(
+                    segmentations
+                        .iter()
+                        .filter(|seg| seg.incomplete_count() > 0),
+                );
             for seg in ordered_segs {
                 let patterns = seg.patterns();
                 for dict in &self.extra_dictionaries[start..] {
@@ -209,7 +213,10 @@ mod tests {
         let pos_custom = boost_items.iter().position(|t| t == "自定义").unwrap();
         let pos_short = boost_items.iter().position(|t| t == "简码").unwrap();
         let pos_scheme = boost_items.iter().position(|t| t == "方案").unwrap();
-        assert!(pos_custom < pos_short && pos_short < pos_scheme, "{boost_items:?}");
+        assert!(
+            pos_custom < pos_short && pos_short < pos_scheme,
+            "{boost_items:?}"
+        );
 
         engine.set_shortcode_priority_mode(crate::ShortcodePriority::Normal);
         let normal_items: Vec<_> = engine
@@ -383,8 +390,7 @@ mod tests {
         let mut engine = Engine::new(base);
         engine.toggle_charset_filter();
         let raw = "哎\ta\t0\n啊\ta\t2\n啊！\ta\t1\n啊？\ta\t1\n标点简码\ta'\t5\n";
-        let preview =
-            ShortcodeTable::preview_import(raw, crate::ShortcodeColumns::WordFirst);
+        let preview = ShortcodeTable::preview_import(raw, crate::ShortcodeColumns::WordFirst);
         engine.set_shortcodes(preview.table);
 
         // 1) 严格五梯队默认顺序：全局简码 ＞ 方案简码〔单字＋单字带符号〕 ＞ 同编码 GB2312 单字 ＞ 方案简码〔词组〕 ＞ 其余
@@ -423,7 +429,10 @@ mod tests {
             .into_iter()
             .map(|c| c.text)
             .collect();
-        assert_eq!(&no_base_texts[..6], ["啊", "啊！", "啊？", "哎", "阿", "安"]);
+        assert_eq!(
+            &no_base_texts[..6],
+            ["啊", "啊！", "啊？", "哎", "阿", "安"]
+        );
     }
 
     #[test]

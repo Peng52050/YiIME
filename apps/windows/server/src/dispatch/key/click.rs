@@ -80,7 +80,9 @@ impl Router {
         let pending = self.take_clicked(session).unwrap_or_default() + &text;
         // 选的词没选完一段拼音时留在组句里，没有要交给 DLL 的
         self.clicked = (!pending.is_empty()).then_some((session, pending));
-        self.clicked_caret = caret.filter(|_| self.clicked.is_some()).map(|c| (session, c));
+        self.clicked_caret = caret
+            .filter(|_| self.clicked.is_some())
+            .map(|c| (session, c));
         self.recompose();
         let shown = self.self_drawn_frame();
         self.reconcile_candidates(&shown);

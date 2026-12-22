@@ -200,8 +200,9 @@ impl Engine {
         let corrected = self.corrected_alternates.borrow();
         for (index, candidate) in items.iter().enumerate().take(self.choice_tier.window()) {
             // WAN.1（源自 librime-next/rescore_filter）：保护个人高频已学词（累计权重 >= 3）不被通用神经模型压回首选之后。
-            let learned_strong =
-                !english && self.learner.weight(&candidate.text) >= 3 && candidate.kind != CandidateKind::Sentence;
+            let learned_strong = !english
+                && self.learner.weight(&candidate.text) >= 3
+                && candidate.kind != CandidateKind::Sentence;
             if corrected.contains(&candidate.text)
                 || learned_strong
                 || self.learner.demotion(scope, &candidate.text) > 0

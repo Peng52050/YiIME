@@ -211,14 +211,16 @@ pub fn extract_rime_config(source: &str) -> ExtractedRimeConfig {
                         learning = parse_yaml_bool(val);
                         None
                     }
-                    ("translator", "enable_auto_phrase") | ("add_user_dict", "enable_auto_phrase") => {
+                    ("translator", "enable_auto_phrase")
+                    | ("add_user_dict", "enable_auto_phrase") => {
                         if let Some(on) = parse_yaml_bool(val) {
                             auto_word_mode = Some(if on { "auto" } else { "explicit_only" });
                         }
                         None
                     }
                     ("style", "horizontal") => {
-                        layout = parse_yaml_bool(val).map(|h| if h { "horizontal" } else { "vertical" });
+                        layout =
+                            parse_yaml_bool(val).map(|h| if h { "horizontal" } else { "vertical" });
                         None
                     }
                     ("style", "inline_preedit") => {
@@ -301,7 +303,8 @@ pub fn extract_rime_config(source: &str) -> ExtractedRimeConfig {
                     continue;
                 }
                 (Some("style"), "horizontal") => {
-                    layout = parse_yaml_bool(val).map(|h| if h { "horizontal" } else { "vertical" });
+                    layout =
+                        parse_yaml_bool(val).map(|h| if h { "horizontal" } else { "vertical" });
                     continue;
                 }
                 (Some("style"), "inline_preedit") => {
@@ -366,7 +369,10 @@ pub fn extract_rime_config(source: &str) -> ExtractedRimeConfig {
         }
         match sub_section {
             Some("algebra") => {
-                if let Some(item) = trimmed.strip_prefix("- ").or_else(|| trimmed.strip_prefix('-')) {
+                if let Some(item) = trimmed
+                    .strip_prefix("- ")
+                    .or_else(|| trimmed.strip_prefix('-'))
+                {
                     let rule = unquote_yaml(item.trim());
                     if !rule.is_empty() {
                         algebra_lines.push(rule);
@@ -691,8 +697,10 @@ pub fn import_rime_config_file(
     }
 
     if !extracted.tolerant_rules.is_empty() {
-        let (merged, added) =
-            merge_rule_lines(&current.tolerant_spelling_rules.rules, &extracted.tolerant_rules);
+        let (merged, added) = merge_rule_lines(
+            &current.tolerant_spelling_rules.rules,
+            &extracted.tolerant_rules,
+        );
         tolerant_added = added;
         edits.push((
             "tolerant_spelling_rules",
@@ -713,7 +721,11 @@ pub fn import_rime_config_file(
         correction_added = added;
         edits.push(("spelling_rules", "rules", toml_edit::Value::from(merged)));
         edits.push(("spelling_rules", "enabled", toml_edit::Value::from(true)));
-        edits.push(("general", "spelling_correction", toml_edit::Value::from(true)));
+        edits.push((
+            "general",
+            "spelling_correction",
+            toml_edit::Value::from(true),
+        ));
     }
 
     if !extracted.super_abbrev_rules.is_empty() {
@@ -732,7 +744,11 @@ pub fn import_rime_config_file(
             "enabled",
             toml_edit::Value::from(true),
         ));
-        edits.push(("general", "super_abbreviation", toml_edit::Value::from(true)));
+        edits.push((
+            "general",
+            "super_abbreviation",
+            toml_edit::Value::from(true),
+        ));
     }
 
     if let Some(ref punct) = extracted.punctuation_yaml
@@ -767,7 +783,11 @@ pub fn import_rime_config_file(
         switches_applied += 1;
     }
     if let Some(v) = extracted.full_width_punctuation {
-        edits.push(("general", "full_width_punctuation", toml_edit::Value::from(v)));
+        edits.push((
+            "general",
+            "full_width_punctuation",
+            toml_edit::Value::from(v),
+        ));
         switches_applied += 1;
     }
     if let Some(v) = extracted.emoji_count {
@@ -779,7 +799,11 @@ pub fn import_rime_config_file(
         switches_applied += 1;
     }
     if let Some(v) = extracted.delimiter_single_char_first {
-        edits.push(("general", "delimiter_single_char_first", toml_edit::Value::from(v)));
+        edits.push((
+            "general",
+            "delimiter_single_char_first",
+            toml_edit::Value::from(v),
+        ));
         switches_applied += 1;
     }
     if let Some(v) = extracted.traditional_variant {
@@ -890,8 +914,16 @@ pub fn clear_rime_imported_config(config_path: &Path) -> Result<Config, String> 
     Config::edit_and_load(
         config_path,
         [
-            ("fuzzy", "custom", toml_edit::Value::Array(toml_edit::Array::new())),
-            ("tolerant_spelling_rules", "rules", toml_edit::Value::from("")),
+            (
+                "fuzzy",
+                "custom",
+                toml_edit::Value::Array(toml_edit::Array::new()),
+            ),
+            (
+                "tolerant_spelling_rules",
+                "rules",
+                toml_edit::Value::from(""),
+            ),
             ("spelling_rules", "rules", toml_edit::Value::from("")),
             (
                 "super_abbreviation_rules",
@@ -899,9 +931,21 @@ pub fn clear_rime_imported_config(config_path: &Path) -> Result<Config, String> 
                 toml_edit::Value::from(DEFAULT_RIME_SUPER_ABBREV_RULES),
             ),
             ("general", "rime_punctuation", toml_edit::Value::from("")),
-            ("general", "pair_custom", toml_edit::Value::Array(toml_edit::Array::new())),
-            ("general", "page_size", toml_edit::Value::from(DEFAULT_PAGE_SIZE as i64)),
-            ("general", "page_keys", toml_edit::Value::from(PAGE_KEY_OPTIONS[0])),
+            (
+                "general",
+                "pair_custom",
+                toml_edit::Value::Array(toml_edit::Array::new()),
+            ),
+            (
+                "general",
+                "page_size",
+                toml_edit::Value::from(DEFAULT_PAGE_SIZE as i64),
+            ),
+            (
+                "general",
+                "page_keys",
+                toml_edit::Value::from(PAGE_KEY_OPTIONS[0]),
+            ),
         ],
     )
     .map_err(|e| format!("清除 Rime 导入配置失败：{e}"))
@@ -1028,7 +1072,9 @@ fn extract_fuzzy_pairs_from_algebra(raw: &str) -> Vec<String> {
     let pat_clean = pat.trim();
     let rep_clean = rep.trim();
 
-    if pat_clean == "^([zcs])h" && rep_clean == "$1" || pat_clean == "^([zcs])$" && rep_clean == "$1h" {
+    if pat_clean == "^([zcs])h" && rep_clean == "$1"
+        || pat_clean == "^([zcs])$" && rep_clean == "$1h"
+    {
         return vec!["zh=z".into(), "ch=c".into(), "sh=s".into()];
     }
     if (pat_clean == "^([nl])" && (rep_clean == "l" || rep_clean == "n"))
@@ -1248,7 +1294,8 @@ speller:
         )
         .unwrap();
 
-        let (cfg, rep) = import_rime_config_file(&schema_path, &config_path, Some(&schemes)).unwrap();
+        let (cfg, rep) =
+            import_rime_config_file(&schema_path, &config_path, Some(&schemes)).unwrap();
         assert_eq!(cfg.general.page_size, 8);
         assert_eq!(rep.semicolon_added, 1);
         assert_eq!(rep.shortcodes_added, 1);

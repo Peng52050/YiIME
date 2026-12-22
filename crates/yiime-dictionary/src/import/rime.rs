@@ -106,8 +106,8 @@ fn is_mixed_or_abbrev_code(
     raw_code: &str,
     clean_tokens: &[String],
 ) -> bool {
-    let is_named_abbrev_or_mixed = dict_name
-        .is_some_and(|n| matches!(n.to_ascii_lowercase().as_str(), "abbrev" | "mixed"));
+    let is_named_abbrev_or_mixed =
+        dict_name.is_some_and(|n| matches!(n.to_ascii_lowercase().as_str(), "abbrev" | "mixed"));
     let has_digit_or_upper_or_sym = raw_code
         .chars()
         .any(|c| c.is_ascii_digit() || c.is_ascii_uppercase());
@@ -272,7 +272,9 @@ pub fn parse_entries(text: &str) -> RimeParsedDict {
             } else if !base.is_empty() && base.bytes().all(|b| b.is_ascii_alphanumeric()) {
                 clean_tokens.push(base.to_ascii_lowercase());
             }
-            word_aux_parts.push(aux_opt.filter(|a| !a.is_empty() && a.bytes().all(|b| b.is_ascii_alphanumeric())));
+            word_aux_parts.push(
+                aux_opt.filter(|a| !a.is_empty() && a.bytes().all(|b| b.is_ascii_alphanumeric())),
+            );
         }
 
         if word.chars().count() == 1
@@ -294,7 +296,9 @@ pub fn parse_entries(text: &str) -> RimeParsedDict {
         }
 
         if is_mixed_or_abbrev_code(name.as_deref(), &word, &code_raw, &clean_tokens) {
-            let code_head = code_raw.split_once(';').map_or(code_raw.as_str(), |(h, _)| h);
+            let code_head = code_raw
+                .split_once(';')
+                .map_or(code_raw.as_str(), |(h, _)| h);
             let mut joined = String::new();
             for ch in code_head.chars() {
                 let low = strip_tone_char(ch);

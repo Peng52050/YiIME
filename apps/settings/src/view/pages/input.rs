@@ -134,12 +134,7 @@ pub fn input(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
     )?;
     let reset_schemes_btn = Button::new(tr("input.schemes_dir_reset"))
         .disabled(general.schemes_dir.trim().is_empty())
-        .build(
-            ui,
-            theme,
-            "clear-schemes-dir",
-            Message::ClearSchemesDir,
-        )?;
+        .build(ui, theme, "clear-schemes-dir", Message::ClearSchemesDir)?;
     let schemes_dir_controls = ui.scene().node(
         Style {
             flex_direction: FlexDirection::Row,
@@ -161,10 +156,7 @@ pub fn input(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
         "schemes_dir",
     )?;
 
-    let mut rows = vec![
-        Branch::leaf(filter_row),
-        Branch::leaf(schemes_dir_row),
-    ];
+    let mut rows = vec![Branch::leaf(filter_row), Branch::leaf(schemes_dir_row)];
     if crate::support::Platform::CURRENT == crate::support::Platform::Windows {
         let migrate = Button::new(tr("language.migrate_legacy_files")).build(
             ui,
@@ -232,35 +224,41 @@ pub fn input(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
                 custom_codes.len()
             ))
             .build(ui, theme)?;
-            rows.push(branch(ui, page, "custom-discovered-code", code_head, |ui| {
-                let mut custom_rows = Vec::new();
-                for e in &custom_codes {
-                    let is_active = active_code.as_deref() == Some(e.id.as_str());
-                    let detail = format!("{} · {}", tr("input.custom_kind_code"), e.id);
-                    let btn = Button::new(tr(if is_active {
-                        "input.custom_active"
-                    } else {
-                        "input.custom_use"
-                    }))
-                    .disabled(is_active)
-                    .build(
-                        ui,
-                        theme,
-                        ("activate-custom-code", e.id.clone()),
-                        Message::ActivateCustomScheme {
-                            id: e.id.clone(),
-                            is_code: true,
-                        },
-                    )?;
-                    custom_rows.push(
-                        SettingRow::new(&e.label)
-                            .detail(&detail)
-                            .control(btn)
-                            .build(ui, theme)?,
-                    );
-                }
-                Ok(custom_rows)
-            })?);
+            rows.push(branch(
+                ui,
+                page,
+                "custom-discovered-code",
+                code_head,
+                |ui| {
+                    let mut custom_rows = Vec::new();
+                    for e in &custom_codes {
+                        let is_active = active_code.as_deref() == Some(e.id.as_str());
+                        let detail = format!("{} · {}", tr("input.custom_kind_code"), e.id);
+                        let btn = Button::new(tr(if is_active {
+                            "input.custom_active"
+                        } else {
+                            "input.custom_use"
+                        }))
+                        .disabled(is_active)
+                        .build(
+                            ui,
+                            theme,
+                            ("activate-custom-code", e.id.clone()),
+                            Message::ActivateCustomScheme {
+                                id: e.id.clone(),
+                                is_code: true,
+                            },
+                        )?;
+                        custom_rows.push(
+                            SettingRow::new(&e.label)
+                                .detail(&detail)
+                                .control(btn)
+                                .build(ui, theme)?,
+                        );
+                    }
+                    Ok(custom_rows)
+                },
+            )?);
         }
         let mut seen_phonetic = std::collections::HashSet::new();
         let sp_count = page.settings.library.shuangpin_schemes.len();
@@ -278,65 +276,71 @@ pub fn input(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
                 phonetic_count
             ))
             .build(ui, theme)?;
-            rows.push(branch(ui, page, "custom-discovered-phonetic", ph_head, |ui| {
-                let mut custom_rows = Vec::new();
-                let mut seen = std::collections::HashSet::new();
-                for e in &page.settings.library.shuangpin_schemes {
-                    seen.insert(e.id.clone());
-                    let is_active = active_sp.as_deref() == Some(e.id.as_str());
-                    let detail = format!("{} · {}", tr("input.custom_kind_shuangpin"), e.id);
-                    let btn = Button::new(tr(if is_active {
-                        "input.custom_active"
-                    } else {
-                        "input.custom_use"
-                    }))
-                    .disabled(is_active)
-                    .build(
-                        ui,
-                        theme,
-                        ("activate-custom-sp", e.id.clone()),
-                        Message::ActivateCustomScheme {
-                            id: e.id.clone(),
-                            is_code: false,
-                        },
-                    )?;
-                    custom_rows.push(
-                        SettingRow::new(&e.label)
-                            .detail(&detail)
-                            .control(btn)
-                            .build(ui, theme)?,
-                    );
-                }
-                for e in &page.settings.library.aux_schemes {
-                    if !seen.insert(e.stem.clone()) {
-                        continue;
+            rows.push(branch(
+                ui,
+                page,
+                "custom-discovered-phonetic",
+                ph_head,
+                |ui| {
+                    let mut custom_rows = Vec::new();
+                    let mut seen = std::collections::HashSet::new();
+                    for e in &page.settings.library.shuangpin_schemes {
+                        seen.insert(e.id.clone());
+                        let is_active = active_sp.as_deref() == Some(e.id.as_str());
+                        let detail = format!("{} · {}", tr("input.custom_kind_shuangpin"), e.id);
+                        let btn = Button::new(tr(if is_active {
+                            "input.custom_active"
+                        } else {
+                            "input.custom_use"
+                        }))
+                        .disabled(is_active)
+                        .build(
+                            ui,
+                            theme,
+                            ("activate-custom-sp", e.id.clone()),
+                            Message::ActivateCustomScheme {
+                                id: e.id.clone(),
+                                is_code: false,
+                            },
+                        )?;
+                        custom_rows.push(
+                            SettingRow::new(&e.label)
+                                .detail(&detail)
+                                .control(btn)
+                                .build(ui, theme)?,
+                        );
                     }
-                    let is_active = active_sp.as_deref() == Some(e.stem.as_str());
-                    let detail = format!("{} · {}", tr("input.custom_kind_rime"), e.stem);
-                    let btn = Button::new(tr(if is_active {
-                        "input.custom_active"
-                    } else {
-                        "input.custom_use"
-                    }))
-                    .disabled(is_active)
-                    .build(
-                        ui,
-                        theme,
-                        ("activate-custom-rime", e.stem.clone()),
-                        Message::ActivateCustomScheme {
-                            id: e.stem.clone(),
-                            is_code: false,
-                        },
-                    )?;
-                    custom_rows.push(
-                        SettingRow::new(&e.name)
-                            .detail(&detail)
-                            .control(btn)
-                            .build(ui, theme)?,
-                    );
-                }
-                Ok(custom_rows)
-            })?);
+                    for e in &page.settings.library.aux_schemes {
+                        if !seen.insert(e.stem.clone()) {
+                            continue;
+                        }
+                        let is_active = active_sp.as_deref() == Some(e.stem.as_str());
+                        let detail = format!("{} · {}", tr("input.custom_kind_rime"), e.stem);
+                        let btn = Button::new(tr(if is_active {
+                            "input.custom_active"
+                        } else {
+                            "input.custom_use"
+                        }))
+                        .disabled(is_active)
+                        .build(
+                            ui,
+                            theme,
+                            ("activate-custom-rime", e.stem.clone()),
+                            Message::ActivateCustomScheme {
+                                id: e.stem.clone(),
+                                is_code: false,
+                            },
+                        )?;
+                        custom_rows.push(
+                            SettingRow::new(&e.name)
+                                .detail(&detail)
+                                .control(btn)
+                                .build(ui, theme)?,
+                        );
+                    }
+                    Ok(custom_rows)
+                },
+            )?);
         }
     }
     if Feature::Schemes.here() {
@@ -553,10 +557,7 @@ pub fn input(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
                 ui,
                 theme,
                 "scheme-summary-auto-phrase",
-                Message::PageAtRow(
-                    crate::page_id::PageId::Input,
-                    "input.section_auto_phrase",
-                ),
+                Message::PageAtRow(crate::page_id::PageId::Input, "input.section_auto_phrase"),
             )?);
         }
         let jump_row = ui.scene().node(
@@ -586,7 +587,11 @@ pub fn input(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
         out.push(nested(ui, page, vec![dicts_branch])?);
     }
     if crate::support::Platform::CURRENT == crate::support::Platform::Windows {
-        out.push(section_title(ui, theme, tr("language.semicolon_guide_title"))?);
+        out.push(section_title(
+            ui,
+            theme,
+            tr("language.semicolon_guide_title"),
+        )?);
         let semicolon = semicolon_guide_rows(ui, page)?;
         out.push(nested(ui, page, semicolon)?);
     }
@@ -676,14 +681,12 @@ pub fn input(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
         } else {
             recipe.name.to_owned()
         };
-        recipe_buttons.push(
-            Button::new(&label).disabled(pulling).build(
-                ui,
-                theme,
-                ("pull-recipe", recipe.id),
-                Message::PullRimeRecipe(recipe.id),
-            )?,
-        );
+        recipe_buttons.push(Button::new(&label).disabled(pulling).build(
+            ui,
+            theme,
+            ("pull-recipe", recipe.id),
+            Message::PullRimeRecipe(recipe.id),
+        )?);
     }
     let recipe_bar = ui.scene().node(
         Style {
@@ -818,11 +821,7 @@ pub fn input(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
                     tr_args("input.rime_backup_note", &[("path", &path)])
                 })
                 .unwrap_or_else(|| tr("input.rime_applied_note").to_owned());
-            rime_cards.push(
-                SettingRow::new(&bak_note)
-                    .below(btn_row)
-                    .build(ui, theme)?,
-            );
+            rime_cards.push(SettingRow::new(&bak_note).below(btn_row).build(ui, theme)?);
         }
         if !report.companion_files.is_empty() {
             let files = report.companion_files.join(", ");
@@ -1454,8 +1453,7 @@ fn aux_code(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErro
         table_actions.push(with_notice(
             ui,
             page,
-            SettingRow::new(tr("input.clear_code_tables"))
-                .control(clear_btn),
+            SettingRow::new(tr("input.clear_code_tables")).control(clear_btn),
             "code_tables",
         )?);
     }
@@ -1742,14 +1740,12 @@ fn reverse_lookup_section(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeI
                     Some(Message::Commit(id)),
                     Some(Message::Cancel(id)),
                 )?;
-            let toggle = switch(page, route_on)
-                .disabled(!rev.enabled)
-                .build(
-                    ui,
-                    theme,
-                    ("toggle", "reverse_lookup", toggle_key),
-                    Message::Set("reverse_lookup", toggle_key, (!route_on).into()),
-                )?;
+            let toggle = switch(page, route_on).disabled(!rev.enabled).build(
+                ui,
+                theme,
+                ("toggle", "reverse_lookup", toggle_key),
+                Message::Set("reverse_lookup", toggle_key, (!route_on).into()),
+            )?;
             let pair = ui.scene().node(
                 Style {
                     flex_direction: FlexDirection::Row,
@@ -1882,7 +1878,10 @@ fn custom_scheme_dicts_branch(
     let theme = &page.theme;
     let Some(plan) = page.settings.scheme_dict_plan.as_ref() else {
         let row = SettingRow::new(tr("dictionaries.scheme_dicts_manager_title"))
-            .info(&tr_args("dictionaries.scheme_dicts_empty", &[("id", &scheme_id)]))
+            .info(&tr_args(
+                "dictionaries.scheme_dicts_empty",
+                &[("id", &scheme_id)],
+            ))
             .build(ui, theme)?;
         return Ok(Branch::leaf(row));
     };
@@ -1928,23 +1927,19 @@ fn custom_scheme_dicts_branch(
             for (idx, item) in plan.items.iter().enumerate() {
                 let mut controls = Vec::new();
                 if idx > 0 {
-                    controls.push(
-                        Button::new(tr("dictionaries.scheme_dicts_move_up")).build(
-                            ui,
-                            theme,
-                            ("scheme-dict-up", idx),
-                            Message::MoveSchemeDictUp(idx),
-                        )?,
-                    );
-                }
-                controls.push(
-                    Checkbox::new(item.enabled, "").build(
+                    controls.push(Button::new(tr("dictionaries.scheme_dicts_move_up")).build(
                         ui,
                         theme,
-                        ("scheme-dict-check", idx),
-                        Message::ToggleSchemeDictItem(item.rel_path.clone()),
-                    )?,
-                );
+                        ("scheme-dict-up", idx),
+                        Message::MoveSchemeDictUp(idx),
+                    )?);
+                }
+                controls.push(Checkbox::new(item.enabled, "").build(
+                    ui,
+                    theme,
+                    ("scheme-dict-check", idx),
+                    Message::ToggleSchemeDictItem(item.rel_path.clone()),
+                )?);
                 let control_group = ui.scene().node(
                     Style {
                         flex_direction: FlexDirection::Row,
@@ -2029,19 +2024,19 @@ fn semicolon_guide_rows(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<Branch>
         .control(sym_toggle)
         .build(ui, theme)?;
 
-    let (global_count, scheme_count, merged_count, has_global_bak, has_scheme_bak) =
-        page.settings
-            .semicolon_status
-            .as_ref()
-            .map_or((0, 0, 0, false, false), |s| {
-                (
-                    s.global_count,
-                    s.scheme_count,
-                    s.merged_count,
-                    s.has_global_backup,
-                    s.has_scheme_backup,
-                )
-            });
+    let (global_count, scheme_count, merged_count, has_global_bak, has_scheme_bak) = page
+        .settings
+        .semicolon_status
+        .as_ref()
+        .map_or((0, 0, 0, false, false), |s| {
+            (
+                s.global_count,
+                s.scheme_count,
+                s.merged_count,
+                s.has_global_backup,
+                s.has_scheme_backup,
+            )
+        });
     let semicolon_summary = tr_args(
         "language.semicolon_status",
         &[
@@ -2065,7 +2060,10 @@ fn semicolon_guide_rows(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<Branch>
             )
         }
     });
-    let mut detail = format!("{}\n{semicolon_summary}", tr("language.semicolon_guide_info"));
+    let mut detail = format!(
+        "{}\n{semicolon_summary}",
+        tr("language.semicolon_guide_info")
+    );
     if let Some(line) = guide_source_line {
         detail.push('\n');
         detail.push_str(&line);
@@ -2129,13 +2127,16 @@ fn semicolon_guide_rows(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<Branch>
         )?),
     ];
     if let Some((_, _, count)) = &page.settings.semicolon_split_shortcodes {
-        let split_btn =
-            Button::new(&tr_args("language.semicolon_split_shortcodes", &[("n", count)])).build(
-                ui,
-                theme,
-                "import-semicolon-split-shortcodes",
-                Message::ImportSemicolonShortcodesSplit,
-            )?;
+        let split_btn = Button::new(&tr_args(
+            "language.semicolon_split_shortcodes",
+            &[("n", count)],
+        ))
+        .build(
+            ui,
+            theme,
+            "import-semicolon-split-shortcodes",
+            Message::ImportSemicolonShortcodesSplit,
+        )?;
         rows.push(Branch::leaf(
             SettingRow::new(tr("shortcodes.title"))
                 .control(split_btn)
@@ -2149,7 +2150,8 @@ fn semicolon_guide_rows(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<Branch>
         Some(tr("language.symbols_guide_key_info")),
         !sym_on,
     )?));
-    if let Some(conflict_key) = yiime_platform::gather_symbol_guide_conflict(&page.settings.config) {
+    if let Some(conflict_key) = yiime_platform::gather_symbol_guide_conflict(&page.settings.config)
+    {
         rows.push(Branch::leaf(bamboo_slip::paragraph(
             ui,
             theme,

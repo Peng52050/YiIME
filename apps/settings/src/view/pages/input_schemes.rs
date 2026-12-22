@@ -24,7 +24,13 @@ pub(super) fn scheme_favorites_branch(
     let mut all_ids: Vec<(String, String, &str)> = Scheme::ALL
         .into_iter()
         .filter(|s| !matches!(s, Scheme::Off | Scheme::Custom))
-        .map(|s| (s.key().to_owned(), s.label().to_owned(), kind_builtin_phonetic))
+        .map(|s| {
+            (
+                s.key().to_owned(),
+                s.label().to_owned(),
+                kind_builtin_phonetic,
+            )
+        })
         .collect();
     for e in &page.settings.library.code_schemes {
         let kind = if e.bundled {

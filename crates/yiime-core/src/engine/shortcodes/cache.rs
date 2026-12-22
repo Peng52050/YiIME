@@ -29,10 +29,7 @@ fn paths(root: &Path, id: &str) -> io::Result<(PathBuf, PathBuf)> {
     }
     let dir = root.join(id);
     if id.eq_ignore_ascii_case(crate::engine::symbol_files::SYMBOLS_SHARED_DIR) {
-        Ok((
-            dir.join("public_simp.source"),
-            dir.join("public_simp.yisc"),
-        ))
+        Ok((dir.join("public_simp.source"), dir.join("public_simp.yisc")))
     } else {
         let build = dir.join("build");
         Ok((

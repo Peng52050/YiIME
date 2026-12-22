@@ -456,11 +456,9 @@ fn active_model_stamp(model: &yiime_platform::LocalModelConfig) -> yiime_platfor
                 .unwrap_or_default()
         }
         #[cfg(not(feature = "yima-micro"))]
-        yiime_platform::LocalModel::Tongbian => {
-            paths::p2c_model_path()
-                .map(|path| yiime_platform::model_dir_stamp(&path))
-                .unwrap_or_default()
-        }
+        yiime_platform::LocalModel::Tongbian => paths::p2c_model_path()
+            .map(|path| yiime_platform::model_dir_stamp(&path))
+            .unwrap_or_default(),
     }
 }
 

@@ -8,7 +8,9 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use yiime_platform::protocol::{ClientMessage, KeyEvent, KeyModifiers, PROTOCOL_VERSION, SessionId};
+use yiime_platform::protocol::{
+    ClientMessage, KeyEvent, KeyModifiers, PROTOCOL_VERSION, SessionId,
+};
 
 use super::{CONFIG_POLL_INTERVAL, poll, temp_dir, watched};
 

@@ -92,11 +92,9 @@ impl ModelDirs {
                     .unwrap_or_default()
             }
             #[cfg(not(feature = "yima-micro"))]
-            LocalModel::Tongbian => {
-                find_model(self.downloaded.as_deref(), &self.bundled_root)
-                    .map(|path| model_dir_stamp(&path))
-                    .unwrap_or_default()
-            }
+            LocalModel::Tongbian => find_model(self.downloaded.as_deref(), &self.bundled_root)
+                .map(|path| model_dir_stamp(&path))
+                .unwrap_or_default(),
         }
     }
 

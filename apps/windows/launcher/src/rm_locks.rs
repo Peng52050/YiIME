@@ -195,9 +195,8 @@ fn windows_dir() -> Option<std::path::PathBuf> {
     use windows::Win32::System::SystemInformation::GetWindowsDirectoryW;
     let mut buf = [0u16; 260];
     let len = unsafe { GetWindowsDirectoryW(Some(&mut buf)) } as usize;
-    (len > 0 && len < buf.len()).then(|| {
-        std::path::PathBuf::from(String::from_utf16_lossy(&buf[..len]))
-    })
+    (len > 0 && len < buf.len())
+        .then(|| std::path::PathBuf::from(String::from_utf16_lossy(&buf[..len])))
 }
 
 pub(crate) fn restart_explorer() -> bool {
@@ -225,13 +224,32 @@ pub(crate) fn clear_pending_delete_on_reboot(path: &Path) -> usize {
     let target = path.to_string_lossy().to_ascii_lowercase();
     let target_nt = format!(r"\??\{target}");
     let mut hkey = HKEY::default();
-    if unsafe { RegOpenKeyExW(HKEY_LOCAL_MACHINE, w!(r"SYSTEM\CurrentControlSet\Control\Session Manager"), Some(0), KEY_READ | KEY_WRITE, &mut hkey) }.is_err() {
+    if unsafe {
+        RegOpenKeyExW(
+            HKEY_LOCAL_MACHINE,
+            w!(r"SYSTEM\CurrentControlSet\Control\Session Manager"),
+            Some(0),
+            KEY_READ | KEY_WRITE,
+            &mut hkey,
+        )
+    }
+    .is_err()
+    {
         let _ = SM_KEY;
         return 0;
     }
     let mut size = 0u32;
     let mut ty = REG_VALUE_TYPE::default();
-    let rc = unsafe { RegQueryValueExW(hkey, w!("PendingFileRenameOperations"), None, Some(&mut ty), None, Some(&mut size)) };
+    let rc = unsafe {
+        RegQueryValueExW(
+            hkey,
+            w!("PendingFileRenameOperations"),
+            None,
+            Some(&mut ty),
+            None,
+            Some(&mut size),
+        )
+    };
     if rc.is_err() || size < 4 {
         let _ = unsafe { RegCloseKey(hkey) };
         let _ = VALUE;
@@ -239,11 +257,25 @@ pub(crate) fn clear_pending_delete_on_reboot(path: &Path) -> usize {
     }
     let mut buf = vec![0u16; (size as usize).div_ceil(2)];
     let mut got = (buf.len() * 2) as u32;
-    if unsafe { RegQueryValueExW(hkey, w!("PendingFileRenameOperations"), None, Some(&mut ty), Some(buf.as_mut_ptr().cast()), Some(&mut got)) }.is_err() {
+    if unsafe {
+        RegQueryValueExW(
+            hkey,
+            w!("PendingFileRenameOperations"),
+            None,
+            Some(&mut ty),
+            Some(buf.as_mut_ptr().cast()),
+            Some(&mut got),
+        )
+    }
+    .is_err()
+    {
         let _ = unsafe { RegCloseKey(hkey) };
         return 0;
     }
-    let mut items: Vec<String> = buf.split(|&c| c == 0).map(String::from_utf16_lossy).collect();
+    let mut items: Vec<String> = buf
+        .split(|&c| c == 0)
+        .map(String::from_utf16_lossy)
+        .collect();
     while items.last().is_some_and(String::is_empty) {
         items.pop();
     }
@@ -272,7 +304,15 @@ pub(crate) fn clear_pending_delete_on_reboot(path: &Path) -> usize {
         }
         raw.push(0);
         let bytes = unsafe { std::slice::from_raw_parts(raw.as_ptr().cast::<u8>(), raw.len() * 2) };
-        let _ = unsafe { RegSetValueExW(hkey, w!("PendingFileRenameOperations"), Some(0), REG_MULTI_SZ, Some(bytes)) };
+        let _ = unsafe {
+            RegSetValueExW(
+                hkey,
+                w!("PendingFileRenameOperations"),
+                Some(0),
+                REG_MULTI_SZ,
+                Some(bytes),
+            )
+        };
     }
     let _ = unsafe { RegCloseKey(hkey) };
     removed

@@ -142,7 +142,8 @@ impl ModelEntry {
         (self.engine.local_model().is_some() || self.engine == Engine::StaticLm)
             && plain_id(&self.id)
             && (self.variant().is_some()
-                || (self.needs_newer_app() && (!self.variants.is_empty() || !self.external_urls.is_empty())))
+                || (self.needs_newer_app()
+                    && (!self.variants.is_empty() || !self.external_urls.is_empty())))
     }
 
     /// 格式比这一版输入法新：列出来但不能下，提示先更新输入法。
@@ -220,7 +221,10 @@ impl ModelEntry {
                 .ok()
                 .and_then(|e| {
                     let dir = e.parent()?;
-                    let root = if dir.file_name().is_some_and(|n| n.eq_ignore_ascii_case("bin")) {
+                    let root = if dir
+                        .file_name()
+                        .is_some_and(|n| n.eq_ignore_ascii_case("bin"))
+                    {
                         dir.parent()?
                     } else {
                         dir
@@ -235,8 +239,13 @@ impl ModelEntry {
                 return true;
             }
             return downloads_dir().is_some_and(|dir| {
-                dir.join("models").join(format!("{}.yim", self.id)).is_file()
-                    || dir.join("models").join(format!("{}.ymm", self.id)).is_file()
+                dir.join("models")
+                    .join(format!("{}.yim", self.id))
+                    .is_file()
+                    || dir
+                        .join("models")
+                        .join(format!("{}.ymm", self.id))
+                        .is_file()
                     || dir
                         .join("models")
                         .join(&self.id)

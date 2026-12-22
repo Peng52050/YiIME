@@ -17,13 +17,7 @@ pub enum InputLanguage {
 }
 
 impl InputLanguage {
-    pub const ALL: [Self; 5] = [
-        Self::ZhHans,
-        Self::En,
-        Self::ZhHant,
-        Self::Yue,
-        Self::Vi,
-    ];
+    pub const ALL: [Self; 5] = [Self::ZhHans, Self::En, Self::ZhHant, Self::Yue, Self::Vi];
 
     pub fn key(self) -> &'static str {
         match self {
@@ -100,7 +94,8 @@ impl LanguageQueue {
 
     /// 记住某语言当前使用的方案。
     pub fn remember_scheme(&mut self, lang: InputLanguage, scheme_id: impl Into<String>) {
-        self.last_scheme.insert(lang.key().to_owned(), scheme_id.into());
+        self.last_scheme
+            .insert(lang.key().to_owned(), scheme_id.into());
     }
 
     pub fn remembered_scheme(&self, lang: InputLanguage) -> Option<&str> {

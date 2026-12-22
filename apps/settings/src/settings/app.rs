@@ -226,10 +226,8 @@ impl App for Settings {
                     if started.is_ok() {
                         self.recipe_pulling = Some(id.to_owned());
                         self.recipe_pull_rx = Some(rx);
-                        self.notice = Some((
-                            "rime-import",
-                            format!("正在后台拉取社区方案 {id}，请稍候…"),
-                        ));
+                        self.notice =
+                            Some(("rime-import", format!("正在后台拉取社区方案 {id}，请稍候…")));
                     }
                 }
             }
@@ -276,7 +274,10 @@ impl App for Settings {
                 };
                 let mut words: Vec<(String, Vec<String>, u32)> = Vec::new();
                 let learning_dir = user_dir.join("learning");
-                let mut fnames = vec!["user-words.tsv".to_owned(), "user_words.dict.yaml".to_owned()];
+                let mut fnames = vec![
+                    "user-words.tsv".to_owned(),
+                    "user_words.dict.yaml".to_owned(),
+                ];
                 if let Ok(entries) = std::fs::read_dir(&learning_dir) {
                     let mut extra: Vec<String> = entries
                         .filter_map(Result::ok)
@@ -464,13 +465,10 @@ impl App for Settings {
                 }
             }
             Message::ImportGlossary => {
-                let dialog = self
-                    .file_dialog()
-                    .set_title("导入本地释义表")
-                    .add_filter(
-                        "释义表文件 (*.tsv;*.txt;*.yi;*.yiz;*.qj;*.qjz)",
-                        &["tsv", "txt", "yi", "yiz", "qj", "qjz"],
-                    );
+                let dialog = self.file_dialog().set_title("导入本地释义表").add_filter(
+                    "释义表文件 (*.tsv;*.txt;*.yi;*.yiz;*.qj;*.qjz)",
+                    &["tsv", "txt", "yi", "yiz", "qj", "qjz"],
+                );
                 if let Some(src) = dialog.pick_file() {
                     let Some(dl) = crate::jobs::download::downloads_dir() else {
                         self.notice = Some(("dicts_download", tr("common.no_data_dir").to_owned()));
@@ -478,17 +476,21 @@ impl App for Settings {
                     };
                     let gloss_dir = dl.join(yiime_translate::DOWNLOADED_DIR);
                     if let Err(err) = std::fs::create_dir_all(&gloss_dir) {
-                        self.notice = Some(("dicts_download", format!("创建释义表目录失败：{err}")));
+                        self.notice =
+                            Some(("dicts_download", format!("创建释义表目录失败：{err}")));
                         return true;
                     }
                     let lang = (!self.config.general.learning_language_off())
-                        .then(|| self.config.general.learning_language.parse::<yiime_core::Language>().ok())
+                        .then(|| {
+                            self.config
+                                .general
+                                .learning_language
+                                .parse::<yiime_core::Language>()
+                                .ok()
+                        })
                         .flatten()
                         .unwrap_or(yiime_core::Language::English);
-                    let raw_stem = src
-                        .file_stem()
-                        .and_then(|s| s.to_str())
-                        .unwrap_or("");
+                    let raw_stem = src.file_stem().and_then(|s| s.to_str()).unwrap_or("");
                     let detected_lang = raw_stem
                         .strip_prefix("glossary-")
                         .unwrap_or(raw_stem)
@@ -503,45 +505,47 @@ impl App for Settings {
                         .and_then(|s| s.to_str())
                         .map(str::to_ascii_lowercase)
                         .unwrap_or_default();
-                    let result: Result<String, String> = if ext == "yiz" || ext == "qjz" || yiime_format::qjz::is_qjz(&src) {
-                        yiime_format::qjz::unpack(&src, &dst, yiime_format::Kind::Glossary)
-                            .map(|_| format!("已解包并导入释义表：{dst_name}"))
-                            .map_err(|e| format!("解包释义表失败：{e}"))
-                    } else if matches!(ext.as_str(), "yi" | "qj" | "ym")
-                        || yiime_format::Container::is_qj(&src)
-                    {
-                        yiime_format::Container::open(&src, yiime_format::Kind::Glossary)
-                            .map_err(|e| format!("不是有效的释义表容器：{e}"))
-                            .and_then(|_| {
-                                std::fs::copy(&src, &dst)
-                                    .map_err(|e| format!("复制释义表失败：{e}"))?;
-                                let _ = yiime_format::upgrade_legacy_container(
-                                    &dst,
-                                    yiime_format::Kind::Glossary,
-                                );
-                                Ok(format!("已导入释义表：{dst_name}"))
-                            })
-                    } else {
-                        std::fs::read_to_string(&src)
-                            .map_err(|e| format!("读取 UTF-8 文本失败：{e}"))
-                            .and_then(|text| {
-                                let glossary = yiime_translate::Glossary::parse(detected_lang, &text)
-                                    .map_err(|e| format!("TSV 格式解析失败：{e}"))?;
-                                let count = glossary.len();
-                                let meta = yiime_format::Metadata {
-                                    name: raw_stem.to_owned(),
-                                    version: "local".to_owned(),
-                                    entries: count as u64,
-                                    license: "User".to_owned(),
-                                    source: src.display().to_string(),
-                                    ..yiime_format::Metadata::default()
-                                };
-                                glossary
-                                    .write_qj(&dst, &meta)
-                                    .map_err(|e| format!("写入释义表失败：{e}"))?;
-                                Ok(format!("已转换并导入 {count} 条释义：{dst_name}"))
-                            })
-                    };
+                    let result: Result<String, String> =
+                        if ext == "yiz" || ext == "qjz" || yiime_format::qjz::is_qjz(&src) {
+                            yiime_format::qjz::unpack(&src, &dst, yiime_format::Kind::Glossary)
+                                .map(|_| format!("已解包并导入释义表：{dst_name}"))
+                                .map_err(|e| format!("解包释义表失败：{e}"))
+                        } else if matches!(ext.as_str(), "yi" | "qj" | "ym")
+                            || yiime_format::Container::is_qj(&src)
+                        {
+                            yiime_format::Container::open(&src, yiime_format::Kind::Glossary)
+                                .map_err(|e| format!("不是有效的释义表容器：{e}"))
+                                .and_then(|_| {
+                                    std::fs::copy(&src, &dst)
+                                        .map_err(|e| format!("复制释义表失败：{e}"))?;
+                                    let _ = yiime_format::upgrade_legacy_container(
+                                        &dst,
+                                        yiime_format::Kind::Glossary,
+                                    );
+                                    Ok(format!("已导入释义表：{dst_name}"))
+                                })
+                        } else {
+                            std::fs::read_to_string(&src)
+                                .map_err(|e| format!("读取 UTF-8 文本失败：{e}"))
+                                .and_then(|text| {
+                                    let glossary =
+                                        yiime_translate::Glossary::parse(detected_lang, &text)
+                                            .map_err(|e| format!("TSV 格式解析失败：{e}"))?;
+                                    let count = glossary.len();
+                                    let meta = yiime_format::Metadata {
+                                        name: raw_stem.to_owned(),
+                                        version: "local".to_owned(),
+                                        entries: count as u64,
+                                        license: "User".to_owned(),
+                                        source: src.display().to_string(),
+                                        ..yiime_format::Metadata::default()
+                                    };
+                                    glossary
+                                        .write_qj(&dst, &meta)
+                                        .map_err(|e| format!("写入释义表失败：{e}"))?;
+                                    Ok(format!("已转换并导入 {count} 条释义：{dst_name}"))
+                                })
+                        };
                     match result {
                         Ok(msg) => {
                             self.library = Library::scan_for(&self.config);
@@ -558,7 +562,10 @@ impl App for Settings {
                 let mut dialog = self
                     .file_dialog()
                     .set_title(tr("notice.import_reverse_title"))
-                    .add_filter(tr("notice.import_reverse_filter"), &["yaml", "yml", "tsv", "txt"]);
+                    .add_filter(
+                        tr("notice.import_reverse_filter"),
+                        &["yaml", "yml", "tsv", "txt"],
+                    );
                 if let Some(schemes) = crate::system::paths::user_dir().map(|d| d.join("schemes"))
                     && schemes.is_dir()
                 {
@@ -977,7 +984,10 @@ impl App for Settings {
                                         if let Err(error) = std::fs::remove_file(&p) {
                                             self.notice = Some((
                                                 "dicts_download",
-                                                tr_args("download.cant_remove", &[("error", &error)]),
+                                                tr_args(
+                                                    "download.cant_remove",
+                                                    &[("error", &error)],
+                                                ),
                                             ));
                                         }
                                     }
@@ -1271,13 +1281,19 @@ impl App for Settings {
                 self.write(section, key, value.clone());
                 if section == "reverse_lookup" && value.as_bool() == Some(true) {
                     let default_prefix = match key {
-                        "chaizi_enabled" if self.config.reverse_lookup.chaizi_prefix.trim().is_empty() => {
+                        "chaizi_enabled"
+                            if self.config.reverse_lookup.chaizi_prefix.trim().is_empty() =>
+                        {
                             Some(("chaizi_prefix", FieldId::ReverseChaiziPrefix, "`"))
                         }
-                        "stroke_enabled" if self.config.reverse_lookup.stroke_prefix.trim().is_empty() => {
+                        "stroke_enabled"
+                            if self.config.reverse_lookup.stroke_prefix.trim().is_empty() =>
+                        {
                             Some(("stroke_prefix", FieldId::ReverseStrokePrefix, "`b"))
                         }
-                        "shape_enabled" if self.config.reverse_lookup.shape_prefix.trim().is_empty() => {
+                        "shape_enabled"
+                            if self.config.reverse_lookup.shape_prefix.trim().is_empty() =>
+                        {
                             Some(("shape_prefix", FieldId::ReverseShapePrefix, "`x"))
                         }
                         "standalone_pinyin_enabled"
@@ -1294,7 +1310,9 @@ impl App for Settings {
                                 "`y",
                             ))
                         }
-                        "pinyin_enabled" if self.config.reverse_lookup.pinyin_prefix.trim().is_empty() => {
+                        "pinyin_enabled"
+                            if self.config.reverse_lookup.pinyin_prefix.trim().is_empty() =>
+                        {
                             Some(("pinyin_prefix", FieldId::ReversePinyinPrefix, "z"))
                         }
                         _ => None,
@@ -1475,7 +1493,8 @@ impl App for Settings {
                     self.dirty_deploy_rx = None;
                     if let Some(dirs) = crate::system::paths::user_dirs() {
                         self.dirty_deploy =
-                            yiime_platform::deploy::check_dirty_for(&dirs, &self.config).dirty_items;
+                            yiime_platform::deploy::check_dirty_for(&dirs, &self.config)
+                                .dirty_items;
                     }
                     self.refresh_symbol_statuses();
                     self.refresh_scheme_dict_plan();
@@ -1498,10 +1517,7 @@ impl App for Settings {
                 self.refresh_symbol_statuses();
                 self.refresh_scheme_dict_plan();
                 self.notify_server_reload();
-                self.notice = Some((
-                    "schemes_dir",
-                    tr("input.schemes_dir_reset_done").to_owned(),
-                ));
+                self.notice = Some(("schemes_dir", tr("input.schemes_dir_reset_done").to_owned()));
             }
             Message::ActivateCustomScheme { id, is_code } => {
                 if is_code {
@@ -1835,7 +1851,10 @@ impl App for Settings {
                 }
                 Ok(Err(err)) => {
                     self.deploy_rx = None;
-                    self.notice = Some(("deploy", tr_args("common.deploy_failed", &[("error", &err)])));
+                    self.notice = Some((
+                        "deploy",
+                        tr_args("common.deploy_failed", &[("error", &err)]),
+                    ));
                     changed = true;
                 }
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {

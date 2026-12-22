@@ -5,7 +5,9 @@ use crate::dispatch::Router;
 use std::path::Path;
 use yiime_core::{CandidateKind, Engine};
 use yiime_dictionary::Dictionary;
-use yiime_platform::protocol::{ClientMessage, KeyEvent, KeyModifiers, PROTOCOL_VERSION, SessionId};
+use yiime_platform::protocol::{
+    ClientMessage, KeyEvent, KeyModifiers, PROTOCOL_VERSION, SessionId,
+};
 use yiime_platform::{Config, UserDirs};
 
 mod lifecycle;

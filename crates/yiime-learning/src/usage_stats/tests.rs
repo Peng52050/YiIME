@@ -43,10 +43,7 @@ fn buffered_records_stay_in_memory_until_saved() {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
         .as_nanos();
-    let dir = std::env::temp_dir().join(format!(
-        "yima-usage-stats-{}-{nanos}",
-        std::process::id()
-    ));
+    let dir = std::env::temp_dir().join(format!("yima-usage-stats-{}-{nanos}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let at: DateTime = "2026-12-17T10:15:00".parse().unwrap();
     let mut stats = UsageStats::open(&dir);

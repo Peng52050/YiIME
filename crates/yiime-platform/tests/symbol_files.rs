@@ -453,9 +453,15 @@ fn real_public_rime_yaml_and_use_symbols_txt_import_without_conflict() {
 
     let root = scratch("real-public-coexist");
     let rime_count = import_shared_symbols(&rime_yaml, &root).unwrap();
-    assert!(rime_count > 100, "expected full Rime symbols.yaml entries, got {rime_count}");
+    assert!(
+        rime_count > 100,
+        "expected full Rime symbols.yaml entries, got {rime_count}"
+    );
     let txt_count = import_shared_symbols(&use_txt, &root).unwrap();
-    assert!(txt_count >= 40, "expected full use_symbols.txt entries, got {txt_count}");
+    assert!(
+        txt_count >= 40,
+        "expected full use_symbols.txt entries, got {txt_count}"
+    );
 
     // 两份表独立落盘、互不覆盖且 Rime 原文完好保留
     let shared = root.join(SYMBOLS_SHARED_DIR);

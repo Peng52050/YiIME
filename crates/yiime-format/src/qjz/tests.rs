@@ -67,7 +67,10 @@ fn yiz_round_trip_and_checksum_rejection() {
     assert!(!crate::is_compressed_dict_ext("yi"));
 
     let out = dir.0.join("restored.yi");
-    assert_eq!(crate::yiz::unpack(&yiz, &out, Kind::Dictionary).unwrap(), metadata);
+    assert_eq!(
+        crate::yiz::unpack(&yiz, &out, Kind::Dictionary).unwrap(),
+        metadata
+    );
     let restored_bytes = std::fs::read(&out).unwrap();
     assert_eq!(&restored_bytes[..8], &crate::MAGIC);
 

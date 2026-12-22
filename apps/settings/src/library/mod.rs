@@ -304,8 +304,10 @@ fn entry(kind: Kind, stem: String, path: &Path) -> Entry {
     match kind {
         Kind::Dictionary => {
             if yiime_format::Container::is_qj(path) {
-                match yiime_format::Container::read_header_meta(path, yiime_format::Kind::Dictionary)
-                {
+                match yiime_format::Container::read_header_meta(
+                    path,
+                    yiime_format::Kind::Dictionary,
+                ) {
                     Ok((_flags, metadata)) => Entry {
                         name: if metadata.name.is_empty() {
                             stem.clone()
