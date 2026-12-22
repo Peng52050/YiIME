@@ -26,9 +26,7 @@ impl Router {
         if !self.engine.phrase_aux_available() {
             return None;
         }
-        let Some(candidate) = self.layout_candidate(self.highlight) else {
-            return None;
-        };
+        let candidate = self.layout_candidate(self.highlight)?;
         if !self.engine.move_phrase_aux_focus(&candidate, delta) {
             // P1-6: 启用态下 Shift+←/→ 专用于字位导航，不支持逐字定位时轻提示且不回落移动拼音光标。
             self.notice = Some("单字或非纯汉字词无需选位，可直接按引导键筛辅码".to_owned());

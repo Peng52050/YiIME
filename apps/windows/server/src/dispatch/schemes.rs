@@ -120,7 +120,7 @@ impl Router {
         let local_schemes_dir = custom_root.join("schemes");
         let schemes_dir = user_dirs.schemes_dir(&config.general.schemes_dir);
         let schemes_override =
-            (!config.general.schemes_dir.trim().is_empty()).then(|| schemes_dir.as_path());
+            (!config.general.schemes_dir.trim().is_empty()).then_some(schemes_dir.as_path());
         let manifest = yiime_platform::scheme_manifest::SchemeManifest::load_with_local_overrides(
             &schemes_dir,
             Some(&local_schemes_dir),
@@ -500,7 +500,7 @@ impl Router {
         let local_schemes_dir = custom.join("schemes");
         let schemes_dir = user_dirs.schemes_dir(&current_cfg.general.schemes_dir);
         let schemes_override =
-            (!current_cfg.general.schemes_dir.trim().is_empty()).then(|| schemes_dir.as_path());
+            (!current_cfg.general.schemes_dir.trim().is_empty()).then_some(schemes_dir.as_path());
         let manifest = yiime_platform::scheme_manifest::SchemeManifest::load_with_local_overrides(
             &schemes_dir,
             Some(&local_schemes_dir),

@@ -303,13 +303,20 @@ thread_local! {
 /// - `Y < 90` 视为深色编辑器画布（`Some(true)`，如 VS Code Dark / 终端）；
 /// - `Y > 150` 视为浅色编辑器画布（`Some(false)`，如记事本 / Word / 网页 / 微信白底）；
 /// - `90..=150` 中灰过渡区返回 `None`，回退系统全局亮暗偏好，避免临界灰底闪烁。
+///
 /// 取中位数而非均值，使局部文字笔画或光标线（通常占比 < 30%）不干扰底色判定。
 fn median_backdrop_dark(bgra: &[u8]) -> Option<bool> {
     if bgra.len() < SAMPLE_COUNT * 4 {
         return None;
     }
     let mut lumas = [0u8; SAMPLE_COUNT];
-    for (i, px) in bgra.chunks_exact(4).take(SAMPLE_COUNT).enumerate() {
+    for (i, px) in bgra
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .take(SAMPLE_COUNT)
+        .enumerate()
+    {
         let b = u32::from(px[0]);
         let g = u32::from(px[1]);
         let r = u32::from(px[2]);

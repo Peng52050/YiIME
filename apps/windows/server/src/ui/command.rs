@@ -5,18 +5,19 @@ use yiime_render::Mode;
 
 use crate::dispatch::{CandidateMenu, KeyHintView, PanelFrame, RenderSettings, StatusView};
 
+/// `UiCommand::Show` 携带的整帧数据（装箱避免枚举过胖）。
+type ShowFrame = (
+    std::sync::Arc<Frame>,
+    Mode,
+    ScreenRect,
+    Option<KeyHintView>,
+    u64,
+);
+
 /// 交给 UI 线程执行的命令。`Frame` 较大，装箱免得枚举过胖。
 pub(super) enum UiCommand {
     /// 把候选窗口摆到组句矩形下方并按帧重绘；带着键位提示就在旁边贴上键盘。
-    Show(
-        Box<(
-            std::sync::Arc<Frame>,
-            Mode,
-            ScreenRect,
-            Option<KeyHintView>,
-            u64,
-        )>,
-    ),
+    Show(Box<ShowFrame>),
 
     /// 收起候选窗口。
     Hide,

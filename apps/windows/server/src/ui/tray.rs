@@ -3,6 +3,7 @@
 //! - 左键单击：切换中英 / 多语言轮换（`StatusEvent::ToggleMode`）
 //! - 中键单击：显示 / 隐藏悬浮状态条（`StatusEvent::ToggleStatusBar`）
 //! - 右键单击：弹出完整方案切换与系统菜单（`StatusEvent::ShowTrayMenu`）
+//!
 //! 监听 `TaskbarCreated` 在 `explorer.exe` 重启后自动恢复图标；析构时自动 `NIM_DELETE`。
 
 use std::cell::{Cell, RefCell};
@@ -191,7 +192,7 @@ fn short_badge(raw: &str) -> String {
     if trimmed.is_empty() {
         return "逸".to_owned();
     }
-    if trimmed.chars().all(|c| c.is_ascii()) {
+    if trimmed.is_ascii() {
         trimmed.chars().take(2).collect()
     } else {
         trimmed

@@ -100,10 +100,10 @@ pub fn set_level(level: LogLevel) {
     if ENV_OVERRIDE.load(Ordering::Relaxed) {
         return;
     }
-    if let Some(handle) = FILTER_HANDLE.get() {
-        if let Err(error) = handle.reload(EnvFilter::new(level.filter_expr())) {
-            tracing::warn!(%error, ?level, "切换运行日志级别失败");
-        }
+    if let Some(handle) = FILTER_HANDLE.get()
+        && let Err(error) = handle.reload(EnvFilter::new(level.filter_expr()))
+    {
+        tracing::warn!(%error, ?level, "切换运行日志级别失败");
     }
 }
 
