@@ -13,6 +13,15 @@
 
 `python3 tools/release/releases_json.py --check` 按这些写法检查全部版本。
 
+## 1.2.2 · 2026-12-22 · stable
+
+- **接入水杉 `chinese-ime-lm` 并一并上架微擎 4M / 25M（WAQ.9）**（Windows / 全平台）：`yiime-neural` 新增纯 Rust 零 `unsafe` 适配器 `msime.rs`（Apache-2.0，来源 `metasequoiaime/msime-windows`），打通服务端 `ChoiceModel` 异步重排与 `user/models > downloads/models > data/models` 三级路径发现；正式在模型中心上架 **微擎 4M（`4.28 MB`，每字 `0.33 ms`，常驻免休眠）** 与 **微擎 25M（`24.30 MB`，整句命中 `92.9%` 零误改）**，并纳入 `assets-models-v1` 与 HuggingFace 自动巡检
+- **词库五级优先级重构 `DictTier`（WAQ.1 / WAQ.2）**（全平台）：`yiime-dictionary` 新增显式 `DictTier`（`Scheme ≥ Personal ≥ Base ≥ General ≥ Domain`），修复 `downloads/dicts/domain-*.yi` 被误判为个人词库（`is_user` / `◈`）及 `general.yi` 被单独降权导致的倒挂；`fallback_log_prob_with_tier` 对 `Domain` 施加额外惩罚（`DOMAIN_EXTRA_PENALTY = -1.2`），`phrase_order.rs` 将非方案词库细分为桶 `5=Personal/Base`、`6=General`、`7=Domain`
+- **模型更新/删除闭环与全自动上游同步流水线（WAQ.3 / WAQ.5）**（Windows / 全平台）：`yiime-download` 新增 `.release-meta`（记录 `tag`/`version`/`sha256`）并兼容旧 `.release-tag`，解决统一 `assets-models-v1` Tag 下版本更新无法检测的问题并放开 `Engine::StaticLm` 更新检测；`remove()` 同步清理 `downloads/models` 与 `user/models` 并保护只读内置模型；对齐 7 模型 `models/index.json` ↔ `builtin.json` 字节级一致，新增 `upstream-lock.json`、`scripts/sync_models.py` 与 `.github/workflows/sync-models.yml`（覆盖 HuggingFace / `qingjian-models` / `zhiyi_ime` 三源）
+- **设置页两项功能区合并与模型卡片增强（WAQ.4 / WAQ.7 / WAQ.8）**（Windows / 全平台）：词库中心将「独立主词库」「基础词组包」「通用扩展词库」「构字部件反查库」合并为顶部统一的「核心系统词库」设置区（底层文件保持独立按需下载）；模型页移除底部独立文字卡，改为顶部 1 行精准四档阶梯导览 + 7 张真实模型卡片内嵌阶梯标签、来源 `Peng52050/YiIME`、版本号与状态徽标
+- **版本升级**：`Cargo.toml`、`Cargo.lock` 与全工作区 34 包统一为 `1.2.2`
+- **双便携包校验信息**（Windows）：完整版 `YiIME-1.2.2-windows-x86_64-portable.zip`（`113,450,795` B，SHA-256 `101d11bb68df74fd3801ec7dc4900a5bf9fe6d3cc1955e861ec41225d1d93994`）；精简版 `YiIME-1.2.2-windows-x86_64-portable-lite.zip`（`29,778,542` B，SHA-256 `bfb6133e5085a7f0bf6f7dc9d00233ba7b9fd739b51d3d456c49c45179db1825`）
+
 ## 1.2.1 · 2026-12-22 · stable
 
 - **下载镜像链路修复与模型管理统一（WAP.1 / WAP.2）**（Windows / 全平台）：内置镜像池将实测稳定 `HTTP 206` 的 `gh-proxy.com` 调至加速第 1 顺位，`RemoteIndex`（拉取 `index.json`）与 `Install::Archive` 全面接入并发镜像与粘性快路径，ModelScope 镜像命名空间对齐 `Peng52050/YiIME`；`ModelDirs` 与设置页模型检测统一按 `user/models > downloads/models > data/models` 三级路径解析；`Install::DirectFile` 支持神经模型单文件 `.zip` SHA-256 校验后安全解压与 `.ngram.zip` 自动提取（修正 `Kind::TrigramModel`）；移除 `models/index.json` / `builtin.json` 中虚标的 `onnx` 变体与 HTML 网页 `external_urls`，模型页顶栏去外跳化并清理对应未使用 `Action` 变体

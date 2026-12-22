@@ -351,6 +351,7 @@ impl Dictionary {
                 reading_total,
                 tones: self.tones(position, slot),
                 secondary: self.secondary,
+                tier: self.tier,
                 exact,
             });
         }

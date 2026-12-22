@@ -58,7 +58,7 @@ impl Engine {
             self.personal(),
             self.chain.context(),
             hit.text,
-            sentence::fallback_log_prob(hit.text, hit.frequency, hit.secondary, log_total),
+            sentence::fallback_log_prob_with_tier(hit.text, hit.frequency, hit.tier, log_total),
         ) - sentence::reading_cost(hit)
     }
 

@@ -7,7 +7,7 @@ use yiime_format::{
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout};
 
 use crate::error::DictionaryError;
-use crate::matching::Match;
+use crate::matching::{DictTier, Match};
 use crate::pattern::canonical_syllable;
 use crate::tones::{self, SPILLED, Spill, Tones, split_tone};
 
@@ -116,6 +116,9 @@ pub struct Dictionary {
 
     /// 用户个人词库（非随包领域词库 / 通用词库）：用来标出候选来源标记与优先排序。不落盘，由装配方标。
     user: bool,
+
+    /// 显式五级词库角色层级（与 `user`/`secondary` 保持同步）。不落盘，由装配方标。
+    tier: DictTier,
 
     /// 多音字全部读音的词频之和。`.qj` 里有 `STAT` 分节时直接从里面读，没有（0.4.0 及更早的文件）
     /// 就从单音节的键算一遍。
@@ -367,6 +370,7 @@ impl Dictionary {
             secondary: false,
             chars_only: false,
             user: false,
+            tier: DictTier::Base,
             readings: Readings::default(),
             prefix_buckets: PrefixBuckets::default(),
             topn: None,
@@ -537,6 +541,7 @@ impl Dictionary {
             secondary: false,
             chars_only: false,
             user: false,
+            tier: DictTier::Base,
             readings: Readings::default(),
             prefix_buckets: PrefixBuckets::default(),
             topn: None,
@@ -666,6 +671,17 @@ impl Dictionary {
     /// 标成补充词库，见 [`Match::secondary`]。
     pub fn set_secondary(&mut self, secondary: bool) {
         self.secondary = secondary;
+        if secondary {
+            if !matches!(self.tier, DictTier::General | DictTier::Domain) {
+                self.tier = DictTier::General;
+            }
+        } else if matches!(self.tier, DictTier::General | DictTier::Domain) {
+            self.tier = if self.user {
+                DictTier::Personal
+            } else {
+                DictTier::Base
+            };
+        }
     }
 
     pub fn is_secondary(&self) -> bool {
@@ -684,10 +700,26 @@ impl Dictionary {
     /// 标成用户个人词库（用于来源标记与用户词优先）。
     pub fn set_user(&mut self, user: bool) {
         self.user = user;
+        if user {
+            self.tier = DictTier::Personal;
+        } else if self.tier == DictTier::Personal {
+            self.tier = DictTier::Base;
+        }
     }
 
     pub fn is_user(&self) -> bool {
         self.user
+    }
+
+    /// 设置显式五级词库角色，并同步 `user` 与 `secondary` 兼容标志。
+    pub fn set_tier(&mut self, tier: DictTier) {
+        self.tier = tier;
+        self.user = matches!(tier, DictTier::Personal);
+        self.secondary = matches!(tier, DictTier::General | DictTier::Domain);
+    }
+
+    pub fn tier(&self) -> DictTier {
+        self.tier
     }
 
     /// `.qj` 里的来历；TSV 解析的返回 `None`。
@@ -723,6 +755,7 @@ impl Dictionary {
                     reading_total: self.reading_total(key, self.text(slot)),
                     tones: self.tones(position, slot),
                     secondary: self.secondary,
+                    tier: self.tier,
                     exact: true,
                 }
             })

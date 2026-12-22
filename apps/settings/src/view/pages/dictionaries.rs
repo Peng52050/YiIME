@@ -76,10 +76,15 @@ pub fn dictionaries(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Re
     let config = &page.settings.config.dictionaries;
     let mut out = Vec::new();
 
+    let native = theme.look != Look::Plain;
     out.push(section_title(
         ui,
         theme,
-        tr("dictionaries.section_bundled"),
+        if native {
+            "核心系统词库"
+        } else {
+            tr("dictionaries.section_bundled")
+        },
     )?);
     out.push(paragraph(
         ui,
@@ -87,32 +92,90 @@ pub fn dictionaries(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Re
         tr("dictionaries.priority_hint"),
         Some(theme.colors.secondary),
     )?);
-    let independent_main = toggle_info(
-        ui,
-        page,
-        tr("dictionaries.independent_main_dict"),
-        Some(tr("dictionaries.independent_main_dict_info")),
-        ("dictionaries", "independent_main_dict"),
-        config.independent_main_dict,
-        false,
-    )?;
-    let domains = if library.base.is_none() && library.domains.is_empty() {
-        paragraph(ui, theme, tr("dictionaries.no_bundled"), None)?
+    let mut core_rows = Vec::new();
+    if native {
+        out.extend(notice(ui, page)?);
+        let index = page.settings.dict_index.state();
+        let all_dicts = shelf_entries(&index, Shelf::Dictionaries);
+        let core_entries: Vec<&DictEntry> = all_dicts
+            .into_iter()
+            .filter(|e| {
+                matches!(
+                    e.id.as_str(),
+                    "base-phrases" | "general" | "component-reverse"
+                )
+            })
+            .collect();
+        let text = status_text(&index, core_entries.is_empty(), tr("dictionaries.no_downloads"));
+        if !text.is_empty() {
+            out.push(paragraph(ui, theme, &text, None)?);
+        }
+        let checking = index.status == Status::Loading || page.settings.update.zhiyi_running();
+        let refresh = Button::new(tr("scheme_favorites.dual_check_update"))
+            .disabled(checking)
+            .build(ui, theme, "dict-index", Message::CheckDualUpdates)?;
+        let actions = ui.scene().node(
+            Style {
+                flex_direction: FlexDirection::Row,
+                flex_wrap: FlexWrap::Wrap,
+                gap: page.gap(8.0),
+                ..Style::default()
+            },
+            Visual::Group,
+            &[refresh],
+        )?;
+        out.push(actions);
+        out.extend(dual_source_diff_bar(ui, page)?);
+        let independent_main = toggle_info(
+            ui,
+            page,
+            tr("dictionaries.independent_main_dict"),
+            Some("开启后自动跳过基础词组包（base-phrases）与通用扩展词库（general.yi），实现 0 KB 零额外内存并仅启用自定义方案词库；构字部件反查库不受影响。"),
+            ("dictionaries", "independent_main_dict"),
+            config.independent_main_dict,
+            false,
+        )?;
+        core_rows.push(independent_main);
+        if config.independent_main_dict {
+            core_rows.push(paragraph(
+                ui,
+                theme,
+                "已启用「独立主词库」：基础词组包与通用扩展词库已自动跳过（0 KB 内存）；构字部件反查库仍可独立启停。",
+                Some(theme.colors.secondary),
+            )?);
+        }
+        for entry in core_entries {
+            core_rows.push(dict_row(ui, page, entry)?);
+        }
     } else {
-        domain_grid(ui, page)?
-    };
-    out.push(group(ui, theme, &[independent_main, domains])?);
+        let independent_main = toggle_info(
+            ui,
+            page,
+            tr("dictionaries.independent_main_dict"),
+            Some(tr("dictionaries.independent_main_dict_info")),
+            ("dictionaries", "independent_main_dict"),
+            config.independent_main_dict,
+            false,
+        )?;
+        core_rows.push(independent_main);
+    }
+    if library.base.is_some() || !library.domains.is_empty() {
+        core_rows.push(domain_grid(ui, page)?);
+    } else if !native {
+        core_rows.push(paragraph(ui, theme, tr("dictionaries.no_bundled"), None)?);
+    }
+    out.push(group(ui, theme, &core_rows)?);
     let has_base_phrases = crate::system::paths::bundled("data/generated/dicts/base-phrases.yi")
         .is_some()
         || crate::system::paths::bundled("data/generated/dict.yi").is_some()
         || crate::jobs::download::downloads_dir()
             .is_some_and(|dl| dl.join("dicts/base-phrases.yi").is_file());
     let phonetic_active = page.settings.config.general.code().is_none();
-    if phonetic_active && !has_base_phrases {
+    if phonetic_active && !has_base_phrases && !config.independent_main_dict {
         out.push(paragraph(
             ui,
             theme,
-            "当前仅随包纯单字读音底座（dict-chars.yi）；如需约 30 万基础词组，请在下方「基础词组包」按需下载。",
+            "当前仅随包纯单字读音底座（dict-chars.yi）；如需约 30 万基础词组，请在上方「基础词组包」按需下载。",
             Some(theme.colors.secondary),
         )?);
     }
@@ -458,57 +521,21 @@ fn notice(ui: &mut Ui<Message>, page: &Page) -> Result<Option<NodeId>, RenderErr
     }
 }
 
-/// 两种原生外观：「词库管理（核心词库置顶 + 更多分类词库折叠）」「选配的释义表（含本地导入与格式范例）」。
+/// 两种原生外观：「更多分类词库（默认折叠）」「选配的释义表（含本地导入与格式范例）」。
+/// 核心词库（`base-phrases` / `general` / `component-reverse`）已上提合并至顶部「核心系统词库」。
 fn both_shelves(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderError> {
     let theme = &page.theme;
     let index = page.settings.dict_index.state();
-    let dicts = shelf_entries(&index, Shelf::Dictionaries);
-    let mut core_dicts = Vec::new();
-    let mut more_dicts = Vec::new();
-    for entry in dicts {
-        if matches!(
-            entry.id.as_str(),
-            "base-phrases" | "general" | "component-reverse"
-        ) {
-            core_dicts.push(entry);
-        } else {
-            more_dicts.push(entry);
-        }
-    }
-    let mut out = vec![section_title(ui, theme, "词库与释义表更新")?];
-    out.extend(notice(ui, page)?);
-    let text = status_text(
-        &index,
-        core_dicts.is_empty() && more_dicts.is_empty(),
-        tr("dictionaries.no_downloads"),
-    );
-    if !text.is_empty() {
-        out.push(paragraph(ui, theme, &text, None)?);
-    }
-    let checking = index.status == Status::Loading || page.settings.update.zhiyi_running();
-    let refresh = Button::new(tr("scheme_favorites.dual_check_update"))
-        .disabled(checking)
-        .build(ui, theme, "dict-index", Message::CheckDualUpdates)?;
-    let actions = ui.scene().node(
-        Style {
-            flex_direction: FlexDirection::Row,
-            flex_wrap: FlexWrap::Wrap,
-            gap: page.gap(8.0),
-            ..Style::default()
-        },
-        Visual::Group,
-        &[refresh],
-    )?;
-    out.push(actions);
-    out.extend(dual_source_diff_bar(ui, page)?);
-
-    if !core_dicts.is_empty() {
-        let mut rows = Vec::new();
-        for entry in core_dicts {
-            rows.push(dict_row(ui, page, entry)?);
-        }
-        out.push(group(ui, theme, &rows)?);
-    }
+    let more_dicts: Vec<&DictEntry> = shelf_entries(&index, Shelf::Dictionaries)
+        .into_iter()
+        .filter(|entry| {
+            !matches!(
+                entry.id.as_str(),
+                "base-phrases" | "general" | "component-reverse"
+            )
+        })
+        .collect();
+    let mut out = Vec::new();
     if !more_dicts.is_empty() {
         let expand_key = bamboo_slip::Key::ROOT.child("more-category-dicts");
         let expanded = page.settings.expanded.contains(&expand_key);

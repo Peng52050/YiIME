@@ -34,7 +34,10 @@ pub mod webdav;
 pub use downloads::Downloads;
 pub use error::DownloadError;
 pub use fetch::{fetch_small, fetch_small_with};
-pub use install::{Install, OfflineModelInstall, RELEASE_TAG_FILE, import_offline_model};
+pub use install::{
+    Install, OfflineModelInstall, RELEASE_META_FILE, RELEASE_TAG_FILE, ReleaseMeta,
+    import_offline_model, read_release_meta, write_release_meta,
+};
 pub use item::Item;
 pub use path::{is_safe_name, is_safe_rel_path};
 pub use remote_index::{IndexState, Listing, RemoteIndex, Status};

@@ -199,7 +199,7 @@ pub fn input(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
             )?;
             Ok(vec![
                 SettingRow::new("提示：当前仅按基础词频组句")
-                    .info("前往「智能与扩展 → 智能模型」启用微擎 4M（形码整句黄金拍档）或知意/含章模型，可显著提升长句准确率。")
+                    .info("前往「智能与扩展 → 智能模型」启用离线章句模型或知意/含章神经模型，可显著提升长句准确率。")
                     .control(hint_btn)
                     .build(ui, theme)?,
             ])

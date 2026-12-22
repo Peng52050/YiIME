@@ -16,6 +16,7 @@ use crate::jobs::download::downloads_dir;
 pub enum Engine {
     Zhiyi,
     Hanzhang,
+    Msime,
     #[serde(rename = "static_lm")]
     StaticLm,
     #[serde(other)]
@@ -31,6 +32,8 @@ impl Engine {
             Self::Zhiyi => 4,
             // 1 是旧版通变（无前文），2 是带 p2c-context-v1 左文与四模式条件 token 的新版通变
             Self::Hanzhang => 2,
+            // 水杉 chinese-ime-lm 单文件 INT8 safetensors（4M / 25M）
+            Self::Msime => 1,
             // 静态 n-gram 语言模型（`zhangju-full.yim`）
             Self::StaticLm => 1,
             Self::Unknown => 0,
@@ -40,7 +43,7 @@ impl Engine {
     /// 配置文件 `[model] name` 里对应的那个。
     pub fn local_model(self) -> Option<LocalModel> {
         match self {
-            Self::Zhiyi => Some(LocalModel::Zhiyi),
+            Self::Zhiyi | Self::Msime => Some(LocalModel::Zhiyi),
             Self::Hanzhang => Some(LocalModel::Tongbian),
             Self::StaticLm | Self::Unknown => None,
         }
@@ -190,6 +193,14 @@ impl ModelEntry {
                     sha256: variant.sha256.clone(),
                     fallback_urls: self.external_urls.clone(),
                 }
+            } else if self.engine == Engine::Msime {
+                Install::DirectFile {
+                    dest: format!("models/{}/sentence-model.safetensors", self.id),
+                    kind: yiime_format::Kind::Model,
+                    file: file.clone(),
+                    sha256: variant.sha256.clone(),
+                    fallback_urls: self.external_urls.clone(),
+                }
             } else {
                 Install::DirectFile {
                     dest: format!("models/{}", self.id),
@@ -273,18 +284,43 @@ impl ModelEntry {
             || exe_root.is_some_and(|root| root.join("data/models").join(&self.id).is_dir())
     }
 
-    /// 已装到本地的模型是不是比清单里的旧（或缺少 Release 标签标记的老版本安装）。
+    /// 已装到本地的模型是不是比清单里的旧（支持统一 `assets-models-v1` Tag 下按 `sha256`/`version` 判新，也支持 `StaticLm`）。
     /// 弃用模型不再提示更新。
     pub fn outdated(&self) -> bool {
-        downloads_dir().is_some_and(|dir| self.outdated_in(&dir))
+        let dl_outdated = downloads_dir().is_some_and(|dir| self.outdated_in(&dir));
+        if dl_outdated {
+            return true;
+        }
+        // 若下载目录未安装但 user/models/<id> 下有手动/离线安装版本，同样检测更新。
+        if downloads_dir().is_some_and(|dir| self.install_path(&dir).exists()) {
+            return false;
+        }
+        let Some(user_root) = crate::system::paths::user_dir() else {
+            return false;
+        };
+        let user_path = user_root.join("models").join(if self.engine == Engine::StaticLm {
+            format!("{}.yim", self.id)
+        } else {
+            self.id.clone()
+        });
+        self.outdated_at_path(&user_path)
     }
 
     pub(super) fn outdated_in(&self, downloads: &Path) -> bool {
-        if self.deprecated || self.engine == Engine::StaticLm {
+        let path = self.install_path(downloads);
+        self.outdated_at_path(&path)
+    }
+
+    fn outdated_at_path(&self, path: &Path) -> bool {
+        if self.deprecated {
             return false;
         }
-        let dir = self.install_path(downloads);
-        if !dir.is_dir() {
+        let exists = if self.engine == Engine::StaticLm {
+            path.is_file()
+        } else {
+            path.is_dir()
+        };
+        if !exists {
             return false;
         }
         if self.needs_newer_app() {
@@ -293,35 +329,108 @@ impl ModelEntry {
         let Some(variant) = self.variant() else {
             return false;
         };
-        let tag_path = dir.join(yiime_download::RELEASE_TAG_FILE);
+        // 优先比对 `.release-meta`（sha256 > version > tag），兼容统一 Tag `assets-models-v1`；
+        // 旧版仅有 `.release-tag` 时回退按 tag 比对。
+        if let Some(meta) = yiime_download::read_release_meta(path) {
+            if let Some(remote_sha) = variant
+                .sha256
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                if let Some(local_sha) = meta.sha256.as_deref() {
+                    return !local_sha.eq_ignore_ascii_case(remote_sha);
+                }
+                // 有远端 sha256 但本地 meta 缺 sha256 时，回退版本比较
+                if let Some(local_ver) = meta.version.as_deref() {
+                    return local_ver != self.version.trim();
+                }
+                return true;
+            }
+            if let Some(local_ver) = meta.version.as_deref() {
+                return local_ver != self.version.trim();
+            }
+            return meta.tag != variant.tag;
+        }
+        if self.engine == Engine::StaticLm {
+            // 兼容旧版单文件旁路 `<file>.version`
+            let name = path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("model.yim");
+            let sidecar = path.with_file_name(format!("{name}.version"));
+            return std::fs::read_to_string(sidecar)
+                .map(|saved| saved.trim().trim_start_matches('v') != self.version.trim().trim_start_matches('v'))
+                .unwrap_or(true);
+        }
+        let tag_path = path.join(yiime_download::RELEASE_TAG_FILE);
         std::fs::read_to_string(tag_path)
             .map(|saved| saved.trim() != variant.tag)
             .unwrap_or(true)
     }
 
     pub fn remove(&self) -> Result<(), String> {
-        let dir = downloads_dir().ok_or(tr("common.no_data_dir"))?;
-        let target = self.install_path(&dir);
-        if self.engine == Engine::StaticLm {
+        let dl_dir = downloads_dir();
+        let user_models = crate::system::paths::user_dir().map(|d| d.join("models"));
+        let mut removed_any = false;
+        let remove_static_in = |base: &Path, removed: &mut bool| -> Result<(), String> {
             for candidate in [
-                dir.join("models").join(format!("{}.yim", self.id)),
-                dir.join("models").join(format!("{}.ymm", self.id)),
-                dir.join("models")
-                    .join(&self.id)
-                    .join(format!("{}.yim", self.id)),
-                dir.join("models")
-                    .join(&self.id)
-                    .join(format!("{}.ymm", self.id)),
+                base.join(format!("{}.yim", self.id)),
+                base.join(format!("{}.ymm", self.id)),
+                base.join(&self.id).join(format!("{}.yim", self.id)),
+                base.join(&self.id).join(format!("{}.ymm", self.id)),
             ] {
                 if candidate.is_file() {
                     std::fs::remove_file(&candidate)
                         .map_err(|error| tr_args("download.cant_remove", &[("error", &error)]))?;
+                    let name = candidate
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or("model.yim");
+                    let _ = std::fs::remove_file(
+                        candidate.with_file_name(format!("{name}{}", yiime_download::RELEASE_META_FILE)),
+                    );
+                    let _ = std::fs::remove_file(candidate.with_file_name(format!("{name}.version")));
+                    *removed = true;
                 }
+            }
+            Ok(())
+        };
+        if self.engine == Engine::StaticLm {
+            if let Some(dir) = &dl_dir {
+                remove_static_in(&dir.join("models"), &mut removed_any)?;
+            }
+            if let Some(dir) = &user_models {
+                remove_static_in(dir, &mut removed_any)?;
+            }
+            if !removed_any && self.installed() {
+                return Err("该模型为内置只读模型，请通过开关停用。".to_owned());
             }
             return Ok(());
         }
-        remove_dir_all_retrying(&target)
-            .map_err(|error| tr_args("download.cant_remove", &[("error", &error)]))
+        if let Some(dir) = &dl_dir {
+            let target = self.install_path(dir);
+            if target.exists() {
+                remove_dir_all_retrying(&target)
+                    .map_err(|error| tr_args("download.cant_remove", &[("error", &error)]))?;
+                removed_any = true;
+            }
+        }
+        if let Some(dir) = &user_models {
+            let user_target = dir.join(&self.id);
+            if user_target.exists() {
+                remove_dir_all_retrying(&user_target)
+                    .map_err(|error| tr_args("download.cant_remove", &[("error", &error)]))?;
+                removed_any = true;
+            }
+        }
+        if !removed_any {
+            if self.installed() {
+                return Err("该模型为内置只读模型，请通过开关停用。".to_owned());
+            }
+            let _ = dl_dir.ok_or(tr("common.no_data_dir"))?;
+        }
+        Ok(())
     }
 }
 

@@ -481,6 +481,7 @@ impl CodeTable {
                 reading_total: 0,
                 tones: Tones::default(),
                 secondary: false,
+                tier: crate::DictTier::Base,
                 exact: row_code == code,
             })
             .collect()
@@ -544,6 +545,7 @@ impl CodeTable {
                     reading_total: 0,
                     tones: Tones::default(),
                     secondary: false,
+                    tier: crate::DictTier::Base,
                     exact,
                 });
             }

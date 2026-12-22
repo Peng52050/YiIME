@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use crate::DictionariesConfig;
-use yiime_dictionary::{Dictionary, GENERAL_DICTIONARY};
+use yiime_dictionary::{DictTier, Dictionary, GENERAL_DICTIONARY};
 
 /// 按需下载的基础词组包文件名主干（约 30 万词，关闭 `[dictionaries] base` 时真正跳过 Mmap）。
 pub const BASE_PHRASES_DICTIONARY: &str = "base-phrases";
@@ -63,7 +63,24 @@ fn variants(dir: &Path) -> Vec<(String, usize, PathBuf)> {
     files
 }
 
-/// 加载没被关掉的词库：先随包领域词库，再用户目录（导入的、下载的）。坏文件只记日志、跳过：一本词库坏了不能拖垮输入法。
+/// 按词库文件名主干与来源目录判定五级词库角色：
+/// - `general` → [`DictTier::General`]（低于方案/个人/基础，但严格高于分类词库）
+/// - `base-phrases` → [`DictTier::Base`]
+/// - `domain-*` / `idioms` 或来自随包 / 下载目录 → [`DictTier::Domain`]（永不标 `is_user` / `◈`）
+/// - 其余用户个人导入目录 (`user/dicts/`) 文件 → [`DictTier::Personal`]
+fn classify_extra_tier(stem: &str, from_bundled_or_download: bool) -> DictTier {
+    if stem == GENERAL_DICTIONARY {
+        DictTier::General
+    } else if stem == BASE_PHRASES_DICTIONARY {
+        DictTier::Base
+    } else if stem.starts_with("domain-") || stem == "idioms" || from_bundled_or_download {
+        DictTier::Domain
+    } else {
+        DictTier::Personal
+    }
+}
+
+/// 加载没被关掉的词库：先随包领域词库，再用户目录（`user_dirs[0]` 为个人导入目录，`user_dirs[1..]` 为下载目录）。坏文件只记日志、跳过：一本词库坏了不能拖垮输入法。
 /// 随包里有通用大词库时，用户目录里同名的那本（从下载列表装的）不再加载，免得同一批词挂两份。
 pub fn load(
     bundled_dir: Option<&Path>,
@@ -75,9 +92,10 @@ pub fn load(
     if let Some(dir) = bundled_dir {
         for candidates in variants(dir).chunk_by(|a, b| a.0 == b.0) {
             let stem = &candidates[0].0;
+            let tier = classify_extra_tier(stem, true);
             if stem == BASE_PHRASES_DICTIONARY {
                 if config.base
-                    && let Some(dictionary) = open_first(candidates, false)
+                    && let Some(dictionary) = open_first(candidates, tier)
                 {
                     seen_stems.insert(stem.clone());
                     loaded.push(dictionary);
@@ -91,7 +109,7 @@ pub fn load(
             }
             if stem == GENERAL_DICTIONARY {
                 if config.is_enabled(stem)
-                    && let Some(dictionary) = open_first(candidates, false)
+                    && let Some(dictionary) = open_first(candidates, tier)
                 {
                     seen_stems.insert(stem.clone());
                     loaded.push(dictionary);
@@ -102,13 +120,14 @@ pub fn load(
                 tracing::debug!(name = %stem, "bundled domain dictionary off, skipped");
                 continue;
             }
-            if let Some(dictionary) = open_first(candidates, false) {
+            if let Some(dictionary) = open_first(candidates, tier) {
                 seen_stems.insert(stem.clone());
                 loaded.push(dictionary);
             }
         }
     }
-    for dir in user_dirs {
+    for (dir_idx, dir) in user_dirs.iter().enumerate() {
+        let from_download = dir_idx >= 1;
         for candidates in variants(dir).chunk_by(|a, b| a.0 == b.0) {
             let (stem, _, path) = &candidates[0];
             if stem == BASE_PHRASES_DICTIONARY && !config.base {
@@ -127,8 +146,8 @@ pub fn load(
                 tracing::debug!(file = %path.display(), stem = %stem, "duplicate dictionary stem skipped");
                 continue;
             }
-            let is_user = stem != GENERAL_DICTIONARY && stem != BASE_PHRASES_DICTIONARY;
-            if let Some(dictionary) = open_first(candidates, is_user) {
+            let tier = classify_extra_tier(stem, from_download);
+            if let Some(dictionary) = open_first(candidates, tier) {
                 seen_stems.insert(stem.clone());
                 loaded.push(dictionary);
             }
@@ -137,13 +156,13 @@ pub fn load(
     loaded
 }
 
-fn open_first(candidates: &[(String, usize, PathBuf)], is_user: bool) -> Option<Dictionary> {
+fn open_first(candidates: &[(String, usize, PathBuf)], tier: DictTier) -> Option<Dictionary> {
     candidates
         .iter()
-        .find_map(|(stem, rank, path)| open(stem, path, *rank < 2, is_user))
+        .find_map(|(stem, rank, path)| open(stem, path, *rank < 2, tier))
 }
 
-fn open(stem: &str, path: &Path, packed: bool, is_user: bool) -> Option<Dictionary> {
+fn open(stem: &str, path: &Path, packed: bool, tier: DictTier) -> Option<Dictionary> {
     let migrated;
     let load_path = if packed {
         migrated =
@@ -161,12 +180,12 @@ fn open(stem: &str, path: &Path, packed: bool, is_user: bool) -> Option<Dictiona
     };
     match result {
         Ok(mut dictionary) => {
-            dictionary.set_secondary(stem == GENERAL_DICTIONARY);
-            dictionary.set_user(is_user);
+            dictionary.set_tier(tier);
             tracing::info!(
                 name = %dictionary.metadata().map_or(stem, |m| m.name.as_str()),
                 file = %load_path.display(),
                 entries = dictionary.len(),
+                tier = ?tier,
                 license = %dictionary.metadata().map_or("", |m| m.license.as_str()),
                 "extra dictionary loaded"
             );
@@ -361,8 +380,39 @@ mod tests {
         };
         let loaded = load(Some(&bundled.0), &[&user.0], &cfg);
         assert_eq!(loaded.len(), 1);
-        assert_eq!(loaded[0].lookup(&["ge", "ren"], false)[0].text, "个人");
-        assert!(loaded[0].lookup(&["da", "ku"], false).is_empty());
-        assert!(loaded[0].lookup(&["xia", "zai"], false).is_empty());
+        assert_eq!(loaded[0].tier(), DictTier::Personal);
+        assert!(loaded[0].is_user());
+        assert!(!loaded[0].is_secondary());
+    }
+
+    #[test]
+    fn classifies_general_above_domain_and_strips_user_flag_from_downloads() {
+        let user = Scratch::new("extra-tier-user");
+        let downloads = Scratch::new("extra-tier-downloads");
+        std::fs::write(user.0.join("my-custom.tsv"), "自建\tzi jian\t10\n").unwrap();
+        std::fs::write(user.0.join("domain-animals.tsv"), "熊猫\txiong mao\t10\n").unwrap();
+        std::fs::write(downloads.0.join("general.tsv"), "通用\ttong yong\t10\n").unwrap();
+        std::fs::write(downloads.0.join("law.tsv"), "法典\tfa dian\t10\n").unwrap();
+
+        let loaded = load(
+            None,
+            &[user.0.as_path(), downloads.0.as_path()],
+            &DictionariesConfig::default(),
+        );
+        let tier_of = |word: &str, syls: &[&str]| {
+            loaded
+                .iter()
+                .find(|d| d.lookup(syls, false).iter().any(|m| m.text == word))
+                .map(|d| (d.tier(), d.is_user(), d.is_secondary()))
+                .unwrap()
+        };
+        assert_eq!(tier_of("自建", &["zi", "jian"]), (DictTier::Personal, true, false));
+        assert_eq!(tier_of("熊猫", &["xiong", "mao"]), (DictTier::Domain, false, true));
+        assert_eq!(tier_of("通用", &["tong", "yong"]), (DictTier::General, false, true));
+        assert_eq!(tier_of("法典", &["fa", "dian"]), (DictTier::Domain, false, true));
+        assert!(DictTier::Scheme < DictTier::Personal);
+        assert!(DictTier::Personal < DictTier::Base);
+        assert!(DictTier::Base < DictTier::General);
+        assert!(DictTier::General < DictTier::Domain);
     }
 }

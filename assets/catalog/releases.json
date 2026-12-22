@@ -2,6 +2,40 @@
   "schema_version": 1,
   "releases": [
     {
+      "version": "1.2.2",
+      "channel": "stable",
+      "published_at": "2026-12-22T16:10:00Z",
+      "notes": [
+        "接入水杉 chinese-ime-lm 0.2.1 纯 Rust 零 unsafe 后端并一并上架微擎 4M（4.28 MB，常驻免休眠）与微擎 25M（24.30 MB，整句命中 92.9% 零误改）（WAQ.9）",
+        "重构 DictTier 五级词库优先级（Scheme ≥ Personal ≥ Base ≥ General ≥ Domain），修复下载分类词库误标 ◈ 与倒挂问题（WAQ.1/WAQ.2）",
+        "新增 .release-meta 更新检测（兼容统一 assets-models-v1 Tag 与 StaticLm）及 downloads/user 三级目录删除闭环（WAQ.3）",
+        "词库中心合并顶部「核心系统词库」设置区；模型页移除底部文字卡，改为顶部 1 行精准阶梯导览 + 7 张模型卡片内嵌阶梯/状态/版本/源仓徽标（WAQ.4/WAQ.7/WAQ.8）",
+        "同步 7 模型 models/index.json ↔ builtin.json ↔ YiIME-models/index.json，新增 sync_models.py 与 sync-models.yml 全自动三源同步（WAQ.5）"
+      ],
+      "assets": [
+        {
+          "platform": "windows",
+          "arch": "x86_64",
+          "variant": "portable-lite",
+          "tag": "v1.2.2",
+          "name": "YiIME-1.2.2-windows-x86_64-portable-lite.zip",
+          "note": "精简版：仅随包单字读音底座，不含离线语言模型与通用大词库，适合形码方案",
+          "bytes": 29778542,
+          "sha256": "bfb6133e5085a7f0bf6f7dc9d00233ba7b9fd739b51d3d456c49c45179db1825"
+        },
+        {
+          "platform": "windows",
+          "arch": "x86_64",
+          "variant": "portable",
+          "tag": "v1.2.2",
+          "name": "YiIME-1.2.2-windows-x86_64-portable.zip",
+          "note": "全量版：包含离线语言模型与大词库，适合拼音类方案",
+          "bytes": 113450795,
+          "sha256": "101d11bb68df74fd3801ec7dc4900a5bf9fe6d3cc1955e861ec41225d1d93994"
+        }
+      ]
+    },
+    {
       "version": "1.2.1",
       "channel": "stable",
       "published_at": "2026-12-22T15:06:55Z",

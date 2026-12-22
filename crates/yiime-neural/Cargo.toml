@@ -28,6 +28,7 @@ yiime-core.workspace = true
 yiime-format.workspace = true
 candle-core.workspace = true
 candle-nn.workspace = true
+chinese-ime-lm.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

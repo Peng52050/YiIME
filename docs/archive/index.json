@@ -1,25 +1,25 @@
 {
-  "format": 1,
-  "description": "逸输入法文档归档清单。字段与词库仓库 index.json 对齐：每项按 tag 发一个 Release，资源放在该 Release 下；下载 URL 见 README.md 的“下载 URL 约定”。",
-  "repository": "https://github.com/Peng52050/YiIME",
-  "docs": [
-    {
-      "id": "portable-guide",
-      "name": "Windows 便携版使用说明",
-      "kind": "guide",
-      "language": "zh",
-      "version": "1.2.1",
-      "tag": "v1.2.1",
-      "file": "YiIME-1.2.1-portable-guide.md",
-      "bytes": 40159,
-      "sha256": "8d6aeef13c8222ec5bc88456c8a6501953699f8ec4dacc54a2d53e1af9a0c95f",
-      "license": "GPL-3.0-or-later",
-      "description": "Windows 便携版完整使用手册（v1.2.1）：精简版/全量版选择、dict-chars 解耦、目录结构、下载镜像加速与模型三级发现、五级候选优先序与 Boost 修复、顶功小集合自动互补与 30+ 键键盘、辅码防吞元音、SchemeDict 去 ◈ 标记与实战范例。",
-      "author": {
-        "name": "逸输入法",
-        "url": "https://github.com/Peng52050/YiIME"
-      },
-      "official": true
-    }
-  ]
+    "format":  1,
+    "description":  "逸输入法文档归档清单。字段与词库仓库 index.json 对齐：每项按 tag 发一个 Release，资源放在该 Release 下；下载 URL 见 README.md 的“下载 URL 约定”。",
+    "repository":  "https://github.com/Peng52050/YiIME",
+    "docs":  [
+                 {
+                     "id":  "portable-guide",
+                     "name":  "Windows 便携版使用说明",
+                     "kind":  "guide",
+                     "language":  "zh",
+                     "version":  "1.2.2",
+                     "tag":  "v1.2.2",
+                     "file":  "YiIME-1.2.2-portable-guide.md",
+                     "bytes":  41303,
+                     "sha256":  "76bfe493c8a8b6034596efe1bf8933a153787eb7e048d05631d5d0d1d2407fe9",
+                     "license":  "GPL-3.0-or-later",
+                     "description":  "Windows 便携版完整使用手册（v1.2.2）：精简版/全量版选择、微擎 4M/25M（chinese-ime-lm）接入、DictTier 五级词库优先级、核心系统词库与模型阶梯 UI 合并、.release-meta 更新删除闭环与全自动三源模型同步。",
+                     "author":  {
+                                    "name":  "逸输入法",
+                                    "url":  "https://github.com/Peng52050/YiIME"
+                                },
+                     "official":  true
+                 }
+             ]
 }

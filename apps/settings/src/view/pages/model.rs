@@ -98,6 +98,12 @@ pub fn model(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
     out.extend(crate::view::pages::dictionaries::dual_source_diff_bar(
         ui, page,
     )?);
+    out.push(paragraph(
+        ui,
+        theme,
+        "四档阶梯：① 零神经（0 MB · 形码/顶功盲打） → ② 超轻量常驻（微擎 4M 4.3 MB / 章句静态 77 MB） → ③ 轻薄办公（微擎 25M 24 MB / 轻量 44 MB / 通变 44 MB） → ④ 主力长文（均衡 207 MB / 高精 236 MB）",
+        Some(theme.colors.secondary),
+    )?);
     out.push(offline_import_card(ui, page)?);
 
     for entry in index
@@ -171,12 +177,27 @@ fn description(entry: &ModelEntry) -> &str {
     }
 }
 
+fn tier_guidance(id: &str) -> Option<&'static str> {
+    match id {
+        "msime-reranker-4m" => Some("第②档 · 超轻量常驻"),
+        "zhangju-full" => Some("第②档 · 离线静态"),
+        "msime-reranker-25m" => Some("第③档 · 零误改重排"),
+        "zhiyi-feather" | "hanzhang-tongbian" => Some("第③档 · 轻薄办公"),
+        "zhiyi-flash" | "zhiyi-pumpkin" => Some("第④档 · 主力长文"),
+        _ => None,
+    }
+}
+
 fn hardware_guidance(id: &str) -> Option<&'static str> {
     match id {
+        "msime-reranker-4m" => Some("4.3 MB 纯 Rust INT8，每字 0.33 ms，常驻免休眠"),
+        "msime-reranker-25m" => Some("24.3 MB 纯 Rust INT8，整句命中 92.9% 零误改"),
+        "zhangju-full" => Some("零神经依赖，适合形码整句与低配机"),
         "zhiyi-feather" => Some(tr("model.hw_feather")),
         "zhiyi-flash" => Some(tr("model.hw_flash")),
         "zhiyi-pumpkin" => Some(tr("model.hw_pumpkin")),
         "zhiyi" => Some(tr("model.hw_classic")),
+        "hanzhang-tongbian" => Some("主流办公本整句造句，空闲自动休眠"),
         _ => None,
     }
 }
@@ -432,22 +453,12 @@ fn model_controls(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
         },
     )?;
     let idle_row = SettingRow::new("空闲自动休眠释放内存")
-        .info("超时无击键后释放大型神经模型并保留静态章句/词频热态，恢复打字时后台异步无感热唤醒（微擎 4M 常驻免休眠）。")
+        .info("超时无击键后释放大型神经模型并保留静态章句/词频热态，恢复打字时后台异步无感热唤醒。")
         .control(idle_pick)
-        .build(ui, theme)?;
-
-    let tier_guide = SettingRow::new("智能模型四档阶梯 · 推荐场景")
-        .info(
-            "① 零神经档（0 MB）：逸码/易码/奕码/五笔顶功盲打、老旧低配机，极致零内存与固定重码序；\n\
-             ② 微擎 4M（4.5 MB · 低耗常驻）：形码整句黄金拍档 & 轻薄本日常轻办公，约 10 MB 常驻免休眠；\n\
-             ③ 知意·轻量（43 MB）/ 含章·通变（42 MB）：主流办公本整句拼音/双拼，空闲自动休眠；\n\
-             ④ 知意·均衡（175 MB，主力推荐）/ 高精（204 MB）：主力机长文写作与连续盲打，空闲自动释放内存。",
-        )
         .build(ui, theme)?;
 
     Ok(vec![
         enabled_row,
-        tier_guide,
         idle_row,
         trigger_row,
         pause_row,
@@ -481,12 +492,32 @@ fn card(ui: &mut Ui<Message>, page: &Page, entry: &ModelEntry) -> Result<Vec<Nod
     let state = status.state(installed.then(|| entry.outdated()));
     let native = theme.look != Look::Plain;
     let size = megabytes(entry.bytes());
+    let version_label = format!("v{}", entry.version.trim_start_matches('v'));
+    let status_label = if !installed {
+        "未安装"
+    } else if entry.outdated() {
+        "有更新"
+    } else if on {
+        "已就绪"
+    } else {
+        "已停用"
+    };
     let row = DownloadRow::new(&entry.name, state, labels())
         .detail(description(entry))
         .highlight((native && entry.recommended).then(|| tr("experimental.recommended")))
-        .badge(entry.deprecated.then(|| tr("experimental.deprecated")))
+        .badge(
+            entry
+                .deprecated
+                .then(|| tr("experimental.deprecated"))
+                .or_else(|| tier_guidance(id)),
+        )
         .caption(|ui| {
-            let mut items = vec![(tr("dictionaries.size"), FieldValue::Text(&size))];
+            let mut items = vec![
+                ("状态", FieldValue::Text(status_label)),
+                ("版本", FieldValue::Text(&version_label)),
+                ("源仓", FieldValue::Text("Peng52050/YiIME")),
+                (tr("dictionaries.size"), FieldValue::Text(&size)),
+            ];
             if let Some(guide) = hardware_guidance(id) {
                 items.push((tr("model.hw_label"), FieldValue::Text(guide)));
             }

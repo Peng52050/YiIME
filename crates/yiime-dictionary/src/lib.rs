@@ -40,7 +40,7 @@ pub use code_boundaries::{CodeBoundaries, check_code_boundaries};
 pub use code_table::{CodeTable, WILDCARD_MAX_RESULTS};
 pub use dictionary::Dictionary;
 pub use error::DictionaryError;
-pub use matching::Match;
+pub use matching::{DictTier, Match};
 pub use pattern::{SyllablePattern, canonical_syllable};
 pub use tones::{Tones, marked, split_tone, strip_marks};
 pub use word_list::WordList;

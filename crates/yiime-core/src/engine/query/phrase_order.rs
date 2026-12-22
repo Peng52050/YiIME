@@ -114,6 +114,44 @@ impl Engine {
         items.extend(restored);
         let scope = self.composition.scope();
         let scope_len = scope.len();
+        let non_scheme_len = self
+            .extra_dictionaries
+            .len()
+            .saturating_sub(self.scheme_dictionary_count);
+        let non_scheme_bucket = |candidate: &Candidate| -> u8 {
+            if candidate.syllables.is_empty() {
+                return 5;
+            }
+            let patterns: Vec<_> = candidate
+                .syllables
+                .iter()
+                .map(|s| yiime_dictionary::SyllablePattern::complete(s))
+                .collect();
+            if self
+                .dictionary
+                .lookup_exact(&patterns)
+                .iter()
+                .any(|m| m.text == candidate.text)
+            {
+                return 5;
+            }
+            let mut best = None;
+            for dict in &self.extra_dictionaries[..non_scheme_len] {
+                if dict
+                    .lookup_exact(&patterns)
+                    .iter()
+                    .any(|m| m.text == candidate.text)
+                {
+                    let tier = dict.tier();
+                    best = Some(best.map_or(tier, |prev: yiime_dictionary::DictTier| prev.min(tier)));
+                }
+            }
+            match best {
+                Some(yiime_dictionary::DictTier::General) => 6,
+                Some(yiime_dictionary::DictTier::Domain) => 7,
+                _ => 5,
+            }
+        };
         let mut tagged: Vec<_> = std::mem::take(items)
             .into_iter()
             .map(|candidate| {
@@ -139,7 +177,7 @@ impl Engine {
                         }
                     }
                     // 第 4 级：自定义方案词库（有词频时严格按方案词频降序，同频按声明词库顺序）
-                    // 若存在同编码 GB2312 单字与方案词组同台竞争，保持单字不因方案词组降权被压在后面
+                    // 非方案词库细分为：5=Personal/Base、6=General、7=Domain（确保 Scheme ≥ General ≥ Domain）
                     CandidateKind::Chinese if !scheme_freqs.is_empty() => {
                         let syls: Vec<&str> = candidate.syllables.iter().map(String::as_str).collect();
                         let is_same_code_gb2312_single = {
@@ -158,14 +196,15 @@ impl Engine {
                         } else if is_same_code_gb2312_single {
                             (2u8, u32::MAX, usize::MAX)
                         } else {
-                            (5u8, 0u32, 0usize)
+                            (non_scheme_bucket(&candidate), 0u32, 0usize)
                         }
                     }
                     // 精确形码置于方案词库之后、系统自动词库之前（避免混输下稳压所有高频方案词）
                     CandidateKind::Code if exact_codes.contains(candidate.text.as_str()) => {
                         (4u8, 0u32, 0usize)
                     }
-                    // 第 5 级：系统自动词库
+                    // 第 5–7 级：Personal/Base=5、General=6、Domain=7
+                    CandidateKind::Chinese => (non_scheme_bucket(&candidate), 0u32, 0usize),
                     _ => (5u8, 0u32, 0usize),
                 };
                 (key, candidate)
@@ -583,5 +622,33 @@ mod tests {
                 "swapped={swapped}"
             );
         }
+    }
+
+    #[test]
+    fn custom_scheme_ranks_scheme_above_general_above_domain_without_user_marker() {
+        let base = Dictionary::parse("基础\tce shi\t10\n").unwrap();
+        let mut domain = Dictionary::parse("领域词\tce shi\t90000\n").unwrap();
+        domain.set_tier(yiime_dictionary::DictTier::Domain);
+        let mut general = Dictionary::parse("通用词\tce shi\t50\n").unwrap();
+        general.set_tier(yiime_dictionary::DictTier::General);
+        let scheme = Dictionary::parse("方案词\tce shi\t1\n").unwrap();
+
+        let mut engine = Engine::new(base);
+        engine.set_extra_dictionaries_with_scheme_tail(vec![domain, general, scheme], 1);
+        engine.set_input("ceshi");
+        let query = engine.query().unwrap();
+        let texts: Vec<&str> = query
+            .candidates
+            .items
+            .iter()
+            .map(|c| c.text.as_str())
+            .collect();
+        let pos = |w: &str| texts.iter().position(|t| *t == w).unwrap();
+        assert!(pos("方案词") < pos("通用词"), "texts={texts:?}");
+        assert!(pos("通用词") < pos("领域词"), "texts={texts:?}");
+        assert!(
+            !engine.is_user_extra_dict_word("领域词", &["ce".into(), "shi".into()]),
+            "domain dictionary must never be classified as user dictionary"
+        );
     }
 }

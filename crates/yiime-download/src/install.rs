@@ -15,6 +15,84 @@ use crate::release_auth::{self, PROOF_FILE, Proof};
 /// 模型目录里记录已安装 Release 标签的文件名；旧版未写入该文件时视为待更新。
 pub const RELEASE_TAG_FILE: &str = ".release-tag";
 
+/// 模型安装元信息文件名（记录 `tag`、`version` 与 `sha256`）：
+/// 统一 Release Tag（如 `assets-models-v1`）下靠 `sha256` / `version` 精准识别版本更新。
+pub const RELEASE_META_FILE: &str = ".release-meta";
+
+/// 已安装模型的元信息记录（简单 `key=value` 文本格式）。
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ReleaseMeta {
+    pub tag: String,
+    pub version: Option<String>,
+    pub sha256: Option<String>,
+}
+
+/// 写入模型 `.release-meta` 与兼容旧版的 `.release-tag`。
+pub fn write_release_meta(
+    dir_or_file: &Path,
+    tag: &str,
+    version: Option<&str>,
+    sha256: Option<&str>,
+) -> std::io::Result<()> {
+    let meta_path = if dir_or_file.is_dir() {
+        dir_or_file.join(RELEASE_META_FILE)
+    } else {
+        let name = dir_or_file
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("model");
+        dir_or_file.with_file_name(format!("{name}{RELEASE_META_FILE}"))
+    };
+    let mut text = format!("tag={}\n", tag.trim());
+    if let Some(ver) = version.map(str::trim).filter(|s| !s.is_empty()) {
+        text.push_str(&format!("version={ver}\n"));
+    }
+    if let Some(hash) = sha256.map(str::trim).filter(|s| !s.is_empty()) {
+        text.push_str(&format!("sha256={}\n", hash.to_ascii_lowercase()));
+    }
+    std::fs::write(&meta_path, text)?;
+    if dir_or_file.is_dir() {
+        let _ = std::fs::write(dir_or_file.join(RELEASE_TAG_FILE), format!("{}\n", tag.trim()));
+    }
+    Ok(())
+}
+
+/// 读取模型 `.release-meta`（目录或单文件旁路）。
+pub fn read_release_meta(dir_or_file: &Path) -> Option<ReleaseMeta> {
+    let meta_path = if dir_or_file.is_dir() {
+        dir_or_file.join(RELEASE_META_FILE)
+    } else {
+        let name = dir_or_file
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("model");
+        dir_or_file.with_file_name(format!("{name}{RELEASE_META_FILE}"))
+    };
+    let content = std::fs::read_to_string(meta_path).ok()?;
+    let mut meta = ReleaseMeta::default();
+    for line in content.lines() {
+        let line = line.trim();
+        if let Some(v) = line.strip_prefix("tag=") {
+            meta.tag = v.trim().to_owned();
+        } else if let Some(v) = line.strip_prefix("version=") {
+            let v = v.trim();
+            if !v.is_empty() {
+                meta.version = Some(v.to_owned());
+            }
+        } else if let Some(v) = line.strip_prefix("sha256=") {
+            let v = v.trim();
+            if !v.is_empty() {
+                meta.sha256 = Some(v.to_ascii_lowercase());
+            }
+        }
+    }
+    if meta.tag.is_empty() && meta.version.is_none() && meta.sha256.is_none() {
+        None
+    } else {
+        Some(meta)
+    }
+}
+
 /// 离线模型包最多允许的归档条目数与最大解压体积（2 GiB，防 zip bomb）。
 const MAX_OFFLINE_ENTRIES: usize = 512;
 const MAX_OFFLINE_UNPACK_BYTES: u64 = 2 * 1024 * 1024 * 1024;
@@ -222,8 +300,12 @@ impl Install {
                                 DownloadError::BadManifest("invalid model install dir".to_owned())
                             })?;
                         import_zip(archive, work, downloads, Some(model_id))?;
-                        let tag_file = target.join(RELEASE_TAG_FILE);
-                        let _ = std::fs::write(&tag_file, format!("{tag}\n"));
+                        let _ = write_release_meta(
+                            &target,
+                            tag,
+                            version_from_filename(file),
+                            sha256.as_deref(),
+                        );
                         return Ok(());
                     }
                     // 直链文件若本身为 Gzip 压缩包（.yiz / .qjz），校验完 SHA-256 后自动流式解包、校验容器种类并归一魔数为 YIMA
@@ -259,6 +341,24 @@ impl Install {
                 std::fs::rename(&staging, &target)
                     .map_err(|error| DownloadError::CantInstall(error.to_string()))?;
                 write_version_sidecar(&target, file);
+                if *kind == Kind::TrigramModel {
+                    let _ = write_release_meta(
+                        &target,
+                        tag,
+                        version_from_filename(file),
+                        sha256.as_deref(),
+                    );
+                } else if *kind == Kind::Model {
+                    // 单文件模型（如 msime 的 sentence-model.safetensors）把 .release-meta 写到父目录 models/<id>/
+                    if let Some(parent) = target.parent() {
+                        let _ = write_release_meta(
+                            parent,
+                            tag,
+                            version_from_filename(file),
+                            sha256.as_deref(),
+                        );
+                    }
+                }
                 if let Err(error) =
                     crate::ledger::InstallLedger::record_file(downloads, dest, &target)
                 {
@@ -337,6 +437,7 @@ fn unpack_archive(
         return Err(DownloadError::NoArchiveDir);
     }
     reject_supplied_proof(&source)?;
+    let _ = write_release_meta(&source, tag, None, None);
     std::fs::write(source.join(RELEASE_TAG_FILE), tag)
         .map_err(|error| DownloadError::CantWrite(error.to_string()))?;
     if let Some((_, record)) = verified {
@@ -599,7 +700,10 @@ fn write_offline_tag_if_missing(dir: &Path) -> Result<(), DownloadError> {
 }
 
 fn is_model_marker(name: &str) -> bool {
-    name == "model.safetensors" || name == "laya.int8g.onnx" || has_model_ext(Path::new(name))
+    name == "model.safetensors"
+        || name == "sentence-model.safetensors"
+        || name == "laya.int8g.onnx"
+        || has_model_ext(Path::new(name))
 }
 
 fn is_ignored_metadata(name: &str) -> bool {

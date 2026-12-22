@@ -128,15 +128,25 @@ def verify_minimal_dictionary(staged: Path, lock: Path) -> str:
 
 LITE_EXCLUDED_FILES = frozenset({
     "data/generated/dicts/general.yi",
+    "data/generated/dicts/general.qj",
     "data/generated/dicts/idioms.yi",
+    "data/generated/dicts/idioms.qj",
     "data/generated/english-ipa.yi",
+    "data/generated/english-ipa.qj",
     "data/generated/english.yi",
+    "data/generated/english.qj",
     "data/generated/glossary-en.yi",
+    "data/generated/glossary-en.qj",
     "data/generated/glossary-zh.yi",
+    "data/generated/glossary-zh.qj",
     "data/generated/vietnamese-chinese.yi",
+    "data/generated/vietnamese-chinese.qj",
     "data/generated/vietnamese.yi",
+    "data/generated/vietnamese.qj",
     "data/generated/zhangju-full.yim",
+    "data/generated/zhangju-full.qjm",
     "data/reverse/component.yirev",
+    "data/reverse/component.ymrev",
 })
 
 

@@ -158,16 +158,45 @@ fn is_mixed_ascii_han(text: &str) -> bool {
     false
 }
 
+/// 更多分类词库（`DictTier::Domain`）在 [`SECONDARY_PENALTY`] 基础上叠加的额外惩罚，确保 `General ≥ Domain`。
+pub const DOMAIN_EXTRA_PENALTY: f64 = -1.2;
+
+/// 模型不认识的词的兜底 log 概率（按五级词库角色区分 `General` 与 `Domain`）：
+/// 词库词频占总词频的比例再扣 [`FALLBACK_PENALTY`]，补充词库的再扣 [`SECONDARY_PENALTY`]，
+/// 分类词库（[`yiime_dictionary::DictTier::Domain`]）再扣 [`DOMAIN_EXTRA_PENALTY`]。
+/// 主词库里的中英混杂词（`C盘`、`B站`、`T恤` 等）语言模型本就不收录，不扣 [`FALLBACK_PENALTY`]。
+pub fn fallback_log_prob_with_tier(
+    text: &str,
+    frequency: u32,
+    tier: yiime_dictionary::DictTier,
+    log_total: f64,
+) -> f64 {
+    let base = (f64::from(frequency) + 1.0).ln() - log_total;
+    let is_secondary = matches!(
+        tier,
+        yiime_dictionary::DictTier::General | yiime_dictionary::DictTier::Domain
+    );
+    if !is_secondary && is_mixed_ascii_han(text) {
+        return base;
+    }
+    let extra = match tier {
+        yiime_dictionary::DictTier::General => SECONDARY_PENALTY,
+        yiime_dictionary::DictTier::Domain => SECONDARY_PENALTY + DOMAIN_EXTRA_PENALTY,
+        _ => 0.0,
+    };
+    base + FALLBACK_PENALTY + extra
+}
+
 /// 模型不认识的词的兜底 log 概率：词库词频占总词频的比例再扣 [`FALLBACK_PENALTY`]，补充词库的再扣 [`SECONDARY_PENALTY`]。
 /// 主词库里的中英混杂词（`C盘`、`B站`、`T恤` 等）语言模型本就不收录，不扣 [`FALLBACK_PENALTY`]。
 /// `log_total` 是总词频的对数。
 pub fn fallback_log_prob(text: &str, frequency: u32, secondary: bool, log_total: f64) -> f64 {
-    let base = (f64::from(frequency) + 1.0).ln() - log_total;
-    if !secondary && is_mixed_ascii_han(text) {
-        return base;
-    }
-    let extra = if secondary { SECONDARY_PENALTY } else { 0.0 };
-    base + FALLBACK_PENALTY + extra
+    let tier = if secondary {
+        yiime_dictionary::DictTier::General
+    } else {
+        yiime_dictionary::DictTier::Base
+    };
+    fallback_log_prob_with_tier(text, frequency, tier, log_total)
 }
 
 /// `log P(word | context)`：先问静态模型（只看前一个词，不认识就用 `fallback`），再与个人 n-gram（看前两个词）插值。

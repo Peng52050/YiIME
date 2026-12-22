@@ -125,7 +125,10 @@ impl Settings {
             return;
         }
         let dir = &installed.install_dir;
-        if dir.join("model.safetensors").is_file() || dir.join("laya.int8g.onnx").is_file() {
+        if dir.join("model.safetensors").is_file()
+            || dir.join("sentence-model.safetensors").is_file()
+            || dir.join("laya.int8g.onnx").is_file()
+        {
             self.write_many([
                 ("model", "name", LocalModel::Zhiyi.key().into()),
                 ("model", "zhiyi_model", installed.model_id.as_str().into()),

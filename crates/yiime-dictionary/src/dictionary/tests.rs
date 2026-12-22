@@ -259,6 +259,7 @@ fn legacy_qj_umlaut_keys_remain_queryable() {
         secondary: false,
         chars_only: false,
         user: false,
+        tier: crate::DictTier::Base,
         readings: Default::default(),
         prefix_buckets: Default::default(),
         topn: None,

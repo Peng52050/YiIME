@@ -21,6 +21,9 @@ pub(super) enum ModelFiles {
     /// 含章：`.qjm` 或三件套目录。
     Sentence(PathBuf),
 
+    /// 水杉 `chinese-ime-lm` 单文件 INT8 safetensors 版（4M / 25M）。
+    Msime { file: PathBuf },
+
     /// 知意 safetensors 版：纯 Rust SIMD 推理（不依赖 `onnxruntime.dll`）。
     Zhiyi { dir: PathBuf },
 
@@ -84,6 +87,10 @@ impl ModelDirs {
         dirs_to_check.dedup();
         let mut saw_onnx_without_runtime = false;
         for dir in dirs_to_check {
+            let msime_file = dir.join("sentence-model.safetensors");
+            if msime_file.is_file() {
+                return Some(ModelFiles::Msime { file: msime_file });
+            }
             if dir.join("model.safetensors").is_file() {
                 return Some(ModelFiles::Zhiyi { dir });
             }

@@ -47,13 +47,18 @@ impl Engine {
         self.set_extra_dictionaries_with_scheme_tail(dictionaries, 0);
     }
 
-    /// 最后 `scheme_count` 项是当前绑定的方案词库，按优先级高于通用附加词库。
+    /// 最后 `scheme_count` 项是当前绑定的方案词库，标记为 [`yiime_dictionary::DictTier::Scheme`]，按优先级高于通用附加词库。
     pub fn set_extra_dictionaries_with_scheme_tail(
         &mut self,
-        dictionaries: Vec<Dictionary>,
+        mut dictionaries: Vec<Dictionary>,
         scheme_count: usize,
     ) {
-        self.scheme_dictionary_count = scheme_count.min(dictionaries.len());
+        let scheme_count = scheme_count.min(dictionaries.len());
+        let start = dictionaries.len() - scheme_count;
+        for dict in &mut dictionaries[start..] {
+            dict.set_tier(yiime_dictionary::DictTier::Scheme);
+        }
+        self.scheme_dictionary_count = scheme_count;
         self.extra_dictionaries = dictionaries;
         self.forget_span_cache();
         self.invalidate_choice_snapshot();

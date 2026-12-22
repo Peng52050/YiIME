@@ -166,4 +166,72 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&root);
     }
+
+    #[test]
+    fn unified_tag_detects_version_and_sha256_updates_and_static_lm() {
+        let json = r#"{
+  "format": 1,
+  "models": [
+    {"id": "zhiyi-flash", "name": "知意 均衡", "engine": "zhiyi", "engine_format": 3,
+     "version": "2026-12-25", "description": "d", "license": "Apache-2.0",
+     "variants": [{"runtime": "candle", "tag": "assets-models-v1", "archive_dir": "zhiyi-flash",
+                   "file": "zhiyi-flash-2026-12-25.zip", "sha256": "bbbbbbbb", "bytes": 10}]},
+    {"id": "zhangju-full", "name": "含章 章句", "engine": "static_lm", "engine_format": 1,
+     "version": "1.1.0", "description": "d", "license": "CC-BY-SA-4.0",
+     "variants": [{"runtime": "static", "tag": "assets-core-v1", "archive_dir": "zhangju-full",
+                   "file": "zhangju-full-v1.1.0.yim", "sha256": "cccccccc", "bytes": 20}]}
+  ]
+}"#;
+        let models = IndexFile::parse(json.as_bytes()).unwrap();
+        let root = std::env::temp_dir().join(format!(
+            "yiime-settings-model-meta-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+
+        let flash = &models[0];
+        let flash_dir = flash.install_path(&root);
+        std::fs::create_dir_all(&flash_dir).unwrap();
+        yiime_download::write_release_meta(
+            &flash_dir,
+            "assets-models-v1",
+            Some("2026-11-30"),
+            Some("aaaaaaaa"),
+        )
+        .unwrap();
+        assert!(flash.outdated_in(&root));
+
+        yiime_download::write_release_meta(
+            &flash_dir,
+            "assets-models-v1",
+            Some("2026-12-25"),
+            Some("bbbbbbbb"),
+        )
+        .unwrap();
+        assert!(!flash.outdated_in(&root));
+
+        let static_lm = &models[1];
+        let lm_file = static_lm.install_path(&root);
+        std::fs::create_dir_all(lm_file.parent().unwrap()).unwrap();
+        std::fs::write(&lm_file, b"fake").unwrap();
+        yiime_download::write_release_meta(
+            &lm_file,
+            "assets-core-v1",
+            Some("1.0.0"),
+            Some("dddddddd"),
+        )
+        .unwrap();
+        assert!(static_lm.outdated_in(&root));
+
+        yiime_download::write_release_meta(
+            &lm_file,
+            "assets-core-v1",
+            Some("1.1.0"),
+            Some("cccccccc"),
+        )
+        .unwrap();
+        assert!(!static_lm.outdated_in(&root));
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

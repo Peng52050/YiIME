@@ -1,5 +1,19 @@
 use crate::tones::Tones;
 
+/// 词库优先级层级（数值越小优先级越高）。
+///
+/// 在启用自定义方案时严格遵循：
+/// `Scheme (自定义方案词库) ≥ Personal (个人导入) ≥ Base (基础词库) ≥ General (通用扩展) ≥ Domain (更多分类)`。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
+pub enum DictTier {
+    Scheme = 0,
+    Personal = 1,
+    #[default]
+    Base = 2,
+    General = 3,
+    Domain = 4,
+}
+
 /// 一次查询命中的词目，全部借用自词库。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Match<'a> {
@@ -20,6 +34,9 @@ pub struct Match<'a> {
 
     /// 来自补充词库（[`crate::Dictionary::set_secondary`]）：精确命中不压过主词库的纠错，整句里多扣一点分。
     pub secondary: bool,
+
+    /// 命中词库的角色层级（用于 `General` vs `Domain` 罚分与排序分层）。
+    pub tier: DictTier,
 
     /// 音节数与查询模式的长度一致（而不是以查询为前缀的更长词）。
     pub exact: bool,

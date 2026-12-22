@@ -137,6 +137,7 @@ fn load_with_cancel(
     let started = std::time::Instant::now();
     let loaded = match files {
         ModelFiles::Sentence(path) => load_sentence(path, cancel),
+        ModelFiles::Msime { file } => load_msime(file, cancel),
         ModelFiles::Zhiyi { dir } => {
             if device == "directml" {
                 tracing::info!("纯 Rust CPU SIMD 版知意不走 DirectML，按 CPU 设备加载");
@@ -155,6 +156,7 @@ fn load_with_cancel(
     if let Ok((_, kind)) = &loaded {
         let path = match files {
             ModelFiles::Sentence(path) => path,
+            ModelFiles::Msime { file } => file,
             ModelFiles::Zhiyi { dir } | ModelFiles::ZhiyiOnnx { dir, .. } => dir,
         };
         tracing::info!(
@@ -201,6 +203,30 @@ fn load_sentence(
         }
         Some(Ok((LoadedModel::Sentence(Box::new(scorer)), "含章·知微")))
     }
+}
+
+/// 水杉 `chinese-ime-lm` 单文件 INT8 字级重排（4M / 25M）：加载并预热一次。
+fn load_msime(
+    file: &std::path::Path,
+    cancel: &AtomicBool,
+) -> Option<Result<(LoadedModel, &'static str), NeuralError>> {
+    let reranker = match yiime_neural::msime::MsimeReranker::open(file) {
+        Ok(reranker) => reranker,
+        Err(error) => return Some(Err(error)),
+    };
+    if is_cancelled(cancel) {
+        drop(reranker);
+        return None;
+    }
+    let _ = reranker.score("", &[0], &["你好", "拟好"]);
+    if is_cancelled(cancel) {
+        drop(reranker);
+        return None;
+    }
+    Some(Ok((
+        LoadedModel::Choice(Arc::new(reranker)),
+        "微擎 (chinese-ime-lm)",
+    )))
 }
 
 /// 纯 Rust SIMD safetensors 版知意：加载并预热一次。

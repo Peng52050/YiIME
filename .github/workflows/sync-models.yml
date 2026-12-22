@@ -1,0 +1,76 @@
+name: Sync Upstream Models
+
+on:
+  schedule:
+    # Weekly Sunday UTC 03:00 (11:00 CST)
+    - cron: '0 3 * * 0'
+  workflow_dispatch:
+    inputs:
+      model_id:
+        description: 'Model ID to sync (or "all")'
+        required: false
+        default: 'all'
+        type: string
+      dry_run:
+        description: 'Check drift without uploading or committing'
+        required: false
+        default: false
+        type: boolean
+      force:
+        description: 'Force repack and republish even if version matches lockfile'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  sync-models:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Validate local model catalog contract
+        run: python scripts/sync_models.py --check-contract
+
+      - name: Run upstream model sync
+        run: |
+          ARGS="--model-id ${{ inputs.model_id || 'all' }}"
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            ARGS="$ARGS --dry-run"
+          else
+            ARGS="$ARGS --publish"
+          fi
+          if [ "${{ inputs.force }}" = "true" ]; then
+            ARGS="$ARGS --force"
+          fi
+          python scripts/sync_models.py $ARGS
+
+      - name: Commit updated model catalog if changed
+        if: inputs.dry_run != true
+        run: |
+          if git diff --quiet assets/catalog/models/index.json apps/settings/src/jobs/model_index/builtin.json assets/catalog/models/upstream-lock.json; then
+            echo "No catalog changes to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/catalog/models/index.json apps/settings/src/jobs/model_index/builtin.json assets/catalog/models/upstream-lock.json
+          git commit -m "chore(catalog): sync upstream models"
+          git push
+
+      - name: Mirror updated catalog to ModelScope (optional)
+        if: inputs.dry_run != true && env.MODELSCOPE_TOKEN != ''
+        env:
+          MODELSCOPE_TOKEN: ${{ secrets.MODELSCOPE_TOKEN }}
+        run: |
+          echo "MODELSCOPE_TOKEN configured — sync hook ready for Peng52050/YiIME mirror."

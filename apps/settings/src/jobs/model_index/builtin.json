@@ -5,11 +5,65 @@
   "release_base_url": "https://github.com/Peng52050/YiIME/releases/download",
   "models": [
     {
+      "id": "msime-reranker-4m",
+      "name": "微擎 4M（超轻量常驻重排）",
+      "engine": "msime",
+      "engine_format": 1,
+      "version": "0.2.0",
+      "description": "4.3 MB 纯 Rust INT8 字级重排（免分词、免 ONNX），每字 0.33 ms，常驻免休眠",
+      "license": "Apache-2.0",
+      "author": {
+        "name": "水杉输入法 / chinese-ime-lm",
+        "url": "https://github.com/metasequoiaime/msime-windows"
+      },
+      "external_urls": [
+        "https://huggingface.co/msime/pinyin-ime-reranker-4M/resolve/main/sentence-model.safetensors"
+      ],
+      "variants": [
+        {
+          "runtime": "candle",
+          "tag": "assets-models-v1",
+          "archive_dir": "msime-reranker-4m",
+          "bytes": 4486280,
+          "file": "msime-reranker-4m-sentence-model.safetensors",
+          "sha256": "86ac529510cb3b4968a5e6ade83ec8080f5b34a0a681e75c362accbbd387d1c1"
+        }
+      ],
+      "min_app": "1.2.2"
+    },
+    {
+      "id": "msime-reranker-25m",
+      "name": "微擎 25M（零误改重排）",
+      "engine": "msime",
+      "engine_format": 1,
+      "version": "0.2.0",
+      "description": "24.3 MB 纯 Rust INT8 字级重排（免分词、免 ONNX），整句命中 92.9% 零误改",
+      "license": "Apache-2.0",
+      "author": {
+        "name": "水杉输入法 / chinese-ime-lm",
+        "url": "https://github.com/metasequoiaime/msime-windows"
+      },
+      "external_urls": [
+        "https://huggingface.co/msime/pinyin-ime-reranker-25M/resolve/main/sentence-model.safetensors"
+      ],
+      "variants": [
+        {
+          "runtime": "candle",
+          "tag": "assets-models-v1",
+          "archive_dir": "msime-reranker-25m",
+          "bytes": 25480184,
+          "file": "msime-reranker-25m-sentence-model.safetensors",
+          "sha256": "0a6ecba69bf1d39c7eb49549c716477dd6c03fdf05757773e1f50435262fb469"
+        }
+      ],
+      "min_app": "1.2.2"
+    },
+    {
       "id": "zhiyi-flash",
       "name": "知意 均衡",
       "engine": "zhiyi",
       "engine_format": 3,
-      "version": "1.9.1",
+      "version": "2026-11-30",
       "description": "按前文挑首选，速度与准确度均衡",
       "license": "Apache-2.0",
       "author": {
@@ -20,19 +74,21 @@
       "variants": [
         {
           "runtime": "candle",
-          "tag": "zhiyi-flash-v1.9.1",
+          "tag": "assets-models-v1",
           "archive_dir": "zhiyi-flash",
-          "bytes": 183500800
+          "bytes": 217235912,
+          "file": "zhiyi-flash-2026-11-30.zip",
+          "sha256": "9a3bfa543747ea29b38f3912c630350d48961539bd54f4c678de546c083e3de7"
         }
       ],
-      "min_app": "1.0.0"
+      "min_app": "1.2.1"
     },
     {
       "id": "zhiyi-feather",
       "name": "知意 轻量",
       "engine": "zhiyi",
       "engine_format": 3,
-      "version": "1.9.1",
+      "version": "2026-11-27",
       "description": "按前文挑首选，适合配置较低的设备",
       "license": "Apache-2.0",
       "author": {
@@ -42,19 +98,21 @@
       "variants": [
         {
           "runtime": "candle",
-          "tag": "zhiyi-feather-v1.9.1",
+          "tag": "assets-models-v1",
           "archive_dir": "zhiyi-feather",
-          "bytes": 45088768
+          "bytes": 46272810,
+          "file": "zhiyi-feather-2026-11-27.zip",
+          "sha256": "66cb0a9ca60d333badd6e6c1c3a5a6042b013f1c918cdf0d7611c0f8a03911eb"
         }
       ],
-      "min_app": "1.0.0"
+      "min_app": "1.2.1"
     },
     {
       "id": "zhiyi-pumpkin",
       "name": "知意 高精",
       "engine": "zhiyi",
       "engine_format": 3,
-      "version": "1.9.1",
+      "version": "2026-12-02",
       "description": "按前文挑首选，长上下文最高准确度",
       "license": "Apache-2.0",
       "author": {
@@ -64,19 +122,21 @@
       "variants": [
         {
           "runtime": "candle",
-          "tag": "zhiyi-pumpkin-v1.9.1",
+          "tag": "assets-models-v1",
           "archive_dir": "zhiyi-pumpkin",
-          "bytes": 213909504
+          "bytes": 247928709,
+          "file": "zhiyi-pumpkin-2026-12-02.zip",
+          "sha256": "6795ced9d193e77fae04dfcc39e18e31df26abfaffc802555329b289a7276352"
         }
       ],
-      "min_app": "1.0.0"
+      "min_app": "1.2.1"
     },
     {
       "id": "hanzhang-tongbian",
       "name": "含章 通变",
       "engine": "hanzhang",
       "engine_format": 2,
-      "version": "1.0.0",
+      "version": "2026-11-20",
       "description": "按拼音造句",
       "license": "GPL-3.0-or-later",
       "author": {
@@ -86,12 +146,14 @@
       "variants": [
         {
           "runtime": "candle",
-          "tag": "hanzhang-tongbian-v1.0.0",
+          "tag": "assets-models-v1",
           "archive_dir": "hanzhang/tongbian",
-          "bytes": 44040192
+          "bytes": 46034095,
+          "file": "hanzhang-tongbian-2026-11-20.zip",
+          "sha256": "f8b5b9d93f9b467dc515829edf7b3f02f50dce7ba4525a405dca98217289eb07"
         }
       ],
-      "min_app": "1.0.0"
+      "min_app": "1.2.1"
     },
     {
       "id": "zhangju-full",
