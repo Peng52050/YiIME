@@ -53,6 +53,7 @@ impl Router {
                     session,
                     frame: self.current_frame(),
                     commit: None,
+                    caret: None,
                 })
             }
             ClientMessage::Commit { session } if self.sessions.contains_key(&session) => {

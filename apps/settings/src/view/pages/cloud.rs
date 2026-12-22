@@ -327,27 +327,6 @@ fn download_source_card(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, Ren
     group(ui, theme, &rows)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn download_source_summary_formats_mirror_proxy_and_resume() {
-        let mut cfg = DownloadConfig::default();
-        assert_eq!(
-            download_source_summary(&cfg),
-            "当前：自动选源 · 系统代理 · 断点续传开"
-        );
-        cfg.mirror = DownloadMirror::Modelscope;
-        cfg.proxy = "none".to_owned();
-        cfg.resume_enabled = false;
-        assert_eq!(
-            download_source_summary(&cfg),
-            "当前：ModelScope · 直连（禁用代理） · 断点续传关"
-        );
-    }
-}
-
 /// 请求节奏用步进控件，沿用 Windows 旧设置的范围；显示已保存的值，不在建页时改写配置。
 fn timing(
     ui: &mut Ui<Message>,
@@ -468,4 +447,25 @@ fn field_with_clear(
         row = row.info(info);
     }
     row.build(ui, &page.theme)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn download_source_summary_formats_mirror_proxy_and_resume() {
+        let mut cfg = DownloadConfig::default();
+        assert_eq!(
+            download_source_summary(&cfg),
+            "当前：自动选源 · 系统代理 · 断点续传开"
+        );
+        cfg.mirror = DownloadMirror::Modelscope;
+        cfg.proxy = "none".to_owned();
+        cfg.resume_enabled = false;
+        assert_eq!(
+            download_source_summary(&cfg),
+            "当前：ModelScope · 直连（禁用代理） · 断点续传关"
+        );
+    }
 }
