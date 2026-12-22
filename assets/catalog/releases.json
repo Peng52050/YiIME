@@ -4,7 +4,7 @@
     {
       "version": "1.2.1",
       "channel": "stable",
-      "published_at": "2026-12-22T14:30:00Z",
+      "published_at": "2026-12-22T15:06:55Z",
       "notes": [
         "下载镜像池将 gh-proxy.com 置为加速首选，RemoteIndex 与 Install::Archive 接入并发镜像竞速，ModelScope 命名空间对齐 Peng52050/YiIME（WAP.1）",
         "智能模型统一三级发现路径（user/models > downloads/models > data/models），支持单文件神经模型 .zip 与 .ngram.zip 解包，移除虚标 ONNX 与网页外链，模型页去外跳化（WAP.2）",
