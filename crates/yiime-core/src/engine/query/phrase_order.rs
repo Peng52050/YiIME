@@ -143,7 +143,8 @@ impl Engine {
                     .any(|m| m.text == candidate.text)
                 {
                     let tier = dict.tier();
-                    best = Some(best.map_or(tier, |prev: yiime_dictionary::DictTier| prev.min(tier)));
+                    best =
+                        Some(best.map_or(tier, |prev: yiime_dictionary::DictTier| prev.min(tier)));
                 }
             }
             match best {

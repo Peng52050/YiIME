@@ -52,7 +52,10 @@ pub fn write_release_meta(
     }
     std::fs::write(&meta_path, text)?;
     if dir_or_file.is_dir() {
-        let _ = std::fs::write(dir_or_file.join(RELEASE_TAG_FILE), format!("{}\n", tag.trim()));
+        let _ = std::fs::write(
+            dir_or_file.join(RELEASE_TAG_FILE),
+            format!("{}\n", tag.trim()),
+        );
     }
     Ok(())
 }

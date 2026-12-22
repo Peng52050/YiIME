@@ -221,8 +221,10 @@ fn complete_pair_from_shortcode_or_click_centers_caret() {
 
 #[test]
 fn rime_punctuation_choices_commit_brackets_with_space_under_single_char_lock_and_pick_char() {
-    let mut cfg = RouterConfig::default();
-    cfg.pick_char_pair = Some(('[', ']'));
+    let cfg = RouterConfig {
+        pick_char_pair: Some(('[', ']')),
+        ..RouterConfig::default()
+    };
     let mut router = Router::new(
         Engine::new(Dictionary::parse("你\tni\t9000\n").unwrap()),
         cfg,

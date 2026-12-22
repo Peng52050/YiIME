@@ -54,6 +54,7 @@ impl<S: Read + Write> EngineClient<S> {
         self.session
     }
 
+    #[cfg(windows)]
     pub(crate) fn stream(&self) -> &S {
         &self.stream
     }

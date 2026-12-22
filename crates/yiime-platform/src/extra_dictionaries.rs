@@ -406,10 +406,22 @@ mod tests {
                 .map(|d| (d.tier(), d.is_user(), d.is_secondary()))
                 .unwrap()
         };
-        assert_eq!(tier_of("自建", &["zi", "jian"]), (DictTier::Personal, true, false));
-        assert_eq!(tier_of("熊猫", &["xiong", "mao"]), (DictTier::Domain, false, true));
-        assert_eq!(tier_of("通用", &["tong", "yong"]), (DictTier::General, false, true));
-        assert_eq!(tier_of("法典", &["fa", "dian"]), (DictTier::Domain, false, true));
+        assert_eq!(
+            tier_of("自建", &["zi", "jian"]),
+            (DictTier::Personal, true, false)
+        );
+        assert_eq!(
+            tier_of("熊猫", &["xiong", "mao"]),
+            (DictTier::Domain, false, true)
+        );
+        assert_eq!(
+            tier_of("通用", &["tong", "yong"]),
+            (DictTier::General, false, true)
+        );
+        assert_eq!(
+            tier_of("法典", &["fa", "dian"]),
+            (DictTier::Domain, false, true)
+        );
         assert!(DictTier::Scheme < DictTier::Personal);
         assert!(DictTier::Personal < DictTier::Base);
         assert!(DictTier::Base < DictTier::General);

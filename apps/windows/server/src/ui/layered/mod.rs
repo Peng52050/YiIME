@@ -397,14 +397,14 @@ mod tests {
     #[test]
     fn median_backdrop_luminance_classifies_dark_light_and_ignores_glyph_strokes() {
         let mut dark_editor = vec![0u8; SAMPLE_COUNT * 4];
-        for (i, px) in dark_editor.chunks_exact_mut(4).enumerate() {
+        for (i, px) in dark_editor.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let v = if i < 24 { 255 } else { 0x1E };
             px.copy_from_slice(&[v, v, v, 255]);
         }
         assert_eq!(median_backdrop_dark(&dark_editor), Some(true));
 
         let mut light_editor = vec![0u8; SAMPLE_COUNT * 4];
-        for (i, px) in light_editor.chunks_exact_mut(4).enumerate() {
+        for (i, px) in light_editor.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let v = if i < 24 { 0x18 } else { 0xFF };
             px.copy_from_slice(&[v, v, v, 255]);
         }

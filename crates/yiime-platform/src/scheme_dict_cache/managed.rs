@@ -694,6 +694,10 @@ impl Record {
     }
 }
 
+fn hex(text: &str, len: usize) -> bool {
+    text.len() == len && text.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
 #[cfg(test)]
 mod tests {
     use super::Record;
@@ -714,10 +718,6 @@ mod tests {
         let east8 = jiff::tz::TimeZone::fixed(jiff::tz::offset(8));
         assert_eq!(record.hour_in(&east8).as_deref(), Some("2026121622"));
     }
-}
-
-fn hex(text: &str, len: usize) -> bool {
-    text.len() == len && text.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
 fn missing(path: &Path) -> bool {

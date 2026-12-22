@@ -298,11 +298,13 @@ impl ModelEntry {
         let Some(user_root) = crate::system::paths::user_dir() else {
             return false;
         };
-        let user_path = user_root.join("models").join(if self.engine == Engine::StaticLm {
-            format!("{}.yim", self.id)
-        } else {
-            self.id.clone()
-        });
+        let user_path = user_root
+            .join("models")
+            .join(if self.engine == Engine::StaticLm {
+                format!("{}.yim", self.id)
+            } else {
+                self.id.clone()
+            });
         self.outdated_at_path(&user_path)
     }
 
@@ -360,7 +362,10 @@ impl ModelEntry {
                 .unwrap_or("model.yim");
             let sidecar = path.with_file_name(format!("{name}.version"));
             return std::fs::read_to_string(sidecar)
-                .map(|saved| saved.trim().trim_start_matches('v') != self.version.trim().trim_start_matches('v'))
+                .map(|saved| {
+                    saved.trim().trim_start_matches('v')
+                        != self.version.trim().trim_start_matches('v')
+                })
                 .unwrap_or(true);
         }
         let tag_path = path.join(yiime_download::RELEASE_TAG_FILE);
@@ -388,9 +393,11 @@ impl ModelEntry {
                         .and_then(|n| n.to_str())
                         .unwrap_or("model.yim");
                     let _ = std::fs::remove_file(
-                        candidate.with_file_name(format!("{name}{}", yiime_download::RELEASE_META_FILE)),
+                        candidate
+                            .with_file_name(format!("{name}{}", yiime_download::RELEASE_META_FILE)),
                     );
-                    let _ = std::fs::remove_file(candidate.with_file_name(format!("{name}.version")));
+                    let _ =
+                        std::fs::remove_file(candidate.with_file_name(format!("{name}.version")));
                     *removed = true;
                 }
             }

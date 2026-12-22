@@ -4,7 +4,7 @@
     {
       "version": "1.2.2",
       "channel": "stable",
-      "published_at": "2026-12-22T16:10:00Z",
+      "published_at": "2026-12-22T16:21:59Z",
       "notes": [
         "接入水杉 chinese-ime-lm 0.2.1 纯 Rust 零 unsafe 后端并一并上架微擎 4M（4.28 MB，常驻免休眠）与微擎 25M（24.30 MB，整句命中 92.9% 零误改）（WAQ.9）",
         "重构 DictTier 五级词库优先级（Scheme ≥ Personal ≥ Base ≥ General ≥ Domain），修复下载分类词库误标 ◈ 与倒挂问题（WAQ.1/WAQ.2）",

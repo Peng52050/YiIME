@@ -106,7 +106,11 @@ pub fn dictionaries(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Re
                 )
             })
             .collect();
-        let text = status_text(&index, core_entries.is_empty(), tr("dictionaries.no_downloads"));
+        let text = status_text(
+            &index,
+            core_entries.is_empty(),
+            tr("dictionaries.no_downloads"),
+        );
         if !text.is_empty() {
             out.push(paragraph(ui, theme, &text, None)?);
         }
@@ -130,7 +134,9 @@ pub fn dictionaries(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Re
             ui,
             page,
             tr("dictionaries.independent_main_dict"),
-            Some("开启后自动跳过基础词组包（base-phrases）与通用扩展词库（general.yi），实现 0 KB 零额外内存并仅启用自定义方案词库；构字部件反查库不受影响。"),
+            Some(
+                "开启后自动跳过基础词组包（base-phrases）与通用扩展词库（general.yi），实现 0 KB 零额外内存并仅启用自定义方案词库；构字部件反查库不受影响。",
+            ),
             ("dictionaries", "independent_main_dict"),
             config.independent_main_dict,
             false,

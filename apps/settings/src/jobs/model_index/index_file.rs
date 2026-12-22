@@ -183,10 +183,8 @@ mod tests {
   ]
 }"#;
         let models = IndexFile::parse(json.as_bytes()).unwrap();
-        let root = std::env::temp_dir().join(format!(
-            "yiime-settings-model-meta-{}",
-            std::process::id()
-        ));
+        let root =
+            std::env::temp_dir().join(format!("yiime-settings-model-meta-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
 
         let flash = &models[0];

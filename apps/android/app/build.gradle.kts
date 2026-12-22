@@ -98,7 +98,7 @@ kotlin {
 // Rust 侧：cargo ndk 编出 libyima_android.so，放进 jniLibs 源目录。要先 `cargo install cargo-ndk`。
 val cargoNdk by tasks.registering(Exec::class) {
     group = "yima"
-    description = "cargo ndk 编译 yima-android（${androidAbis.joinToString()}，release）"
+    description = "cargo ndk 编译 yiime-android（${androidAbis.joinToString()}，release）"
     workingDir = repoRoot
     val ndkDir = android.sdkDirectory.resolve("ndk/${android.ndkVersion}")
     environment("ANDROID_NDK_HOME", ndkDir.absolutePath)
@@ -107,7 +107,7 @@ val cargoNdk by tasks.registering(Exec::class) {
         *androidAbis.flatMap { listOf("-t", it) }.toTypedArray(),
         "--platform", "26",
         "-o", nativeLibs.get().asFile.absolutePath,
-        "build", "-p", "yima-android", "--release", "--locked",
+        "build", "-p", "yiime-android", "--release", "--locked",
     )
     // 增量交给 cargo 判断，这里每次都跑
     outputs.upToDateWhen { false }
