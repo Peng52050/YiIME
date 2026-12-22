@@ -326,10 +326,10 @@ impl OctagramModel {
             return None;
         }
         let mut stack_buf = [0u8; 64];
-        let encoded: &[u8] = match encode_rime_key_into(key, &mut stack_buf) {
-            Some(len) => &stack_buf[..len],
-            None => return None,
+        let Some(len) = encode_rime_key_into(key, &mut stack_buf) else {
+            return None;
         };
+        let encoded: &[u8] = &stack_buf[..len];
         if let Some(cached) = rime_cache_get(self.instance_id, encoded) {
             return cached;
         }

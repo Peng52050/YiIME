@@ -59,10 +59,10 @@ impl Builder<'_> {
                         style: text_style,
                     },
                 };
-                let node = if bind.as_deref() == Some("text")
+                if bind.as_deref() == Some("text")
                     && let Some(marker) = ctx.row.and_then(|row| row.row.marker.as_ref())
                 {
-                    let mut m_style = text_style.clone();
+                    let mut m_style = text_style;
                     let scale = f32::from(marker.scale_pct.clamp(40, 100)) / 100.0;
                     let alpha = f32::from(marker.opacity_pct.clamp(20, 100)) / 100.0;
                     m_style.color = Color::rgba(
@@ -74,14 +74,16 @@ impl Builder<'_> {
                     m_style.size = (m_style.size * scale).max(6.0);
                     m_style.points = (m_style.points * scale).max(6.0);
                     m_style.line_height = (m_style.line_height * scale).max(7.0);
-                    let mut m_layout = Style::default();
-                    m_layout.align_self = Some(match marker.position {
-                        MarkerPosition::Superscript => AlignSelf::FLEX_START,
-                        MarkerPosition::Subscript => AlignSelf::FLEX_END,
-                        MarkerPosition::Prefix
-                        | MarkerPosition::Suffix
-                        | MarkerPosition::Comment => AlignSelf::CENTER,
-                    });
+                    let m_layout = Style {
+                        align_self: Some(match marker.position {
+                            MarkerPosition::Superscript => AlignSelf::FLEX_START,
+                            MarkerPosition::Subscript => AlignSelf::FLEX_END,
+                            MarkerPosition::Prefix
+                            | MarkerPosition::Suffix
+                            | MarkerPosition::Comment => AlignSelf::CENTER,
+                        }),
+                        ..Style::default()
+                    };
                     let marker_node = self.scene.node(
                         m_layout,
                         Visual::Text {
@@ -147,8 +149,7 @@ impl Builder<'_> {
                         }
                     }
                     node
-                };
-                node
+                }
             }
             NodeKind::Icon { icon, size, color } => {
                 let size = size * self.scale;

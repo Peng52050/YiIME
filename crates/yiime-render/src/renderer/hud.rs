@@ -16,6 +16,7 @@ fn is_high_contrast(theme: &Theme) -> bool {
 
 /// 在已完成一次 `scene.layout` 的候选窗根节点上追加零占位 HUD 修饰节点。
 /// 返回 `true` 表示追加了节点，调用方需再做一次轻量布局刷新绝对坐标。
+#[allow(clippy::too_many_arguments)]
 pub(super) fn append_overlays(
     scene: &mut Scene,
     root: NodeId,
@@ -62,7 +63,7 @@ pub(super) fn append_overlays(
         let accent = resolve_accent(theme);
         let win_radius = theme.window_radius();
         let inner_radius = if win_radius > 0.5 {
-            (win_radius - 2.0).max(2.0).min(5.0) * scale
+            (win_radius - 2.0).clamp(2.0, 5.0) * scale
         } else {
             0.0
         };
