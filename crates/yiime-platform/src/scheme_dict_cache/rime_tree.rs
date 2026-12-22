@@ -546,9 +546,8 @@ fn write_atomic_file(path: &Path, bytes: &[u8]) -> io::Result<()> {
     if path.exists() {
         let _ = fs::remove_file(path);
     }
-    fs::rename(&tmp, path).map_err(|e| {
+    fs::rename(&tmp, path).inspect_err(|_| {
         let _ = fs::remove_file(&tmp);
-        e
     })
 }
 

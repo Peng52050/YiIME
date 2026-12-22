@@ -241,9 +241,10 @@ fn normalize_for_compare(path: &Path) -> PathBuf {
     {
         let s = base.to_string_lossy();
         if let Some(stripped) = s.strip_prefix(r"\\?\") {
-            return PathBuf::from(stripped.to_ascii_lowercase());
+            PathBuf::from(stripped.to_ascii_lowercase())
+        } else {
+            PathBuf::from(s.to_ascii_lowercase())
         }
-        return PathBuf::from(s.to_ascii_lowercase());
     }
     #[cfg(not(windows))]
     base

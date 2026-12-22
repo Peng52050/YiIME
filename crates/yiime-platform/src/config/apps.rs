@@ -114,6 +114,7 @@ pub const DEFAULT_ENGLISH_CANDIDATES_ON: &[&str] = DEFAULT_ENGLISH_CANDIDATES_ON
 #[cfg(not(any(windows, target_os = "macos")))]
 pub const DEFAULT_ENGLISH_CANDIDATES_ON: &[&str] = DEFAULT_ENGLISH_CANDIDATES_ON_LINUX;
 
+#[cfg(windows)]
 pub const DEFAULT_PREEDIT_WINDOW_ONLY_WINDOWS: &[&str] = &[
     "windowsterminal.exe",
     "wt.exe",
