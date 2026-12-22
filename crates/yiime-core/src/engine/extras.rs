@@ -241,7 +241,7 @@ impl Engine {
         items.extend(t5_rest);
     }
 
-    fn exact_code_texts<'a>(
+    pub(super) fn exact_code_texts<'a>(
         &'a self,
         scope: &str,
         items: &[Candidate],

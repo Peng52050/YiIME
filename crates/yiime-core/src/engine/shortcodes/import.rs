@@ -75,16 +75,63 @@ impl ShortcodeTable {
             if trimmed.is_empty() || trimmed.starts_with('#') {
                 continue;
             }
-            let (cols, weight) = if line.contains('\t') {
-                let mut cols = line.split('\t').map(str::trim);
-                let pair = cols.next().zip(cols.next());
-                let w = cols.next().and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
+            let cols_vec: Vec<&str> = if line.contains('\t') {
+                line.split('\t')
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .collect()
+            } else {
+                trimmed.split_whitespace().collect()
+            };
+            // 支持单行一码多词（如 `jm 简 简码 简称`）：非 canonical/rime 且第 3 列非数字时依次全收。
+            if !canonical
+                && !rime
+                && cols_vec.len() >= 3
+                && valid_code(cols_vec[0])
+                && !valid_code(cols_vec[1])
+                && cols_vec[2].parse::<u32>().is_err()
+            {
+                let code = cols_vec[0].to_ascii_lowercase();
+                let slot = weighted.entry(code.clone()).or_default();
+                for word in &cols_vec[1..] {
+                    if word.is_empty() || word.chars().any(char::is_control) {
+                        out.invalid += 1;
+                        continue;
+                    }
+                    let duplicate = if slot.len() < LINEAR_LIMIT {
+                        slot.iter().any(|(_, _, w)| w == word)
+                    } else {
+                        let indexed = seen.entry(code.clone()).or_insert_with(|| {
+                            slot.iter()
+                                .enumerate()
+                                .map(|(i, (_, _, s))| (Box::from(s.as_str()), i))
+                                .collect()
+                        });
+                        if indexed.contains_key(*word) {
+                            true
+                        } else {
+                            indexed.insert(Box::from(*word), slot.len());
+                            false
+                        }
+                    };
+                    if duplicate {
+                        out.duplicates += 1;
+                    } else {
+                        slot.push((0, seq, (*word).to_owned()));
+                        seq += 1;
+                    }
+                }
+                continue;
+            }
+            let (cols, weight) = if cols_vec.len() >= 2 {
+                let pair = Some((cols_vec[0], cols_vec[1]));
+                let w = cols_vec
+                    .get(2)
+                    .and_then(|s| s.parse::<u32>().ok())
+                    .unwrap_or(0);
                 (pair, w)
             } else {
-                let mut cols = trimmed.split_whitespace();
-                let pair = cols.next().zip(cols.next());
-                let w = cols.next().and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
-                (pair, w)
+                (None, 0)
             };
             let Some((a, b)) = cols else {
                 out.invalid += 1;
@@ -325,5 +372,14 @@ mod tests {
         assert!(preview.table.has_punct_prefix("a'"));
         assert!(preview.table.has_punct_prefix(";"));
         assert!(!preview.table.has_punct_prefix("z"));
+    }
+
+    #[test]
+    fn preview_import_parses_single_line_multi_word_shortcodes() {
+        let raw = "jm 简 简码 简称\n";
+        let preview = ShortcodeTable::preview_import(raw, ShortcodeColumns::Auto);
+        assert_eq!(preview.invalid, 0);
+        assert_eq!(preview.ambiguous, 0);
+        assert_eq!(preview.table.lookup("jm"), ["简", "简码", "简称"]);
     }
 }

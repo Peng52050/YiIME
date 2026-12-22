@@ -22,7 +22,7 @@ impl Engine {
         } else {
             HashSet::new()
         };
-        let mut scheme_freqs: HashMap<(&str, Vec<&str>), u32> = HashMap::new();
+        let mut scheme_freqs: HashMap<(&str, Vec<&str>), (u32, usize)> = HashMap::new();
         let mut reserve = Vec::new();
         let limit = items.len().max(MAX_CANDIDATES);
         if complete && self.scheme_dictionary_count > 0 {
@@ -31,7 +31,7 @@ impl Engine {
                 .extra_dictionaries
                 .len()
                 .saturating_sub(self.scheme_dictionary_count);
-            // 先完整切分，再简拼/前缀切分，并在方案词库内部记录最高静态词频以便严格按词频排序。
+            // 先完整切分，再简拼/前缀切分，并在方案词库内部记录最高静态词频与首次声明词库序（同频按声明先后决胜）。
             let ordered_segs = segmentations
                 .iter()
                 .filter(|seg| seg.incomplete_count() == 0)
@@ -42,7 +42,7 @@ impl Engine {
                 );
             for seg in ordered_segs {
                 let patterns = seg.patterns();
-                for dict in &self.extra_dictionaries[start..] {
+                for (dict_idx, dict) in self.extra_dictionaries[start..].iter().enumerate() {
                     for word in dict.lookup_exact(&patterns) {
                         let syllables: Vec<_> = word.syllables().collect();
                         if self
@@ -58,8 +58,11 @@ impl Engine {
                         let is_new = !scheme_freqs.contains_key(&key);
                         scheme_freqs
                             .entry(key)
-                            .and_modify(|f| *f = (*f).max(word.frequency))
-                            .or_insert(word.frequency);
+                            .and_modify(|(f, idx)| {
+                                *f = (*f).max(word.frequency);
+                                *idx = (*idx).min(dict_idx);
+                            })
+                            .or_insert((word.frequency, dict_idx));
                         if is_new {
                             reserve.push((word, syllables));
                         }
@@ -76,7 +79,7 @@ impl Engine {
             return;
         }
 
-        // 低频的方案精确项可能在普通排序的候选上限之外，按合并后的最大静态频次（平频保留原序）补回后再按来源截断。
+        // 低频的方案精确项可能在普通排序的候选上限之外，按合并后的最大静态频次（平频按词库声明序）补回后再按来源截断。
         let present: HashSet<_> = items
             .iter()
             .filter(|c| c.kind == CandidateKind::Chinese)
@@ -88,11 +91,11 @@ impl Engine {
             })
             .collect();
         reserve.sort_by_key(|(word, syllables)| {
-            let max_freq = scheme_freqs
+            let (max_freq, dict_idx) = scheme_freqs
                 .get(&(word.text, syllables.clone()))
                 .copied()
-                .unwrap_or(word.frequency);
-            std::cmp::Reverse(max_freq)
+                .unwrap_or((word.frequency, usize::MAX));
+            (std::cmp::Reverse(max_freq), dict_idx)
         });
         let restored: Vec<_> = reserve
             .into_iter()
@@ -116,26 +119,26 @@ impl Engine {
             .map(|candidate| {
                 let key = match candidate.kind {
                     // 第 3 级：自定义短语（置前/加权档下全局简码=0、方案简码单字/带符号=1、同编码 GB2312 单字=2、方案简码词组=3）
-                    CandidateKind::Custom(n) if n > 0 => (0u8, n as u32),
+                    CandidateKind::Custom(n) if n > 0 => (0u8, n as u32, 0usize),
                     CandidateKind::Custom(_)
                         if self.shortcode_priority == crate::ShortcodePriority::Normal =>
                     {
-                        (5u8, 0u32)
+                        (5u8, 0u32, 0usize)
                     }
                     CandidateKind::Custom(_) => {
                         if self.global_shortcodes.contains(scope, &candidate.text) {
-                            (0u8, 0u32)
+                            (0u8, 0u32, 0usize)
                         } else if self.shortcodes.contains(scope, &candidate.text)
                             && !crate::engine::extras::is_single_or_single_with_symbols(
                                 &candidate.text,
                             )
                         {
-                            (3u8, 0u32)
+                            (3u8, 0u32, 0usize)
                         } else {
-                            (1u8, 0u32)
+                            (1u8, 0u32, 0usize)
                         }
                     }
-                    // 第 4 级：自定义方案词库（有词频时严格按方案词频降序）
+                    // 第 4 级：自定义方案词库（有词频时严格按方案词频降序，同频按声明词库顺序）
                     // 若存在同编码 GB2312 单字与方案词组同台竞争，保持单字不因方案词组降权被压在后面
                     CandidateKind::Chinese if !scheme_freqs.is_empty() => {
                         let syls: Vec<&str> = candidate.syllables.iter().map(String::as_str).collect();
@@ -144,22 +147,26 @@ impl Engine {
                             matches!((chars.next(), chars.next()), (Some(ch), None) if crate::engine::gb2312::is_gb2312_han(ch))
                                 && (scope_len <= 1 || self.consumed_by(&candidate).0 >= scope_len)
                         };
-                        if let Some(&freq) = scheme_freqs.get(&(candidate.text.as_str(), syls)) {
+                        if let Some(&(freq, dict_idx)) =
+                            scheme_freqs.get(&(candidate.text.as_str(), syls))
+                        {
                             if is_same_code_gb2312_single {
-                                (2u8, u32::MAX.saturating_sub(freq))
+                                (2u8, u32::MAX.saturating_sub(freq), dict_idx)
                             } else {
-                                (3u8, u32::MAX.saturating_sub(freq))
+                                (3u8, u32::MAX.saturating_sub(freq), dict_idx)
                             }
                         } else if is_same_code_gb2312_single {
-                            (2u8, u32::MAX)
+                            (2u8, u32::MAX, usize::MAX)
                         } else {
-                            (5u8, 0u32)
+                            (5u8, 0u32, 0usize)
                         }
                     }
                     // 精确形码置于方案词库之后、系统自动词库之前（避免混输下稳压所有高频方案词）
-                    CandidateKind::Code if exact_codes.contains(candidate.text.as_str()) => (4u8, 0u32),
+                    CandidateKind::Code if exact_codes.contains(candidate.text.as_str()) => {
+                        (4u8, 0u32, 0usize)
+                    }
                     // 第 5 级：系统自动词库
-                    _ => (5u8, 0u32),
+                    _ => (5u8, 0u32, 0usize),
                 };
                 (key, candidate)
             })
@@ -523,6 +530,31 @@ mod tests {
         assert!(pos("得") < pos("的"));
         assert!(pos("的") < pos("第二"));
         assert!(pos("德") < pos("第二"));
+    }
+
+    #[test]
+    fn boost_mode_with_user_word_priority_top_without_scheme_dict_keeps_gb2312_single_above_shortcode_phrase()
+     {
+        let base = Dictionary::parse("的\tde\t90000\n").unwrap();
+        let mut engine = Engine::new(base);
+        engine.set_user_word_priority_top(true);
+        engine.set_shortcode_priority_mode(crate::ShortcodePriority::Boost);
+        engine.set_global_shortcodes(ShortcodeTable::parse_text("de\t全局项\n"));
+        engine.set_shortcodes(ShortcodeTable::parse_text("de\t得\nde\t第二\n"));
+        engine.set_input("de");
+
+        let texts: Vec<String> = engine
+            .query()
+            .unwrap()
+            .candidates
+            .items
+            .into_iter()
+            .map(|c| c.text)
+            .collect();
+        let pos = |w: &str| texts.iter().position(|t| t == w).unwrap();
+        assert!(pos("全局项") < pos("得"));
+        assert!(pos("得") < pos("的"));
+        assert!(pos("的") < pos("第二"));
     }
 
     #[test]

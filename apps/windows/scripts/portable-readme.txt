@@ -21,7 +21,8 @@
    - 默认快捷键 Ctrl + Shift + L 可显隐悬浮状态条（可在设置中自定义）；悬浮状态条首格直显「逸 / 当前方案短标 ↔ EN」，右键可快速切换常用方案
    - 系统任务栏方案短标与通知区「逸」字主控图标均默认关闭（零额外句柄/内存/CPU 开销），可在「设置 → 语言与输入」按需开启
    - 轻量便携版如需扩展词库或远程方案，可从官方仓库 https://github.com/Peng52050/YiIME 的 Releases 与 assets/catalog 获取
-   - 正式版 v1.2.0 配套全量主题包 YiIME-themes-pack.zip（148 套外部主题，22.0/22.5pt 极限紧凑排版 + A+B 高对比配色调优）
+   - 正式版 v1.2.1 配套全量主题包 YiIME-themes-pack.zip（148 套外部主题，22.0/22.5pt 极限紧凑排版 + A+B 高对比配色调优）
+   - v1.2.1 核心改进：下载镜像池将实测最稳的 gh-proxy.com 置为加速第 1 顺位，RemoteIndex（index.json）接入并发镜像竞速，ModelScope 镜像命名空间统一对齐 Peng52050/YiIME；智能模型统一三级发现路径（user/models > downloads/models > data/models），移除虚标 ONNX 变体与 HTML 网页 external_urls，模型页顶栏去外跳化；方案简码 Top 与 Boost 双档统一严守「全局简码 > 方案简码〔单字+单字带符号〕 > 同编码 GB2312 简体单字 > 方案简码〔词组〕」，形码仅精确码进 T3 并支持单行一码多词（如 jm 简 简码）解析；修复辅码态（如 aeiuvo）输入非白名单字母（如 m）后吞掉后续元音（jianma→jianm）的缺陷及 TSF 预检失配丢键问题；顶功小集合（如 weruio;）支持自动扣除重叠键互补大集合并全模式展示校验提示；扩展完整 30+ 键形码键盘支持（覆盖 ; ' , . / - = \ ` 等符号键，组句态编码键优先于翻页键）；自定义方案词库独立为 SchemeDict，不再显示个人词库来源标记 ◈
    - v1.2.0 核心改进：dict.yi 拆分为 dict-chars.yi（0.80 MiB 单字底座）与 base-phrases.yi（13.36 MiB 按需 30 万词包，关闭即 0 KB 映射），精简版便携包仅随包 dict-chars.yi，词库页置顶「基础词组包」并附拼音未装提示；新增「方案简码排序位置」三档（置前 / 加权 / 默认，兼容旧 bool 配置）；落地 FLAG_BOUNDS_VALIDATED + O(1) 快挂、256 KB 可回收预取线程、启动去重加载、QLinearCpu 量化后按严格 4 KB 内嵌页释放原始权重 mmap 页、空闲全量释放画布与隐藏面板渲染器、HeapCompact + 软性工作集修剪、关闭整句时卸载静态三元模型、EVENT_OBJECT_LOCATIONCHANGE 全屏事件钩子与冷启字体精简；默认 learning_language = "off"；新增整句/多字同字长分桶重排、30 分钟 TTL 同串置顶与 200 样本影子质量闸统计；补齐 OneDrive 云占位属性真实检测、「引用与致谢」默认折叠与水杉生态 4 仓直达链接，清零 YiIMEServer 与 YiIMEConfig 全部编译告警
 
 解压到新目录即可直接使用：点击「启用并注册输入法」会自动清除旧路径或同路径的既有 TSF 注册信息与状态栏图标，并全新注册当前目录。不要覆盖正在运行的旧版；确认新版正常后再迁移 user 目录。

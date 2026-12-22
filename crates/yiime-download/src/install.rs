@@ -212,6 +212,20 @@ impl Install {
                             return Err(DownloadError::BadChecksum { name: file.clone() });
                         }
                     }
+                    // 神经模型单文件 ZIP（如 assets-models-v1）：SHA-256 通过后安全解压并原子替换目录
+                    if is_zip && *kind == Kind::Model {
+                        let model_id = target
+                            .file_name()
+                            .and_then(|n| n.to_str())
+                            .filter(|s| is_safe_name(s))
+                            .ok_or_else(|| {
+                                DownloadError::BadManifest("invalid model install dir".to_owned())
+                            })?;
+                        import_zip(archive, work, downloads, Some(model_id))?;
+                        let tag_file = target.join(RELEASE_TAG_FILE);
+                        let _ = std::fs::write(&tag_file, format!("{tag}\n"));
+                        return Ok(());
+                    }
                     // 直链文件若本身为 Gzip 压缩包（.yiz / .qjz），校验完 SHA-256 后自动流式解包、校验容器种类并归一魔数为 YIMA
                     if qjz::is_qjz(archive) {
                         qjz::unpack(archive, &target, *kind)

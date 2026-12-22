@@ -848,6 +848,7 @@ impl Router {
         if !codes::is_keypad(event.virtual_key)
             && c.is_ascii_punctuation()
             && !self.engine.in_aux()
+            && !self.engine.code_accepts_extra_key(c)
             && (self.composing()
                 || !((c == ';' && self.engine.has_semicolon_phrases())
                     || self.engine.symbol_guide_key() == Some(c)))

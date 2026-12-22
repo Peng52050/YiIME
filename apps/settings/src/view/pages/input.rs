@@ -1047,7 +1047,10 @@ fn code(ui: &mut Ui<Message>, page: &Page) -> Result<Branch, RenderError> {
         children.extend(single_code_rows(ui, page, &entry)?);
         if matches!(
             entry.input_mode,
-            CodeInputMode::DingSet | CodeInputMode::DingNoPattern
+            CodeInputMode::DingSet
+                | CodeInputMode::DingNoPattern
+                | CodeInputMode::Fixed3
+                | CodeInputMode::DingSparse
         ) {
             let current_ding = &entry.ding_rule;
             if entry.input_mode == CodeInputMode::DingSet {

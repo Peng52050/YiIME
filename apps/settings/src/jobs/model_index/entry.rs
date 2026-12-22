@@ -181,15 +181,23 @@ impl ModelEntry {
 
     pub fn target(&self) -> Option<Target> {
         let variant = self.variant()?;
-        let install = if self.engine == Engine::StaticLm
-            && let Some(file) = &variant.file
-        {
-            Install::DirectFile {
-                dest: format!("models/{}.yim", self.id),
-                kind: yiime_format::Kind::Model,
-                file: file.clone(),
-                sha256: variant.sha256.clone(),
-                fallback_urls: self.external_urls.clone(),
+        let install = if let Some(file) = &variant.file {
+            if self.engine == Engine::StaticLm {
+                Install::DirectFile {
+                    dest: format!("models/{}.yim", self.id),
+                    kind: yiime_format::Kind::TrigramModel,
+                    file: file.clone(),
+                    sha256: variant.sha256.clone(),
+                    fallback_urls: self.external_urls.clone(),
+                }
+            } else {
+                Install::DirectFile {
+                    dest: format!("models/{}", self.id),
+                    kind: yiime_format::Kind::Model,
+                    file: file.clone(),
+                    sha256: variant.sha256.clone(),
+                    fallback_urls: self.external_urls.clone(),
+                }
             }
         } else {
             Install::Archive {
@@ -214,27 +222,34 @@ impl ModelEntry {
         }
     }
 
-    /// 装好了没有：静态模型检查 `.yim`/`.ymm`（含便携包内置 `data/generated/`），神经模型检查目录。
+    /// 装好了没有：统一按 `user/models > downloads/models > 随包 data/models` 三级路径探测（静态模型兼查 `data/generated/`）。
     pub fn installed(&self) -> bool {
+        let exe_root = std::env::current_exe().ok().and_then(|e| {
+            let dir = e.parent()?;
+            let root = if dir
+                .file_name()
+                .is_some_and(|n| n.eq_ignore_ascii_case("bin"))
+            {
+                dir.parent()?
+            } else {
+                dir
+            };
+            Some(root.to_path_buf())
+        });
+        let user_models = crate::system::paths::user_dir().map(|dir| dir.join("models"));
         if self.engine == Engine::StaticLm {
-            let bundled = std::env::current_exe()
-                .ok()
-                .and_then(|e| {
-                    let dir = e.parent()?;
-                    let root = if dir
-                        .file_name()
-                        .is_some_and(|n| n.eq_ignore_ascii_case("bin"))
-                    {
-                        dir.parent()?
-                    } else {
-                        dir
-                    };
-                    Some(root.join("data/generated"))
-                })
-                .is_some_and(|g| {
-                    g.join(format!("{}.yim", self.id)).is_file()
-                        || g.join(format!("{}.ymm", self.id)).is_file()
-                });
+            let user_hit = user_models.as_ref().is_some_and(|dir| {
+                dir.join(format!("{}.yim", self.id)).is_file()
+                    || dir.join(format!("{}.ymm", self.id)).is_file()
+            });
+            if user_hit {
+                return true;
+            }
+            let bundled = exe_root.as_ref().is_some_and(|root| {
+                let g = root.join("data/generated");
+                g.join(format!("{}.yim", self.id)).is_file()
+                    || g.join(format!("{}.ymm", self.id)).is_file()
+            });
             if bundled {
                 return true;
             }
@@ -253,7 +268,9 @@ impl ModelEntry {
                         .is_file()
             });
         }
-        downloads_dir().is_some_and(|dir| self.install_path(&dir).is_dir())
+        user_models.is_some_and(|dir| dir.join(&self.id).is_dir())
+            || downloads_dir().is_some_and(|dir| self.install_path(&dir).is_dir())
+            || exe_root.is_some_and(|root| root.join("data/models").join(&self.id).is_dir())
     }
 
     /// 已装到本地的模型是不是比清单里的旧（或缺少 Release 标签标记的老版本安装）。

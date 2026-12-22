@@ -28,7 +28,7 @@ docs/archive/
 https://github.com/Peng52050/YiIME/releases/download/<tag>/<file>
 ```
 
-例如历史基线 `1.0.0` 文档 URL（当前 `index.json` 已切至 `1.1.1` / `YiIME-1.1.1-portable-guide.md`）：
+例如历史基线 `1.0.0` 文档 URL（当前 `index.json` 已切至 `1.2.1` / `YiIME-1.2.1-portable-guide.md`）：
 
 ```text
 https://github.com/Peng52050/YiIME/releases/download/docs-v1.0.0/YiIME-1.0.0-portable-guide.md

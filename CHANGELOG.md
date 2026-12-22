@@ -13,6 +13,15 @@
 
 `python3 tools/release/releases_json.py --check` 按这些写法检查全部版本。
 
+## 1.2.1 · 2026-12-22 · stable
+
+- **下载镜像链路修复与模型管理统一（WAP.1 / WAP.2）**（Windows / 全平台）：内置镜像池将实测稳定 `HTTP 206` 的 `gh-proxy.com` 调至加速第 1 顺位，`RemoteIndex`（拉取 `index.json`）与 `Install::Archive` 全面接入并发镜像与粘性快路径，ModelScope 镜像命名空间对齐 `Peng52050/YiIME`；`ModelDirs` 与设置页模型检测统一按 `user/models > downloads/models > data/models` 三级路径解析；`Install::DirectFile` 支持神经模型单文件 `.zip` SHA-256 校验后安全解压与 `.ngram.zip` 自动提取（修正 `Kind::TrigramModel`）；移除 `models/index.json` / `builtin.json` 中虚标的 `onnx` 变体与 HTML 网页 `external_urls`，模型页顶栏去外跳化并清理对应未使用 `Action` 变体
+- **方案简码与 GB2312 单字优先级重构（WAP.3）**（全平台）：`Top` 与 `Boost` 双档统一严守 `全局简码 ＞ 方案简码〔单字＋单字带符号〕 ＞ 同编码 GB2312 简体单字〔系统/方案/导入/自定义〕 ＞ 方案简码〔词组〕`，同步修复 `user_word_priority_top` 与 `phrase_order.rs` 在 `Boost` 档下方案简码词组压过系统 GB2312 单字的倒挂；形码 `CandidateKind::Code` 仅精确码（`exact_codes`）进 T3；`ShortcodeTable::parse_text` 与 `preview_import` 均支持单行一码多词（如 `jm 简 简码 简称`）完整解析
+- **顶功小集合自定义、30+ 键键盘与方案词库去来源标记（WAP.5–WAP.7）**（Windows / 全平台）：新增 `DingRule::with_minor_auto_complement` / `with_major_auto_complement`，编辑小集合（如 `weruio;`）自动从全集扣除重叠键生成互补大集合并原子落盘，外层条件扩展覆盖 `DingSet` / `DingNoPattern` / `Fixed3` / `DingSparse` 且挂载 `code_ding` 校验提示；新增 `CodeScheme::uses_code_key` / `uses_extra_code_key` 覆盖完整 30+ 键（含 `; ' , . / - = \ \``），解除 `yima_easy` 显式 `;` 封锁与 `ding_42` `.is_ascii_lowercase()` 硬编码，组句态下被 30+ 键形码占用的翻页键与简码标点快路径优先让渡给形码输入；新增 `CandidateOrigin::SchemeDict`，排除尾部 `scheme_dictionary_count` 本方案词库被误标为个人词库来源标记 `◈`（全局个人导入词库保留 `◈`），并补齐多方案词库同频按声明顺序排序
+- **修**：辅码态（如 `aux_alphabet = "aeiuvo"`）输入非白名单 ASCII 小写字母（如 `m`）时自动退出辅码态，避免后续元音（`jianma` 中的 `a`）被残留辅码态吞掉；TSF `OnKeyDown` 在 `pending_preflight` 失配时改为回退 `handle_key` 而非直接丢弃返回 `FALSE`（WAP.4）
+- **版本升级**：`Cargo.toml`、`Cargo.lock` 与全工作区 34 包统一为 `1.2.1`
+- **双便携包校验信息**（Windows）：完整版 `YiIME-1.2.1-windows-x86_64-portable.zip`（`111,520,605` B，SHA-256 `98d3569bc7a7602e315298b9c18a45bdaaad98feea1982226c7e4aed629da049`）；精简版 `YiIME-1.2.1-windows-x86_64-portable-lite.zip`（`27,848,601` B，SHA-256 `b53cea3730ad4a9aa411ac3ad92ee486ca8fb668e1b4b4880bb5e667a367f16f`）
+
 ## 1.2.0 · 2026-12-22 · stable
 
 - **`dict.yi` 解耦为单字读音底座 + 按需 30 万词组包（WBD.1–WBD.5）**（Windows / 全平台）：新增 `scripts/split_base_dict.py`，将原 `14.59 MiB` `dict.yi`（`344,882` 条）无损拆分为 `dict-chars.yi`（`837,912` B，`413` 键 / `48,404` 条单字读音，保住 `z` 反查、多音字 `reading_share` 与生僻字）与 `base-phrases.yi`（`14,013,176` B，`258,829` 键 / `296,478` 条词组）；生成符合方案 B 上限的 `assets/dicts/base-phrases-v1.0.1.yiz`（`5,102,068` B）并同步 `assets/catalog/dicts/index.json` 与 `builtin.json`；`DictEntry::listed()` 放行 `DictKind::Base` 支持远程直链下载；`extra_dictionaries` 在 `[dictionaries] base = false` 时真正跳过 `Mmap`（0 KB 映射、0 ms 扫描）；「词库与释义表更新」核心置顶组纳入「基础词组包（约 30 万词）」（开关直绑 `[dictionaries] base`，`outdated` 同步识别随包路径），拼音类方案且未安装时显示温和提示引导一键下载；`package-portable.py` 新增 `--split-base-dir` / `--without-base-phrases` 支持精简版仅随包单字底座

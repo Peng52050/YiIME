@@ -2,6 +2,41 @@
   "schema_version": 1,
   "releases": [
     {
+      "version": "1.2.1",
+      "channel": "stable",
+      "published_at": "2026-12-22T14:30:00Z",
+      "notes": [
+        "下载镜像池将 gh-proxy.com 置为加速首选，RemoteIndex 与 Install::Archive 接入并发镜像竞速，ModelScope 命名空间对齐 Peng52050/YiIME（WAP.1）",
+        "智能模型统一三级发现路径（user/models > downloads/models > data/models），支持单文件神经模型 .zip 与 .ngram.zip 解包，移除虚标 ONNX 与网页外链，模型页去外跳化（WAP.2）",
+        "方案简码 Top / Boost 双档严守 GB2312 单字高于方案简码词组（修复 user_word_priority_top 倒挂），parse_text 与 preview_import 均支持单行一码多词解析（WAP.3）",
+        "修复辅码态（aeiuvo）吞元音（jianma→jianm）与 TSF pending_preflight 失配丢键（WAP.4）",
+        "顶功小集合（weruio;）自动互补大集合并全模式展示校验提示；完整 30+ 键形码键盘支持与组句态让渡（WAP.5/WAP.6）",
+        "自定义方案词库独立为 CandidateOrigin::SchemeDict 不再显示来源标记 ◈，同频按声明顺序排序（WAP.7）"
+      ],
+      "assets": [
+        {
+          "platform": "windows",
+          "arch": "x86_64",
+          "variant": "portable-lite",
+          "tag": "v1.2.1",
+          "name": "YiIME-1.2.1-windows-x86_64-portable-lite.zip",
+          "note": "精简版：仅随包单字读音底座，不含离线语言模型与通用大词库，适合形码方案",
+          "bytes": 27848601,
+          "sha256": "b53cea3730ad4a9aa411ac3ad92ee486ca8fb668e1b4b4880bb5e667a367f16f"
+        },
+        {
+          "platform": "windows",
+          "arch": "x86_64",
+          "variant": "portable",
+          "tag": "v1.2.1",
+          "name": "YiIME-1.2.1-windows-x86_64-portable.zip",
+          "note": "全量版：包含离线语言模型与大词库，适合拼音类方案",
+          "bytes": 111520605,
+          "sha256": "98d3569bc7a7602e315298b9c18a45bdaaad98feea1982226c7e4aed629da049"
+        }
+      ]
+    },
+    {
       "version": "1.2.0",
       "channel": "stable",
       "published_at": "2026-12-22T11:20:00Z",

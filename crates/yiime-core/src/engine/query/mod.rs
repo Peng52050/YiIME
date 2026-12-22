@@ -378,13 +378,25 @@ impl Engine {
                 .filter(|_| query.tail.is_empty())
                 .map(|s| s.syllables.len())
                 .unwrap_or(0);
-            let scope_chars = self.composition.scope().chars().count();
+            let scope = self.composition.scope();
+            let scope_len = scope.len();
+            let scope_chars = scope.chars().count();
+            let scope_has_punct = scope.bytes().any(|b| b.is_ascii_punctuation());
+            let exact_codes = self.exact_code_texts(scope, &query.candidates.items);
             let mut tagged: Vec<(u8, Candidate)> = std::mem::take(&mut query.candidates.items)
                 .into_iter()
                 .map(|c| {
                     let covers = (target_syls == 0
                         && (c.syllables.len() == scope_chars || c.kind == CandidateKind::Code))
                         || (target_syls > 0 && c.syllables.len() == target_syls);
+                    let is_boost_gb2312_single = self.shortcode_priority
+                        == super::ShortcodePriority::Boost
+                        && self.is_same_code_gb2312_single(
+                            &c,
+                            scope_len,
+                            scope_has_punct,
+                            &exact_codes,
+                        );
                     let tier = match self.candidate_origin(&c) {
                         CandidateOrigin::ShortCode
                             if self.shortcode_priority == super::ShortcodePriority::Top =>
@@ -395,19 +407,19 @@ impl Engine {
                         CandidateOrigin::ShortCode
                             if self.shortcode_priority == super::ShortcodePriority::Boost =>
                         {
-                            let scope = self.composition.scope();
                             if self.global_shortcodes.contains(scope, &c.text) {
                                 0
                             } else if super::extras::is_single_or_single_with_symbols(&c.text) {
                                 1
                             } else {
-                                4
+                                5
                             }
                         }
-                        CandidateOrigin::UserPhrase if covers => 2,
-                        CandidateOrigin::SchemeDict if covers => 3,
-                        CandidateOrigin::UserDict if covers => 4,
-                        _ => 5,
+                        _ if is_boost_gb2312_single => 2,
+                        CandidateOrigin::UserPhrase if covers => 3,
+                        CandidateOrigin::SchemeDict if covers => 4,
+                        CandidateOrigin::UserDict if covers => 5,
+                        _ => 6,
                     };
                     (tier, c)
                 })
