@@ -109,19 +109,32 @@ impl Engine {
             .collect();
         drop(present);
         items.extend(restored);
-        let scope_len = self.composition.scope().len();
+        let scope = self.composition.scope();
+        let scope_len = scope.len();
         let mut tagged: Vec<_> = std::mem::take(items)
             .into_iter()
             .map(|candidate| {
                 let key = match candidate.kind {
-                    // 第 3 级：自定义短语（置前/加权档下未置顶简码落入 Custom(0) 排第 2 档；默认档下与系统词库同级并在末尾）
+                    // 第 3 级：自定义短语（置前/加权档下全局简码=0、方案简码单字/带符号=1、同编码 GB2312 单字=2、方案简码词组=3）
                     CandidateKind::Custom(n) if n > 0 => (0u8, n as u32),
                     CandidateKind::Custom(_)
                         if self.shortcode_priority == crate::ShortcodePriority::Normal =>
                     {
                         (5u8, 0u32)
                     }
-                    CandidateKind::Custom(_) => (1u8, 0u32),
+                    CandidateKind::Custom(_) => {
+                        if self.global_shortcodes.contains(scope, &candidate.text) {
+                            (0u8, 0u32)
+                        } else if self.shortcodes.contains(scope, &candidate.text)
+                            && !crate::engine::extras::is_single_or_single_with_symbols(
+                                &candidate.text,
+                            )
+                        {
+                            (3u8, 0u32)
+                        } else {
+                            (1u8, 0u32)
+                        }
+                    }
                     // 第 4 级：自定义方案词库（有词频时严格按方案词频降序）
                     // 若存在同编码 GB2312 单字与方案词组同台竞争，保持单字不因方案词组降权被压在后面
                     CandidateKind::Chinese if !scheme_freqs.is_empty() => {
@@ -484,6 +497,32 @@ mod tests {
             ["全局词", "啊", "啊？", "阿", "方案词组", "𠼞", "安全"]
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn boost_mode_keeps_gb2312_single_above_scheme_shortcode_phrase() {
+        let base = Dictionary::parse("的\tde\t90000\n").unwrap();
+        let scheme = Dictionary::parse("德\tde\t50\n").unwrap();
+        let mut engine = Engine::new(base);
+        engine.set_extra_dictionaries_with_scheme_tail(vec![scheme], 1);
+        engine.set_shortcode_priority_mode(crate::ShortcodePriority::Boost);
+        engine.set_global_shortcodes(ShortcodeTable::parse_text("de\t全局项\n"));
+        engine.set_shortcodes(ShortcodeTable::parse_text("de\t得\nde\t第二\n"));
+        engine.set_input("de");
+
+        let texts: Vec<String> = engine
+            .query()
+            .unwrap()
+            .candidates
+            .items
+            .into_iter()
+            .map(|c| c.text)
+            .collect();
+        let pos = |w: &str| texts.iter().position(|t| t == w).unwrap();
+        assert!(pos("全局项") < pos("得"));
+        assert!(pos("得") < pos("的"));
+        assert!(pos("的") < pos("第二"));
+        assert!(pos("德") < pos("第二"));
     }
 
     #[test]

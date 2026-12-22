@@ -25,6 +25,8 @@ pub enum CandidateOrigin {
     SystemWord,
     AiWord,
     UserPhrase,
+    /// 自定义方案定义的词库（不标记候选来源符号，优先级高于全局个人与系统扩展词库）。
+    SchemeDict,
     UserDict,
     CustomPhrase,
     Sentence,
@@ -46,6 +48,8 @@ impl Engine {
             CandidateKind::Chinese => {
                 if self.is_user_word_text(lookup_text, &candidate.syllables) {
                     CandidateOrigin::UserPhrase
+                } else if self.is_scheme_extra_dict_word(lookup_text, &candidate.syllables) {
+                    CandidateOrigin::SchemeDict
                 } else if self.is_user_extra_dict_word(lookup_text, &candidate.syllables) {
                     CandidateOrigin::UserDict
                 } else {

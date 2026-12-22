@@ -167,7 +167,7 @@ jobs:
         if: steps.tok.outputs.set == 'true'
         env:
           MS_TOKEN: ${{ secrets.MODELSCOPE_TOKEN }}
-          MS_REPO: ${{ vars.MODELSCOPE_REPO || 'Peng52050/yima_packages' }}
+          MS_REPO: ${{ vars.MODELSCOPE_REPO || 'Peng52050/YiIME' }}
         shell: bash
         run: |
           set -euo pipefail

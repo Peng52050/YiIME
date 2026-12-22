@@ -77,16 +77,16 @@ pub fn builtin_mirrors() -> Vec<Mirror> {
             release: "https://github.com/".to_owned(),
         },
         Mirror {
-            id: "ghfast".to_owned(),
-            label: "ghfast.top".to_owned(),
-            raw: "https://ghfast.top/https://raw.githubusercontent.com/".to_owned(),
-            release: "https://ghfast.top/".to_owned(),
-        },
-        Mirror {
             id: "gh-proxy".to_owned(),
             label: "gh-proxy.com".to_owned(),
             raw: "https://gh-proxy.com/https://raw.githubusercontent.com/".to_owned(),
             release: "https://gh-proxy.com/".to_owned(),
+        },
+        Mirror {
+            id: "ghfast".to_owned(),
+            label: "ghfast.top".to_owned(),
+            raw: "https://ghfast.top/https://raw.githubusercontent.com/".to_owned(),
+            release: "https://ghfast.top/".to_owned(),
         },
         Mirror {
             id: "gitmirror".to_owned(),

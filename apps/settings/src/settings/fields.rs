@@ -243,24 +243,59 @@ impl Settings {
                     return;
                 };
                 let current = self.current_ding_rule().normalized();
-                let mut proposed = current.clone();
-                match id {
-                    FieldId::DingMajorKeys => proposed.major_keys = text,
-                    FieldId::DingMinorKeys => proposed.minor_keys = text,
-                    _ => proposed.pattern = text,
-                }
-                let norm = proposed.normalized();
-                if norm == current {
+                let mode = self.current_code_input_mode();
+                let proposed = match id {
+                    FieldId::DingMinorKeys if mode != yiime_core::CodeInputMode::DingNoPattern => {
+                        current.with_minor_auto_complement(&text)
+                    }
+                    FieldId::DingMajorKeys if mode != yiime_core::CodeInputMode::DingNoPattern => {
+                        current.with_major_auto_complement(&text)
+                    }
+                    FieldId::DingMajorKeys => {
+                        let mut p = current.clone();
+                        p.major_keys = text;
+                        p.normalized()
+                    }
+                    FieldId::DingMinorKeys => {
+                        let mut p = current.clone();
+                        p.minor_keys = text;
+                        p.normalized()
+                    }
+                    _ => {
+                        let mut p = current.clone();
+                        p.pattern = text;
+                        p.normalized()
+                    }
+                };
+                if proposed == current {
+                    self.reset_field(FieldId::DingMajorKeys);
+                    self.reset_field(FieldId::DingMinorKeys);
                     return;
                 }
-                match norm.validate_for_mode(self.current_code_input_mode()) {
+                match proposed.validate_for_mode(mode) {
                     Ok(()) => {
-                        let value = match id {
-                            FieldId::DingMajorKeys => norm.major_keys,
-                            FieldId::DingMinorKeys => norm.minor_keys,
-                            _ => norm.pattern,
-                        };
-                        self.write(&format!("code.{scheme_id}"), id.key(), value);
+                        let section = format!("code.{scheme_id}");
+                        match id {
+                            FieldId::DingMinorKeys => {
+                                self.write_many([
+                                    (section.as_str(), "major_keys", proposed.major_keys.into()),
+                                    (section.as_str(), "minor_keys", proposed.minor_keys.into()),
+                                ]);
+                                self.reset_field(FieldId::DingMajorKeys);
+                                self.reset_field(FieldId::DingMinorKeys);
+                            }
+                            FieldId::DingMajorKeys => {
+                                self.write_many([
+                                    (section.as_str(), "major_keys", proposed.major_keys.into()),
+                                    (section.as_str(), "minor_keys", proposed.minor_keys.into()),
+                                ]);
+                                self.reset_field(FieldId::DingMajorKeys);
+                                self.reset_field(FieldId::DingMinorKeys);
+                            }
+                            _ => {
+                                self.write(&section, id.key(), proposed.pattern);
+                            }
+                        }
                         self.notice = Some(("code_ding", tr("notice.ding_rules_saved").to_owned()));
                     }
                     Err(err) => {

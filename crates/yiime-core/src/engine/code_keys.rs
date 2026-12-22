@@ -57,17 +57,22 @@ impl Engine {
         }
     }
 
-    /// 当前形码方案是否把非字母符号键 `c`（如 `` ` ``、`;`、`/`、`\`）当作编码键使用。
+    /// 当前形码方案是否把非字母符号键 `c`（如 `;`、`'`、`,`、`.`、`/`、`-`、`=`、`\`、`` ` ``）当作编码/顶屏键使用。
     pub fn code_accepts_extra_key(&self, c: char) -> bool {
         !self.english_mode
+            && !self.phonetic
             && self.aux_code.is_none()
             && !self.expression_mode()
             && !self.question_mode()
             && !self.raw_mode()
             && self.code.as_ref().is_some_and(|scheme| {
-                // 易码分号词组必须由独立、已核验的词组表启用，切换或覆盖规则也不能开放通道。
-                !(c == ';' && matches!(scheme.key.as_str(), "yima_easy" | "yima_easy_fixed3"))
-                    && scheme.table.has_extra_key(c)
+                let explicitly_in_ding = scheme.ding_rule.major_keys.contains(c)
+                    || scheme.ding_rule.minor_keys.contains(c);
+                // 易码默认分号词组表未开启前不拦截 `;`，但用户显式将 `;` 写入顶功大小码集合时放行 30 键支持。
+                let easy_semicolon_blocked = c == ';'
+                    && !explicitly_in_ding
+                    && matches!(scheme.key.as_str(), "yima_easy" | "yima_easy_fixed3");
+                !easy_semicolon_blocked && scheme.uses_extra_code_key(c)
             })
     }
 
@@ -88,8 +93,8 @@ impl Engine {
         let c = c.to_ascii_lowercase();
         let rule = &scheme.ding_rule;
         let minor = rule.minor_keys.contains(c);
-        // 不接管标点等其他命令键；码表已声明的扩展键属于形码路径。
-        (c.is_ascii_lowercase() || scheme.table.has_extra_key(c))
+        // 不接管标点等其他命令键；码表或顶功集合已声明的扩展键属于形码路径。
+        (c.is_ascii_lowercase() || scheme.uses_extra_code_key(c))
             && ((!rule.major_keys.contains(c) && !minor)
                 || (minor && rule.forbid_minor_start && self.composition.is_empty()))
     }
@@ -133,8 +138,8 @@ impl Engine {
         if self.phonetic
             || !scheme.ding_42_active()
             || scope.len() != 2
-            || !scope.bytes().all(|b| b.is_ascii_lowercase())
-            || !third.is_ascii_lowercase()
+            || !scope.chars().all(|ch| scheme.uses_code_key(ch))
+            || !scheme.uses_code_key(third)
         {
             return;
         }
@@ -182,8 +187,8 @@ impl Engine {
             || !scheme.ding_42_active()
             || !scheme.top
             || scope.len() != 3
-            || !scope.bytes().all(|b| b.is_ascii_lowercase())
-            || !c.is_ascii_lowercase()
+            || !scope.chars().all(|ch| scheme.uses_code_key(ch))
+            || !scheme.uses_code_key(c)
         {
             return None;
         }
@@ -321,7 +326,7 @@ impl Engine {
         let Some(scheme) = self.code_input() else {
             return false;
         };
-        if !scheme.table.accepts_key(c) {
+        if !scheme.uses_code_key(c) {
             return false;
         }
         let scope = self.composition.scope();

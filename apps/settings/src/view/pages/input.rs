@@ -1113,7 +1113,10 @@ fn code(ui: &mut Ui<Message>, page: &Page) -> Result<Branch, RenderError> {
                     )?)
                     .build(ui, &page.theme)?,
             );
-            if entry.input_mode == CodeInputMode::DingSet {
+            if matches!(
+                entry.input_mode,
+                CodeInputMode::DingSet | CodeInputMode::DingNoPattern | CodeInputMode::Fixed3
+            ) {
                 children.push(
                     SettingRow::new(tr("input.ding_forbid_minor_start"))
                         .info(tr("input.ding_forbid_minor_start_info"))
@@ -1161,7 +1164,7 @@ fn code(ui: &mut Ui<Message>, page: &Page) -> Result<Branch, RenderError> {
                                 Some(Message::Cancel(id)),
                             )?;
                         let row = SettingRow::new(label).info(hint).control(input);
-                        if id == FieldId::DingPattern {
+                        if matches!(id, FieldId::DingMinorKeys | FieldId::DingPattern) {
                             children.push(with_notice(ui, page, row, "code_ding")?);
                         } else {
                             children.push(row.build(ui, &page.theme)?);

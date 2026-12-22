@@ -149,7 +149,7 @@ class PortablePackageChecks(unittest.TestCase):
         with ZipFile(archive_path) as archive:
             self.assertEqual(
                 set(archive.namelist()),
-                {"LICENSE", "README-PORTABLE.txt", "QA-ONLY.txt", "SHA256SUMS", "VERSION", "logs/",
+                {"LICENSE", "README-PORTABLE.txt", "QA-ONLY.txt", "SHA256SUMS", "VERSION",
                  "bin/", "data/", "data/assets/", "data/generated/", "data/generated/dict.qj",
                  "licenses/", "licenses/dicts.lock", "licenses/bamboo-slip.md",
                  "licenses/bamboo-slip-i18n.md", "licenses/yiime-render.md", "user/", "user/config.toml",
@@ -188,8 +188,8 @@ class PortablePackageChecks(unittest.TestCase):
     def test_migrated_minimal_qa_uses_only_the_new_verified_base_without_network(self):
         body = struct.pack("<HH", 1, 1) + b"fixture"
         locked = self.lock_base_fixture(b"QINGJIAN" + body)
-        migrated = self.root / "candidate/dict.ym"
-        self.write("candidate/dict.ym", b"YIMA\0\0\0\0" + body)
+        migrated = self.root / "candidate/dict.yi"
+        self.write("candidate/dict.yi", b"YIMA\0\0\0\0" + body)
         arguments = ["package-portable.py", "0.2.1", str(self.bins), str(self.output),
                      "--unsigned-qa", "--minimal-qa", "--migrated-base", str(migrated)]
         with patch.object(sys, "argv", arguments), patch.object(portable.subprocess, "run") as run:
@@ -198,22 +198,22 @@ class PortablePackageChecks(unittest.TestCase):
         (candidate,) = self.output.iterdir()
         self.assertTrue(candidate.name.endswith("-UNSIGNED-QA-MINIMAL-YIMA.zip"))
         with ZipFile(candidate) as archive:
-            self.assertEqual(archive.read("data/generated/dict.ym"), migrated.read_bytes())
+            self.assertEqual(archive.read("data/generated/dict.yi"), migrated.read_bytes())
             self.assertNotIn("data/generated/dict.qj", archive.namelist())
             self.assertFalse(any(name.endswith(".qjm") for name in archive.namelist()))
             self.assertEqual(archive.read("licenses/dicts.lock").decode(), locked)
-            self.assertIn("dict.ym", archive.read("README-PORTABLE.txt").decode())
+            self.assertIn("dict.yi", archive.read("README-PORTABLE.txt").decode())
             portable.verify_archive(archive, sorted(archive.namelist()))
 
     def test_migrated_minimal_rejects_changed_body_and_wrong_container_type(self):
-        migrated = self.root / "candidate/dict.ym"
+        migrated = self.root / "candidate/dict.yi"
         wordlist = struct.pack("<HH", 1, 2) + b"wrong type"
         dictionary = struct.pack("<HH", 1, 1) + b"fixture"
         for source, target, error in ((wordlist, wordlist, "容器"),
                                       (dictionary, dictionary + b"tamper", "实际内容不符")):
             with self.subTest(error=error):
                 self.lock_base_fixture(b"QINGJIAN" + source)
-                self.write("candidate/dict.ym", b"YIMA\0\0\0\0" + target)
+                self.write("candidate/dict.yi", b"YIMA\0\0\0\0" + target)
                 with self.assertRaisesRegex(ValueError, error):
                     portable.package("0.2.1", self.bins, self.output, unsigned_qa=True,
                                      minimal_qa=True, migrated_base=migrated)

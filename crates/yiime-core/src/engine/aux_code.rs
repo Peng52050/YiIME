@@ -216,9 +216,17 @@ impl Engine {
     }
 
     /// 码段追加一个辅码键（受 `[aux_code] alphabet` 白名单约束；未配置时允许 `a-z` 及码表扩展符号键）。
+    /// 当处于辅码态且用户输入了**不属于 `aux_alphabet` 的 ASCII 小写字母**（如四角辅码 `aeiuvo` 下输入 `m`）时，
+    /// 自动结束当前辅码态再返回 `false`，防止后续元音（如 `jianma` 中的 `a`）被残留的辅码态静默吞掉。
     pub fn push_aux_code(&mut self, c: char) -> bool {
+        if self.aux_code.is_none() {
+            return false;
+        }
         if !self.aux_alphabet.is_empty() {
             if c == self.aux_code_key || !self.aux_alphabet.contains(c) {
+                if c.is_ascii_lowercase() && c != self.aux_code_key {
+                    self.clear_aux();
+                }
                 return false;
             }
         } else if !c.is_ascii_lowercase() && !self.aux_accepts_extra_key(c) {
@@ -350,5 +358,34 @@ impl Engine {
             && !self.question_mode()
             && !self.raw_mode()
             && (self.decode(scope).is_some() || self.segment(scope).is_ok())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use yiime_dictionary::Dictionary;
+
+    #[test]
+    fn non_alphabet_letter_exits_aux_so_following_vowel_is_not_swallowed() {
+        let dict = Dictionary::parse("简\tjian\t1000\n").unwrap();
+        let mut engine = Engine::new(dict);
+        engine.set_aux_alphabet("aeiuvo");
+        engine.push('j');
+        engine.push('i');
+        engine.push('a');
+        engine.push('n');
+        engine.aux_code = Some(String::new());
+        assert!(engine.in_aux());
+
+        // 用户敲 `m`（不在 `aeiuvo` 中）：必须结束辅码态并返回 false 供主拼音接收
+        assert!(!engine.push_aux_code('m'));
+        assert!(!engine.in_aux());
+        engine.push('m');
+
+        // 紧接着敲 `a`（在 `aeiuvo` 中）：因已退出辅码态，不得被吞掉！
+        assert!(!engine.push_aux_code('a'));
+        engine.push('a');
+        assert_eq!(engine.composition.scope(), "jianma");
     }
 }

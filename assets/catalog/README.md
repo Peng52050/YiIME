@@ -1,6 +1,6 @@
 # Yima 单仓资产清单目录（`assets/catalog/`）
 
-本目录是 **逸输入法（YiIME）** 单仓分发体系的唯一清单入口（对应 `https://github.com/Peng52050/YiIME` 与魔搭 `Peng52050/yima_packages` 镜像），由 `yiime-download`、`yiime-update` 与 `.github/workflows/docs-contract.yml` 共同消费和校验。
+本目录是 **逸输入法（YiIME）** 单仓分发体系的唯一清单入口（对应 `https://github.com/Peng52050/YiIME` 与魔搭 `Peng52050/YiIME` 镜像），由 `yiime-download`、`yiime-update` 与 `.github/workflows/docs-contract.yml` 共同消费和校验。
 
 ## 目录结构
 
@@ -18,7 +18,7 @@ assets/catalog/
 - 每个 `index.json` 顶层**必须**声明 `"format": 1`（严禁使用旧 `"schema": 1`，该字段仅用于 `yiime-render` 主题 `theme.json`）。
 - 资产下载地址统一指向：
   - 主源：`https://github.com/Peng52050/YiIME/releases/download/<tag>/<file>`
-  - 镜像：`https://www.modelscope.cn/models/Peng52050/yima_packages/resolve/master/releases/<tag>/<file>`（与 `repo.rs` 严格一致）
+  - 镜像：`https://www.modelscope.cn/models/Peng52050/YiIME/resolve/master/releases/<tag>/<file>`（与 `repo.rs` 严格一致）
 - 外接公开权重（如 `Apache-2.0` 的 `zhen-feather-1212`）使用 `external_urls` + 固定 `SHA-256`，不镜像复制进主仓 Git。
 
 ## Release Tag 分类与 `Latest` 规则

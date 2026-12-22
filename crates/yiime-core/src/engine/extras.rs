@@ -95,30 +95,74 @@ impl Engine {
                 return;
             }
             super::ShortcodePriority::Boost => {
-                // 加权档：去重后插到普通词前面，交由随后的 order_by_context / rerank_choices
-                // 结合个人学习频次与语境排序，不再在重排后强压首位。
-                let mut boosted = Vec::new();
+                // 加权档：同样严格遵守「全局简码 > 方案简码〔单字+单字带符号〕 > 同编码 GB2312 简体单字 > 方案简码〔词组〕」，
+                // 避免导入方案简码后词组压过同编码 GB2312 单字。
+                let mut t1_global = Vec::with_capacity(global_hits.len());
+                let mut t2_scheme_single = Vec::new();
+                let mut t4_scheme_phrase = Vec::new();
                 let mut seen_texts = std::collections::HashSet::new();
-                for word in global_hits.iter().chain(scheme_hits.iter()) {
+                for word in global_hits {
                     if is_blocked(word)
                         || (single_only && word.chars().count() != 1)
                         || !seen_texts.insert(word.as_str())
                     {
                         continue;
                     }
-                    boosted.push(make_shortcode(word));
+                    t1_global.push(make_shortcode(word));
                 }
-                if boosted.is_empty() {
+                for word in scheme_hits {
+                    if is_blocked(word) {
+                        continue;
+                    }
+                    let is_single_tier = is_single_or_single_with_symbols(word);
+                    if is_single_tier {
+                        if single_only && word.chars().count() != 1 {
+                            continue;
+                        }
+                        if seen_texts.insert(word.as_str()) {
+                            t2_scheme_single.push(make_shortcode(word));
+                        }
+                    } else if !single_only && seen_texts.insert(word.as_str()) {
+                        t4_scheme_phrase.push(make_shortcode(word));
+                    }
+                }
+                if t1_global.is_empty()
+                    && t2_scheme_single.is_empty()
+                    && t4_scheme_phrase.is_empty()
+                {
                     return;
                 }
+                let exact_codes = self.exact_code_texts(scope, items);
+                let scope_has_punct = scope.bytes().any(|b| b.is_ascii_punctuation());
+                let scope_len = scope.len();
+                let mut t3_gb2312_single = Vec::new();
                 let mut rest = Vec::with_capacity(items.len());
                 for candidate in items.drain(..) {
-                    if !seen_texts.contains(candidate.text.as_str()) {
+                    if seen_texts.contains(candidate.text.as_str()) {
+                        continue;
+                    }
+                    if self.is_same_code_gb2312_single(
+                        &candidate,
+                        scope_len,
+                        scope_has_punct,
+                        &exact_codes,
+                    ) {
+                        t3_gb2312_single.push(candidate);
+                    } else {
                         rest.push(candidate);
                     }
                 }
-                items.reserve(boosted.len() + rest.len());
-                items.extend(boosted);
+                items.reserve(
+                    t1_global.len()
+                        + t2_scheme_single.len()
+                        + t3_gb2312_single.len()
+                        + t4_scheme_phrase.len()
+                        + rest.len(),
+                );
+                items.extend(t1_global);
+                items.extend(t2_scheme_single);
+                items.extend(t3_gb2312_single);
+                items.extend(t4_scheme_phrase);
                 items.extend(rest);
                 return;
             }
@@ -161,6 +205,7 @@ impl Engine {
         //     - 仅提权完整消费当前编码 `scope` 的单字，避免多音节简拼（如 `bd`）被首字母 `b` 的半截前缀单字误挡；
         //     - 当输入本身含 ASCII 标点（如 `a'` 精确标点简码）时，不提升被分隔符剥离后误命中的纯拼音单字。
         // T5: 其余候选（非 GB2312 生僻单字、半截前缀单字、非简码普通词组、补全词、英文、符号等）。
+        let exact_codes = self.exact_code_texts(scope, items);
         let scope_has_punct = scope.bytes().any(|b| b.is_ascii_punctuation());
         let scope_len = scope.len();
         let mut t3_gb2312_single = Vec::new();
@@ -169,35 +214,12 @@ impl Engine {
             if seen.contains(&candidate.text) {
                 continue;
             }
-            let allow_t3_kind = if scope_has_punct {
-                matches!(
-                    candidate.kind,
-                    CandidateKind::Code | CandidateKind::Custom(_)
-                )
-            } else {
-                matches!(
-                    candidate.kind,
-                    CandidateKind::Chinese
-                        | CandidateKind::Code
-                        | CandidateKind::Custom(_)
-                        | CandidateKind::Shortcut
-                )
-            };
-            let is_gb2312_single = allow_t3_kind
-                && {
-                    let mut chars = candidate.text.chars();
-                    matches!((chars.next(), chars.next()), (Some(ch), None) if super::gb2312::is_gb2312_han(ch))
-                };
-            let same_code = is_gb2312_single
-                && match candidate.kind {
-                    CandidateKind::Chinese => {
-                        scope_len <= 1 || self.consumed_by(&candidate).0 >= scope_len
-                    }
-                    CandidateKind::Code | CandidateKind::Custom(_) | CandidateKind::Shortcut => {
-                        true
-                    }
-                    _ => false,
-                };
+            let same_code = self.is_same_code_gb2312_single(
+                &candidate,
+                scope_len,
+                scope_has_punct,
+                &exact_codes,
+            );
             seen.insert(candidate.text.clone());
             if same_code {
                 t3_gb2312_single.push(candidate);
@@ -219,6 +241,59 @@ impl Engine {
         items.extend(t5_rest);
     }
 
+    fn exact_code_texts<'a>(
+        &'a self,
+        scope: &str,
+        items: &[Candidate],
+    ) -> std::collections::HashSet<&'a str> {
+        if items.iter().any(|c| c.kind == CandidateKind::Code) {
+            self.code_hits(scope, super::MAX_CANDIDATES)
+                .into_iter()
+                .filter(|hit| hit.exact)
+                .map(|hit| hit.text)
+                .collect()
+        } else {
+            std::collections::HashSet::new()
+        }
+    }
+
+    pub(super) fn is_same_code_gb2312_single(
+        &self,
+        candidate: &Candidate,
+        scope_len: usize,
+        scope_has_punct: bool,
+        exact_codes: &std::collections::HashSet<&str>,
+    ) -> bool {
+        let allow_t3_kind = if scope_has_punct {
+            matches!(
+                candidate.kind,
+                CandidateKind::Code | CandidateKind::Custom(_)
+            )
+        } else {
+            matches!(
+                candidate.kind,
+                CandidateKind::Chinese
+                    | CandidateKind::Code
+                    | CandidateKind::Custom(_)
+                    | CandidateKind::Shortcut
+            )
+        };
+        if !allow_t3_kind {
+            return false;
+        }
+        let mut chars = candidate.text.chars();
+        if !matches!((chars.next(), chars.next()), (Some(ch), None) if super::gb2312::is_gb2312_han(ch))
+        {
+            return false;
+        }
+        match candidate.kind {
+            CandidateKind::Chinese => scope_len <= 1 || self.consumed_by(candidate).0 >= scope_len,
+            CandidateKind::Code => exact_codes.contains(candidate.text.as_str()),
+            CandidateKind::Custom(_) | CandidateKind::Shortcut => true,
+            _ => false,
+        }
+    }
+
     /// 供引擎外按规则导出系统造词/用户词（与当前方案词库格式一致）。
     pub fn export_system_words(
         &self,
@@ -234,6 +309,7 @@ impl Engine {
 /// 判定方案简码词条是否属于「单字＋单字带符号」（T2）：
 /// - 单个字符（如 `啊`、`哎`、`→`），或
 /// - 恰好 1 个汉字 + 0 个或多个标点/符号、且不含字母或数字（如 `啊！`、`啊？`、`嗯……`、`「好」`）。
+///
 /// 多汉字词组（如 `安全`、`不好吗？`）或含字母/数字词素（如 `阿Q`、`APP`）归入 T4 词组档。
 pub(super) fn is_single_or_single_with_symbols(word: &str) -> bool {
     let mut chars = word.chars();

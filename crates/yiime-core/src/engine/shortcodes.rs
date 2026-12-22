@@ -225,6 +225,24 @@ impl ShortcodeTable {
                 continue;
             }
             let (code_raw, word) = if looks_like_code(cols[0]) && !looks_like_code(cols[1]) {
+                // 支持单行一码多词（如 `jm 简 简码`）：第 3 列非数字时依次全部保留，不再静默丢弃第 2 词组。
+                let third_is_weight = cols.get(2).is_some_and(|s| s.parse::<u32>().is_ok());
+                if cols.len() >= 3 && !third_is_weight {
+                    let code = normalize_code(cols[0]);
+                    if !code.is_empty() {
+                        let slot = weighted.entry(code).or_default();
+                        for multi_word in &cols[1..] {
+                            if multi_word.is_empty() {
+                                continue;
+                            }
+                            if !slot.iter().any(|(_, _, w)| w == multi_word) {
+                                slot.push((0, seq, (*multi_word).to_owned()));
+                                seq += 1;
+                            }
+                        }
+                    }
+                    continue;
+                }
                 (cols[0], cols[1])
             } else if looks_like_code(cols[1]) {
                 (cols[1], cols[0])
@@ -358,5 +376,11 @@ mod tests {
         assert!(table.lookup("x").is_empty());
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn parses_multi_word_single_line_shortcode() {
+        let table = ShortcodeTable::parse_text("jm 简 简码 简称\n");
+        assert_eq!(table.lookup("jm"), &["简", "简码", "简称"]);
     }
 }

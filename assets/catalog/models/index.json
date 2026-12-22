@@ -17,21 +17,11 @@
         "url": "https://github.com/dd1000001000/zhiyi_ime"
       },
       "recommended": true,
-      "external_urls": [
-        "https://github.com/dd1000001000/zhiyi_models",
-        "https://www.modelscope.cn/models/dd1000001000/zhiyi_packages/files"
-      ],
       "variants": [
         {
           "runtime": "candle",
           "tag": "zhiyi-flash-v1.9.1",
           "archive_dir": "zhiyi-flash",
-          "bytes": 183500800
-        },
-        {
-          "runtime": "onnx",
-          "tag": "zhiyi-flash-onnx-v1.9.1",
-          "archive_dir": "zhiyi-flash-onnx",
           "bytes": 183500800
         }
       ],
@@ -49,21 +39,11 @@
         "name": "知意输入法",
         "url": "https://github.com/dd1000001000/zhiyi_ime"
       },
-      "external_urls": [
-        "https://github.com/dd1000001000/zhiyi_models",
-        "https://www.modelscope.cn/models/dd1000001000/zhiyi_packages/files"
-      ],
       "variants": [
         {
           "runtime": "candle",
           "tag": "zhiyi-feather-v1.9.1",
           "archive_dir": "zhiyi-feather",
-          "bytes": 45088768
-        },
-        {
-          "runtime": "onnx",
-          "tag": "zhiyi-feather-onnx-v1.9.1",
-          "archive_dir": "zhiyi-feather-onnx",
           "bytes": 45088768
         }
       ],
@@ -81,21 +61,11 @@
         "name": "知意输入法",
         "url": "https://github.com/dd1000001000/zhiyi_ime"
       },
-      "external_urls": [
-        "https://github.com/dd1000001000/zhiyi_models",
-        "https://www.modelscope.cn/models/dd1000001000/zhiyi_packages/files"
-      ],
       "variants": [
         {
           "runtime": "candle",
           "tag": "zhiyi-pumpkin-v1.9.1",
           "archive_dir": "zhiyi-pumpkin",
-          "bytes": 213909504
-        },
-        {
-          "runtime": "onnx",
-          "tag": "zhiyi-pumpkin-onnx-v1.9.1",
-          "archive_dir": "zhiyi-pumpkin-onnx",
           "bytes": 213909504
         }
       ],

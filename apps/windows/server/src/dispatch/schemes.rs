@@ -241,8 +241,7 @@ impl Router {
 
             let scheme_dicts = if compiled_lexicon.is_file() {
                 match yiime_dictionary::Dictionary::open_qj(&compiled_lexicon) {
-                    Ok(mut dict) => {
-                        dict.set_user(true);
+                    Ok(dict) => {
                         vec![dict]
                     }
                     Err(_) => Vec::new(),
@@ -257,10 +256,9 @@ impl Router {
                         &active_scheme_id,
                     )
                     && compiled_lexicon.is_file()
-                    && let Ok(mut dict) = yiime_dictionary::Dictionary::open_qj(&compiled_lexicon)
+                    && let Ok(dict) = yiime_dictionary::Dictionary::open_qj(&compiled_lexicon)
                 {
                     config.apply_shortcodes(&mut self.engine, &custom_root);
-                    dict.set_user(true);
                     vec![dict]
                 } else {
                     let dict_paths = m.resolve_dict_paths(&schemes_dir);
@@ -719,10 +717,7 @@ fn load_scheme_extra_dicts(
             source: source.clone(),
         };
         match request.load_in(build_dir) {
-            Ok(mut dict) => {
-                dict.set_user(true);
-                Some(dict)
-            }
+            Ok(dict) => Some(dict),
             Err(error) => {
                 tracing::warn!(source = %source.display(), %error, "Could not load scheme dictionary");
                 None

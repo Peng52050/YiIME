@@ -417,6 +417,7 @@ fn main() -> ExitCode {
     router.configure_schemes(&config, dispatch::find_bundled_schemes(&root));
     router.configure_local_model(
         dispatch::ModelDirs {
+            user_models: user.as_ref().map(|u| u.root().join("models")),
             downloaded: user.as_ref().map(UserDirs::models),
             bundled_root: root.clone(),
         },

@@ -162,6 +162,7 @@ impl SuperCommentConfig {
         let raw = match origin {
             CandidateOrigin::ShortCode => self.shortcode_marker.as_str(),
             CandidateOrigin::UserPhrase => self.user_phrase_marker.as_str(),
+            CandidateOrigin::SchemeDict => "",
             CandidateOrigin::UserDict => self.user_dict_marker.as_str(),
             CandidateOrigin::SystemWord => {
                 if !self.system_word_marker.trim().is_empty() {
@@ -191,6 +192,7 @@ mod tests {
         assert!(def.priority_top());
         assert_eq!(def.marker_for(CandidateOrigin::ShortCode), "📌");
         assert_eq!(def.marker_for(CandidateOrigin::UserPhrase), "★");
+        assert_eq!(def.marker_for(CandidateOrigin::SchemeDict), "");
         assert_eq!(def.marker_for(CandidateOrigin::UserDict), "◈");
         assert_eq!(def.marker_for(CandidateOrigin::SystemWord), "∞");
         assert_eq!(def.marker_for(CandidateOrigin::AiWord), "☁");

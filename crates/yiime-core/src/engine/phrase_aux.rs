@@ -190,7 +190,7 @@ impl Engine {
                 .saturating_add(u64::from(hit.frequency));
             char_hits.push((converted_ch, matched_aux.into_owned(), score));
         }
-        char_hits.sort_by(|a, b| b.2.cmp(&a.2));
+        char_hits.sort_by_key(|hit| std::cmp::Reverse(hit.2));
         let mut out = Vec::new();
         for (ch, aux_code, _) in char_hits {
             let mut replaced = focus.text.clone();

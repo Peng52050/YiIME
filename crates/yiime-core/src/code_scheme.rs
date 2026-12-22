@@ -364,6 +364,58 @@ impl DingRule {
         Ok(())
     }
 
+    /// 30 键编码全集（26 字母 + `; ' , . / - = \ \``）：与用户给出的完整键盘布局对齐。
+    pub const KEYBOARD_30_PLUS_KEYS: &'static str = "qwertyuiopasdfghjkl;'zxcvbnm,./-=\\`";
+
+    /// 按新的小码集合（如 `weruio;`）自动从现有大小码并集（至少覆盖 26 字母）中扣除重叠键，
+    /// 生成互补的大码集合，避免用户手动两边删改时因重叠校验失败导致「改不动」。
+    pub fn with_minor_auto_complement(&self, minor_raw: &str) -> Self {
+        let mut minor = String::new();
+        for c in minor_raw.trim().chars() {
+            let c = c.to_ascii_lowercase();
+            if c.is_ascii_graphic() && !c.is_ascii_digit() && !minor.contains(c) {
+                minor.push(c);
+            }
+        }
+        let mut universe = String::new();
+        for c in self
+            .major_keys
+            .chars()
+            .chain(self.minor_keys.chars())
+            .chain('a'..='z')
+        {
+            let c = c.to_ascii_lowercase();
+            if c.is_ascii_graphic() && !c.is_ascii_digit() && !universe.contains(c) {
+                universe.push(c);
+            }
+        }
+        let major: String = universe.chars().filter(|c| !minor.contains(*c)).collect();
+        let mut next = self.clone();
+        next.major_keys = major;
+        next.minor_keys = minor;
+        next.normalized()
+    }
+
+    /// 按新的大码集合自动剔除与小码集合的重叠键，保持大小集合严格互斥。
+    pub fn with_major_auto_complement(&self, major_raw: &str) -> Self {
+        let mut major = String::new();
+        for c in major_raw.trim().chars() {
+            let c = c.to_ascii_lowercase();
+            if c.is_ascii_graphic() && !c.is_ascii_digit() && !major.contains(c) {
+                major.push(c);
+            }
+        }
+        let minor: String = self
+            .minor_keys
+            .chars()
+            .filter(|c| !major.contains(*c))
+            .collect();
+        let mut next = self.clone();
+        next.major_keys = major;
+        next.minor_keys = minor;
+        next.normalized()
+    }
+
     /// 在第 `pos` 位（0 起）续敲键 `ch` 是否仍符合模板延续（返回 `false` 即触发顶前字）。
     pub fn allows(&self, pos: usize, ch: char) -> bool {
         let ch = ch.to_ascii_lowercase();
@@ -477,6 +529,28 @@ impl CodeScheme {
             std::mem::swap(&mut self.table, alternate);
         }
         self.input_mode = mode;
+    }
+
+    /// 该键是否属于当前形码方案的有效编码键（含码表扩展键与 `ding_rule` 大小码集合中的所有 30+ 键符号）。
+    pub fn uses_code_key(&self, c: char) -> bool {
+        let c = c.to_ascii_lowercase();
+        if !c.is_ascii_graphic() || c.is_ascii_digit() {
+            return false;
+        }
+        self.table.accepts_key(c)
+            || self.ding_rule.major_keys.contains(c)
+            || self.ding_rule.minor_keys.contains(c)
+    }
+
+    /// 是否在非字母扩展编码键中声明了 `c`（码表自身含该键，或用户在 `ding_rule` 大小码集合中显式纳入）。
+    pub fn uses_extra_code_key(&self, c: char) -> bool {
+        let c = c.to_ascii_lowercase();
+        !c.is_ascii_alphabetic()
+            && c.is_ascii_graphic()
+            && !c.is_ascii_digit()
+            && (self.table.has_extra_key(c)
+                || self.ding_rule.major_keys.contains(c)
+                || self.ding_rule.minor_keys.contains(c))
     }
 
     /// 仅对当前项目的标准逸码执行连续二码顶终止规则，显式旧模板保持原行为。
@@ -827,5 +901,29 @@ mod trellis_tests {
             ..spec
         };
         assert_eq!(derived.to_ding_rule().minor_keys, "aeiou");
+    }
+
+    #[test]
+    fn ding_minor_auto_complement_supports_weruio_semicolon_30_keys() {
+        let base = DingRule {
+            category: DingCategory::TwoKey,
+            major_keys: "bcdfghjklmnpqrstvwxyz".to_owned(),
+            minor_keys: "aeiou".to_owned(),
+            pattern: "AUB*".to_owned(),
+            ..DingRule::default()
+        };
+        let next = base.with_minor_auto_complement("weruio;");
+        assert_eq!(next.minor_keys, "weruio;");
+        assert!(!next.major_keys.contains('w'));
+        assert!(!next.major_keys.contains('r'));
+        assert!(next.major_keys.contains('a'));
+        assert!(next.validate().is_ok());
+
+        let extended = base.with_minor_auto_complement(";',./-=\\`");
+        assert!(extended.validate().is_ok());
+        for ch in [';', '\'', ',', '.', '/', '-', '=', '\\', '`'] {
+            assert!(extended.minor_keys.contains(ch));
+            assert!(!extended.major_keys.contains(ch));
+        }
     }
 }

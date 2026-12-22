@@ -11,8 +11,6 @@ pub const QINGJIAN_URL: &str = "https://gitee.com/qingjian-team/qingjian";
 pub const MSIME_URL: &str = "https://msime.app/";
 pub const TRELLIS_URL: &str = "https://trellis-docs.pages.dev/";
 pub const ZHIYI_URL: &str = yiime_update::ZHIYI_REPO_URL;
-pub const ZHIYI_RELEASES_URL: &str = yiime_update::ZHIYI_RELEASES_URL;
-pub const ZHIYI_MODELS_REPO_URL: &str = "https://github.com/dd1000001000/zhiyi_models";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
@@ -35,14 +33,6 @@ pub enum Action {
     OpenMsime,
     /// 致谢参考：单神（Trellis）文档站。
     OpenTrellis,
-    /// 致谢参考：知意输入法最新 Release 页面。
-    OpenZhiyiReleases,
-    /// 知意输入法模型权重仓库（`dd1000001000/zhiyi_models`）。
-    OpenZhiyiModelsRepo,
-    /// 知意输入法 ModelScope 国内备用镜像。
-    OpenZhiyiModelScope,
-    /// 本仓库核心资产 Release 直链（预转换 `.yi` / `.yim` / `.yirev`）。
-    OpenYiimeAssetsRelease,
     /// 官网的下载页。
     OpenDownload,
     /// 便携模式：启动服务 / UAC 注册启用 / 停用注销。
@@ -64,10 +54,6 @@ impl Action {
             | Self::OpenZhiyi
             | Self::OpenMsime
             | Self::OpenTrellis => "links",
-            Self::OpenZhiyiReleases
-            | Self::OpenZhiyiModelsRepo
-            | Self::OpenZhiyiModelScope
-            | Self::OpenYiimeAssetsRelease => "zhiyi-update",
             Self::OpenDownload => "update",
             Self::StartPortableServer | Self::RegisterPortable | Self::UnregisterPortable => {
                 "portable"
@@ -96,14 +82,6 @@ impl Action {
             Self::OpenZhiyi => open(ZHIYI_URL).map(|()| String::new()),
             Self::OpenMsime => open(MSIME_URL).map(|()| String::new()),
             Self::OpenTrellis => open(TRELLIS_URL).map(|()| String::new()),
-            Self::OpenZhiyiReleases => open(ZHIYI_RELEASES_URL).map(|()| String::new()),
-            Self::OpenZhiyiModelsRepo => open(ZHIYI_MODELS_REPO_URL).map(|()| String::new()),
-            Self::OpenZhiyiModelScope => {
-                open(yiime_update::ZHIYI_MODELSCOPE_URL).map(|()| String::new())
-            }
-            Self::OpenYiimeAssetsRelease => {
-                open(yiime_update::YIIME_ASSETS_RELEASE_URL).map(|()| String::new())
-            }
             Self::OpenDownload => open(yiime_update::DOWNLOAD_URL).map(|()| String::new()),
             Self::StartPortableServer => launch_portable_server(&[])
                 .map(|()| tr("action.portable_server_started").to_owned()),

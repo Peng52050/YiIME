@@ -76,7 +76,7 @@ impl Engine {
             return None;
         }
         let mut h = 0xcbf2_9ce4_8422_2325u64;
-        let flags: u64 = (u64::from(self.english_mode) << 0)
+        let flags: u64 = u64::from(self.english_mode)
             | (u64::from(self.nine_key) << 1)
             | (u64::from(self.single_char_lock) << 2)
             | (u64::from(self.composition.single_chars()) << 3)
@@ -345,6 +345,7 @@ impl Engine {
                     CandidateOrigin::ShortCode
                         | CandidateOrigin::CustomPhrase
                         | CandidateOrigin::UserPhrase
+                        | CandidateOrigin::SchemeDict
                         | CandidateOrigin::UserDict
                 ) {
                     return true;
@@ -394,11 +395,19 @@ impl Engine {
                         CandidateOrigin::ShortCode
                             if self.shortcode_priority == super::ShortcodePriority::Boost =>
                         {
-                            2
+                            let scope = self.composition.scope();
+                            if self.global_shortcodes.contains(scope, &c.text) {
+                                0
+                            } else if super::extras::is_single_or_single_with_symbols(&c.text) {
+                                1
+                            } else {
+                                4
+                            }
                         }
                         CandidateOrigin::UserPhrase if covers => 2,
-                        CandidateOrigin::UserDict if covers => 3,
-                        _ => 4,
+                        CandidateOrigin::SchemeDict if covers => 3,
+                        CandidateOrigin::UserDict if covers => 4,
+                        _ => 5,
                     };
                     (tier, c)
                 })

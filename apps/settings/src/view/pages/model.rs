@@ -75,30 +75,6 @@ pub fn model(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
     let refresh = Button::new(tr("scheme_favorites.dual_check_update"))
         .disabled(checking)
         .build(ui, theme, "model-index", Message::CheckDualUpdates)?;
-    let yiime_repo = Button::new(tr("scheme_favorites.dual_yiime_repo")).build(
-        ui,
-        theme,
-        "model-yiime-repo",
-        Message::Run(crate::system::action::Action::OpenYiimeAssetsRelease),
-    )?;
-    let zhiyi_repo = Button::new(tr("scheme_favorites.dual_zhiyi_repo")).build(
-        ui,
-        theme,
-        "model-zhiyi-repo",
-        Message::Run(crate::system::action::Action::OpenZhiyiReleases),
-    )?;
-    let zhiyi_models = Button::new("知意模型仓库").build(
-        ui,
-        theme,
-        "model-zhiyi-models-repo",
-        Message::Run(crate::system::action::Action::OpenZhiyiModelsRepo),
-    )?;
-    let zhiyi_modelscope = Button::new("知意魔搭离线包").build(
-        ui,
-        theme,
-        "model-zhiyi-modelscope",
-        Message::Run(crate::system::action::Action::OpenZhiyiModelScope),
-    )?;
     let network = Button::new(tr("cloud.network_btn")).build(
         ui,
         theme,
@@ -113,14 +89,7 @@ pub fn model(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
             ..Style::default()
         },
         Visual::Group,
-        &[
-            refresh,
-            yiime_repo,
-            zhiyi_models,
-            zhiyi_modelscope,
-            zhiyi_repo,
-            network,
-        ],
+        &[refresh, network],
     )?;
     if !text.is_empty() {
         out.push(note);

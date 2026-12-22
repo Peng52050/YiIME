@@ -17,6 +17,9 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  # 仓库 .cargo/config.toml 的 target-dir 是本机 Windows 绝对路径；CI 各平台必须用环境变量覆盖，
+  # 否则 Linux 上会拼出 `/.../D:/ProgramData/...` 这种无效路径（ferrous-opencc 的 include_bytes! 找不到文件）
+  CARGO_TARGET_DIR: ${{ github.workspace }}/target
 
 jobs:
   core:

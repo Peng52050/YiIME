@@ -7,8 +7,12 @@ use crate::dispatch::Router;
 
 impl Router {
     pub(super) fn page_step(&self, event: &KeyEvent) -> Option<isize> {
-        page_key(event, self.config.page_keys)
-            .or_else(|| self.config.extra_page_keys.step(event.character?))
+        let c = event.character?;
+        // 30+ 键形码方案将 `- =` / `, .` 纳入编码或顶功键集时，组句态优先让渡给形码输入而非翻页。
+        if self.engine.code_accepts_extra_key(c) {
+            return None;
+        }
+        page_key(event, self.config.page_keys).or_else(|| self.config.extra_page_keys.step(c))
     }
 }
 

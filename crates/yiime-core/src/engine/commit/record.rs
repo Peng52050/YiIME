@@ -136,7 +136,12 @@ impl Engine {
             .iter()
             .map(|s| yiime_dictionary::SyllablePattern::complete(s))
             .collect();
-        self.extra_dictionaries
+        // 排除尾部 `scheme_dictionary_count` 本自定义方案词库，确保方案词库不被误判为全局个人词库（不显示 ◈）。
+        let non_scheme_len = self
+            .extra_dictionaries
+            .len()
+            .saturating_sub(self.scheme_dictionary_count);
+        self.extra_dictionaries[..non_scheme_len]
             .iter()
             .filter(|dict| dict.is_user())
             .any(|dict| {
@@ -144,6 +149,29 @@ impl Engine {
                     .iter()
                     .any(|hit| hit.text == text)
             })
+    }
+
+    pub(in crate::engine) fn is_scheme_extra_dict_word(
+        &self,
+        text: &str,
+        syllables: &[String],
+    ) -> bool {
+        if syllables.is_empty() || self.scheme_dictionary_count == 0 {
+            return false;
+        }
+        let patterns: Vec<_> = syllables
+            .iter()
+            .map(|s| yiime_dictionary::SyllablePattern::complete(s))
+            .collect();
+        let start = self
+            .extra_dictionaries
+            .len()
+            .saturating_sub(self.scheme_dictionary_count);
+        self.extra_dictionaries[start..].iter().any(|dict| {
+            dict.lookup_exact(&patterns)
+                .iter()
+                .any(|hit| hit.text == text)
+        })
     }
 
     /// 主词库、用户词或已启用的自定义短语里是否已有这个词（同音节 / 同编码）。

@@ -79,11 +79,18 @@ impl<T: Listing> RemoteIndex<T> {
         let finished = Arc::clone(&self.finished);
         let cache = self.cache_dir.as_deref().map(|dir| dir.join(T::CACHE_FILE));
         std::thread::spawn(move || {
-            let urls = T::REPO
+            let base_urls: Vec<String> = T::REPO
                 .raw_hosts_for(&config)
                 .into_iter()
                 .map(|host| format!("{host}/index.json"))
                 .collect();
+            let allow_mirrors = config.mirror == yiime_platform::DownloadMirror::Auto
+                && std::env::var_os("YIMA_DOWNLOAD_MIRROR").is_none_or(|v| v.is_empty());
+            let urls: Vec<String> =
+                crate::mirror::expand_direct_candidates(&base_urls, &[], None, allow_mirrors)
+                    .into_iter()
+                    .map(|candidate| candidate.url)
+                    .collect();
             let result = fetch_small_with(urls, &config, |bytes| {
                 T::parse(bytes).map(|items| (items, bytes.to_vec()))
             });
