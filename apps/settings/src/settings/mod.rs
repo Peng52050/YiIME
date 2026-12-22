@@ -61,6 +61,17 @@ use crate::vocabulary::Vocabulary;
 /// 字号步进的范围（点）。
 const SIZES: std::ops::RangeInclusive<f32> = 6.0..=72.0;
 
+type DeployResult = Result<(yiime_platform::deploy::DeploySummary, Vec<String>, Library), String>;
+type SchemeBundleResult = Result<
+    (
+        String,
+        yiime_platform::scheme_dict_cache::rime_tree::CompiledBundleStats,
+        Vec<String>,
+        Library,
+    ),
+    String,
+>;
+
 pub struct Settings {
     path: PathBuf,
 
