@@ -7,7 +7,3 @@ rustflags = ["-C", "target-feature=+crt-static", "-C", "link-self-contained=yes"
 [build]
 # Keep all build artifacts out of the repo workspace; parallel jobs default to all CPU cores.
 target-dir = "D:\\ProgramData\\.Temp\\yima-target"
-
-[env]
-TEMP = "D:\\ProgramData\\.Temp"
-TMP = "D:\\ProgramData\\.Temp"

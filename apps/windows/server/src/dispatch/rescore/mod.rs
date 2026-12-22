@@ -22,6 +22,7 @@ pub(crate) use self::state::RescoreState;
 use super::Router;
 use super::composed::{Composed, marked_parts};
 
+#[cfg(windows)]
 fn soft_trim_working_set() {
     #[link(name = "kernel32")]
     unsafe extern "system" {
@@ -44,6 +45,9 @@ fn soft_trim_working_set() {
         );
     }
 }
+
+#[cfg(not(windows))]
+fn soft_trim_working_set() {}
 
 impl Router {
     /// 启动时：记下去哪找模型，按 `[model] enabled` 决定要不要加载。

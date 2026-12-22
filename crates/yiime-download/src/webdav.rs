@@ -586,8 +586,10 @@ sync_scenes = true
         )
         .unwrap();
         std::fs::write(dir.join("unrelated.dict.yaml"), "foo\tbar\t1\n").unwrap();
-        let mut cfg = WebDavConfig::default();
-        cfg.sync_user_words = true;
+        let cfg = WebDavConfig {
+            sync_user_words: true,
+            ..WebDavConfig::default()
+        };
         let files = approved_learning_files(&cfg, &dir);
         assert!(files.contains(&"user_words.dict.yaml".to_owned()));
         assert!(files.contains(&"user_words.yima.dict.yaml".to_owned()));

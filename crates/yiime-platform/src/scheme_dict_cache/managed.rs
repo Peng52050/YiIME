@@ -698,28 +698,6 @@ fn hex(text: &str, len: usize) -> bool {
     text.len() == len && text.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::Record;
-
-    #[test]
-    fn hour_in_formats_local_timezone_and_utc_consistently() {
-        // 2026-12-16 14:30:00 UTC == 2026-12-16 22:30:00 UTC+8 (epoch nanos = 1797431400 * 1e9)
-        let nanos: u64 = 1_797_431_400_000_000_000;
-        let record = Record {
-            generation: format!("{nanos:016x}00000000"),
-            heading: "pinyin_simp".to_owned(),
-            content: 1,
-        };
-        assert_eq!(
-            record.hour_in(&jiff::tz::TimeZone::UTC).as_deref(),
-            Some("2026121614")
-        );
-        let east8 = jiff::tz::TimeZone::fixed(jiff::tz::offset(8));
-        assert_eq!(record.hour_in(&east8).as_deref(), Some("2026121622"));
-    }
-}
-
 fn missing(path: &Path) -> bool {
     fs::symlink_metadata(path).is_err_and(|error| error.kind() == io::ErrorKind::NotFound)
 }
@@ -814,4 +792,26 @@ pub(super) fn real_dir(path: &Path) -> bool {
 
 pub(super) fn real_file(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|meta| meta.is_file() && ordinary(&meta))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Record;
+
+    #[test]
+    fn hour_in_formats_local_timezone_and_utc_consistently() {
+        // 2026-12-16 14:30:00 UTC == 2026-12-16 22:30:00 UTC+8 (epoch nanos = 1797431400 * 1e9)
+        let nanos: u64 = 1_797_431_400_000_000_000;
+        let record = Record {
+            generation: format!("{nanos:016x}00000000"),
+            heading: "pinyin_simp".to_owned(),
+            content: 1,
+        };
+        assert_eq!(
+            record.hour_in(&jiff::tz::TimeZone::UTC).as_deref(),
+            Some("2026121614")
+        );
+        let east8 = jiff::tz::TimeZone::fixed(jiff::tz::offset(8));
+        assert_eq!(record.hour_in(&east8).as_deref(), Some("2026121622"));
+    }
 }
