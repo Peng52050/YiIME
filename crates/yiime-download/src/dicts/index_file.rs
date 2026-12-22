@@ -56,14 +56,14 @@ mod tests {
 }"#;
         let dicts = IndexFile::parse(text.as_bytes()).unwrap();
         let ids: Vec<&str> = dicts.iter().map(|entry| entry.id.as_str()).collect();
-        assert_eq!(ids, ["domain-medicine", "glossary-ja", "future"]);
+        assert_eq!(ids, ["domain-medicine", "glossary-ja", "base", "future"]);
         assert!(dicts[0].official && !dicts[0].needs_newer_app());
         assert_eq!(
             dicts[0].author.link(),
             Some("https://github.com/Peng52050/YiIME")
         );
         assert_eq!(dicts[1].author.name, "");
-        assert!(dicts[2].needs_newer_app());
+        assert!(dicts[3].needs_newer_app());
         assert_eq!(dicts[0].target().tag, "domain-medicine-v1.0.0");
         let Install::Qjz { dest, kind } = dicts[0].target().install else {
             panic!("dictionary installs from a .qjz");

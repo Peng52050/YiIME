@@ -19,7 +19,7 @@ use crate::view::Page;
 use crate::view::parts::actions::with_notice;
 use crate::view::parts::branch::{branch, nested};
 use crate::view::parts::controls::{
-    percent_slider, pick, select, switch, toggle_info, toggle_with,
+    choice, percent_slider, pick, select, switch, toggle_info, toggle_with,
 };
 use crate::view::parts::lists::{entry_row, import_row, with_actions};
 use crate::view::parts::menus::{code_options, scheme_options};
@@ -184,104 +184,160 @@ pub fn input(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
     } else {
         Branch::leaf(pinyin)
     });
-    if Feature::Schemes.here() && custom_count > 0 {
-        let head = SettingRow::new(&tr_args(
-            "input.custom_discovered",
-            &[("count", &custom_count)],
-        ))
+    // WAL.3：整句输入独立设置项（音码与形码双栖总控）
+    let sentence_on = general.sentence_input;
+    let model_enabled = config.model.enabled;
+    let sentence_subtitle = "连续输入长串拼音或形码时自动跨词组句；关闭后仅匹配单个词组与字词，适合逐词输入或形码即时顶功。建议配合「智能模型」中的微擎/章句或知意/含章本地模型使用，长句首选准确率最佳。";
+    let sentence_row = SettingRow::new("整句输入（自动跨词组句）")
+        .info(sentence_subtitle)
+        .control(switch(page, sentence_on).build(
+            ui,
+            theme,
+            "sentence-input-toggle",
+            Message::set("general", "sentence_input", !sentence_on),
+        )?)
         .build(ui, theme)?;
-        rows.push(branch(ui, page, "custom-discovered", head, |ui| {
-            let active_code = general.code();
-            let active_sp = general.custom_shuangpin();
-            let mut custom_rows = Vec::new();
-            for e in page
-                .settings
-                .library
-                .code_schemes
-                .iter()
-                .filter(|e| !e.bundled)
-            {
-                let is_active = active_code.as_deref() == Some(e.id.as_str());
-                let detail = format!("{} · {}", tr("input.custom_kind_code"), e.id);
-                let btn = Button::new(tr(if is_active {
-                    "input.custom_active"
-                } else {
-                    "input.custom_use"
-                }))
-                .disabled(is_active)
-                .build(
-                    ui,
-                    theme,
-                    ("activate-custom-code", e.id.clone()),
-                    Message::ActivateCustomScheme {
-                        id: e.id.clone(),
-                        is_code: true,
-                    },
-                )?;
-                custom_rows.push(
-                    SettingRow::new(&e.label)
-                        .detail(&detail)
-                        .control(btn)
-                        .build(ui, theme)?,
-                );
-            }
-            let mut seen_phonetic = std::collections::HashSet::new();
-            for e in &page.settings.library.shuangpin_schemes {
-                seen_phonetic.insert(e.id.clone());
-                let is_active = active_sp.as_deref() == Some(e.id.as_str());
-                let detail = format!("{} · {}", tr("input.custom_kind_shuangpin"), e.id);
-                let btn = Button::new(tr(if is_active {
-                    "input.custom_active"
-                } else {
-                    "input.custom_use"
-                }))
-                .disabled(is_active)
-                .build(
-                    ui,
-                    theme,
-                    ("activate-custom-sp", e.id.clone()),
-                    Message::ActivateCustomScheme {
-                        id: e.id.clone(),
-                        is_code: false,
-                    },
-                )?;
-                custom_rows.push(
-                    SettingRow::new(&e.label)
-                        .detail(&detail)
-                        .control(btn)
-                        .build(ui, theme)?,
-                );
-            }
-            for e in &page.settings.library.aux_schemes {
-                if !seen_phonetic.insert(e.stem.clone()) {
-                    continue;
+    rows.push(if sentence_on && !model_enabled {
+        branch(ui, page, "sentence-input-hint", sentence_row, |ui| {
+            let hint_btn = Button::new("去配置模型").build(
+                ui,
+                theme,
+                "sentence-go-models",
+                Message::Page(crate::page_id::PageId::Model),
+            )?;
+            Ok(vec![
+                SettingRow::new("提示：当前仅按基础词频组句")
+                    .info("前往「智能与扩展 → 智能模型」启用微擎 4M（形码整句黄金拍档）或知意/含章模型，可显著提升长句准确率。")
+                    .control(hint_btn)
+                    .build(ui, theme)?,
+            ])
+        })?
+    } else {
+        Branch::leaf(sentence_row)
+    });
+    // WAO.1：自定义方案按「形码类 / 音码类」双分类分离展示
+    if Feature::Schemes.here() && custom_count > 0 {
+        let active_code = general.code();
+        let active_sp = general.custom_shuangpin();
+        let custom_codes: Vec<_> = page
+            .settings
+            .library
+            .code_schemes
+            .iter()
+            .filter(|e| !e.bundled)
+            .collect();
+        if !custom_codes.is_empty() {
+            let code_head = SettingRow::new(&format!(
+                "自定义形码方案（{} 套 · 定长 / 顶功 / 无格式顶功）",
+                custom_codes.len()
+            ))
+            .build(ui, theme)?;
+            rows.push(branch(ui, page, "custom-discovered-code", code_head, |ui| {
+                let mut custom_rows = Vec::new();
+                for e in &custom_codes {
+                    let is_active = active_code.as_deref() == Some(e.id.as_str());
+                    let detail = format!("{} · {}", tr("input.custom_kind_code"), e.id);
+                    let btn = Button::new(tr(if is_active {
+                        "input.custom_active"
+                    } else {
+                        "input.custom_use"
+                    }))
+                    .disabled(is_active)
+                    .build(
+                        ui,
+                        theme,
+                        ("activate-custom-code", e.id.clone()),
+                        Message::ActivateCustomScheme {
+                            id: e.id.clone(),
+                            is_code: true,
+                        },
+                    )?;
+                    custom_rows.push(
+                        SettingRow::new(&e.label)
+                            .detail(&detail)
+                            .control(btn)
+                            .build(ui, theme)?,
+                    );
                 }
-                let is_active = active_sp.as_deref() == Some(e.stem.as_str());
-                let detail = format!("{} · {}", tr("input.custom_kind_rime"), e.stem);
-                let btn = Button::new(tr(if is_active {
-                    "input.custom_active"
-                } else {
-                    "input.custom_use"
-                }))
-                .disabled(is_active)
-                .build(
-                    ui,
-                    theme,
-                    ("activate-custom-rime", e.stem.clone()),
-                    Message::ActivateCustomScheme {
-                        id: e.stem.clone(),
-                        is_code: false,
-                    },
-                )?;
-                custom_rows.push(
-                    SettingRow::new(&e.name)
-                        .detail(&detail)
-                        .control(btn)
-                        .build(ui, theme)?,
-                );
-            }
-            Ok(custom_rows)
-        })?);
+                Ok(custom_rows)
+            })?);
+        }
+        let mut seen_phonetic = std::collections::HashSet::new();
+        let sp_count = page.settings.library.shuangpin_schemes.len();
+        let rime_count = page
+            .settings
+            .library
+            .aux_schemes
+            .iter()
+            .filter(|e| seen_phonetic.insert(e.stem.clone()))
+            .count();
+        let phonetic_count = sp_count + rime_count;
+        if phonetic_count > 0 {
+            let ph_head = SettingRow::new(&format!(
+                "自定义音码方案（{} 套 · 拼音 / 双拼 / 音形辅码）",
+                phonetic_count
+            ))
+            .build(ui, theme)?;
+            rows.push(branch(ui, page, "custom-discovered-phonetic", ph_head, |ui| {
+                let mut custom_rows = Vec::new();
+                let mut seen = std::collections::HashSet::new();
+                for e in &page.settings.library.shuangpin_schemes {
+                    seen.insert(e.id.clone());
+                    let is_active = active_sp.as_deref() == Some(e.id.as_str());
+                    let detail = format!("{} · {}", tr("input.custom_kind_shuangpin"), e.id);
+                    let btn = Button::new(tr(if is_active {
+                        "input.custom_active"
+                    } else {
+                        "input.custom_use"
+                    }))
+                    .disabled(is_active)
+                    .build(
+                        ui,
+                        theme,
+                        ("activate-custom-sp", e.id.clone()),
+                        Message::ActivateCustomScheme {
+                            id: e.id.clone(),
+                            is_code: false,
+                        },
+                    )?;
+                    custom_rows.push(
+                        SettingRow::new(&e.label)
+                            .detail(&detail)
+                            .control(btn)
+                            .build(ui, theme)?,
+                    );
+                }
+                for e in &page.settings.library.aux_schemes {
+                    if !seen.insert(e.stem.clone()) {
+                        continue;
+                    }
+                    let is_active = active_sp.as_deref() == Some(e.stem.as_str());
+                    let detail = format!("{} · {}", tr("input.custom_kind_rime"), e.stem);
+                    let btn = Button::new(tr(if is_active {
+                        "input.custom_active"
+                    } else {
+                        "input.custom_use"
+                    }))
+                    .disabled(is_active)
+                    .build(
+                        ui,
+                        theme,
+                        ("activate-custom-rime", e.stem.clone()),
+                        Message::ActivateCustomScheme {
+                            id: e.stem.clone(),
+                            is_code: false,
+                        },
+                    )?;
+                    custom_rows.push(
+                        SettingRow::new(&e.name)
+                            .detail(&detail)
+                            .control(btn)
+                            .build(ui, theme)?,
+                    );
+                }
+                Ok(custom_rows)
+            })?);
+        }
     }
     if Feature::Schemes.here() {
         rows.push(super::input_schemes::scheme_favorites_branch(ui, page)?);
@@ -444,15 +500,22 @@ pub fn input(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
                 .control(sc_actions)
                 .build(ui, theme)?,
         ));
-        let pinned = config.shortcode_pinned();
+        let priority_mode = config.shortcode_priority_mode().key();
         rows.push(Branch::leaf(
             SettingRow::new(tr("shortcodes.pin"))
                 .info(tr("shortcodes.pin_info"))
-                .control(switch(page, pinned).build(
+                .control(choice(
                     ui,
-                    theme,
+                    page,
                     "shortcodes-priority",
-                    Message::ShortcodePriority(!pinned),
+                    &["top", "boost", "normal"],
+                    priority_mode,
+                    |v| match v {
+                        "boost" => tr("candidates.priority_boost"),
+                        "normal" => tr("candidates.priority_normal"),
+                        _ => tr("candidates.priority_top"),
+                    },
+                    Message::ShortcodePriority,
                 )?)
                 .build(ui, theme)?,
         ));
@@ -514,7 +577,13 @@ pub fn input(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
     if Feature::Schemes.here()
         && let Some((scheme_id, _)) = page.settings.active_scheme_dir()
     {
-        out.extend(custom_scheme_dicts(ui, page, &scheme_id)?);
+        out.push(section_title(
+            ui,
+            theme,
+            tr("dictionaries.scheme_dicts_manager_title"),
+        )?);
+        let dicts_branch = custom_scheme_dicts_branch(ui, page, &scheme_id)?;
+        out.push(nested(ui, page, vec![dicts_branch])?);
     }
     if crate::support::Platform::CURRENT == crate::support::Platform::Windows {
         out.push(section_title(ui, theme, tr("language.semicolon_guide_title"))?);
@@ -599,6 +668,40 @@ pub fn input(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
             .control(rime_controls),
         "rime-import",
     )?];
+    let pulling = page.settings.recipe_pulling.is_some();
+    let mut recipe_buttons = Vec::new();
+    for recipe in yiime_download::recipes::BUILTIN_RECIPES {
+        let label = if page.settings.recipe_pulling.as_deref() == Some(recipe.id) {
+            format!("{}…", recipe.name)
+        } else {
+            recipe.name.to_owned()
+        };
+        recipe_buttons.push(
+            Button::new(&label).disabled(pulling).build(
+                ui,
+                theme,
+                ("pull-recipe", recipe.id),
+                Message::PullRimeRecipe(recipe.id),
+            )?,
+        );
+    }
+    let recipe_bar = ui.scene().node(
+        Style {
+            flex_direction: FlexDirection::Row,
+            flex_wrap: FlexWrap::Wrap,
+            gap: page.gap(8.0),
+            ..Style::default()
+        },
+        Visual::Group,
+        &recipe_buttons,
+    )?;
+    rime_cards.push(
+        SettingRow::new("在线拉取社区 Rime 方案（plum-next）")
+            .detail("纯 HTTP ZIP 拉取并写入 user/schemes/<id>/，支持镜像嗅探与 SHA-256 幂等跳过。")
+            .stacked()
+            .control(recipe_bar)
+            .build(ui, theme)?,
+    );
     if let Some(report) = &page.settings.rime_import {
         let mut links: Vec<(&str, crate::page_id::PageId, &'static str)> = Vec::new();
         if report.fuzzy_added > 0 {
@@ -1770,144 +1873,145 @@ fn single_code_rows(
     Ok(rows)
 }
 
-/// 自定义方案词库管理（基于 `.dict.yaml` 的 `import_tables` 引用树勾选、重排与四路部署）。
-fn custom_scheme_dicts(
+/// 自定义方案词库管理（WAL.1：默认可折叠展开，头部实时汇总已启用词库数与独立词库状态）。
+fn custom_scheme_dicts_branch(
     ui: &mut Ui<Message>,
     page: &Page,
     scheme_id: &str,
-) -> Result<Vec<NodeId>, RenderError> {
+) -> Result<Branch, RenderError> {
     let theme = &page.theme;
-    let mut out = Vec::new();
-    out.push(section_title(
-        ui,
-        theme,
-        tr("dictionaries.scheme_dicts_manager_title"),
-    )?);
     let Some(plan) = page.settings.scheme_dict_plan.as_ref() else {
-        out.push(paragraph(
-            ui,
-            theme,
-            &tr_args("dictionaries.scheme_dicts_empty", &[("id", &scheme_id)]),
-            Some(theme.colors.secondary),
-        )?);
-        return Ok(out);
+        let row = SettingRow::new(tr("dictionaries.scheme_dicts_manager_title"))
+            .info(&tr_args("dictionaries.scheme_dicts_empty", &[("id", &scheme_id)]))
+            .build(ui, theme)?;
+        return Ok(Branch::leaf(row));
     };
 
-    let mut rows = Vec::new();
-    rows.push(paragraph(
-        ui,
-        theme,
-        tr("dictionaries.scheme_dicts_manager_info"),
-        Some(theme.colors.secondary),
-    )?);
-
-    let independent = SettingRow::new(tr("dictionaries.scheme_dicts_independent"))
-        .info(tr("dictionaries.scheme_dicts_independent_info"))
-        .control(switch(page, plan.independent_dict).build(
-            ui,
-            theme,
-            "scheme-dicts-independent",
-            Message::ToggleSchemeIndependentDict,
-        )?)
+    let enabled_count = plan.items.iter().filter(|item| item.enabled).count();
+    let total_count = plan.items.len();
+    let ind_label = if plan.independent_dict { "开" } else { "关" };
+    let summary = format!(
+        "已启用 {enabled_count} / {total_count} 份词库 · 独立主词库：{ind_label}（点击展开勾选与调序）"
+    );
+    let head = SettingRow::new(tr("dictionaries.scheme_dicts_manager_title"))
+        .info(&summary)
         .build(ui, theme)?;
-    rows.push(independent);
 
-    if plan.items.is_empty() {
+    branch(ui, page, "custom-scheme-dicts", head, |ui| {
+        let mut rows = Vec::new();
         rows.push(paragraph(
             ui,
             theme,
-            &tr_args("dictionaries.scheme_dicts_empty", &[("id", &scheme_id)]),
+            tr("dictionaries.scheme_dicts_manager_info"),
             Some(theme.colors.secondary),
         )?);
-    } else {
-        for (idx, item) in plan.items.iter().enumerate() {
-            let mut controls = Vec::new();
-            if idx > 0 {
+
+        let independent = SettingRow::new(tr("dictionaries.scheme_dicts_independent"))
+            .info(tr("dictionaries.scheme_dicts_independent_info"))
+            .control(switch(page, plan.independent_dict).build(
+                ui,
+                theme,
+                "scheme-dicts-independent",
+                Message::ToggleSchemeIndependentDict,
+            )?)
+            .build(ui, theme)?;
+        rows.push(independent);
+
+        if plan.items.is_empty() {
+            rows.push(paragraph(
+                ui,
+                theme,
+                &tr_args("dictionaries.scheme_dicts_empty", &[("id", &scheme_id)]),
+                Some(theme.colors.secondary),
+            )?);
+        } else {
+            for (idx, item) in plan.items.iter().enumerate() {
+                let mut controls = Vec::new();
+                if idx > 0 {
+                    controls.push(
+                        Button::new(tr("dictionaries.scheme_dicts_move_up")).build(
+                            ui,
+                            theme,
+                            ("scheme-dict-up", idx),
+                            Message::MoveSchemeDictUp(idx),
+                        )?,
+                    );
+                }
                 controls.push(
-                    Button::new(tr("dictionaries.scheme_dicts_move_up")).build(
+                    Checkbox::new(item.enabled, "").build(
                         ui,
                         theme,
-                        ("scheme-dict-up", idx),
-                        Message::MoveSchemeDictUp(idx),
+                        ("scheme-dict-check", idx),
+                        Message::ToggleSchemeDictItem(item.rel_path.clone()),
                     )?,
                 );
+                let control_group = ui.scene().node(
+                    Style {
+                        flex_direction: FlexDirection::Row,
+                        gap: page.gap(8.0),
+                        ..Style::default()
+                    },
+                    Visual::Group,
+                    &controls,
+                )?;
+                let mut detail_parts = Vec::new();
+                if !item.group.is_empty() {
+                    detail_parts.push(tr_args(
+                        "dictionaries.scheme_dicts_group",
+                        &[("group", &item.group)],
+                    ));
+                }
+                if !item.comment.is_empty() {
+                    detail_parts.push(item.comment.clone());
+                }
+                if !item.exists {
+                    detail_parts.push(tr("dictionaries.scheme_dicts_missing_file").to_owned());
+                }
+                let detail_joined = detail_parts.join(" · ");
+                let mut row = SettingRow::new(&item.rel_path).control(control_group);
+                if !detail_joined.is_empty() {
+                    row = row.detail(&detail_joined);
+                }
+                rows.push(row.build(ui, theme)?);
             }
-            controls.push(
-                Checkbox::new(item.enabled, "").build(
-                    ui,
-                    theme,
-                    ("scheme-dict-check", idx),
-                    Message::ToggleSchemeDictItem(item.rel_path.clone()),
-                )?,
-            );
-            let control_group = ui.scene().node(
-                Style {
-                    flex_direction: FlexDirection::Row,
-                    gap: page.gap(8.0),
-                    ..Style::default()
-                },
-                Visual::Group,
-                &controls,
-            )?;
-            let mut detail_parts = Vec::new();
-            if !item.group.is_empty() {
-                detail_parts.push(tr_args(
-                    "dictionaries.scheme_dicts_group",
-                    &[("group", &item.group)],
-                ));
-            }
-            if !item.comment.is_empty() {
-                detail_parts.push(item.comment.clone());
-            }
-            if !item.exists {
-                detail_parts.push(tr("dictionaries.scheme_dicts_missing_file").to_owned());
-            }
-            let detail_joined = detail_parts.join(" · ");
-            let mut row = SettingRow::new(&item.rel_path).control(control_group);
-            if !detail_joined.is_empty() {
-                row = row.detail(&detail_joined);
-            }
-            rows.push(row.build(ui, theme)?);
         }
-    }
 
-    let save_btn = Button::new(tr("dictionaries.scheme_dicts_save_deploy")).build(
-        ui,
-        theme,
-        "scheme-dicts-save-deploy",
-        Message::SaveAndDeploySchemeDicts,
-    )?;
-    let reset_btn = Button::new(tr("dictionaries.scheme_dicts_reset_default")).build(
-        ui,
-        theme,
-        "scheme-dicts-reset-default",
-        Message::ResetSchemeDictsDefault,
-    )?;
-    let sample_btn = Button::new(tr("dictionaries.scheme_dicts_write_sample")).build(
-        ui,
-        theme,
-        "scheme-dicts-write-sample",
-        Message::WriteYongSampleSchemeToml,
-    )?;
-    let action_bar = ui.scene().node(
-        Style {
-            flex_direction: FlexDirection::Row,
-            flex_wrap: FlexWrap::Wrap,
-            gap: page.gap(8.0),
-            ..Style::default()
-        },
-        Visual::Group,
-        &[save_btn, reset_btn, sample_btn],
-    )?;
-    rows.push(with_notice(
-        ui,
-        page,
-        SettingRow::new(tr("dictionaries.scheme_dicts_save_deploy")).control(action_bar),
-        "scheme_dict_mgr",
-    )?);
-
-    out.push(group(ui, theme, &rows)?);
-    Ok(out)
+        let save_btn = Button::new(tr("dictionaries.scheme_dicts_save_deploy")).build(
+            ui,
+            theme,
+            "scheme-dicts-save-deploy",
+            Message::SaveAndDeploySchemeDicts,
+        )?;
+        let reset_btn = Button::new(tr("dictionaries.scheme_dicts_reset_default")).build(
+            ui,
+            theme,
+            "scheme-dicts-reset-default",
+            Message::ResetSchemeDictsDefault,
+        )?;
+        let sample_btn = Button::new(tr("dictionaries.scheme_dicts_write_sample")).build(
+            ui,
+            theme,
+            "scheme-dicts-write-sample",
+            Message::WriteYongSampleSchemeToml,
+        )?;
+        let action_bar = ui.scene().node(
+            Style {
+                flex_direction: FlexDirection::Row,
+                flex_wrap: FlexWrap::Wrap,
+                gap: page.gap(8.0),
+                ..Style::default()
+            },
+            Visual::Group,
+            &[save_btn, reset_btn, sample_btn],
+        )?;
+        rows.push(with_notice(
+            ui,
+            page,
+            SettingRow::new(tr("dictionaries.scheme_dicts_save_deploy")).control(action_bar),
+            "scheme_dict_mgr",
+        )?);
+        Ok(rows)
+    })
 }
 
 fn semicolon_guide_rows(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<Branch>, RenderError> {

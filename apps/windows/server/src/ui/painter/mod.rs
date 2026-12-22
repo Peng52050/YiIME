@@ -172,11 +172,25 @@ impl Painter {
         };
         let started = std::time::Instant::now();
         self.renderer.set_reduce_motion(reduce_motion() || !animate);
-        let rendered = self
-            .renderer
-            .render_with_character_cue(frame, layout, &self.theme.with_dark(dark), scale(dpi), cue)
-            .inspect_err(|error| tracing::warn!(%error, "候选窗渲染失败"))
-            .ok()?;
+        let rendered = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            self.renderer.render_with_character_cue(
+                frame,
+                layout,
+                &self.theme.with_dark(dark),
+                scale(dpi),
+                cue,
+            )
+        })) {
+            Ok(Ok(rendered)) => rendered,
+            Ok(Err(error)) => {
+                tracing::warn!(%error, "候选窗渲染失败");
+                return None;
+            }
+            Err(_) => {
+                tracing::error!("外部皮肤渲染候选窗发生异常（panic），已安全跳过本帧");
+                return None;
+            }
+        };
         tracing::debug!(
             elapsed = ?started.elapsed(),
             width = rendered.content_width,
@@ -226,10 +240,20 @@ impl Painter {
         size: u8,
     ) -> Option<RenderedStatus> {
         let scale = scale(dpi) * f32::from(size) / 100.0;
-        self.renderer
-            .render_status(cells, mode, &self.theme.with_dark(dark), scale)
-            .inspect_err(|error| tracing::warn!(%error, "状态条渲染失败"))
-            .ok()
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            self.renderer
+                .render_status(cells, mode, &self.theme.with_dark(dark), scale)
+        })) {
+            Ok(Ok(rendered)) => Some(rendered),
+            Ok(Err(error)) => {
+                tracing::warn!(%error, "状态条渲染失败");
+                None
+            }
+            Err(_) => {
+                tracing::error!("外部皮肤渲染状态条发生异常（panic），已安全跳过本帧");
+                None
+            }
+        }
     }
 }
 

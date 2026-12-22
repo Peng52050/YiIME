@@ -22,6 +22,29 @@ pub(crate) use self::state::RescoreState;
 use super::Router;
 use super::composed::{Composed, marked_parts};
 
+fn soft_trim_working_set() {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetCurrentProcess() -> *mut core::ffi::c_void;
+        fn SetProcessWorkingSetSizeEx(
+            hProcess: *mut core::ffi::c_void,
+            dwMinimumWorkingSetSize: usize,
+            dwMaximumWorkingSetSize: usize,
+            Flags: u32,
+        ) -> i32;
+    }
+    // QUOTA_LIMITS_HARDWS_MIN_DISABLE (0x2): 仅解除硬下限，交由 OS 按需回收真正冷页。
+    const QUOTA_LIMITS_HARDWS_MIN_DISABLE: u32 = 0x2;
+    unsafe {
+        let _ = SetProcessWorkingSetSizeEx(
+            GetCurrentProcess(),
+            usize::MAX,
+            usize::MAX,
+            QUOTA_LIMITS_HARDWS_MIN_DISABLE,
+        );
+    }
+}
+
 impl Router {
     /// 启动时：记下去哪找模型，按 `[model] enabled` 决定要不要加载。
     pub fn configure_local_model(&mut self, dirs: ModelDirs, config: &LocalModelConfig) {
@@ -102,7 +125,7 @@ impl Router {
     }
 
     /// 在后台线程加载选的模型；没有模型文件就什么都不做。
-    fn load_local_model(&mut self) {
+    pub(super) fn load_local_model(&mut self) {
         if self.engine.uses_shape_only()
             || self.model_loader.is_some()
             || self.engine.has_sentence_scorer()
@@ -126,6 +149,9 @@ impl Router {
         self.engine.set_choice_model(None);
         self.rescore.stop();
         yiime_neural::release_inference_pool();
+        // 卸掉大模型后归并空闲堆并软性允许系统回收冷页（不使用 EmptyWorkingSet 避免热页缺页风暴）。
+        crate::ui::compact_process_heap();
+        soft_trim_working_set();
     }
 
     /// 加载线程有结果了就接到 Engine 上；每次按键 / tick 顺手看一眼，不阻塞。
@@ -280,6 +306,21 @@ impl Router {
             self.engine.clear_page_cache();
             self.candidates.trim_idle();
         }
+        // WAM.3：空闲达到 `[model] idle_unload_minutes` 后自动卸载大型神经模型，释放 60–220 MB 内存；下次击键后台异步热唤醒。
+        let idle_unload_mins = self.applied_model.idle_unload_minutes;
+        if idle_unload_mins > 0
+            && self.engine.composition().is_empty()
+            && (self.engine.has_choice_model()
+                || self.engine.has_sentence_scorer()
+                || self.model_loader.is_some())
+            && self.last_activity.elapsed() >= Duration::from_secs(u64::from(idle_unload_mins) * 60)
+        {
+            tracing::info!(
+                idle_unload_mins,
+                "空闲超时，自动休眠卸载本地神经模型以释放内存"
+            );
+            self.unload_local_model();
+        }
     }
 
     /// 防抖 / 停顿到点就发请求；在等结果就收一次，收到了重查并重画当前页。
@@ -291,9 +332,13 @@ impl Router {
             || self.navigated
             || self.highlight >= self.config.page_size
         {
+            // 4844aaf B：无活动重排任务且无待取消状态时跳过重复 cancel_rescoring 与系统电源查询。
+            let was_active = !self.rescore.is_idle();
             self.rescore.stop();
-            self.engine.cancel_rescoring();
-            self.apply_choice_tier();
+            if was_active || !self.engine.composition().is_empty() {
+                self.engine.cancel_rescoring();
+                self.apply_choice_tier();
+            }
             return;
         }
         if self.rescore.debounce_elapsed() {

@@ -27,6 +27,10 @@ pub const FLAG_KEYS_CANONICAL: u8 = 1 << 0;
 /// 打开 mmap 容器时可跳过全库 O(N) 的 `simdutf8` 冷页扫描。
 pub const FLAG_UTF8_VALIDATED: u8 = 1 << 1;
 
+/// [`Header::reserved`] 第 0 字节的标志位：表内所有偏移/索引/顺序边界在写入时已通过完整校验，
+/// 打开 mmap 容器时仅需 O(1) 首尾哨兵检查，避免冷启触发百万槽位缺页扫描。
+pub const FLAG_BOUNDS_VALIDATED: u8 = 1 << 2;
+
 /// 文件头，32 字节，紧跟着 `section_count` 条 [`crate::SectionEntry`]。
 #[derive(Debug, Clone, Copy, FromBytes, IntoBytes, Immutable, KnownLayout)]
 #[repr(C)]

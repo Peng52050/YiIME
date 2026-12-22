@@ -318,6 +318,7 @@ fn vertical_grid_right_and_tab_expand_and_collapse() {
     let mut r = router(2);
     r.config.layout = LayoutMode::Vertical;
     r.config.vertical_grid = true;
+    r.config.tab_grid = true;
     r.config.horizontal_grid = false;
     r.config.highlight_keys = HighlightKeys::UpDown;
 

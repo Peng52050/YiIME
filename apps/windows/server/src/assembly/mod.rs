@@ -60,8 +60,6 @@ pub fn assemble(spec: &AssemblySpec) -> Result<Engine, ServerError> {
         }
         engine = engine
             .with_sequence_file(records.join("sequence.tsv"))
-            .with_semicolon_phrases_dir(&user.root().join("schemes"), "pinyin")
-            .with_symbols_dir(&user.root().join("schemes"))
             .with_tips_dir(&user.root().join("schemes"));
         if spec.glossary.is_some() {
             engine = engine.with_vocabulary_tracker(Box::new(VocabularyBook::open(

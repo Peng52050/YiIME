@@ -41,13 +41,13 @@ pub(super) fn script_fonts_for_locale(locale: &str) -> Vec<PathBuf> {
         || tag.starts_with("zh-mo")
         || tag.starts_with("zh-hant")
     {
-        &["msjh.ttc", "msjhbd.ttc", "msjhl.ttc"]
+        &["msjh.ttc", "msjhbd.ttc"]
     } else if tag.starts_with("ja") {
-        &["YuGothR.ttc", "yugothm.ttc", "YuGothB.ttc", "YuGothL.ttc"]
+        &["YuGothR.ttc", "YuGothB.ttc"]
     } else if tag.starts_with("ko") {
-        &["malgun.ttf", "malgunbd.ttf", "malgunsl.ttf"]
+        &["malgun.ttf", "malgunbd.ttf"]
     } else {
-        &["msyh.ttc", "msyhbd.ttc", "msyhl.ttc"]
+        &["msyh.ttc", "msyhbd.ttc"]
     };
     let mut fonts: Vec<PathBuf> = primary.iter().map(|file| dir.join(file)).collect();
     // ➤ 这类装饰符号雅黑与 Segoe UI 都没有，不加它就画成方块（#856）

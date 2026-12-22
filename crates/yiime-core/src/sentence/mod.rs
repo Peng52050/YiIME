@@ -22,6 +22,7 @@ mod lattice_edge;
 mod personal;
 mod phrase_model;
 mod pieces;
+pub mod rerank_gate;
 mod scorer;
 mod search_input;
 mod sentence_word;
@@ -36,8 +37,9 @@ pub use diagnosis::{Loss, Parts, diagnose};
 pub use interpolation::Interpolation;
 pub use language_model::{LanguageModel, NoLanguageModel};
 pub use lattice_edge::LatticeEdge;
-pub use personal::Personal;
+pub use personal::{HALF_LIFE_DAYS, PIN_TTL_SECS, Personal, TtlPin, decayed_count};
 pub use phrase_model::PhraseModel;
+pub use rerank_gate::RerankQualityGate;
 pub use pieces::text_pieces;
 pub use scorer::{
     GenerationMode, InferenceCancelGuard, InferenceCancelToken, SentenceScorer,

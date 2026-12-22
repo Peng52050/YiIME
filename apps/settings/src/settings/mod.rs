@@ -157,6 +157,10 @@ pub struct Settings {
     pub dict_import_shape: bool,
 
     pub scheme_dict_rebuild: Option<std::sync::mpsc::Receiver<(String, Result<(), String>)>>,
+    pub recipe_pull_rx: Option<
+        std::sync::mpsc::Receiver<Result<yiime_download::recipes::RecipeInstallReport, String>>,
+    >,
+    pub recipe_pulling: Option<String>,
 
     /// 正在下的模型或词库，一次一个。
     pub download: Downloads,
@@ -208,6 +212,9 @@ pub struct Settings {
 
     /// 主窗口句柄：系统文件对话框挂成它的子窗口，防止 Windows 下二级确认框失去归属或卡死。
     window: Option<ParentWindow>,
+
+    /// 「关于」页的引用与致谢展开着（默认收起）。
+    pub acks_open: bool,
 
     /// 「关于」页的数据来源展开着。
     pub sources_open: bool,
@@ -357,6 +364,7 @@ impl Settings {
             backup_snapshots,
             backup_selected: 0,
             notice: None,
+            acks_open: false,
             sources_open: false,
             expanded: Vec::new(),
             fields: HashMap::new(),
@@ -384,6 +392,8 @@ impl Settings {
             shortcode_global: false,
             dict_import_shape: false,
             scheme_dict_rebuild: None,
+            recipe_pull_rx: None,
+            recipe_pulling: None,
             download: Downloads::with_config(downloads_dir(), download_config),
             dict_index: DictIndex::new(cache_dir()),
             model_index: ModelIndex::new(cache_dir()),

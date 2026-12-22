@@ -37,7 +37,7 @@ pub use aux_code_table::{
     import_character_aux_code_table,
 };
 pub use code_boundaries::{CodeBoundaries, check_code_boundaries};
-pub use code_table::CodeTable;
+pub use code_table::{CodeTable, WILDCARD_MAX_RESULTS};
 pub use dictionary::Dictionary;
 pub use error::DictionaryError;
 pub use matching::Match;

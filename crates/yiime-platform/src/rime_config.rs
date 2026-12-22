@@ -519,7 +519,67 @@ pub fn extract_rime_config(source: &str) -> ExtractedRimeConfig {
     }
 }
 
-/// 读取 Rime `.yaml` 文件、自动备份 `config.toml.bak` 并分流写入各目标配置项（支持同目录关联文件）。
+/// 将同目录 `.custom.yaml` 的 `patch:` 平铺键（如 `menu/page_size: 9`、`style/horizontal: true`）
+/// 无损预合并为可供 `extract_rime_config` 提取的追加 YAML 分片。
+pub fn merge_custom_yaml_patch(base_yaml: &str, custom_yaml: &str) -> String {
+    let mut in_patch = false;
+    let mut menu_lines = Vec::new();
+    let mut style_lines = Vec::new();
+    let mut extra_sections = Vec::new();
+    for raw in custom_yaml.lines() {
+        let line = raw.trim_end();
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        if !line.starts_with(' ') && !line.starts_with('\t') {
+            in_patch = trimmed == "patch:";
+            continue;
+        }
+        if !in_patch {
+            continue;
+        }
+        if let Some((key, val)) = trimmed.split_once(':') {
+            let key = key.trim().trim_matches(['"', '\'']);
+            let val = val.trim();
+            if let Some(sub) = key.strip_prefix("menu/") {
+                menu_lines.push(format!("  {sub}: {val}"));
+            } else if let Some(sub) = key.strip_prefix("style/") {
+                style_lines.push(format!("  {sub}: {val}"));
+            } else if !key.contains('/') {
+                extra_sections.push(format!("{key}: {val}"));
+            }
+        }
+    }
+    if menu_lines.is_empty() && style_lines.is_empty() && extra_sections.is_empty() {
+        return base_yaml.to_owned();
+    }
+    let mut out = String::from(base_yaml);
+    if !out.ends_with('\n') {
+        out.push('\n');
+    }
+    if !menu_lines.is_empty() {
+        out.push_str("\nmenu:\n");
+        for l in menu_lines {
+            out.push_str(&l);
+            out.push('\n');
+        }
+    }
+    if !style_lines.is_empty() {
+        out.push_str("\nstyle:\n");
+        for l in style_lines {
+            out.push_str(&l);
+            out.push('\n');
+        }
+    }
+    for l in extra_sections {
+        out.push_str(&l);
+        out.push('\n');
+    }
+    out
+}
+
+/// 读取 Rime `.yaml` 文件、自动备份 `config.toml.bak` 并分流写入各目标配置项（支持同目录关联文件与 `.custom.yaml`）。
 pub fn import_rime_config_file(
     source_path: &Path,
     config_path: &Path,
@@ -529,9 +589,22 @@ pub fn import_rime_config_file(
     if meta.len() > MAX_RIME_YAML_BYTES as u64 {
         return Err("文件超过 2 MiB 上限".to_owned());
     }
-    let text = fs::read_to_string(source_path).map_err(|e| format!("读取失败：{e}"))?;
-    let mut extracted = extract_rime_config(&text);
+    let mut text = fs::read_to_string(source_path).map_err(|e| format!("读取失败：{e}"))?;
     let mut companion_files = Vec::new();
+    if let Some(dir) = source_path.parent()
+        && let Some(fname) = source_path.file_name().and_then(|s| s.to_str())
+        && let Some(stem) = fname.strip_suffix(".schema.yaml")
+    {
+        let custom_path = dir.join(format!("{stem}.custom.yaml"));
+        if custom_path.is_file()
+            && fs::metadata(&custom_path).is_ok_and(|m| m.len() <= MAX_RIME_YAML_BYTES as u64)
+            && let Ok(custom_text) = fs::read_to_string(&custom_path)
+        {
+            text = merge_custom_yaml_patch(&text, &custom_text);
+            companion_files.push(format!("{stem}.custom.yaml"));
+        }
+    }
+    let mut extracted = extract_rime_config(&text);
     let mut companion_semi_raw: Vec<String> = Vec::new();
     let mut companion_short_raw: Vec<String> = Vec::new();
 
@@ -1187,5 +1260,15 @@ speller:
         let restored = restore_rime_backup_file(&config_path).unwrap();
         assert_eq!(restored.general.page_size, 5);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn merges_custom_yaml_patch_for_page_size_and_layout() {
+        let base = "menu:\n  page_size: 5\n";
+        let custom = "patch:\n  menu/page_size: 9\n  style/horizontal: true\n";
+        let merged = merge_custom_yaml_patch(base, custom);
+        let extracted = extract_rime_config(&merged);
+        assert_eq!(extracted.page_size, Some(9));
+        assert_eq!(extracted.layout, Some("horizontal"));
     }
 }

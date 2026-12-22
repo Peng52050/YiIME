@@ -102,6 +102,20 @@ pub fn dictionaries(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Re
         domain_grid(ui, page)?
     };
     out.push(group(ui, theme, &[independent_main, domains])?);
+    let has_base_phrases = crate::system::paths::bundled("data/generated/dicts/base-phrases.yi")
+        .is_some()
+        || crate::system::paths::bundled("data/generated/dict.yi").is_some()
+        || crate::jobs::download::downloads_dir()
+            .is_some_and(|dl| dl.join("dicts/base-phrases.yi").is_file());
+    let phonetic_active = page.settings.config.general.code().is_none();
+    if phonetic_active && !has_base_phrases {
+        out.push(paragraph(
+            ui,
+            theme,
+            "当前仅随包纯单字读音底座（dict-chars.yi）；如需约 30 万基础词组，请在下方「基础词组包」按需下载。",
+            Some(theme.colors.secondary),
+        )?);
+    }
 
     let mut rows = Vec::new();
     let imported = library
@@ -453,7 +467,7 @@ fn both_shelves(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Render
     let mut core_dicts = Vec::new();
     let mut more_dicts = Vec::new();
     for entry in dicts {
-        if matches!(entry.id.as_str(), "general" | "component-reverse") {
+        if matches!(entry.id.as_str(), "base-phrases" | "general" | "component-reverse") {
             core_dicts.push(entry);
         } else {
             more_dicts.push(entry);
@@ -778,8 +792,16 @@ fn dict_row(ui: &mut Ui<Message>, page: &Page, entry: &DictEntry) -> Result<Node
             .find(|installed| installed.stem == stem)
             .map(|installed| installed.version != entry.version)
             .or_else(|| {
+                (entry.id == "base-phrases"
+                    && (crate::system::paths::bundled("data/generated/dicts/base-phrases.yi")
+                        .is_some()
+                        || crate::system::paths::bundled("data/generated/dict.yi").is_some()))
+                .then_some(false)
+            })
+            .or_else(|| {
                 (entry.id == "general"
-                    && (crate::system::paths::bundled("data/generated/general.yi").is_some()
+                    && (crate::system::paths::bundled("data/generated/dicts/general.yi").is_some()
+                        || crate::system::paths::bundled("data/generated/general.yi").is_some()
                         || crate::system::paths::bundled("data/dicts/general.yi").is_some()))
                 .then_some(false)
             })
@@ -789,7 +811,17 @@ fn dict_row(ui: &mut Ui<Message>, page: &Page, entry: &DictEntry) -> Result<Node
     let current = entry.glossary_language().is_some_and(|language| {
         native && language.code() == settings.config.general.learning_language
     });
-    let extra_switch = if entry.kind == yiime_download::dicts::DictKind::Reverse
+    let extra_switch = if entry.id == "base-phrases" {
+        let on = settings.config.dictionaries.base;
+        Some(
+            crate::view::parts::controls::switch(page, on).build(
+                ui,
+                theme,
+                ("dict-enable", id),
+                Message::set("dictionaries", "base", !on),
+            )?,
+        )
+    } else if entry.kind == yiime_download::dicts::DictKind::Reverse
         && entry.id == "component-reverse"
     {
         let on = settings.config.dictionaries.component_reverse;

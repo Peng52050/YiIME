@@ -40,6 +40,13 @@ const STATIC_LM_MODE_KEYS: [(&str, &str); 4] = [
     ("off", "model.static_off"),
 ];
 
+const IDLE_UNLOAD_OPTIONS: [(u32, &str); 4] = [
+    (0, "常驻不卸载"),
+    (5, "5 分钟"),
+    (10, "10 分钟（推荐）"),
+    (30, "30 分钟"),
+];
+
 pub fn model(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderError> {
     let theme = &page.theme;
     let native = theme.look != Look::Plain;
@@ -403,8 +410,37 @@ fn model_controls(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
         .control(marks_stepper)
         .build(ui, theme)?;
 
+    let idle_labels: Vec<&str> = IDLE_UNLOAD_OPTIONS.iter().map(|(_, l)| *l).collect();
+    let idle_idx = IDLE_UNLOAD_OPTIONS
+        .iter()
+        .position(|(m, _)| *m == model.idle_unload_minutes)
+        .unwrap_or(2);
+    let idle_pick = pick(
+        ui,
+        page,
+        "model-idle-unload",
+        (&idle_labels, idle_idx),
+        false,
+        |index| Message::set("model", "idle_unload_minutes", IDLE_UNLOAD_OPTIONS[index].0 as i64),
+    )?;
+    let idle_row = SettingRow::new("空闲自动休眠释放内存")
+        .info("超时无击键后释放大型神经模型并保留静态章句/词频热态，恢复打字时后台异步无感热唤醒（微擎 4M 常驻免休眠）。")
+        .control(idle_pick)
+        .build(ui, theme)?;
+
+    let tier_guide = SettingRow::new("智能模型四档阶梯 · 推荐场景")
+        .info(
+            "① 零神经档（0 MB）：逸码/易码/奕码/五笔顶功盲打、老旧低配机，极致零内存与固定重码序；\n\
+             ② 微擎 4M（4.5 MB · 低耗常驻）：形码整句黄金拍档 & 轻薄本日常轻办公，约 10 MB 常驻免休眠；\n\
+             ③ 知意·轻量（43 MB）/ 含章·通变（42 MB）：主流办公本整句拼音/双拼，空闲自动休眠；\n\
+             ④ 知意·均衡（175 MB，主力推荐）/ 高精（204 MB）：主力机长文写作与连续盲打，空闲自动释放内存。",
+        )
+        .build(ui, theme)?;
+
     Ok(vec![
         enabled_row,
+        tier_guide,
+        idle_row,
         trigger_row,
         pause_row,
         ctx_row,

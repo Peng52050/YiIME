@@ -80,6 +80,19 @@ fn scope_order_and_hard_filters() {
     let back = Config::set_scheme_pair(&cfg, "pinyin", "off").unwrap();
     assert!(!back.shortcode_pinned());
     assert!(fs::read_to_string(&cfg).unwrap().contains("# keep"));
+    // 新版三档字符串值兼容写入与回读（top / boost / normal）
+    Config::set_value(&cfg, "shortcode_priority", "pinyin", "boost").unwrap();
+    let boost_cfg = Config::load(&cfg).unwrap();
+    assert_eq!(
+        boost_cfg.shortcode_priority_mode(),
+        yiime_platform::ShortcodePriorityMode::Boost
+    );
+    assert!(!boost_cfg.shortcode_pinned());
+    Config::set_value(&cfg, "shortcode_priority", "pinyin", "top").unwrap();
+    assert_eq!(
+        Config::load(&cfg).unwrap().shortcode_priority_mode(),
+        yiime_platform::ShortcodePriorityMode::Top
+    );
     fs::remove_dir_all(user).unwrap();
 }
 #[test]

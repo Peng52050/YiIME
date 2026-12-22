@@ -52,8 +52,10 @@ const YIMA_INJECTED_EXTRA_INFO: usize = 0x5949_4D41_484F_4F4B;
 /// Router 回复超时上限：必须远低于 Windows 默认 `LowLevelHooksTimeout`（约 300ms），超时直接放行。
 const ROUTER_TIMEOUT: Duration = Duration::from_millis(120);
 
-/// 定时器间隔（毫秒）：用于拉取鼠标点选上屏、检测前台切窗、保持状态条活跃与同步中英状态。
+/// 定时器间隔（毫秒）：4844aaf A 自适应节拍——组句 60ms、绑定空闲 300ms、无有效目标 1000ms。
 const HOOK_TIMER_MS: u32 = 60;
+const HOOK_TIMER_IDLE_MS: u32 = 300;
+const HOOK_TIMER_UNBOUND_MS: u32 = 1000;
 
 static STOPPING: AtomicBool = AtomicBool::new(false);
 
@@ -731,6 +733,7 @@ fn hook_thread(
         return;
     };
     let timer = unsafe { SetTimer(None, 0, HOOK_TIMER_MS, None) };
+    let mut current_interval_ms = HOOK_TIMER_MS;
     if timer == 0 || ready.send(()).is_err() {
         if timer != 0 {
             let _ = unsafe { KillTimer(None, timer) };
@@ -745,7 +748,11 @@ fn hook_thread(
     unsafe {
         while GetMessageW(&mut msg, None, 0, 0).0 > 0 {
             if msg.message == WM_TIMER {
-                on_hook_timer();
+                let next_ms = on_hook_timer();
+                if next_ms != current_interval_ms {
+                    current_interval_ms = next_ms;
+                    let _ = SetTimer(None, timer, next_ms, None);
+                }
                 continue;
             }
             let _ = TranslateMessage(&msg);
@@ -986,17 +993,17 @@ unsafe extern "system" fn low_level_keyboard_proc(
     }
 }
 
-fn on_hook_timer() {
+fn on_hook_timer() -> u32 {
     if stopping() {
-        return;
+        return HOOK_TIMER_UNBOUND_MS;
     }
     HOOK_STATE.with(|slot| {
         let mut guard = slot.borrow_mut();
         let Some(rt) = guard.as_mut() else {
-            return;
+            return HOOK_TIMER_UNBOUND_MS;
         };
         let Some(binding) = rt.refresh() else {
-            return;
+            return HOOK_TIMER_UNBOUND_MS;
         };
 
         if rt.composing {
@@ -1020,23 +1027,27 @@ fn on_hook_timer() {
                 rt.syllable_jump_mask = frame.syllable_jump_mask;
                 rt.panel_text_box = frame.panel_text_box;
             }
-        } else if rt.last_sync.elapsed() >= Duration::from_millis(300) {
-            rt.last_sync = Instant::now();
-            if let Some(ServerMessage::ModeSync {
-                english: Some(en), ..
-            }) = rt.request(
-                binding,
-                ClientMessage::SyncMode {
-                    session: binding.session(),
-                },
-            ) {
-                rt.english_mode = en;
+            HOOK_TIMER_MS
+        } else {
+            if rt.last_sync.elapsed() >= Duration::from_millis(300) {
+                rt.last_sync = Instant::now();
+                if let Some(ServerMessage::ModeSync {
+                    english: Some(en), ..
+                }) = rt.request(
+                    binding,
+                    ClientMessage::SyncMode {
+                        session: binding.session(),
+                    },
+                ) {
+                    rt.english_mode = en;
+                }
+                if let Some(shortcuts) = sync_hook_shortcuts(&rt.work_tx) {
+                    rt.shortcuts = shortcuts;
+                }
             }
-            if let Some(shortcuts) = sync_hook_shortcuts(&rt.work_tx) {
-                rt.shortcuts = shortcuts;
-            }
+            HOOK_TIMER_IDLE_MS
         }
-    });
+    })
 }
 
 fn current_modifiers(english_mode: bool) -> KeyModifiers {

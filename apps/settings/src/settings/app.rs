@@ -57,7 +57,6 @@ impl App for Settings {
                 | Message::DismissZhiyiUpdate
                 | Message::DownloadModel(_)
                 | Message::DownloadDict(_)
-                | Message::DownloadMissingAssets
                 | Message::CheckDualUpdates
                 | Message::Import(_)
                 | Message::ExportDict(_)
@@ -70,6 +69,7 @@ impl App for Settings {
                 | Message::RestoreSemicolon { .. }
                 | Message::ImportSemicolonShortcodesSplit
                 | Message::ImportRimeConfig
+                | Message::PullRimeRecipe(_)
                 | Message::RestoreRimeBackup
                 | Message::ToggleSchemeDictItem(_)
                 | Message::MoveSchemeDictUp(_)
@@ -188,13 +188,51 @@ impl App for Settings {
                 self.dict_import_shape = shape;
             }
             Message::ImportPhrases => self.import_phrases(),
-            Message::ShortcodePriority(enabled) => {
+            Message::ShortcodePriority(mode) => {
                 let scope = self.config.shortcode_scope();
                 if yiime_core::ShortcodeTable::valid_scope(&scope) {
-                    self.write("shortcode_priority", &scope, enabled);
+                    self.write("shortcode_priority", &scope, mode);
                 }
             }
             Message::ImportRimeConfig => self.import_rime_config(),
+            Message::PullRimeRecipe(id) => {
+                if self.recipe_pull_rx.is_none() {
+                    let Some(schemes_root) =
+                        crate::system::paths::user_dir().map(|d| d.join("schemes"))
+                    else {
+                        self.notice = Some(("rime-import", "无法定位用户方案目录".to_owned()));
+                        return true;
+                    };
+                    let downloads = crate::jobs::download::downloads_dir();
+                    let dl_cfg = self.config.download.clone();
+                    let wake = notify(self.waker.clone());
+                    let id_owned = id.to_owned();
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    let started = std::thread::Builder::new()
+                        .name("yima-recipe-pull".into())
+                        .spawn(move || {
+                            let res = yiime_download::recipes::install_recipe(
+                                &id_owned,
+                                &schemes_root,
+                                downloads.as_deref(),
+                                &dl_cfg,
+                            )
+                            .map_err(|e| describe(&e));
+                            let _ = tx.send(res);
+                            if let Some(wake) = &wake {
+                                wake();
+                            }
+                        });
+                    if started.is_ok() {
+                        self.recipe_pulling = Some(id.to_owned());
+                        self.recipe_pull_rx = Some(rx);
+                        self.notice = Some((
+                            "rime-import",
+                            format!("正在后台拉取社区方案 {id}，请稍候…"),
+                        ));
+                    }
+                }
+            }
             Message::RestoreRimeBackup => self.restore_rime_backup(),
             Message::ToggleSchemeDictItem(rel) => {
                 if let Some(plan) = self.scheme_dict_plan.as_mut()
@@ -915,54 +953,6 @@ impl App for Settings {
                     ));
                 }
             }
-            Message::DownloadMissingAssets => {
-                let missing = crate::view::detect_missing_portable_asset_ids();
-                if !missing.is_empty() {
-                    self.download.set_config(self.config.download.clone());
-                    let mut queued = Vec::new();
-                    let mut errors = Vec::new();
-                    for id in missing {
-                        let res = if id == "zhangju-full" {
-                            match self
-                                .model_index
-                                .entry(id)
-                                .and_then(|e| e.target())
-                            {
-                                Some(target) => {
-                                    self.download.start(target, notify(self.waker.clone()))
-                                }
-                                None => Err(yiime_download::DownloadError::Unreachable),
-                            }
-                        } else {
-                            match self.dict_index.entry(id) {
-                                Some(entry) => self
-                                    .download
-                                    .start(entry.target(), notify(self.waker.clone())),
-                                None => Err(yiime_download::DownloadError::Unreachable),
-                            }
-                        };
-                        match res {
-                            Ok(()) => queued.push(id),
-                            Err(err) => errors.push(format!("{id}: {}", describe(&err))),
-                        }
-                    }
-                    self.notice = Some((
-                        "missing_assets",
-                        if errors.is_empty() {
-                            tr_args(
-                                "scheme_favorites.missing_assets_downloading",
-                                &[("items", &queued.join("、"))],
-                            )
-                        } else {
-                            format!(
-                                "{}\n{}",
-                                errors.join("；"),
-                                tr("scheme_favorites.missing_assets_links_hint")
-                            )
-                        },
-                    ));
-                }
-            }
             Message::CheckDualUpdates => {
                 self.dict_index
                     .start_with(notify(self.waker.clone()), self.config.download.clone());
@@ -1420,6 +1410,7 @@ impl App for Settings {
                 }
             }
             Message::ExcludeClipboardApp => self.exclude_clipboard_app(),
+            Message::ToggleAcks => self.acks_open = !self.acks_open,
             Message::ToggleSources => self.sources_open = !self.sources_open,
             Message::Expand(key) => {
                 if let Some(at) = self.expanded.iter().position(|open| *open == key) {
@@ -1701,6 +1692,30 @@ impl App for Settings {
                 }
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
                     self.scheme_dict_rebuild = None;
+                    changed = true;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            }
+        }
+        if let Some(job) = self.recipe_pull_rx.as_ref() {
+            match job.try_recv() {
+                Ok(result) => {
+                    self.recipe_pull_rx = None;
+                    self.recipe_pulling = None;
+                    self.library = Library::scan_for(&self.config);
+                    let text = match result {
+                        Ok(rep) => format!(
+                            "已拉取社区方案 {}：写入 {} 个文件，跳过 {} 个未变更文件（目录 user/schemes/{}）",
+                            rep.id, rep.written, rep.skipped_unchanged, rep.id
+                        ),
+                        Err(err) => format!("拉取社区方案失败：{err}"),
+                    };
+                    self.notice = Some(("rime-import", text));
+                    changed = true;
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    self.recipe_pull_rx = None;
+                    self.recipe_pulling = None;
                     changed = true;
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => {}

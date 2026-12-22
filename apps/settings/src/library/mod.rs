@@ -413,12 +413,14 @@ pub fn reference_dictionaries() -> Vec<Dictionary> {
     references
 }
 
-/// 随包基础词库：macOS 在 `Resources/dict.qj`，其他平台在随包根的 `data/generated/dict.qj`。
+/// 随包基础词库：macOS 在 `Resources/dict.qj`，其他平台依次认 `dict.qj/dict.yi` 或拆分后的 `dict-chars.yi`。
 fn base_dictionary() -> Option<PathBuf> {
     paths::mac_resources()
         .into_iter()
         .find_map(|dir| yiime_format::find_compatible_file(&dir.join("dict.qj")))
+        .or_else(|| paths::bundled("data/generated/dicts/base-phrases.yi"))
         .or_else(|| paths::bundled("data/generated/dict.qj"))
+        .or_else(|| paths::bundled("data/generated/dict-chars.yi"))
 }
 
 /// 用户自己做的形码方案在这下面（`schemes/`），与输入法读的同一处。

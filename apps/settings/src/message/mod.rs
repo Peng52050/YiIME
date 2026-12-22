@@ -129,7 +129,10 @@ pub enum Message {
     RestoreSemicolon { global: bool },
     ImportSemicolonShortcodesSplit,
     /// 单文件读取 Rime `.yaml` 配置，自动备份并分流写入模糊音/容错/纠错/标点/符号/翻页与候选数。
+    /// 导入单个 Rime `.yaml` 配置文件并分流写入 `config.toml` / 符号表。
     ImportRimeConfig,
+    /// 从 GitHub 归档一键拉取预置社区 Rime 方案包（源自 `plum-next`）。
+    PullRimeRecipe(&'static str),
     RestoreRimeBackup,
     /// 自定义方案词库管理（`.dict.yaml` import_tables 勾选、上移顺序、独立词库模式、四路部署与范例生成）。
     ToggleSchemeDictItem(String),
@@ -147,7 +150,7 @@ pub enum Message {
         crate::settings::SingleCodesAction,
     ),
     UndoShortcodes,
-    ShortcodePriority(bool),
+    ShortcodePriority(&'static str),
     /// 导出系统/用户造词（按当前方案编码格式导出 `.dict.yaml` 或 TSV）。
     ExportSystemWords {
         yaml: bool,
@@ -194,6 +197,7 @@ pub enum Message {
     BlockWord(String, bool),
     /// 把「我的词库」里的一本导出成 TSV（文件名不含扩展名）。
     ExportDict(String),
+    #[allow(dead_code)]
     RebuildSchemeDictionary(yiime_platform::scheme_dict_cache::Source),
     /// 勾掉或勾上 Windows 的系统 Ctrl + Space（改的是系统设置，不是配置文件）。
     SystemCtrlSpace(bool),
@@ -201,17 +205,19 @@ pub enum Message {
     ModeKey(&'static str, char),
     CheckUpdate,
     /// 手动检查知意输入法上游仓库新版本。
+    #[allow(dead_code)]
     CheckZhiyiUpdate,
     /// 忽略当前知意上游新版本提示。
+    #[allow(dead_code)]
     DismissZhiyiUpdate,
     /// 实验功能里下载这个模型（模型清单里的 id；失败后的「重试」也是它）。
     DownloadModel(String),
     /// 「实验功能」页手动刷新模型清单。
+    #[allow(dead_code)]
     FetchModelIndex,
     /// 「词库」页从词库仓库取可下载的词库清单（失败后的「重试」也是它）。
+    #[allow(dead_code)]
     FetchDictIndex,
-    /// 一键自动下载顶部健康提示条检测到的缺失核心资产（优先本仓库主源，失败展开直链）。
-    DownloadMissingAssets,
     /// 词库页 / 语言模型页「检查更新」：并行刷新本仓库清单与知意上游 Release 并比较差异。
     CheckDualUpdates,
     /// 「词库」页下载清单里的这一本（id；更新与重试也是它）。
@@ -238,6 +244,8 @@ pub enum Message {
     OpenModelsDir,
     /// 展开 / 收起 Windows 的一张展开卡片（从属项收在里面）。
     Expand(bamboo_slip::Key),
+    /// 展开 / 收起「关于」页的引用与致谢。
+    ToggleAcks,
     /// 展开 / 收起「关于」页的数据来源。
     ToggleSources,
     /// 选一个程序，从它复制的内容不进剪贴板历史。

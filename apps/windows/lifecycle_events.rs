@@ -82,6 +82,7 @@ pub(crate) struct Event(HANDLE);
 unsafe impl Send for Event {}
 
 impl Event {
+    #[allow(dead_code)] // launcher/server 共享文件，仅部分端读取
     pub(crate) fn signaled(&self) -> bool {
         unsafe { WaitForSingleObject(self.0, 0) == WAIT_OBJECT_0 }
     }

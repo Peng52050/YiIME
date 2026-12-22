@@ -131,3 +131,105 @@ fn keystrokes_and_privacy_drop_work_from_the_previous_query() {
     assert!(!engine.request_rescoring());
     assert!(!engine.poll_rescoring());
 }
+
+#[test]
+fn same_length_bucket_blocks_short_word_from_replacing_sentence_lead() {
+    use crate::{Candidate, CandidateKind};
+    let mut engine = test_engine();
+    for key in "nihao".chars() {
+        engine.push(key);
+    }
+    let make = |text: &str, kind, syls: &[&str]| Candidate {
+        text: text.to_string(),
+        kind,
+        syllables: syls.iter().map(|s| (*s).to_owned()).collect(),
+        reading: None,
+        translation: None,
+        aux_code: None,
+    };
+    let mut candidates = [
+        make("你好", CandidateKind::Sentence, &["ni", "hao"]),
+        make("你", CandidateKind::Chinese, &["ni"]),
+        make("拟好", CandidateKind::Chinese, &["ni", "hao"]),
+    ];
+    let request = engine.rerank_choices(&mut candidates).unwrap();
+    let choice = engine.choice.as_ref().unwrap();
+    let mut logits = vec![0.0; request.texts.len()];
+    for (i, t) in request.texts.iter().enumerate() {
+        if t == "你" {
+            logits[i] = 200.0;
+        } else if t == "拟好" {
+            logits[i] = 100.0;
+        }
+    }
+    *choice.scored.borrow_mut() = Some((request, logits, 1));
+    engine.rerank_choices(&mut candidates);
+    assert_eq!(
+        candidates[0].text, "拟好",
+        "同字长候选可参与竞争，但单字不得顶替 2 字整句首位"
+    );
+}
+
+#[test]
+fn ttl_pin_promotes_within_ttl_expires_after_and_respects_privacy() {
+    use crate::{Candidate, CandidateKind};
+    let mut engine = test_engine();
+    engine.set_input("ni");
+    let now = 1_700_000_000i64;
+    engine.record_ttl_pin_at("ni", "泥", now);
+    let make = |text: &str, kind| Candidate {
+        text: text.to_string(),
+        kind,
+        syllables: vec!["ni".to_owned()],
+        reading: None,
+        translation: None,
+        aux_code: None,
+    };
+    let mut items = [
+        make("短语", CandidateKind::Custom(1)),
+        make("你", CandidateKind::Chinese),
+        make("泥", CandidateKind::Chinese),
+    ];
+    engine.apply_ttl_pin_at(&mut items, now + 60);
+    assert_eq!(items.map(|c| c.text), ["短语", "泥", "你"]);
+
+    let mut expired = [
+        make("短语", CandidateKind::Custom(1)),
+        make("你", CandidateKind::Chinese),
+        make("泥", CandidateKind::Chinese),
+    ];
+    engine.apply_ttl_pin_at(&mut expired, now + crate::sentence::PIN_TTL_SECS + 1);
+    assert_eq!(expired.map(|c| c.text), ["短语", "你", "泥"]);
+
+    engine.set_private(true);
+    engine.record_ttl_pin_at("ni", "拟", now + 10);
+    assert_eq!(engine.ttl_pins.get("ni").map(|p| p.text.as_str()), Some("泥"));
+}
+
+#[test]
+fn rerank_quality_gate_records_baseline_vs_head_hits() {
+    use super::ChoiceScore;
+    let engine = test_engine();
+    engine.last_choice_scores.borrow_mut().extend([
+        ChoiceScore {
+            text: "你".into(),
+            rank: 0,
+            model: 0.0,
+            language_model: 0.0,
+            prior: 0.0,
+        },
+        ChoiceScore {
+            text: "泥".into(),
+            rank: 1,
+            model: 5.0,
+            language_model: 0.0,
+            prior: 0.0,
+        },
+    ]);
+    engine.observe_rerank_gate("泥");
+    let gate = engine.rerank_quality_gate();
+    assert_eq!(gate.samples, 1);
+    assert_eq!(gate.baseline_top1, 0);
+    assert_eq!(gate.head_top1, 1);
+    assert_eq!(gate.gain(), 1);
+}

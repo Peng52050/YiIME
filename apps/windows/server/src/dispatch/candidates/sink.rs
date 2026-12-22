@@ -65,6 +65,18 @@ pub trait CandidateSink: Send {
         generation: u64,
     );
 
+    /// 4844aaf C：共享不可变 `Arc<Frame>` 入口，避免 Router 与 UI 线程间二次深拷贝。
+    fn show_shared(
+        &self,
+        frame: std::sync::Arc<Frame>,
+        mode: Mode,
+        rect: ScreenRect,
+        key_hint: Option<KeyHintView>,
+        generation: u64,
+    ) {
+        self.show((*frame).clone(), mode, rect, key_hint, generation);
+    }
+
     fn hide(&self);
 
     /// 画符号面板：贴在 `rect` 下方；没有矩形（从菜单打开、没在组句）时摆在鼠标旁，已显示着就留在原处。

@@ -24,8 +24,9 @@ mod view;
 pub use error::FormatError;
 pub use file::{Container, Writer};
 pub use layout::{
-    FLAG_KEYS_CANONICAL, FLAG_UTF8_VALIDATED, FORMAT_VERSION, Header, Kind, MAGIC, MAGIC_LEGACY,
-    MAGIC_YIM, Metadata, SectionEntry, TOPN_TAG, TopnHeader, TopnPosting, is_valid_magic,
+    FLAG_BOUNDS_VALIDATED, FLAG_KEYS_CANONICAL, FLAG_UTF8_VALIDATED, FORMAT_VERSION, Header, Kind,
+    MAGIC, MAGIC_LEGACY, MAGIC_YIM, Metadata, SectionEntry, TOPN_TAG, TopnHeader, TopnPosting,
+    is_valid_magic,
 };
 pub use migration::{
     copy_owned_cache_to_stage, remove_replaced_owned_cache,

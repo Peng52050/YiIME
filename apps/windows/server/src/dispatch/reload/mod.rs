@@ -189,16 +189,24 @@ impl Router {
         {
             reload.last_webdav_sync = Instant::now();
             if let Some(user_dir) = reload.dirs.user.as_ref().map(|u| u.root().to_path_buf()) {
-                if let Some(password) = yiime_platform::load_webdav_password(&user_dir) {
-                    let creds = yiime_download::webdav::WebDavCredentials {
-                        url: reload.webdav.url.clone(),
-                        username: reload.webdav.username.clone(),
-                        password,
-                    };
-                    let busy = Arc::clone(&reload.webdav_busy);
-                    std::thread::spawn(move || {
+                // 4844aaf F：凭据读取也放进后台同步线程，彻底移出按键/Router 处理路径；任何路径都确保释放 webdav_busy。
+                let url = reload.webdav.url.clone();
+                let username = reload.webdav.username.clone();
+                let busy = Arc::clone(&reload.webdav_busy);
+                let spawned = std::thread::Builder::new()
+                    .name("yiime-webdav-sync".to_owned())
+                    .spawn(move || {
                         let outcome =
                             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                                let Some(password) = yiime_platform::load_webdav_password(&user_dir)
+                                else {
+                                    return Ok("WebDAV 定时同步跳过：未保存密码凭据".to_owned());
+                                };
+                                let creds = yiime_download::webdav::WebDavCredentials {
+                                    url,
+                                    username,
+                                    password,
+                                };
                                 yiime_download::webdav::run(
                                     yiime_download::webdav::WebDavAction::Sync,
                                     &creds,
@@ -212,8 +220,9 @@ impl Router {
                         }
                         busy.store(false, Ordering::Release);
                     });
-                } else {
+                if spawned.is_err() {
                     reload.webdav_busy.store(false, Ordering::Release);
+                    tracing::warn!("WebDAV 定时同步线程启动失败，已释放同步锁");
                 }
             } else {
                 reload.webdav_busy.store(false, Ordering::Release);
@@ -390,6 +399,7 @@ impl Router {
         self.engine.set_traditional(config.general.traditional());
         self.engine.set_learning(config.general.learning);
         self.engine.set_auto_frequency(config.general.auto_frequency);
+        self.engine.set_sentence_input(config.general.sentence_input);
         self.engine
             .set_auto_phrase(config.auto_phrase.enabled, config.auto_phrase.max_chars);
         self.engine.set_mode_keys(config.shortcut.mode);
@@ -460,7 +470,7 @@ impl Router {
         self.engine
             .set_user_word_priority_top(config.super_comment.priority_top());
         self.engine
-            .set_shortcode_priority(config.shortcode_pinned());
+            .set_shortcode_priority_mode(config.shortcode_priority_mode().to_core());
         if let Some(reload) = &mut self.reload
             && let Some(user) = &reload.dirs.user
         {
@@ -557,7 +567,11 @@ impl Router {
             reload.applied_aux_code = config.aux_code.clone();
             aux_changed = true;
         }
-        let next_static_lm = config.model.normalized_static_lm();
+        let next_static_lm = if config.general.sentence_input {
+            config.model.normalized_static_lm()
+        } else {
+            "off"
+        };
         let next_octagram_dir = config.model.octagram_dir.trim();
         if next_static_lm != reload.applied_static_lm
             || next_octagram_dir != reload.applied_octagram_dir

@@ -214,6 +214,13 @@ impl PanelWindow {
         }
     }
 
+    /// 空闲 120s 后释放隐藏的符号面板渲染器及其排版/字形缓存；下次打开面板时自动懒建。
+    pub(super) fn trim_idle(&self) {
+        if !self.visible.get() {
+            *self.renderer.borrow_mut() = None;
+        }
+    }
+
     /// 主题换了：新主题的字体要装进面板自己的渲染器。
     pub(super) fn theme_changed(&self) {
         let theme = self.theme();

@@ -13,7 +13,9 @@ use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashSet};
 use std::path::Path;
 
-use yiime_format::{Container, Kind, Metadata, Table, Text, Writer};
+use yiime_format::{
+    Container, FLAG_BOUNDS_VALIDATED, FLAG_UTF8_VALIDATED, Kind, Metadata, Table, Text, Writer,
+};
 
 use crate::error::DictionaryError;
 use entry::Entry;
@@ -139,28 +141,55 @@ impl WordList {
     /// 打开 `.qj` 词表：逐条校验偏移落在文字缓冲内、在字符边界上，条目按编码严格递增（二分查靠它）。
     pub fn open_qj(path: &Path) -> Result<Self, DictionaryError> {
         let container = Container::open(path, Kind::WordList)?;
-        let text = container.text(TEXT_TAG)?;
+        let text = container.text_trusted(TEXT_TAG)?;
         let entries: Table<Entry> = container.table(ENTRIES_TAG)?;
         let slice =
             |start: u32, len: u16| text.get(start as usize..start as usize + usize::from(len));
-        let mut previous: Option<&str> = None;
-        for entry in entries.iter() {
-            let code = slice(entry.code_start, entry.code_len)
+        if container.flags() & FLAG_BOUNDS_VALIDATED != 0 && entries.len() > 2 {
+            let first = &entries[0];
+            let last = &entries[entries.len() - 1];
+            let first_code = slice(first.code_start, first.code_len)
                 .filter(|code| !code.is_empty())
                 .ok_or(DictionaryError::Corrupt(
                     "word list code points outside the text",
                 ))?;
-            if slice(entry.word_start, entry.word_len).is_none_or(str::is_empty) {
+            let last_code = slice(last.code_start, last.code_len)
+                .filter(|code| !code.is_empty())
+                .ok_or(DictionaryError::Corrupt(
+                    "word list code points outside the text",
+                ))?;
+            if slice(first.word_start, first.word_len).is_none_or(str::is_empty)
+                || slice(last.word_start, last.word_len).is_none_or(str::is_empty)
+            {
                 return Err(DictionaryError::Corrupt(
                     "word list word points outside the text",
                 ));
             }
-            if previous.is_some_and(|last| last >= code) {
+            if first_code >= last_code {
                 return Err(DictionaryError::Corrupt(
                     "word list entries are not sorted by code",
                 ));
             }
-            previous = Some(code);
+        } else {
+            let mut previous: Option<&str> = None;
+            for entry in entries.iter() {
+                let code = slice(entry.code_start, entry.code_len)
+                    .filter(|code| !code.is_empty())
+                    .ok_or(DictionaryError::Corrupt(
+                        "word list code points outside the text",
+                    ))?;
+                if slice(entry.word_start, entry.word_len).is_none_or(str::is_empty) {
+                    return Err(DictionaryError::Corrupt(
+                        "word list word points outside the text",
+                    ));
+                }
+                if previous.is_some_and(|last| last >= code) {
+                    return Err(DictionaryError::Corrupt(
+                        "word list entries are not sorted by code",
+                    ));
+                }
+                previous = Some(code);
+            }
         }
         tracing::debug!(
             words = entries.len(),
@@ -179,6 +208,8 @@ impl WordList {
         Writer::new(Kind::WordList, &metadata)?
             .section(TEXT_TAG, self.text.as_bytes())
             .section(ENTRIES_TAG, self.entries.as_bytes())
+            .flag(FLAG_UTF8_VALIDATED)
+            .flag(FLAG_BOUNDS_VALIDATED)
             .write_to(path)?;
         Ok(())
     }

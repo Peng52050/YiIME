@@ -220,7 +220,8 @@ def bundled_scheme_files(root: Path) -> list[Path]:
 
 def assemble(release_dir: Path, stage: Path, version: str, unsigned_qa: bool = False,
              without_schemes: bool = False, minimal_qa: bool = False,
-             migrated_base: Path | None = None, lite: bool = False) -> None:
+             migrated_base: Path | None = None, lite: bool = False,
+             split_base_dir: Path | None = None, without_base_phrases: bool = False) -> None:
     validate_profile(unsigned_qa, without_schemes, minimal_qa, lite=lite)
     validate_migrated_base(migrated_base, unsigned_qa, minimal_qa)
     if minimal_qa:
@@ -238,7 +239,16 @@ def assemble(release_dir: Path, stage: Path, version: str, unsigned_qa: bool = F
                      if not without_schemes or item.parts[0] != "schemes"):
             if lite and path.as_posix() in LITE_EXCLUDED_FILES:
                 continue
+            if split_base_dir is not None and path.as_posix() in {"data/generated/dict.qj", "data/generated/dict.yi"}:
+                continue
             copy_verified(ROOT / path, stage / path)
+        if split_base_dir is not None:
+            copy_verified(split_base_dir / "dict-chars.yi", stage / "data/generated/dict-chars.yi")
+            if not without_base_phrases:
+                copy_verified(
+                    split_base_dir / "base-phrases.yi",
+                    stage / "data/generated/dicts/base-phrases.yi",
+                )
         for path in locked_paths(RELEASE / "models.lock", "windows"):
             if lite and path.as_posix() in LITE_EXCLUDED_FILES:
                 continue
@@ -272,7 +282,7 @@ def assemble(release_dir: Path, stage: Path, version: str, unsigned_qa: bool = F
         copy_verified(RELEASE / "models.lock", stage / "licenses/models.lock")
     for relative in ("schemes", "dicts", "reverse", "fonts", "themes"):
         (stage / "user" / relative).mkdir(parents=True)
-    (stage / "logs").mkdir()
+    # 不预创建 logs/ 目录：默认 log_level = "off" 时零目录、零日志文件。
     copy_verified(HERE / "portable-default.toml", stage / "user/config.toml")
     if unsigned_qa:
         (stage / "QA-ONLY.txt").write_text(
@@ -331,7 +341,8 @@ def verify_windows_signatures(release_dir: Path) -> None:
 
 def package(version: str, release_dir: Path, output: Path, *, unsigned_qa: bool = False,
             without_schemes: bool = False, minimal_qa: bool = False,
-            migrated_base: Path | None = None, lite: bool = False) -> Path:
+            migrated_base: Path | None = None, lite: bool = False,
+            split_base_dir: Path | None = None, without_base_phrases: bool = False) -> Path:
     validate_profile(unsigned_qa, without_schemes, minimal_qa, lite=lite)
     validate_migrated_base(migrated_base, unsigned_qa, minimal_qa)
     suffix = "-UNSIGNED-QA" if unsigned_qa else ""
@@ -357,7 +368,9 @@ def package(version: str, release_dir: Path, output: Path, *, unsigned_qa: bool 
         scratch = Path(temp)
         stage = scratch / "payload"
         stage.mkdir()
-        assemble(release_dir, stage, version, unsigned_qa, without_schemes, minimal_qa, migrated_base, lite=lite)
+        assemble(release_dir, stage, version, unsigned_qa, without_schemes, minimal_qa,
+                 migrated_base, lite=lite, split_base_dir=split_base_dir,
+                 without_base_phrases=without_base_phrases)
         partial = scratch / filename
         paths = sorted(stage.rglob("*"))
         with ZipFile(partial, "w", compression=ZIP_DEFLATED) as archive:
@@ -394,6 +407,8 @@ def main() -> int:
     profiles.add_argument("--minimal-qa", action="store_true", help="只对未签名验收包生效：只带基础全拼词库，无需旧包")
     profiles.add_argument("--lite", action="store_true", help="轻量便携包（约 30 MB）：剔除可选大词库、静态大模型与反查表，保留基础全拼与内置方案")
     cli.add_argument("--migrated-base", type=Path, help="只用于未签名最小包：经锁定基础词库复核的 dict.yi")
+    cli.add_argument("--split-base-dir", type=Path, help="使用拆分后的 dict-chars.yi / base-phrases.yi 替代 dict.yi")
+    cli.add_argument("--without-base-phrases", action="store_true", help="配合 --split-base-dir 仅随包 dict-chars.yi 单字底座")
     args = cli.parse_args()
     try:
         validate_profile(args.unsigned_qa, args.without_schemes, args.minimal_qa, lite=args.lite)
@@ -411,7 +426,9 @@ def main() -> int:
             verify_windows_signatures(args.release_dir)
         package(args.version, args.release_dir, args.output, unsigned_qa=args.unsigned_qa,
                 without_schemes=args.without_schemes, minimal_qa=args.minimal_qa,
-                migrated_base=args.migrated_base, lite=args.lite)
+                migrated_base=args.migrated_base, lite=args.lite,
+                split_base_dir=args.split_base_dir,
+                without_base_phrases=args.without_base_phrases)
     except (OSError, EOFError, ValueError, CompressionError, subprocess.CalledProcessError) as exc:
         print(f"打包中止: {exc}", file=sys.stderr)
         return 1

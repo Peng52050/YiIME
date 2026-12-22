@@ -195,6 +195,9 @@ fn extra_keys_mask<'a>(codes: impl Iterator<Item = &'a str>) -> u128 {
     mask
 }
 
+/// 有界通配符查询默认硬上限（`WTD.2`）：防止 `?` 全表扫描引发卡顿。
+pub const WILDCARD_MAX_RESULTS: usize = 32;
+
 impl CodeTable {
     pub fn parse(source: &str) -> Result<Self, DictionaryError> {
         let mut entries: Vec<Entry> = Vec::new();
@@ -497,6 +500,79 @@ impl CodeTable {
             .collect()
     }
 
+    /// 有界通配符查询（`WTD.2`）：支持单字符通配符（如 `?`），按固定前缀收窄二分范围并严格截断于 `WILDCARD_MAX_RESULTS`。
+    pub fn lookup_wildcard(&self, pattern: &str, wildcard: char, limit: usize) -> Vec<Match<'_>> {
+        if pattern.is_empty() || limit == 0 {
+            return Vec::new();
+        }
+        if !pattern.contains(wildcard) {
+            return self.lookup(pattern, limit);
+        }
+        let max_hits = limit.min(WILDCARD_MAX_RESULTS);
+        let pat_chars: Vec<char> = pattern.chars().collect();
+        let fixed_prefix: String = pat_chars
+            .iter()
+            .take_while(|&&c| c != wildcard)
+            .copied()
+            .collect();
+        let total = self.len();
+        let mut lo = 0usize;
+        if !fixed_prefix.is_empty() {
+            let mut hi = total;
+            while lo < hi {
+                let mid = lo + (hi - lo) / 2;
+                if self.row_at(mid).0 < fixed_prefix.as_str() {
+                    lo = mid + 1;
+                } else {
+                    hi = mid;
+                }
+            }
+        }
+        const MAX_SCANNED_ROWS: usize = 8192;
+        let mut hits = Vec::with_capacity(max_hits);
+        let mut scanned = 0usize;
+        for i in lo..total {
+            if scanned >= MAX_SCANNED_ROWS || hits.len() >= max_hits {
+                break;
+            }
+            scanned += 1;
+            let (row_code, row_text, _, freq) = self.row_at(i);
+            if !fixed_prefix.is_empty() && !row_code.starts_with(&fixed_prefix) {
+                break;
+            }
+            let mut r_chars = row_code.chars();
+            let mut matched = true;
+            for &pc in &pat_chars {
+                match r_chars.next() {
+                    Some(rc) if pc == wildcard || pc == rc => {}
+                    _ => {
+                        matched = false;
+                        break;
+                    }
+                }
+            }
+            if matched {
+                let exact = r_chars.next().is_none();
+                hits.push(Match {
+                    text: row_text,
+                    pinyin: row_code,
+                    frequency: freq,
+                    reading_total: 0,
+                    tones: Tones::default(),
+                    secondary: false,
+                    exact,
+                });
+            }
+        }
+        hits.sort_by(|a, b| {
+            b.exact
+                .cmp(&a.exact)
+                .then_with(|| b.frequency.cmp(&a.frequency))
+                .then_with(|| a.pinyin.cmp(b.pinyin))
+        });
+        hits
+    }
+
     /// 全部词频之和。
     pub fn total_frequency(&self) -> u64 {
         self.total_frequency
@@ -742,5 +818,22 @@ mod tests {
         assert_eq!(packed.full_code_len(), table.full_code_len());
         drop(packed);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn wildcard_lookup_matches_prefix_and_caps_at_limit() {
+        let mut src = String::from("甲\tabcd\t10\n乙\tabxd\t50\n丙\tqbc\t30\n");
+        for i in 0..45u32 {
+            let c1 = char::from_u32(b'a' as u32 + (i / 26)).unwrap();
+            let c2 = char::from_u32(b'a' as u32 + (i % 26)).unwrap();
+            src.push_str(&format!("词{i}\tz{c1}{c2}k\t{}\n", 100 - i));
+        }
+        let table = CodeTable::parse(&src).unwrap();
+        let hits = table.lookup_wildcard("ab?d", '?', 10);
+        assert_eq!(hits.iter().map(|m| m.text).collect::<Vec<_>>(), vec!["乙", "甲"]);
+        let lead = table.lookup_wildcard("?bc", '?', 10);
+        assert_eq!(lead.iter().map(|m| m.text).collect::<Vec<_>>(), vec!["丙", "词28", "甲"]);
+        let capped = table.lookup_wildcard("z??k", '?', 100);
+        assert_eq!(capped.len(), WILDCARD_MAX_RESULTS);
     }
 }

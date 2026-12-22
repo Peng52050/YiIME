@@ -34,7 +34,8 @@
           "archive_dir": "zhiyi-flash-onnx",
           "bytes": 183500800
         }
-      ]
+      ],
+      "min_app": "1.0.0"
     },
     {
       "id": "zhiyi-feather",
@@ -65,7 +66,8 @@
           "archive_dir": "zhiyi-feather-onnx",
           "bytes": 45088768
         }
-      ]
+      ],
+      "min_app": "1.0.0"
     },
     {
       "id": "zhiyi-pumpkin",
@@ -96,7 +98,8 @@
           "archive_dir": "zhiyi-pumpkin-onnx",
           "bytes": 213909504
         }
-      ]
+      ],
+      "min_app": "1.0.0"
     },
     {
       "id": "hanzhang-tongbian",
@@ -117,7 +120,8 @@
           "archive_dir": "hanzhang/tongbian",
           "bytes": 44040192
         }
-      ]
+      ],
+      "min_app": "1.0.0"
     },
     {
       "id": "zhangju-full",
@@ -143,7 +147,8 @@
           "file": "zhangju-full-v1.0.0.yim",
           "sha256": "474ef61507d30a670a48cf38e0689f233991614c03b6d51df3496c99b587180a"
         }
-      ]
+      ],
+      "min_app": "1.0.0"
     }
   ]
 }

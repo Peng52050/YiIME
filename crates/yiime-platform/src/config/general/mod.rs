@@ -85,6 +85,12 @@ pub struct GeneralConfig {
     /// 竖排时光标在编码末尾按 `→` 直接展开多行矩阵（未展开时 `←` 保留修改拼音光标；展开后首格 `←` / 第 1 行 `↑` / `Esc` 收起回竖排）。
     pub vertical_grid: bool,
 
+    /// 按 `Tab` 键直接展开多行网格（横排、竖排通用）。缺省开；关闭后 `Tab` 按传统翻页/补全走，不再触发多行展开。
+    pub tab_grid: bool,
+
+    /// 开启整句输入（音码与形码双栖总控）：开启时连续输入长串拼音或形码自动跨词组句；关闭后退化为单段词组/定长顶功流。
+    pub sentence_input: bool,
+
     /// 横竖排时翻页键（主翻页键、额外翻页键、PageUp / PageDown、Tab）也展开成多行矩阵。
     /// 缺省关：翻页键照旧整页翻（#805）。
     pub grid_page_keys: bool,
@@ -410,6 +416,8 @@ impl Default for GeneralConfig {
             layout: LayoutMode::default(),
             horizontal_grid: false,
             vertical_grid: false,
+            tab_grid: false,
+            sentence_input: true,
             grid_page_keys: false,
             vertical_reverse_above: false,
             renderer: CandidateRenderer::default(),

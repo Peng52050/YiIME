@@ -1,7 +1,7 @@
 # YiIME 逸输入法便携版默认配置（知意主题 + 高占比紧凑面板 + 宿主背景自适应）
 
 [general]
-learning_language = "en"
+learning_language = "off"
 page_size = 9
 page_keys = "[]"
 appearance = "system"
@@ -9,6 +9,9 @@ adaptive_backdrop = true
 theme = "zhiyi"
 layout = "vertical"
 vertical_grid = true
+tab_grid = true
+sentence_input = true
+log_level = "off"
 renderer = "yima"
 animations = true
 glass_backdrop = true

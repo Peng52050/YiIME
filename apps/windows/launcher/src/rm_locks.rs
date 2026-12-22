@@ -5,7 +5,6 @@ use std::thread::sleep;
 use std::time::Duration;
 
 use windows::Win32::Foundation::{FreeLibrary, HMODULE, LPARAM, WPARAM};
-use windows::Win32::Storage::FileSystem::{MOVEFILE_DELAY_UNTIL_REBOOT, MoveFileExW};
 use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
 use windows::Win32::UI::WindowsAndMessaging::{
     HWND_BROADCAST, SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_SETTINGCHANGE,
@@ -215,9 +214,68 @@ pub(crate) fn restart_explorer() -> bool {
     killed && started
 }
 
-pub(crate) fn schedule_delete_on_reboot(path: &Path) -> bool {
-    let wide = HSTRING::from(path.as_os_str());
-    unsafe { MoveFileExW(&wide, None, MOVEFILE_DELAY_UNTIL_REBOOT) }.is_ok()
+/// 清理 `PendingFileRenameOperations` 中误指向当前便携版 DLL 的延迟删除炸弹（防止下次重启被 `smss.exe` 删掉）。
+pub(crate) fn clear_pending_delete_on_reboot(path: &Path) -> usize {
+    const SM_KEY: &str = r"SYSTEM\CurrentControlSet\Control\Session Manager";
+    const VALUE: &str = "PendingFileRenameOperations";
+    use windows::Win32::System::Registry::{
+        HKEY, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WRITE, REG_MULTI_SZ, REG_VALUE_TYPE, RegCloseKey,
+        RegOpenKeyExW, RegQueryValueExW, RegSetValueExW,
+    };
+    let target = path.to_string_lossy().to_ascii_lowercase();
+    let target_nt = format!(r"\??\{target}");
+    let mut hkey = HKEY::default();
+    if unsafe { RegOpenKeyExW(HKEY_LOCAL_MACHINE, w!(r"SYSTEM\CurrentControlSet\Control\Session Manager"), Some(0), KEY_READ | KEY_WRITE, &mut hkey) }.is_err() {
+        let _ = SM_KEY;
+        return 0;
+    }
+    let mut size = 0u32;
+    let mut ty = REG_VALUE_TYPE::default();
+    let rc = unsafe { RegQueryValueExW(hkey, w!("PendingFileRenameOperations"), None, Some(&mut ty), None, Some(&mut size)) };
+    if rc.is_err() || size < 4 {
+        let _ = unsafe { RegCloseKey(hkey) };
+        let _ = VALUE;
+        return 0;
+    }
+    let mut buf = vec![0u16; (size as usize).div_ceil(2)];
+    let mut got = (buf.len() * 2) as u32;
+    if unsafe { RegQueryValueExW(hkey, w!("PendingFileRenameOperations"), None, Some(&mut ty), Some(buf.as_mut_ptr().cast()), Some(&mut got)) }.is_err() {
+        let _ = unsafe { RegCloseKey(hkey) };
+        return 0;
+    }
+    let mut items: Vec<String> = buf.split(|&c| c == 0).map(String::from_utf16_lossy).collect();
+    while items.last().is_some_and(String::is_empty) {
+        items.pop();
+    }
+    let mut kept: Vec<String> = Vec::with_capacity(items.len());
+    let mut removed = 0usize;
+    let mut i = 0;
+    while i < items.len() {
+        let src = &items[i];
+        let dst = items.get(i + 1).map_or("", String::as_str);
+        let lower = src.to_ascii_lowercase();
+        if dst.is_empty() && (lower == target || lower == target_nt) {
+            removed += 1;
+        } else {
+            kept.push(src.clone());
+            if i + 1 < items.len() {
+                kept.push(dst.to_owned());
+            }
+        }
+        i += 2;
+    }
+    if removed > 0 {
+        let mut raw: Vec<u16> = Vec::new();
+        for s in &kept {
+            raw.extend(s.encode_utf16());
+            raw.push(0);
+        }
+        raw.push(0);
+        let bytes = unsafe { std::slice::from_raw_parts(raw.as_ptr().cast::<u8>(), raw.len() * 2) };
+        let _ = unsafe { RegSetValueExW(hkey, w!("PendingFileRenameOperations"), Some(0), REG_MULTI_SZ, Some(bytes)) };
+    }
+    let _ = unsafe { RegCloseKey(hkey) };
+    removed
 }
 
 #[cfg(test)]

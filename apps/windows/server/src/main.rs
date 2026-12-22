@@ -258,12 +258,21 @@ fn main() -> ExitCode {
         input_log: config.general.input_log,
         stats_enabled: config.general.stats_enabled,
         octagram_dir: Some(config.model.octagram_dir.clone()),
-        static_lm: Some(config.model.normalized_static_lm().to_owned()),
+        static_lm: Some(if config.general.sentence_input {
+            config.model.normalized_static_lm().to_owned()
+        } else {
+            "off".to_owned()
+        }),
         ..AssemblySpec::new(&sample)
     };
-    let (mut engine, dict) = match startup_dictionary::load(
+    let downloaded_base = user
+        .as_ref()
+        .map(|dirs| dirs.downloads().join("dicts").join("base.yi"))
+        .filter(|path| path.is_file());
+    let (mut engine, dict) = match startup_dictionary::load_with_fallback(
         &root.join("data/generated"),
         override_dict,
+        downloaded_base,
         sample,
         |path, require_binary| {
             spec.dict = path.to_owned();

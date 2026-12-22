@@ -19,6 +19,7 @@ pub mod language_queue;
 pub mod logs;
 #[cfg(windows)]
 pub use yiime_ipc::pipe;
+pub mod plugin_pack;
 pub mod profile_stats;
 pub mod pronunciations;
 pub use yiime_ipc::protocol;
@@ -47,7 +48,8 @@ pub use config::{
     KeyCombo, KeyConflict, KeyHintMode, KeyScope, LEARNING_LANGUAGE_OFF, LayoutMode, LocalModel,
     LocalModelConfig, LogLevel, MAX_PAGE_SIZE, MAX_PHRASE_IMPORT_BYTES, MarkerFactor,
     ModelFilesStamp, Modifiers, NumpadDigit, PAGE_KEY_OPTIONS, PageKeys, PickCharKeys, PreeditMode,
-    QuickSelectKeys, ReverseLookupConfig, Scheme, ShiftLetter, ShortcutConfig, StatusBarConfig,
+    QuickSelectKeys, ReverseLookupConfig, Scheme, ShiftLetter, ShortcodePriorityMode,
+    ShortcutConfig, StatusBarConfig,
     SuperCommentConfig,
     SuperTipsConfig, SwitchKey, SwitchKeys, ThirdInputMethod, UI_LANGUAGE_DEFAULT,
     UI_LANGUAGE_SYSTEM, UpdateChannel, UpdateConfig, WEBDAV_PASSWORD_ENV, WebDavConfig, ZhiyiTier,

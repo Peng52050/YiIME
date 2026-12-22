@@ -81,7 +81,6 @@ impl Engine {
             | (u64::from(self.single_char_lock) << 2)
             | (u64::from(self.composition.single_chars()) << 3)
             | (u64::from(self.charset_filter) << 4)
-            | (u64::from(self.shortcode_priority) << 5)
             | (u64::from(self.user_word_priority_top) << 6)
             | (u64::from(self.shuangpin.is_some()) << 7)
             | (u64::from(self.shuangpin_full_pinyin) << 8)
@@ -104,7 +103,8 @@ impl Engine {
             | (u64::from(self.slash_dynamic_time) << 25)
             | ((self.emoji_limit as u64 & 0xf) << 26)
             | ((self.kaomoji_limit as u64 & 0xf) << 30)
-            | ((self.symbol_limit as u64 & 0xf) << 34);
+            | ((self.symbol_limit as u64 & 0xf) << 34)
+            | ((self.shortcode_priority.as_u64() & 0x3) << 38);
         fnv_feed(&mut h, self.composition.rest().as_bytes());
         fnv_feed(&mut h, &[0xff]);
         fnv_feed(&mut h, self.held_text().as_bytes());
@@ -295,7 +295,7 @@ impl Engine {
             if self.aux_filter().is_none() {
                 self.insert_custom_phrases(&mut query.candidates.items);
             }
-            if !self.shortcode_priority {
+            if self.shortcode_priority != super::ShortcodePriority::Top {
                 self.insert_shortcodes(&mut query.candidates.items);
             }
             self.order_by_context(&mut query.candidates.items);
@@ -385,8 +385,17 @@ impl Engine {
                         && (c.syllables.len() == scope_chars || c.kind == CandidateKind::Code))
                         || (target_syls > 0 && c.syllables.len() == target_syls);
                     let tier = match self.candidate_origin(&c) {
-                        CandidateOrigin::ShortCode if self.shortcode_priority => 0,
+                        CandidateOrigin::ShortCode
+                            if self.shortcode_priority == super::ShortcodePriority::Top =>
+                        {
+                            0
+                        }
                         CandidateOrigin::CustomPhrase => 1,
+                        CandidateOrigin::ShortCode
+                            if self.shortcode_priority == super::ShortcodePriority::Boost =>
+                        {
+                            2
+                        }
                         CandidateOrigin::UserPhrase if covers => 2,
                         CandidateOrigin::UserDict if covers => 3,
                         _ => 4,
@@ -418,6 +427,7 @@ impl Engine {
         });
         // 屏蔽词过滤、备选整句截断、单字首页保底都会抽走前排中文词，把英文块往前顺移；
         // 最后再兜底对齐一次 `[general] english_min_position`，避免设定第 7 位却滑到第 6 位。
+        self.apply_ttl_pin(&mut query.candidates.items);
         self.place_english(&mut query.candidates.items);
         if self.aux_filter().is_none() && query.syllable_aux.iter().all(Option::is_none) {
             self.restore_phrase_source_order(
@@ -428,7 +438,9 @@ impl Engine {
         }
         // 用户明确关闭「词库置顶」时保留其正常排序，否则简码（全局 ≥ 方案）在重排之后最高；
         // 直接辅码（syllable_aux）场景下仍优先保留精确简码命中，仅显式辅码过滤态（aux_filter）让路。
-        if self.shortcode_priority && self.aux_filter().is_none() {
+        if self.shortcode_priority == super::ShortcodePriority::Top
+            && self.aux_filter().is_none()
+        {
             self.insert_shortcodes(&mut query.candidates.items);
         }
         self.insert_next_marks(&mut query.candidates.items);
@@ -518,9 +530,28 @@ impl Engine {
                 snapshot: Some(cache_snapshot),
                 corrected_alternates: self.corrected_alternates.borrow().clone(),
             };
-            self.page_cache
-                .borrow_mut()
-                .insert(key, entry, self.trace_scan_truncated.get());
+            let est_bytes = entry
+                .query
+                .candidates
+                .items
+                .iter()
+                .map(|c| {
+                    std::mem::size_of::<Candidate>()
+                        + c.text.len()
+                        + c.syllables.iter().map(String::len).sum::<usize>()
+                        + c.reading.as_ref().map_or(0, String::len)
+                        + c.aux_code.as_ref().map_or(0, String::len)
+                })
+                .sum::<usize>()
+                + entry.corrected_alternates.iter().map(String::len).sum::<usize>()
+                + entry.query.tail.len()
+                + 256;
+            self.page_cache.borrow_mut().insert_budgeted(
+                key,
+                entry,
+                est_bytes,
+                self.trace_scan_truncated.get(),
+            );
         }
         // 繁体输出：出 Core 的最后一步才换，并记下「繁体 → 简体」给上屏还原用。
         // 放在输入日志摘要之后，日志与学习数据一律记简体

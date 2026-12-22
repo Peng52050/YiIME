@@ -109,7 +109,8 @@ pub use prediction::{
 };
 pub use sequence::SequenceAction;
 pub use shortcodes::{
-    ImportPreview, ShortcodeColumns, ShortcodeStamp, ShortcodeTable, ShortcodeUndoGeneration,
+    ImportPreview, ShortcodeColumns, ShortcodePriority, ShortcodeStamp, ShortcodeTable,
+    ShortcodeUndoGeneration,
 };
 pub use user_code_edit::CodeWordUndo;
 pub use user_words_yaml::{
@@ -229,6 +230,10 @@ pub struct Engine {
 
     /// 拼写纠错（整段一处编辑的纠正与整句里的敲错边，含个人敲错表）开不开，配置 `[general] spelling_correction`，缺省开。
     spelling_correction: bool,
+
+    /// 整句输入双栖总控（配置 `[general] sentence_input`，缺省开）：
+    /// 关闭时音码仅匹配单段词组，形码保持定长/顶功即时流。
+    pub(crate) sentence_input: bool,
 
     /// 用户自定义的全拼整段误拼提示，按原始键串查已验证的目标。
     spelling_rules: std::collections::HashMap<String, String>,
@@ -353,6 +358,12 @@ pub struct Engine {
 
     /// 最近一次查询里选词模型给各候选的分（`rerank_choices` 写，`query` 开头清空），给评测看。
     last_choice_scores: std::cell::RefCell<Vec<choice::ChoiceScore>>,
+
+    /// 30 分钟 TTL 同输入串短期置顶缓存（`WP.4` / `WAN.3`，上限 128 条）。
+    ttl_pins: HashMap<String, crate::sentence::TtlPin>,
+
+    /// 在线重排 200 样本影子质量闸统计（`WP.9` / `WAO.5`）。
+    rerank_gate: std::cell::Cell<crate::sentence::RerankQualityGate>,
 
     /// 本次查询中被本地神经模型重排置顶的候选文本（`rescore_paths` / `rerank_choices` 写，`query` 开头清空）。
     last_reranked: std::cell::RefCell<Vec<String>>,
@@ -617,10 +628,10 @@ pub struct Engine {
     /// 自造词与个人词库词条是否优先排在系统词前面。
     user_word_priority_top: bool,
 
-    /// 全局简码与方案简码（Tier 1 `public/` ≥ Tier 2 `<id>/build/`，精确命中强制置顶）。
+    /// 全局简码与方案简码（Tier 1 `public/` ≥ Tier 2 `<id>/build/`，支持置前/加权/默认三档）。
     global_shortcodes: ShortcodeTable,
     shortcodes: ShortcodeTable,
-    shortcode_priority: bool,
+    shortcode_priority: ShortcodePriority,
 
     /// 显式造词持久化 YAML 词库文件路径（`user/learning/user_words.dict.yaml`）。
     user_words_yaml_dir: Option<std::path::PathBuf>,
@@ -811,6 +822,7 @@ impl Engine {
             english_in_chinese: true,
             chinese_first: false,
             spelling_correction: true,
+            sentence_input: true,
             spelling_rules: std::collections::HashMap::new(),
             english_max_in_chinese: ENGLISH_CANDIDATES_MAX,
             english_min_position: 1,
@@ -858,6 +870,8 @@ impl Engine {
             last_rescored: std::cell::Cell::new(false),
             last_choice: std::cell::Cell::new(None),
             last_choice_scores: std::cell::RefCell::default(),
+            ttl_pins: HashMap::new(),
+            rerank_gate: std::cell::Cell::new(crate::sentence::RerankQualityGate::default()),
             last_reranked: std::cell::RefCell::default(),
             corrected_alternates: std::cell::RefCell::default(),
             retype_snapshot: None,
@@ -947,7 +961,7 @@ impl Engine {
             user_word_priority_top: false,
             global_shortcodes: ShortcodeTable::default(),
             shortcodes: ShortcodeTable::default(),
-            shortcode_priority: true,
+            shortcode_priority: ShortcodePriority::Top,
             user_words_yaml_dir: None,
             user_words_yaml: None,
             pending_auto_words: std::cell::RefCell::new(Vec::new()),
@@ -956,6 +970,91 @@ impl Engine {
             reverse_cfg: ReverseSettings::default(),
             reverse_tables: Vec::new(),
         }
+    }
+
+    /// 返回当前在线重排 200 样本影子质量闸累计统计（`WP.9` / `WAO.5`）。
+    pub fn rerank_quality_gate(&self) -> crate::sentence::RerankQualityGate {
+        self.rerank_gate.get()
+    }
+
+    fn current_unix_secs() -> i64 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs() as i64)
+    }
+
+    /// 记录用户主动改选后的 30 分钟 TTL 同串短期置顶（上限 128 条，先清过期再淘汰最早）。
+    pub(crate) fn record_ttl_pin(&mut self, scope: &str, text: &str) {
+        self.record_ttl_pin_at(scope, text, Self::current_unix_secs());
+    }
+
+    pub(crate) fn record_ttl_pin_at(&mut self, scope: &str, text: &str, now_ts: i64) {
+        if scope.is_empty() || text.is_empty() || self.private {
+            return;
+        }
+        self.ttl_pins.retain(|_, pin| pin.active_at(now_ts));
+        if self.ttl_pins.len() >= 128 && !self.ttl_pins.contains_key(scope) {
+            if let Some(oldest) = self
+                .ttl_pins
+                .iter()
+                .min_by_key(|(_, pin)| pin.ts)
+                .map(|(k, _)| k.clone())
+            {
+                self.ttl_pins.remove(&oldest);
+            }
+        }
+        self.ttl_pins.insert(
+            scope.to_owned(),
+            crate::sentence::TtlPin {
+                text: text.to_owned(),
+                ts: now_ts,
+            },
+        );
+        self.invalidate_choice_snapshot();
+    }
+
+    /// 若当前 `scope` 命中未过期的 30 分钟 `TtlPin`，将该候选柔和提至自定义短语之后、常规候选之前。
+    pub(crate) fn apply_ttl_pin(&self, items: &mut [crate::Candidate]) {
+        self.apply_ttl_pin_at(items, Self::current_unix_secs());
+    }
+
+    pub(crate) fn apply_ttl_pin_at(&self, items: &mut [crate::Candidate], now_ts: i64) {
+        if self.ttl_pins.is_empty() || self.english_mode || self.aux_filter().is_some() {
+            return;
+        }
+        let scope = self.composition.scope();
+        let Some(pin) = self.ttl_pins.get(scope).filter(|p| p.active_at(now_ts)) else {
+            return;
+        };
+        let Some(pos) = items.iter().position(|c| c.text == pin.text) else {
+            return;
+        };
+        let insert_at = items
+            .iter()
+            .take_while(|c| matches!(c.kind, crate::CandidateKind::Custom(_)))
+            .count();
+        if pos > insert_at {
+            let item = items[pos].clone();
+            items[insert_at..=pos].rotate_right(1);
+            items[insert_at] = item;
+        }
+    }
+
+    /// 在用户提交候选时，用上一轮 `last_choice_scores` 对照原首位与重排首位更新影子质量闸。
+    pub(crate) fn observe_rerank_gate(&self, committed: &str) {
+        let scores = self.last_choice_scores.borrow();
+        if scores.len() < 2 {
+            return;
+        }
+        let total = |s: &choice::ChoiceScore| s.model + s.language_model + s.prior;
+        let baseline_hit = scores[0].text == committed;
+        let head_hit = scores
+            .iter()
+            .max_by(|a, b| total(a).total_cmp(&total(b)))
+            .is_some_and(|best| best.text == committed);
+        let mut gate = self.rerank_gate.get();
+        gate.observe(baseline_hit, head_hit);
+        self.rerank_gate.set(gate);
     }
 }
 

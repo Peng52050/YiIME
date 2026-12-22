@@ -83,6 +83,14 @@ impl Default for RescoreState {
 }
 
 impl RescoreState {
+    /// 当前是否完全空闲（无待触发计时、无在飞轮询、无待重置混合态）。
+    pub(super) fn is_idle(&self) -> bool {
+        self.wanted_since.is_none()
+            && self.polling_since.is_none()
+            && self.last_input_at.is_none()
+            && !self.hybrid_needs_saver_reset
+    }
+
     /// 同步配置里的触发模式、停顿延迟与超时时长。
     pub(super) fn configure(&mut self, trigger_mode: &str, pause_delay_ms: u64, timeout_ms: u64) {
         let next_mode = TriggerMode::parse(trigger_mode);

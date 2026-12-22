@@ -9,6 +9,9 @@ use std::time::SystemTime;
 use crate::DictionariesConfig;
 use yiime_dictionary::{Dictionary, GENERAL_DICTIONARY};
 
+/// 按需下载的基础词组包文件名主干（约 30 万词，关闭 `[dictionaries] base` 时真正跳过 Mmap）。
+pub const BASE_PHRASES_DICTIONARY: &str = "base-phrases";
+
 /// 目录里能加载的扩展名，靠前的优先：同名的 `.yi` / `.ym` / `.qj` / `.tsv` 依次降级。
 const EXTENSIONS: [&str; 4] = ["yi", "ym", "qj", "tsv"];
 
@@ -69,11 +72,23 @@ pub fn load(
 ) -> Vec<Dictionary> {
     let mut loaded = Vec::new();
     let mut seen_stems: HashSet<String> = HashSet::new();
-    if !config.independent_main_dict
-        && let Some(dir) = bundled_dir
-    {
+    if let Some(dir) = bundled_dir {
         for candidates in variants(dir).chunk_by(|a, b| a.0 == b.0) {
             let stem = &candidates[0].0;
+            if stem == BASE_PHRASES_DICTIONARY {
+                if config.base
+                    && let Some(dictionary) = open_first(candidates, false)
+                {
+                    seen_stems.insert(stem.clone());
+                    loaded.push(dictionary);
+                } else {
+                    tracing::debug!(name = %stem, "base phrases disabled, mmap skipped");
+                }
+                continue;
+            }
+            if config.independent_main_dict {
+                continue;
+            }
             if stem == GENERAL_DICTIONARY {
                 if config.is_enabled(stem)
                     && let Some(dictionary) = open_first(candidates, false)
@@ -96,6 +111,10 @@ pub fn load(
     for dir in user_dirs {
         for candidates in variants(dir).chunk_by(|a, b| a.0 == b.0) {
             let (stem, _, path) = &candidates[0];
+            if stem == BASE_PHRASES_DICTIONARY && !config.base {
+                tracing::debug!(name = %stem, "base phrases disabled, user mmap skipped");
+                continue;
+            }
             if config.independent_main_dict && stem == GENERAL_DICTIONARY {
                 tracing::debug!(name = %stem, "independent_main_dict on, general dictionary skipped");
                 continue;
@@ -108,7 +127,8 @@ pub fn load(
                 tracing::debug!(file = %path.display(), stem = %stem, "duplicate dictionary stem skipped");
                 continue;
             }
-            if let Some(dictionary) = open_first(candidates, stem != GENERAL_DICTIONARY) {
+            let is_user = stem != GENERAL_DICTIONARY && stem != BASE_PHRASES_DICTIONARY;
+            if let Some(dictionary) = open_first(candidates, is_user) {
                 seen_stems.insert(stem.clone());
                 loaded.push(dictionary);
             }

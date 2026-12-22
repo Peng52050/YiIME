@@ -49,8 +49,8 @@ impl Router {
                 self.candidate_display_generation =
                     self.candidate_display_generation.wrapping_add(1);
                 let shared = std::sync::Arc::new(frame.clone());
-                self.candidates.show(
-                    (*shared).clone(),
+                self.candidates.show_shared(
+                    std::sync::Arc::clone(&shared),
                     mode.clone(),
                     rect,
                     key_hint.clone(),

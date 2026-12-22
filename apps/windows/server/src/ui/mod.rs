@@ -136,6 +136,17 @@ impl CandidateSink for UiHandle {
         key_hint: Option<KeyHintView>,
         generation: u64,
     ) {
+        self.show_shared(Arc::new(frame), mode, rect, key_hint, generation);
+    }
+
+    fn show_shared(
+        &self,
+        frame: Arc<Frame>,
+        mode: Mode,
+        rect: ScreenRect,
+        key_hint: Option<KeyHintView>,
+        generation: u64,
+    ) {
         self.post(UiCommand::Show(Box::new((
             frame, mode, rect, key_hint, generation,
         ))));
@@ -384,7 +395,11 @@ fn apply(
         UiCommand::MenuClose => window.close_menu(),
         UiCommand::TrimIdle => {
             Painter::trim_idle(painter);
-            layered::release_large_canvas();
+            layered::release_idle_canvas();
+            if let Some(panel) = panel {
+                panel.trim_idle();
+            }
+            compact_process_heap();
         }
         UiCommand::PanelShow(payload) => {
             let (frame, rect) = *payload;
@@ -432,6 +447,21 @@ fn apply(
             if let Some(panel) = panel {
                 panel.theme_changed();
             }
+        }
+    }
+}
+
+/// 归并进程堆中的空闲块（零缺页风暴，安全释放已退还的画布/渲染器堆页）。
+pub(crate) fn compact_process_heap() {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetProcessHeap() -> *mut core::ffi::c_void;
+        fn HeapCompact(hHeap: *mut core::ffi::c_void, dwFlags: u32) -> usize;
+    }
+    unsafe {
+        let heap = GetProcessHeap();
+        if !heap.is_null() {
+            let _ = HeapCompact(heap, 0);
         }
     }
 }

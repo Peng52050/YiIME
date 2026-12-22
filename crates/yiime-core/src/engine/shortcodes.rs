@@ -11,6 +11,29 @@ mod import;
 
 pub use import::{ImportPreview, ShortcodeColumns};
 
+/// 方案简码排序位置（与「个人词排序位置」一致，支持三档）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ShortcodePriority {
+    /// 置前（缺省）：五级梯队稳压候选顶部（T1 全局简码 > T2 方案单字 > T3 同码 GB2312 单字 > T4 方案词组 > T5 其余）。
+    #[default]
+    Top,
+    /// 加权：随候选一并进入上下文与学习权重重排，不强制拉回首位，与个人词同层竞争。
+    Boost,
+    /// 默认：不置顶也不加权提升，仅在常规候选末尾去重追加。
+    Normal,
+}
+
+impl ShortcodePriority {
+    #[inline]
+    pub const fn as_u64(self) -> u64 {
+        match self {
+            Self::Top => 0,
+            Self::Boost => 1,
+            Self::Normal => 2,
+        }
+    }
+}
+
 /// 简码映射表：小写编码串 → 按权重降序、同权重保持导入顺序去重后的候选词列表。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ShortcodeTable {

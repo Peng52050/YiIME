@@ -38,3 +38,52 @@ impl<'a> Personal<'a> {
         })
     }
 }
+
+/// `WAN.3`：个人词频读时指数衰减半衰期（天）：30 天未再选权重自然减半，无需后台定时重写文件。
+pub const HALF_LIFE_DAYS: f64 = 30.0;
+
+/// `WAN.3`：短期会话同串置顶有效期（秒）：约 30 分钟，临时误选不会永久污染词库。
+pub const PIN_TTL_SECS: i64 = 1800;
+
+/// 按天数计算读时指数衰减后的有效频次。
+pub fn decayed_count(count: f64, last_ts: i64, now_ts: i64) -> f64 {
+    if count <= 0.0 {
+        return 0.0;
+    }
+    let elapsed_days = ((now_ts - last_ts).max(0) as f64) / 86_400.0;
+    count * 0.5_f64.powf(elapsed_days / HALF_LIFE_DAYS)
+}
+
+/// 30 分钟 TTL 同输入串短记忆置顶记录。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TtlPin {
+    pub text: String,
+    pub ts: i64,
+}
+
+impl TtlPin {
+    /// 判断置顶在 `now_ts` 时刻是否仍有效。
+    pub fn active_at(&self, now_ts: i64) -> bool {
+        now_ts >= self.ts && (now_ts - self.ts) <= PIN_TTL_SECS
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decay_halves_every_30_days_and_pin_expires_after_ttl() {
+        let now = 1_700_000_000i64;
+        assert!((decayed_count(10.0, now, now) - 10.0).abs() < 1e-9);
+        assert!((decayed_count(10.0, now, now + 30 * 86_400) - 5.0).abs() < 1e-6);
+        assert!((decayed_count(10.0, now, now + 60 * 86_400) - 2.5).abs() < 1e-6);
+
+        let pin = TtlPin {
+            text: "逸输入法".to_owned(),
+            ts: now,
+        };
+        assert!(pin.active_at(now + PIN_TTL_SECS));
+        assert!(!pin.active_at(now + PIN_TTL_SECS + 1));
+    }
+}

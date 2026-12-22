@@ -1,0 +1,37 @@
+name: Sync msime-dictionary (permissive packs)
+
+on:
+  schedule:
+    # 每周三 UTC 04:00 检查水杉上游词库（仅同步已明确授权的 CC BY 4.0 / CC BY-SA 4.0 / Public Domain / Apache-2.0 词包）
+    - cron: "0 4 * * 3"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "仅生成校验清单，不上传 Release"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Shallow clone msime-dictionary
+        run: git clone --depth=1 https://github.com/metasequoiaime/msime-dictionary.git /tmp/msime-dict
+      - name: Package approved permissive packs with attribution
+        run: python3 scripts/sync_msime_dicts.py --source /tmp/msime-dict --out dist/msime-dicts
+      - name: Upload to msime-dicts-v1 Release (--latest=false)
+        if: inputs.dry_run != true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view msime-dicts-v1 >/dev/null 2>&1; then
+            gh release create msime-dicts-v1 --latest=false --title "Synced MSIME Permissive Dicts" --notes "按许可证分包同步自 metasequoiaime/msime-dictionary（逐包保留 NOTICE.md 原作者与许可证）。"
+          fi
+          gh release upload msime-dicts-v1 dist/msime-dicts/* --clobber

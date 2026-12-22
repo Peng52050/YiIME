@@ -304,18 +304,11 @@ impl Router {
             if let Some((seq_action, verb)) = matched {
                 if let Some(candidate) = self.layout_candidate(self.highlight) {
                     let word = candidate.text.clone();
+                    let was_grid = self.grid.is_some();
                     if self.engine.adjust_sequence(&candidate, seq_action) {
                         self.notice = Some(format!("「{word}」{verb}"));
-                        self.recompose();
-                        if let Some(crate::dispatch::composed::Composed::Candidates {
-                            layout, ..
-                        }) = self.composed.as_ref()
-                            && let Some(pos) = layout.local().iter().position(|it| it.text == word)
-                        {
-                            self.highlight = pos;
-                            self.navigated = true;
-                        }
-                        return Effect::Changed(None);
+                        self.recompose_locking(&word, was_grid);
+                        return Effect::Navigated;
                     }
                 }
                 return Effect::Navigated;
@@ -716,11 +709,7 @@ impl Router {
                     Effect::Navigated
                 } else if let Some(sentence) = self.sentence.take() {
                     Effect::Changed(Some(self.engine.accept_prediction(&sentence)))
-                } else if self.candidate_count() > 0
-                    && (self.grid_keys()
-                        || (self.config.layout == yiime_platform::LayoutMode::Vertical
-                            && self.config.vertical_grid))
-                {
+                } else if self.candidate_count() > 0 && self.config.tab_grid {
                     self.move_rows(0);
                     Effect::Navigated
                 } else {

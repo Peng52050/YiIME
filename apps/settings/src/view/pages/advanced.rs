@@ -13,7 +13,7 @@ use crate::message::{FieldId, Message};
 use crate::system::action::Action;
 use crate::view::Page;
 use crate::view::parts::actions::{actions, with_notice};
-use crate::view::parts::controls::{choice, dropdown, toggle_info};
+use crate::view::parts::controls::{choice, dropdown, switch, toggle_info};
 
 pub fn advanced(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderError> {
     let theme = &page.theme;
@@ -316,6 +316,16 @@ pub fn advanced(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Render
         ],
     )?);
 
+    let logs_on = !general.log_level.is_off();
+    let log_switch_row = SettingRow::new("生成日志文件（logs）")
+        .info("关闭后不创建 logs/ 目录、不写入任何运行日志（YiIMEServer / YiIMEConfig / yiime_tsf.dll 全部生效）；需要排查故障时再开启。")
+        .control(switch(page, logs_on).build(
+            ui,
+            theme,
+            "logs-enabled-switch",
+            Message::set("general", "log_level", if logs_on { "off" } else { "info" }),
+        )?)
+        .build(ui, theme)?;
     let log_level_control = choice(
         ui,
         page,
@@ -334,6 +344,7 @@ pub fn advanced(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Render
         ],
     )?;
     let rows = vec![
+        log_switch_row,
         SettingRow::new(tr("advanced.verbose_log"))
             .info(tr("advanced.verbose_log_info"))
             .control(log_level_control)

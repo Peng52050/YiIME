@@ -2,6 +2,43 @@
   "schema_version": 1,
   "releases": [
     {
+      "version": "1.2.0",
+      "channel": "stable",
+      "published_at": "2026-12-22T16:00:00Z",
+      "notes": [
+        "dict.yi 解耦为单字读音底座 dict-chars.yi + 按需 30 万词组包 base-phrases-v1.0.1.yiz",
+        "方案简码三档排序位置（置前/加权/默认）ShortcodePriority",
+        "YiIMEServer 深度资源与空闲唤醒优化（WSV.1–WSV.7）",
+        "同字长分桶重排、30 分钟 TTL 同串置顶与影子质量闸（WP.3/WP.4/WP.9）",
+        "词库/模型系统对齐、致谢折叠与零编译告警收口",
+        "Trellis 顶功演进与 plum-next 社区 Rime 方案一键拉取",
+        "mirror.rs 并发镜像嗅探 + ledger.rs SHA-256 事务台账 + 社区 Rime recipes",
+        "新增 sync-msime-dicts.yml 水杉合规词包同步"
+      ],
+      "assets": [
+        {
+          "platform": "windows",
+          "arch": "x86_64",
+          "variant": "portable-lite",
+          "tag": "v1.2.0",
+          "name": "YiIME-1.2.0-windows-x86_64-portable-lite.zip",
+          "note": "精简版：仅随包单字读音底座，不含离线语言模型与通用大词库，适合形码方案",
+          "bytes": 27829309,
+          "sha256": "d7b5fd7501eab2ca67d2d7a5bdf2d7d558e619f1b0f1cdaa5c7822bd81f309b0"
+        },
+        {
+          "platform": "windows",
+          "arch": "x86_64",
+          "variant": "portable",
+          "tag": "v1.2.0",
+          "name": "YiIME-1.2.0-windows-x86_64-portable.zip",
+          "note": "全量版：包含离线语言模型与大词库，适合拼音类方案",
+          "bytes": 111498463,
+          "sha256": "c59f12fc3fa7496db80a18bbad19ee26b9a21c57b42fa8684ada06f1ebf24de0"
+        }
+      ]
+    },
+    {
       "version": "1.1.1",
       "channel": "stable",
       "published_at": "2026-12-21T15:12:22Z",

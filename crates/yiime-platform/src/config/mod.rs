@@ -108,6 +108,78 @@ pub use transfer::{export_settings, import_settings};
 pub use update::{UpdateChannel, UpdateConfig};
 pub use webdav::{WEBDAV_PASSWORD_ENV, WebDavConfig, load_webdav_password, save_webdav_password};
 
+/// 方案简码排序位置配置值（兼容旧 `bool` 与新版 `"top"` / `"boost"` / `"normal"`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ShortcodePriorityMode {
+    /// 置前（缺省，兼容旧 `true`）。
+    #[default]
+    Top,
+    /// 加权（参与上下文与学习排序，不强压首位）。
+    Boost,
+    /// 默认（仅常规候选末尾追加，兼容旧 `false`）。
+    Normal,
+}
+
+impl ShortcodePriorityMode {
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Top => "top",
+            Self::Boost => "boost",
+            Self::Normal => "normal",
+        }
+    }
+
+    pub fn from_key(raw: &str) -> Self {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "boost" => Self::Boost,
+            "normal" => Self::Normal,
+            _ => Self::Top,
+        }
+    }
+
+    pub const fn to_core(self) -> yiime_core::ShortcodePriority {
+        match self {
+            Self::Top => yiime_core::ShortcodePriority::Top,
+            Self::Boost => yiime_core::ShortcodePriority::Boost,
+            Self::Normal => yiime_core::ShortcodePriority::Normal,
+        }
+    }
+}
+
+impl Serialize for ShortcodePriorityMode {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.key())
+    }
+}
+
+impl<'de> Deserialize<'de> for ShortcodePriorityMode {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Visitor;
+        impl serde::de::Visitor<'_> for Visitor {
+            type Value = ShortcodePriorityMode;
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("a boolean or one of \"top\", \"boost\", \"normal\"")
+            }
+            fn visit_bool<E: serde::de::Error>(self, v: bool) -> Result<Self::Value, E> {
+                Ok(if v {
+                    ShortcodePriorityMode::Top
+                } else {
+                    ShortcodePriorityMode::Normal
+                })
+            }
+            fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<Self::Value, E> {
+                match v.trim().to_ascii_lowercase().as_str() {
+                    "top" => Ok(ShortcodePriorityMode::Top),
+                    "boost" => Ok(ShortcodePriorityMode::Boost),
+                    "normal" => Ok(ShortcodePriorityMode::Normal),
+                    _ => Err(E::invalid_value(serde::de::Unexpected::Str(v), &self)),
+                }
+            }
+        }
+        deserializer.deserialize_any(Visitor)
+    }
+}
+
 /// 用户配置文件（TOML）。所有平台同一份格式，缺省值全部在各分节的 `Default` 里。
 ///
 /// 配置文件是唯一事实源：菜单、设置窗口、手改文件三个入口都只写这个文件，再由壳热加载。
@@ -177,8 +249,8 @@ pub struct Config {
     /// 万象风格候选来源标记与个人词优先排序（`[super_comment]`）。
     pub super_comment: SuperCommentConfig,
 
-    /// 各方案的简码置顶开关。老配置缺省开启。
-    pub shortcode_priority: BTreeMap<String, bool>,
+    /// 各方案的简码排序位置（兼容旧 `bool` 与新版 `"top"` / `"boost"` / `"normal"`）。
+    pub shortcode_priority: BTreeMap<String, ShortcodePriorityMode>,
 
     /// 超级 Tips 独立提示与快捷上屏（`[super_tips]`）。
     pub super_tips: SuperTipsConfig,
@@ -337,6 +409,10 @@ layout = "vertical"
 horizontal_grid = false
 # 竖排时光标在编码末尾按 → 直接展开多行网格（未展开时 ← 保留修改拼音光标）
 vertical_grid = true
+# 按 Tab 键展开多行网格（横排、竖排通用）；关闭后 Tab 恢复翻页
+tab_grid = true
+# 整句输入总控（音码与形码双栖）：开启时连续长串自动组句，关闭后仅匹配单个词组或形码即时顶功
+sentence_input = true
 # 横排时翻页键（主翻页键、额外翻页键、PageUp / PageDown、Tab）也像 ↓ 一样展开成矩阵并换行，展开后一次翻一屏。
 # 缺省 false：翻页键照旧整页翻。macOS 与 Windows 用
 grid_page_keys = false
@@ -840,18 +916,22 @@ impl Config {
             .unwrap_or_else(|| self.general.scheme().key().to_owned())
     }
 
-    pub fn shortcode_pinned(&self) -> bool {
+    pub fn shortcode_priority_mode(&self) -> ShortcodePriorityMode {
         self.shortcode_priority
             .get(&self.shortcode_scope())
             .copied()
-            .unwrap_or(true)
+            .unwrap_or_default()
+    }
+
+    pub fn shortcode_pinned(&self) -> bool {
+        self.shortcode_priority_mode() == ShortcodePriorityMode::Top
     }
 
     pub fn apply_shortcodes(&self, engine: &mut yiime_core::Engine, user_root: &Path) {
         let scope = self.shortcode_scope();
         let schemes = user_root.join("schemes");
         engine.set_scheme_scope(&scope);
-        engine.set_shortcode_priority(self.shortcode_pinned());
+        engine.set_shortcode_priority_mode(self.shortcode_priority_mode().to_core());
         let global =
             yiime_core::ShortcodeTable::read_scheme_only(&schemes, yiime_core::SYMBOLS_SHARED_DIR);
         let scoped = if scope.eq_ignore_ascii_case(yiime_core::SYMBOLS_SHARED_DIR) {

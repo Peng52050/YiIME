@@ -2,6 +2,7 @@
 //! 按 F11 进全屏不换前台窗口、没有事件可等，状态条显示期间每秒看一次。
 
 use core::cell::Cell;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::Graphics::Gdi::{
@@ -15,11 +16,23 @@ use windows::Win32::UI::WindowsAndMessaging::{
 /// 状态条窗口上的定时器编号。
 pub(super) const TIMER_ID: usize = 1;
 
-const INTERVAL_MS: u32 = 1000;
+const FALLBACK_INTERVAL_MS: u32 = 1000;
+const HOOK_BACKSTOP_INTERVAL_MS: u32 = 15_000;
 
-/// 显示状态条，前台正全屏就先收着；开始每秒检查。
+static EVENT_HOOK_ACTIVE: AtomicBool = AtomicBool::new(false);
+
+pub(super) fn set_event_hook_active(active: bool) {
+    EVENT_HOOK_ACTIVE.store(active, Ordering::Relaxed);
+}
+
+/// 显示状态条，前台正全屏就先收着；钩子就绪时改为 15 秒兜底，否则保持每秒检查。
 pub(super) fn show(hwnd: HWND, hidden: &Cell<bool>) {
-    unsafe { SetTimer(Some(hwnd), TIMER_ID, INTERVAL_MS, None) };
+    let interval = if EVENT_HOOK_ACTIVE.load(Ordering::Relaxed) {
+        HOOK_BACKSTOP_INTERVAL_MS
+    } else {
+        FALLBACK_INTERVAL_MS
+    };
+    unsafe { SetTimer(Some(hwnd), TIMER_ID, interval, None) };
     hidden.set(false);
     on_timer(hwnd, hidden, false);
     if !hidden.get() {

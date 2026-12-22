@@ -85,6 +85,10 @@ fn default_ollama_host() -> String {
 fn default_confidence_gate() -> GateThreshold {
     GateThreshold(3.5)
 }
+
+const fn default_idle_unload_minutes() -> u32 {
+    10
+}
 /// L1 静态语言模型置信度短路门控阈值（`0.0` 关闭；默认 `3.5`）。
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -182,6 +186,10 @@ pub struct LocalModelConfig {
     /// 本地 Ollama 服务地址（默认 `http://127.0.0.1:11434`）。
     #[serde(default = "default_ollama_host")]
     pub ollama_host: String,
+
+    /// 空闲多少分钟后自动休眠卸载本地神经模型以释放内存（`0` 表示常驻不卸载；默认 `10` 分钟，仅卸载 >15 MB 大模型）。
+    #[serde(default = "default_idle_unload_minutes")]
+    pub idle_unload_minutes: u32,
 }
 
 impl Default for LocalModelConfig {
@@ -208,6 +216,7 @@ impl Default for LocalModelConfig {
             ollama_dir: String::new(),
             ollama_model: default_ollama_model(),
             ollama_host: default_ollama_host(),
+            idle_unload_minutes: default_idle_unload_minutes(),
         }
     }
 }

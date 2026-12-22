@@ -414,6 +414,13 @@ fn layout_checks(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rende
             Message::set("general", "grid_page_keys", !general.grid_page_keys),
         )?;
         checks.push(paging);
+        let tab_grid = Checkbox::new(general.tab_grid, tr("appearance.tab_grid")).build(
+            ui,
+            theme,
+            "tab-grid",
+            Message::set("general", "tab_grid", !general.tab_grid),
+        )?;
+        checks.push(tab_grid);
     }
     Ok(checks)
 }

@@ -32,8 +32,9 @@ webpki-roots = { workspace = true, optional = true }
 zip = { version = "9.5", default-features = false, features = ["deflate-flate2"] }
 
 [features]
+# Windows 零 GCC 自包含 MinGW 构建默认走 native-tls + 系统代理（rustls 依赖 ring C 编译链，可供有 GCC/NDK 的 CI 与安卓构建启用）
 default = ["native-tls"]
 # 桌面：系统 TLS 与系统代理
 native-tls = ["reqwest/native-tls", "reqwest/system-proxy"]
-# 安卓没有可链的系统 TLS：ring 做加密、内置 Mozilla 根证书
-rustls = ["reqwest/rustls-no-provider", "dep:rustls", "dep:webpki-roots"]
+# 跨平台 rustls（ring 加密 + 内置 Mozilla 根证书 + 系统代理，规避 Windows Schannel 指纹 RST）
+rustls = ["reqwest/rustls-no-provider", "reqwest/system-proxy", "dep:rustls", "dep:webpki-roots"]

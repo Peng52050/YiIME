@@ -72,7 +72,7 @@ pub(crate) fn run_with(
     // 保留已校验的持久化分片与未完 `.part` 文件，支持断点续传（仅在安装成功后清理 work 目录）
     std::fs::create_dir_all(&work)
         .map_err(|error| DownloadError::CantCreateDir(error.to_string()))?;
-    let result = runtime.block_on(download(target, &work, shared, config, auth));
+    let result = runtime.block_on(download(target, downloads, &work, shared, config, auth));
     let result = result.and_then(|(archive, proof)| {
         if shared.cancelled() {
             return Err(DownloadError::Cancelled);
@@ -153,6 +153,7 @@ async fn signed_manifest(
 /// 下载全部分块拼成一个文件，携带已验证的 Release 证明。
 async fn download(
     target: &Target,
+    downloads_dir: &Path,
     work: &Path,
     shared: &Shared,
     config: &DownloadConfig,
@@ -171,33 +172,50 @@ async fn download(
         ..
     } = &target.install
     {
-        // 方案 B：仓库 `assets/dicts/` 与 `assets/glossaries/` 的 raw 直链优先于 Release 附件，失败自动回退。
-        let mut urls: Vec<String> = Vec::new();
+        // 方案 B：仓库 `assets/dicts/` 与 `assets/glossaries/` 的 raw 直链优先于 Release 附件，
+        // 叠加 `mirror.rs` 粘性镜像快路径与全镜像主包 SHA-256 强制校验。
+        let mut primary_urls: Vec<String> = Vec::new();
         for url in fallback_urls
             .iter()
             .map(|u| u.trim())
             .filter(|u| u.starts_with("https://raw.githubusercontent.com/Peng52050/YiIME/"))
         {
-            urls.push(url.to_owned());
+            primary_urls.push(url.to_owned());
         }
-        urls.extend(
+        primary_urls.extend(
             hosts
                 .iter()
                 .map(|host| format!("{host}/{}/{file}", target.tag)),
         );
-        urls.extend(
-            fallback_urls
-                .iter()
-                .map(|u| u.trim())
-                .filter(|u| {
-                    (u.starts_with("https://") || u.starts_with("http://"))
-                        && !u.starts_with("https://raw.githubusercontent.com/Peng52050/YiIME/")
-                })
-                .map(str::to_owned),
+        let external_urls: Vec<String> = fallback_urls
+            .iter()
+            .map(|u| u.trim())
+            .filter(|u| {
+                (u.starts_with("https://") || u.starts_with("http://"))
+                    && !u.starts_with("https://raw.githubusercontent.com/Peng52050/YiIME/")
+            })
+            .map(str::to_owned)
+            .collect();
+        let allow_mirrors = config.mirror == yiime_platform::DownloadMirror::Auto
+            && std::env::var_os("YIMA_DOWNLOAD_MIRROR").is_none_or(|v| v.is_empty());
+        let candidates = crate::mirror::expand_direct_candidates(
+            &primary_urls,
+            &external_urls,
+            Some(downloads_dir),
+            allow_mirrors,
         );
         let archive_path = cancellable(
             shared,
-            download_direct_file(&client, &urls, work, file, sha256.as_deref(), config, shared),
+            download_direct_file(
+                &client,
+                &candidates,
+                downloads_dir,
+                work,
+                file,
+                sha256.as_deref(),
+                config,
+                shared,
+            ),
         )
         .await?;
         return Ok((archive_path, None));
@@ -320,17 +338,20 @@ async fn download(
     Ok((archive_path, proof))
 }
 
-/// 单文件直下：按主源 + 备选 URL 顺序流式下载到 `work/<file>.part`，支持 Range 续传与可选 SHA-256 校验。
+/// 单文件直下：按主源（含镜像快路径）+ 异构备选 URL 顺序流式下载到 `work/<file>.part`，
+/// 支持 Range 续传；所有主制品镜像候选强制校验主包 SHA-256，成功后记录粘性镜像。
+#[allow(clippy::too_many_arguments)]
 async fn download_direct_file(
     client: &reqwest::Client,
-    urls: &[String],
+    candidates: &[crate::mirror::DirectCandidate],
+    downloads_dir: &Path,
     work: &Path,
     file_name: &str,
     expected_sha256: Option<&str>,
     config: &DownloadConfig,
     shared: &Shared,
 ) -> Result<PathBuf, DownloadError> {
-    if urls.is_empty() {
+    if candidates.is_empty() {
         return Err(DownloadError::Unreachable);
     }
     let expected = expected_sha256
@@ -350,12 +371,16 @@ async fn download_direct_file(
         return Ok(final_path);
     }
 
-    for (url_idx, url) in urls.iter().enumerate() {
-        // 切换至备选源（如知意 ZIP 源）时清理上一源的半截 .part 并豁免主源预编译文件哈希（由安装阶段校验或解压）
+    for (url_idx, candidate) in candidates.iter().enumerate() {
+        let url = candidate.url.as_str();
+        // 切换源时清理上一源的半截 .part；仅在非主制品（如知意 ZIP 备选源）豁免主源预编译文件哈希。
         if url_idx > 0 {
             let _ = std::fs::remove_file(&partial_path);
         }
-        let check_sha = (url_idx == 0).then_some(()).and(expected.as_deref());
+        let check_sha = candidate
+            .verify_primary_sha
+            .then_some(())
+            .and(expected.as_deref());
         for attempt in 0..max_attempts {
             if shared.cancelled() {
                 return Err(DownloadError::Cancelled);
@@ -484,7 +509,12 @@ async fn download_direct_file(
             }
             .await;
             match result {
-                Ok(path) => return Ok(path),
+                Ok(path) => {
+                    if let Some(mirror_id) = candidate.mirror_id.as_deref() {
+                        crate::mirror::remember_mirror(downloads_dir, mirror_id);
+                    }
+                    return Ok(path);
+                }
                 Err(DownloadError::Cancelled) => return Err(DownloadError::Cancelled),
                 Err(error) => {
                     last_error = error;

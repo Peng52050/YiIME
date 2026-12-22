@@ -76,6 +76,26 @@ impl Router {
         }
     }
 
+    /// 手动调频/置顶后重算候选并锁定目标词的新位置，防止跳回首选或意外收起多行网格。
+    pub(super) fn recompose_locking(&mut self, target_word: &str, preserve_grid: bool) {
+        self.recompose();
+        let Some(Composed::Candidates { layout, .. }) = self.composed.as_ref() else {
+            return;
+        };
+        let found = (0..layout.len()).find(|&idx| {
+            layout
+                .candidate(idx)
+                .is_some_and(|cand| cand.text == target_word)
+        });
+        if let Some(pos) = found {
+            self.highlight = pos;
+            self.navigated = true;
+            if preserve_grid {
+                self.grid = Some(yiime_core::Grid::at(layout, pos));
+            }
+        }
+    }
+
     pub(super) fn candidate_count(&self) -> usize {
         match &self.composed {
             Some(Composed::Candidates { layout, .. }) => layout.len(),

@@ -157,7 +157,9 @@ impl Router {
                 return;
             }
         }
-        self.recompose();
+        let target_word = candidate.text.clone();
+        let was_grid = self.grid.is_some();
+        self.recompose_locking(&target_word, was_grid);
         let shown = self.self_drawn_frame();
         self.reconcile_candidates(&shown);
     }

@@ -61,6 +61,9 @@ mod app {
     const ID_BTN_UNREGISTER: isize = 1004;
     const ID_CHK_AUTOSTART: isize = 1005;
     const ID_BTN_HOOK_MODE: isize = 1006;
+    const ID_CHK_STARTUP_DIR: isize = 1007;
+    const ID_BTN_OPEN_STARTUP: isize = 1008;
+    const ID_BTN_DEFENDER_EXCL: isize = 1009;
     const TIMER_REFRESH: usize = 1;
 
     struct UiHandles {
@@ -68,6 +71,7 @@ mod app {
         status_srv: isize,
         status_op: isize,
         chk_autostart: isize,
+        chk_startup_dir: isize,
     }
 
     static UI: OnceLock<UiHandles> = OnceLock::new();
@@ -322,10 +326,24 @@ mod app {
 
     fn autostart_matches(value: &str, expected: &Path) -> bool {
         let value = value.trim();
-        let path = value
-            .strip_prefix('"')
-            .and_then(|rest| rest.strip_suffix('"'))
-            .unwrap_or(value);
+        let path = if let Some(rest) = value.strip_prefix('"') {
+            let Some((exe, args)) = rest.split_once('"') else {
+                return false;
+            };
+            let args = args.trim();
+            if !args.is_empty() && args != "--serve-only" {
+                return false;
+            }
+            exe
+        } else {
+            let (exe, args) = value
+                .split_once("--serve-only")
+                .map_or((value, ""), |(e, a)| (e.trim(), a.trim()));
+            if !args.is_empty() {
+                return false;
+            }
+            exe
+        };
         if !Path::new(path).is_absolute() || path.contains('"') {
             return false;
         }
@@ -364,29 +382,162 @@ mod app {
             msg_err("无法访问当前用户的开机启动项。");
             return false;
         };
-        match key.get_string(RUN_VALUE) {
-            Ok(value) if !autostart_matches(&value, &expected) => {
-                msg_err("开机启动项属于另一份逸码，未修改。");
-                false
+        let cmd = format!("\"{}\" --serve-only", expected.display());
+        if enable {
+            key.set_string(RUN_VALUE, cmd).is_ok()
+        } else {
+            match key.get_string(RUN_VALUE) {
+                Ok(_) => key.remove_value(RUN_VALUE).is_ok(),
+                Err(error) if missing_registry_value(&error) => true,
+                Err(_) => false,
             }
-            Ok(_) if enable => true,
-            Ok(_) => key.remove_value(RUN_VALUE).is_ok(),
-            Err(error) if missing_registry_value(&error) => {
-                !enable
-                    || key
-                        .set_string(RUN_VALUE, format!("\"{}\"", expected.display()))
-                        .is_ok()
+        }
+    }
+
+    fn startup_dir() -> Option<PathBuf> {
+        let appdata = std::env::var_os("APPDATA")?;
+        Some(
+            PathBuf::from(appdata)
+                .join("Microsoft")
+                .join("Windows")
+                .join("Start Menu")
+                .join("Programs")
+                .join("Startup"),
+        )
+    }
+
+    fn startup_lnk_path() -> Option<PathBuf> {
+        Some(startup_dir()?.join("YiIME.lnk"))
+    }
+
+    fn is_startup_dir_enabled() -> bool {
+        startup_lnk_path().is_some_and(|p| p.is_file())
+    }
+
+    fn set_startup_dir(enable: bool) -> bool {
+        let Some(lnk) = startup_lnk_path() else {
+            msg_err("无法定位当前用户的 Windows 自启动目录（APPDATA 未设置）。");
+            return false;
+        };
+        if !enable {
+            if lnk.exists() {
+                return std::fs::remove_file(&lnk).is_ok();
             }
-            Err(_) => false,
+            return true;
+        }
+        let Some(exe) = server_exe() else {
+            msg_err("未找到 bin\\YiIMEServer.exe，无法创建自启动快捷方式。");
+            return false;
+        };
+        let Some(dir) = exe.parent() else {
+            return false;
+        };
+        if let Some(parent) = lnk.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let esc = |s: &str| s.replace('\'', "''");
+        let script = format!(
+            "$ws=New-Object -ComObject WScript.Shell; $s=$ws.CreateShortcut('{}'); $s.TargetPath='{}'; $s.Arguments='--serve-only'; $s.WorkingDirectory='{}'; $s.Description='YiIME Background Server'; $s.Save()",
+            esc(&lnk.to_string_lossy()),
+            esc(&exe.to_string_lossy()),
+            esc(&dir.to_string_lossy()),
+        );
+        Command::new("powershell.exe")
+            .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
+            .status()
+            .is_ok_and(|s| s.success() && lnk.is_file())
+    }
+
+    fn open_startup_dir() {
+        if let Some(dir) = startup_dir() {
+            let _ = std::fs::create_dir_all(&dir);
+            let file = HSTRING::from(dir.as_os_str());
+            unsafe {
+                let _ = ShellExecuteW(None, w!("open"), &file, PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL);
+            }
+        }
+    }
+
+    fn add_defender_exclusion() {
+        let Some(root) = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)) else {
+            return;
+        };
+        let esc = root.to_string_lossy().replace('\'', "''");
+        let args = format!(
+            "-NoProfile -WindowStyle Hidden -Command \"Add-MpPreference -ExclusionPath '{}'\"",
+            esc
+        );
+        let ok = if is_elevated() {
+            Command::new("powershell.exe")
+                .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &format!("Add-MpPreference -ExclusionPath '{esc}'")])
+                .status()
+                .is_ok_and(|s| s.success())
+        } else {
+            let params = HSTRING::from(args);
+            let mut info = SHELLEXECUTEINFOW {
+                cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
+                lpVerb: w!("runas"),
+                lpFile: w!("powershell.exe"),
+                lpParameters: PCWSTR(params.as_ptr()),
+                nShow: SW_SHOWNORMAL.0,
+                ..Default::default()
+            };
+            unsafe { ShellExecuteExW(&mut info).is_ok() }
+        };
+        if ok {
+            set_op_status("操作状态：已请求将便携版目录加入 Windows Defender 排除项");
+            msg_info(&format!("已将目录加入 Windows Defender 排除项（防误删 yiime_tsf.dll）：\n{}", root.display()));
+        } else {
+            msg_err("添加排除项失败或已取消管理员授权。");
+        }
+    }
+
+    fn ensure_tsf_dll_backup_or_restore() {
+        let Some(bin) = bin_dir() else { return };
+        let dll = bin.join("yiime_tsf.dll");
+        let root = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf));
+        let Some(root) = root else { return };
+        let bak_dir = root.join("data").join("backup");
+        let bak = bak_dir.join("yiime_tsf.dll.bak");
+        if dll.is_file() {
+            let _ = crate::rm_locks::clear_pending_delete_on_reboot(&dll);
+            if !bak.is_file() {
+                let _ = std::fs::create_dir_all(&bak_dir);
+                let _ = std::fs::copy(&dll, &bak);
+            }
+        } else if bak.is_file() {
+            if std::fs::copy(&bak, &dll).is_ok() {
+                set_op_status("操作状态：检测到 yiime_tsf.dll 缺失，已从本地备份自动恢复");
+            }
+        } else {
+            set_op_status("操作状态：警告——bin\\yiime_tsf.dll 缺失，可能被杀软隔离！");
+        }
+        // 检查 OneDrive 目录提醒（仅在 DLL 带有脱机/按需下载云占位属性时提示）
+        let root_str = root.to_string_lossy().to_ascii_lowercase();
+        if root_str.contains("onedrive") {
+            use std::os::windows::fs::MetadataExt;
+            const FILE_ATTRIBUTE_OFFLINE: u32 = 0x0000_1000;
+            const FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS: u32 = 0x0040_0000;
+            let dll_offline = std::fs::metadata(&dll).is_ok_and(|meta| {
+                let attrs = meta.file_attributes();
+                attrs & (FILE_ATTRIBUTE_OFFLINE | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS) != 0
+            });
+            if dll_offline {
+                set_op_status("操作状态：OneDrive 路径建议设为「始终保留在此设备上」");
+            }
         }
     }
 
     #[cfg(test)]
     #[test]
-    fn autostart_only_matches_the_exact_installation_without_arguments() {
+    fn autostart_matches_serve_only_and_rejects_other_arguments() {
         let expected = Path::new(r"C:\Apps\Yima\bin\YiIMEServer.exe");
         assert!(autostart_matches(
             r#""c:\apps\yima\bin\yiimeserver.exe""#,
+            expected
+        ));
+        assert!(autostart_matches(
+            r#""C:\Apps\Yima\bin\YiIMEServer.exe" --serve-only"#,
             expected
         ));
         assert!(!autostart_matches(
@@ -575,14 +726,10 @@ mod app {
             if !locks.is_empty() {
                 if show_dialog {
                     let list = crate::rm_locks::format_locks(&locks);
-                    let ask = HSTRING::from(format!(
-                        "以下程序仍在占用 yiime_tsf.dll：\n\n{list}\n\n请关闭上述程序或注销重启即可彻底释放；如果您正在卸载清理并需要系统在下次重启后删除该被占用 DLL，请选择「是」（仅保留目录以备日后重新启用请选择「否」）。"
-                    ));
-                    if unsafe { MessageBoxW(None, &ask, w!("yima"), MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) }
-                        == IDYES
-                    {
-                        let _ = crate::rm_locks::schedule_delete_on_reboot(&dll);
-                    }
+                    let info = format!(
+                        "已注销当前目录的逸输入法。\n\n以下程序仍在占用 yiime_tsf.dll：\n\n{list}\n\n请关闭上述程序或注销重启即可释放；便携版已禁止在重启时自动删除自身 DLL，以防下次开机后任务栏「中」消失。"
+                    );
+                    msg_info(&info);
                 }
                 return true;
             }
@@ -675,6 +822,17 @@ mod app {
                 Some(WPARAM(checked)),
                 Some(LPARAM(0)),
             );
+            let s_checked = if is_startup_dir_enabled() {
+                BST_CHECKED
+            } else {
+                0
+            };
+            SendMessageW(
+                HWND(ui.chk_startup_dir as *mut _),
+                BM_SETCHECK,
+                Some(WPARAM(s_checked)),
+                Some(LPARAM(0)),
+            );
         }
     }
 
@@ -737,7 +895,7 @@ mod app {
         unsafe { RegisterClassW(&wc) };
 
         let width = 410;
-        let height = 386;
+        let height = 456;
         let x = (unsafe { GetSystemMetrics(SM_CXSCREEN) } - width) / 2;
         let y = (unsafe { GetSystemMetrics(SM_CYSCREEN) } - height) / 2;
 
@@ -852,14 +1010,14 @@ mod app {
             let chk_autostart = CreateWindowExW(
                 WINDOW_EX_STYLE(0),
                 w!("BUTTON"),
-                w!("系统启动时自动加载后台服务 (开机自启)"),
+                w!("系统启动时自动加载（注册表 Run，--serve-only）"),
                 WS_CHILD
                     | WS_VISIBLE
                     | WS_TABSTOP
                     | windows::Win32::UI::WindowsAndMessaging::WINDOW_STYLE(BS_AUTOCHECKBOX as u32),
                 24,
-                302,
-                350,
+                300,
+                356,
                 24,
                 Some(hwnd),
                 Some(HMENU(ID_CHK_AUTOSTART as *mut _)),
@@ -869,11 +1027,71 @@ mod app {
             .unwrap_or_default();
             set_font(chk_autostart, body_font);
 
+            let chk_startup_dir = CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                w!("BUTTON"),
+                w!("加入系统自启动目录（Startup 快捷方式，推荐）"),
+                WS_CHILD
+                    | WS_VISIBLE
+                    | WS_TABSTOP
+                    | windows::Win32::UI::WindowsAndMessaging::WINDOW_STYLE(BS_AUTOCHECKBOX as u32),
+                24,
+                328,
+                356,
+                24,
+                Some(hwnd),
+                Some(HMENU(ID_CHK_STARTUP_DIR as *mut _)),
+                Some(instance.into()),
+                None,
+            )
+            .unwrap_or_default();
+            set_font(chk_startup_dir, body_font);
+
+            if let Ok(btn_open) = CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                w!("BUTTON"),
+                w!("打开自启动目录"),
+                WS_CHILD
+                    | WS_VISIBLE
+                    | WS_TABSTOP
+                    | windows::Win32::UI::WindowsAndMessaging::WINDOW_STYLE(BS_PUSHBUTTON as u32),
+                24,
+                362,
+                168,
+                32,
+                Some(hwnd),
+                Some(HMENU(ID_BTN_OPEN_STARTUP as *mut _)),
+                Some(instance.into()),
+                None,
+            ) {
+                set_font(btn_open, body_font);
+            }
+            if let Ok(btn_def) = CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                w!("BUTTON"),
+                w!("Defender 白名单"),
+                WS_CHILD
+                    | WS_VISIBLE
+                    | WS_TABSTOP
+                    | windows::Win32::UI::WindowsAndMessaging::WINDOW_STYLE(BS_PUSHBUTTON as u32),
+                206,
+                362,
+                168,
+                32,
+                Some(hwnd),
+                Some(HMENU(ID_BTN_DEFENDER_EXCL as *mut _)),
+                Some(instance.into()),
+                None,
+            ) {
+                set_font(btn_def, body_font);
+            }
+
             let _ = UI.set(UiHandles {
                 status_tsf: status_tsf.0 as isize,
                 status_srv: status_srv.0 as isize,
                 status_op: status_op.0 as isize,
                 chk_autostart: chk_autostart.0 as isize,
+                chk_startup_dir: chk_startup_dir.0 as isize,
             });
 
             let buttons = [
@@ -938,6 +1156,7 @@ mod app {
             let _ = SetTimer(Some(hwnd), TIMER_REFRESH, 1500, None);
         }
 
+        ensure_tsf_dll_backup_or_restore();
         refresh_status();
 
         if auto_reinstall {
@@ -1039,6 +1258,36 @@ mod app {
                                 let _ = set_autostart(state.0 as usize == BST_CHECKED);
                             });
                         }
+                    }
+                    ID_CHK_STARTUP_DIR => {
+                        if let Some(ui) = UI.get() {
+                            let state = unsafe {
+                                SendMessageW(
+                                    HWND(ui.chk_startup_dir as *mut _),
+                                    BM_GETCHECK,
+                                    Some(WPARAM(0)),
+                                    Some(LPARAM(0)),
+                                )
+                            };
+                            panel_operation(move || {
+                                let enable = state.0 as usize == BST_CHECKED;
+                                if set_startup_dir(enable) {
+                                    set_op_status(if enable {
+                                        "操作状态：已写入 Windows 自启动目录（YiIME.lnk）"
+                                    } else {
+                                        "操作状态：已从 Windows 自启动目录清除"
+                                    });
+                                }
+                            });
+                        }
+                    }
+                    ID_BTN_OPEN_STARTUP => {
+                        open_startup_dir();
+                    }
+                    ID_BTN_DEFENDER_EXCL => {
+                        panel_operation(|| {
+                            add_defender_exclusion();
+                        });
                     }
                     _ => {}
                 }

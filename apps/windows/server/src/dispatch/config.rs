@@ -37,6 +37,12 @@ pub struct RouterConfig {
     /// 竖排时光标在编码末尾按 `→` 展开多行矩阵（`[general] vertical_grid`）。
     pub vertical_grid: bool,
 
+    /// 按 `Tab` 键直接展开多行网格（横排、竖排通用，`[general] tab_grid`）。
+    pub tab_grid: bool,
+
+    /// 整句输入双栖总控（`[general] sentence_input`）。
+    pub sentence_input: bool,
+
     /// 横竖排时翻页键也把单行/竖排展开成矩阵（`[general] grid_page_keys`）。
     pub grid_page_keys: bool,
 
@@ -350,6 +356,8 @@ impl From<&Config> for RouterConfig {
             layout: config.general.layout,
             horizontal_grid: config.general.horizontal_grid,
             vertical_grid: config.general.vertical_grid,
+            tab_grid: config.general.tab_grid,
+            sentence_input: config.general.sentence_input,
             grid_page_keys: config.general.grid_page_keys,
             appearance: config.general.appearance(),
             renderer: config.general.renderer,

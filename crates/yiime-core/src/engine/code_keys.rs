@@ -428,7 +428,19 @@ impl Engine {
         }
         self.code_input()?;
         let hits = self.code_hits(scope, 2);
-        if !matches!(hits.as_slice(), [only] if only.exact) {
+        let exact_unique = matches!(hits.as_slice(), [only] if only.exact);
+        let decision = crate::resolve_commitment(crate::CommitmentInput {
+            scope_len: scope.len(),
+            target_len: if standard { scope.len() } else { target_len },
+            hit_count: hits.len(),
+            exact_unique,
+            has_higher_priority_override: self.has_custom_phrase_code(scope)
+                || self.has_shortcode(scope),
+            next_has_hits: true,
+            auto_commit: enabled,
+            empty_action: scheme.empty_action,
+        });
+        if decision != crate::CommitmentDecision::CommitUnique {
             return None;
         }
         // 走一遍完整查询：上屏要的是出 Core 的那份候选（繁体输出开着时是繁体）

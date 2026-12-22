@@ -7,7 +7,7 @@ mod section_entry;
 mod topn;
 
 pub use header::{
-    FLAG_KEYS_CANONICAL, FLAG_UTF8_VALIDATED, FORMAT_VERSION, Header, MAGIC, MAGIC_LEGACY,
+    FLAG_BOUNDS_VALIDATED, FLAG_KEYS_CANONICAL, FLAG_UTF8_VALIDATED, FORMAT_VERSION, Header, MAGIC, MAGIC_LEGACY,
     MAGIC_YIM, is_valid_magic,
 };
 pub use kind::Kind;

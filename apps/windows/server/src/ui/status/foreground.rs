@@ -14,8 +14,8 @@ use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EVENT_SYSTEM_FOREGROUND, GetForegroundWindow, GetWindowThreadProcessId, KillTimer, SetTimer,
-    WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS,
+    EVENT_OBJECT_LOCATIONCHANGE, EVENT_SYSTEM_FOREGROUND, GetForegroundWindow,
+    GetWindowThreadProcessId, KillTimer, SetTimer, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS,
 };
 
 use crate::dispatch::StatusEvent;
@@ -42,14 +42,15 @@ enum GracePhase {
     Verifying(u64),
 }
 
-/// UI 线程上的 `EVENT_SYSTEM_FOREGROUND` 钩子句柄，析构时自动摘除。
+/// UI 线程上的前台与窗口几何钩子句柄，析构时自动摘除。
 pub(super) struct ForegroundHook {
-    hook: HWINEVENTHOOK,
+    fg_hook: HWINEVENTHOOK,
+    loc_hook: HWINEVENTHOOK,
 }
 
 impl ForegroundHook {
     pub(super) fn install() -> Self {
-        let hook = unsafe {
+        let fg_hook = unsafe {
             SetWinEventHook(
                 EVENT_SYSTEM_FOREGROUND,
                 EVENT_SYSTEM_FOREGROUND,
@@ -60,19 +61,35 @@ impl ForegroundHook {
                 WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
             )
         };
-        if hook.is_invalid() {
+        let loc_hook = unsafe {
+            SetWinEventHook(
+                EVENT_OBJECT_LOCATIONCHANGE,
+                EVENT_OBJECT_LOCATIONCHANGE,
+                None,
+                Some(win_event_proc),
+                0,
+                0,
+                WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
+            )
+        };
+        let both_ok = !fg_hook.is_invalid() && !loc_hook.is_invalid();
+        super::fullscreen::set_event_hook_active(both_ok);
+        if fg_hook.is_invalid() {
             tracing::warn!(
                 "EVENT_SYSTEM_FOREGROUND hook failed, falling back to the 1 s fullscreen timer check"
             );
         }
-        Self { hook }
+        Self { fg_hook, loc_hook }
     }
 }
 
 impl Drop for ForegroundHook {
     fn drop(&mut self) {
-        if !self.hook.is_invalid() {
-            let _ = unsafe { UnhookWinEvent(self.hook) };
+        if !self.fg_hook.is_invalid() {
+            let _ = unsafe { UnhookWinEvent(self.fg_hook) };
+        }
+        if !self.loc_hook.is_invalid() {
+            let _ = unsafe { UnhookWinEvent(self.loc_hook) };
         }
     }
 }
@@ -198,15 +215,22 @@ unsafe extern "system" fn win_event_proc(
     _hook: HWINEVENTHOOK,
     event: u32,
     hwnd: HWND,
-    _id_object: i32,
+    id_object: i32,
     _id_child: i32,
     _event_thread: u32,
     _event_time: u32,
 ) {
-    if event != EVENT_SYSTEM_FOREGROUND {
-        return;
+    if event == EVENT_SYSTEM_FOREGROUND {
+        let _ = catch_unwind(AssertUnwindSafe(|| {
+            super::notify_foreground_changed(hwnd);
+        }));
+    } else if event == EVENT_OBJECT_LOCATIONCHANGE
+        && id_object == 0
+        && !hwnd.is_invalid()
+        && hwnd == unsafe { GetForegroundWindow() }
+    {
+        let _ = catch_unwind(AssertUnwindSafe(|| {
+            super::notify_foreground_location_changed();
+        }));
     }
-    let _ = catch_unwind(AssertUnwindSafe(|| {
-        super::notify_foreground_changed(hwnd);
-    }));
 }

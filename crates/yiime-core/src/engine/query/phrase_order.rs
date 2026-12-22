@@ -110,8 +110,13 @@ impl Engine {
             .into_iter()
             .map(|candidate| {
                 let key = match candidate.kind {
-                    // 第 3 级：自定义短语（含未启用置顶时落入 Custom(0) 的简码，不跌入系统词库）
+                    // 第 3 级：自定义短语（置前/加权档下未置顶简码落入 Custom(0) 排第 2 档；默认档下与系统词库同级并在末尾）
                     CandidateKind::Custom(n) if n > 0 => (0u8, n as u32),
+                    CandidateKind::Custom(_)
+                        if self.shortcode_priority == crate::ShortcodePriority::Normal =>
+                    {
+                        (5u8, 0u32)
+                    }
                     CandidateKind::Custom(_) => (1u8, 0u32),
                     // 第 4 级：自定义方案词库（有词频时严格按方案词频降序）
                     // 若存在同编码 GB2312 单字与方案词组同台竞争，保持单字不因方案词组降权被压在后面
@@ -189,6 +194,36 @@ mod tests {
         engine.set_shortcode_priority(false);
         let query = engine.query().unwrap();
         assert_eq!(query.candidates.items[0].text, "自定义");
+
+        // 三档校验：置前(Top) > 自定义，加权(Boost) 在个人词置前时排在自定义之后且高于普通词，默认(Normal) 仅末尾兜底
+        engine.set_user_word_priority_top(true);
+        engine.set_shortcode_priority_mode(crate::ShortcodePriority::Boost);
+        let boost_items: Vec<_> = engine
+            .query()
+            .unwrap()
+            .candidates
+            .items
+            .into_iter()
+            .map(|c| c.text)
+            .collect();
+        let pos_custom = boost_items.iter().position(|t| t == "自定义").unwrap();
+        let pos_short = boost_items.iter().position(|t| t == "简码").unwrap();
+        let pos_scheme = boost_items.iter().position(|t| t == "方案").unwrap();
+        assert!(pos_custom < pos_short && pos_short < pos_scheme, "{boost_items:?}");
+
+        engine.set_shortcode_priority_mode(crate::ShortcodePriority::Normal);
+        let normal_items: Vec<_> = engine
+            .query()
+            .unwrap()
+            .candidates
+            .items
+            .into_iter()
+            .map(|c| c.text)
+            .collect();
+        let pos_short_n = normal_items.iter().position(|t| t == "简码").unwrap();
+        let pos_base_n = normal_items.iter().position(|t| t == "基础").unwrap();
+        assert!(pos_short_n > pos_base_n, "{normal_items:?}");
+        engine.set_user_word_priority_top(false);
         engine.replace_base_extra_dictionaries(Vec::new());
         assert!(
             engine

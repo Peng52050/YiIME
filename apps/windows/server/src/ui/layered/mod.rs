@@ -34,8 +34,16 @@ thread_local! {
     static PRESENT_CANVAS: RefCell<Option<Canvas>> = const { RefCell::new(None) };
 }
 
-/// 只在窗口已经隐藏后回收大缓冲，避免宽窗口逐帧重建 DIB。
-/// 三个分层窗口共用这张 DIB，但已贴到窗口上的位图由系统保存，回收不改动窗口内容。
+/// 只在窗口已经隐藏后回收全部闲置缓冲（含普通热缓冲），空闲 120s 后零常驻 DIB 堆内存。
+pub(super) fn release_idle_canvas() {
+    PRESENT_CANVAS.with(|slot| {
+        let mut guard = slot.borrow_mut();
+        *guard = None;
+    });
+}
+
+/// 兼容旧调用点：仅回收超过 2 MiB 的大缓冲。
+#[allow(dead_code)]
 pub(super) fn release_large_canvas() {
     PRESENT_CANVAS.with(|slot| {
         let mut guard = slot.borrow_mut();

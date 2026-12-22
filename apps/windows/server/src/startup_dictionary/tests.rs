@@ -85,6 +85,27 @@ fn valid_new_dictionary_wins_when_both_exist() {
 }
 
 #[test]
+fn downloaded_base_dictionary_mounts_when_bundled_is_absent() {
+    let f = Fixture::new();
+    let downloaded = f.fixture("base.yi", "downloaded base");
+    let sample = f.fixture("sample.tsv", "sample");
+    let mut attempts = Vec::new();
+    let res = super::load_with_fallback(
+        &f.0.join("empty-bundled"),
+        None,
+        Some(downloaded.clone()),
+        sample,
+        |path, require_binary| {
+            attempts.push((path.to_owned(), require_binary));
+            Ok::<_, &'static str>(fs::read_to_string(path).unwrap())
+        },
+        |_, _| false,
+    );
+    assert_eq!(res, Ok(("downloaded base".into(), downloaded.clone())));
+    assert_eq!(attempts, [(downloaded, true)]);
+}
+
+#[test]
 fn valid_old_dictionary_starts_without_a_new_file() {
     let f = Fixture::new();
     let old = f.fixture("dict.qj", "old words");

@@ -467,6 +467,18 @@ pub(super) fn notify_foreground_changed(new_fg: HWND) {
     }
 }
 
+pub(super) fn notify_foreground_location_changed() {
+    let entries: Vec<(HWND, Rc<Placement>)> = PLACEMENTS
+        .with(|map| map.borrow().iter().map(|(&k, v)| (HWND(k as *mut _), v.clone())).collect());
+    for (hwnd, placement) in entries {
+        fullscreen::on_timer(
+            hwnd,
+            &placement.fullscreen_hidden,
+            placement.foreground.awaiting_confirm(),
+        );
+    }
+}
+
 /// 按下：拖动交给系统移动循环，没拖就是点击；点击不激活；拖动结束报位置。
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     match msg {

@@ -199,7 +199,11 @@ impl Engine {
         // 用户在这串键下手动降权的候选也不参与重排，避免选词模型把刚降权的词又拉回首位。
         let corrected = self.corrected_alternates.borrow();
         for (index, candidate) in items.iter().enumerate().take(self.choice_tier.window()) {
+            // WAN.1（源自 librime-next/rescore_filter）：保护个人高频已学词（累计权重 >= 3）不被通用神经模型压回首选之后。
+            let learned_strong =
+                !english && self.learner.weight(&candidate.text) >= 3 && candidate.kind != CandidateKind::Sentence;
             if corrected.contains(&candidate.text)
+                || learned_strong
                 || self.learner.demotion(scope, &candidate.text) > 0
                 || self.recent_picks.count(&keys, &candidate.text) != 0
                 || self.contains_shortcode(scope, &candidate.text)
@@ -311,9 +315,26 @@ impl Engine {
             })
             .collect();
         let total = |s: &ChoiceScore| s.model + s.language_model + s.prior;
-        let mut best = (0..scores.len())
-            .max_by(|&a, &b| total(&scores[a]).total_cmp(&total(&scores[b])))
-            .unwrap_or(0);
+        // WP.3（WAN.1 同字长分桶）：首选为整句或多字词时，仅允许同字长候选参与首位重排，
+        // 避免神经模型把单字/短词顶到整句或长词之前。
+        let top_chars = items[whole[0].0].text.chars().count();
+        let top_bucket_guarded =
+            items[whole[0].0].kind == CandidateKind::Sentence || top_chars >= 2;
+        let same_len_candidates: Vec<usize> = if top_bucket_guarded {
+            (0..scores.len())
+                .filter(|&k| items[whole[k].0].text.chars().count() == top_chars)
+                .collect()
+        } else {
+            (0..scores.len()).collect()
+        };
+        let mut best = if same_len_candidates.len() >= 2 {
+            same_len_candidates
+                .into_iter()
+                .max_by(|&a, &b| total(&scores[a]).total_cmp(&total(&scores[b])))
+                .unwrap_or(0)
+        } else {
+            0
+        };
         let mut model_promoted = best != 0;
         if let Some(chosen) = self.chosen_long_word(items, &whole, &keys, best) {
             best = chosen;

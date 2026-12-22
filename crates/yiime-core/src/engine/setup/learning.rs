@@ -30,6 +30,20 @@ impl Engine {
         }
     }
 
+    /// 整句输入双栖总控（`[general] sentence_input`）：
+    /// 开启时音码与形码均可走整句切分；关闭时音码退化为单段词组查词，形码保持即时顶功/定长流。
+    pub fn set_sentence_input(&mut self, enabled: bool) {
+        if self.sentence_input != enabled {
+            self.sentence_input = enabled;
+            self.forget_span_cache();
+            self.cancel_rescoring();
+        }
+    }
+
+    pub fn sentence_input(&self) -> bool {
+        self.sentence_input
+    }
+
     /// 五笔连续上屏组词；不改变拼音学习规则、已有词与词频学习。
     pub fn set_auto_phrase(&mut self, enabled: bool, max_chars: usize) {
         let max_chars = max_chars.clamp(2, 10);

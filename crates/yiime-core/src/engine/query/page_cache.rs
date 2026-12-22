@@ -7,6 +7,9 @@ use std::collections::VecDeque;
 /// 缓存槽位上限（与架构设计 64 槽一致）。
 pub const PAGE_CACHE_SLOTS: usize = 64;
 
+/// 4844aaf D：缓存容器字节上限（默认 4 MiB），避免长句快照堆占用失控。
+pub const PAGE_CACHE_MAX_BYTES: usize = 4 * 1024 * 1024;
+
 /// 缓存键：输入作用域 + 复合版本指纹。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PageCacheKey {
@@ -17,17 +20,23 @@ pub struct PageCacheKey {
 /// 缓存条目（带泛型以便同时服务候选页与完整查询快照）。
 #[derive(Debug, Clone)]
 pub struct VersionedPageCache<T> {
-    slots: VecDeque<(PageCacheKey, T)>,
+    slots: VecDeque<(PageCacheKey, T, usize)>,
+    used_bytes: usize,
+    max_bytes: usize,
     hits: u64,
     misses: u64,
+    evictions: u64,
 }
 
 impl<T> Default for VersionedPageCache<T> {
     fn default() -> Self {
         Self {
             slots: VecDeque::with_capacity(PAGE_CACHE_SLOTS),
+            used_bytes: 0,
+            max_bytes: PAGE_CACHE_MAX_BYTES,
             hits: 0,
             misses: 0,
+            evictions: 0,
         }
     }
 }
@@ -35,7 +44,7 @@ impl<T> Default for VersionedPageCache<T> {
 impl<T: Clone> VersionedPageCache<T> {
     /// 查询缓存；命中时移到队尾（简易 LRU）。
     pub fn get(&mut self, key: &PageCacheKey) -> Option<T> {
-        if let Some(pos) = self.slots.iter().position(|(k, _)| k == key) {
+        if let Some(pos) = self.slots.iter().position(|(k, _, _)| k == key) {
             let entry = self.slots.remove(pos)?;
             let value = entry.1.clone();
             self.slots.push_back(entry);
@@ -48,15 +57,34 @@ impl<T: Clone> VersionedPageCache<T> {
 
     /// 写入缓存；`truncated` 为真（超时/预算截断）时直接拒绝入缓存。
     pub fn insert(&mut self, key: PageCacheKey, value: T, truncated: bool) -> bool {
-        if truncated || key.scope.is_empty() {
+        self.insert_budgeted(key, value, 0, truncated)
+    }
+
+    /// 带估算字节数的写入：单项超过 `max_bytes` 直接跳过缓存；超槽数或超字节预算按 LRU 淘汰。
+    pub fn insert_budgeted(
+        &mut self,
+        key: PageCacheKey,
+        value: T,
+        bytes: usize,
+        truncated: bool,
+    ) -> bool {
+        if truncated || key.scope.is_empty() || bytes > self.max_bytes {
             return false;
         }
-        if let Some(pos) = self.slots.iter().position(|(k, _)| k == &key) {
-            self.slots.remove(pos);
+        if let Some(pos) = self.slots.iter().position(|(k, _, _)| k == &key)
+            && let Some(old) = self.slots.remove(pos)
+        {
+            self.used_bytes = self.used_bytes.saturating_sub(old.2);
         }
-        self.slots.push_back((key, value));
-        while self.slots.len() > PAGE_CACHE_SLOTS {
-            self.slots.pop_front();
+        self.used_bytes = self.used_bytes.saturating_add(bytes);
+        self.slots.push_back((key, value, bytes));
+        while self.slots.len() > PAGE_CACHE_SLOTS || self.used_bytes > self.max_bytes {
+            if let Some(evicted) = self.slots.pop_front() {
+                self.used_bytes = self.used_bytes.saturating_sub(evicted.2);
+                self.evictions = self.evictions.saturating_add(1);
+            } else {
+                break;
+            }
         }
         true
     }
@@ -64,6 +92,15 @@ impl<T: Clone> VersionedPageCache<T> {
     /// 清空全部缓存（切换方案或全量重载时调用）。
     pub fn clear(&mut self) {
         self.slots.clear();
+        self.used_bytes = 0;
+    }
+
+    pub fn used_bytes(&self) -> usize {
+        self.used_bytes
+    }
+
+    pub fn evictions(&self) -> u64 {
+        self.evictions
     }
 
     pub fn len(&self) -> usize {
@@ -114,6 +151,21 @@ mod tests {
         assert_eq!(cache.get(&k1), Some(vec!["你好"]));
         assert_eq!(cache.get(&k1_v2), None);
         assert_eq!(cache.stats(), (1, 1));
+
+        // 4844aaf D：字节预算淘汰与超大单项拒入缓存
+        let mut budgeted: VersionedPageCache<Vec<&'static str>> = VersionedPageCache {
+            max_bytes: 100,
+            ..Default::default()
+        };
+        assert!(!budgeted.insert_budgeted(k1.clone(), vec!["超大"], 101, false));
+        assert!(budgeted.is_empty());
+        assert!(budgeted.insert_budgeted(k1.clone(), vec!["一"], 60, false));
+        assert!(budgeted.insert_budgeted(k1_v2.clone(), vec!["二"], 60, false));
+        assert_eq!(budgeted.len(), 1);
+        assert_eq!(budgeted.used_bytes(), 60);
+        assert_eq!(budgeted.evictions(), 1);
+        assert_eq!(budgeted.get(&k1), None);
+        assert_eq!(budgeted.get(&k1_v2), Some(vec!["二"]));
 
         for i in 0..(PAGE_CACHE_SLOTS + 4) {
             cache.insert(

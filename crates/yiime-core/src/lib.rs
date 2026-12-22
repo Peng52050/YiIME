@@ -50,8 +50,8 @@ pub use candidate::{
     differs_from_lead, learning_languages,
 };
 pub use code_scheme::{
-    BUILTIN_DING_PRESETS, CodeInputMode, CodeScheme, DingCategory, DingPreset, DingRule,
-    EmptyCodeAction,
+    BUILTIN_DING_PRESETS, CodeInputMode, CodeScheme, CommitmentDecision, CommitmentInput,
+    DingCategory, DingPreset, DingRule, EmptyCodeAction, GrammarSpec, resolve_commitment,
 };
 pub use composition::Composition;
 pub use contacts::{Contact, ContactBook};
@@ -77,7 +77,7 @@ pub use engine::{
     RESCORE_CONTEXT_CHARS, RawPreedit, ReverseCategory, ReverseSettings, ReverseTable,
     SYMBOLS_BIN_FILE, SEMICOLON_PHRASE_FILE, SYMBOLS_SHARED_DIR, SemicolonSplitPreview,
     SemicolonStatus, SequenceAction, SharedPunctuationWatcher,
-    SharedSymbolRecompiler, ShortcodeColumns, ShortcodeStamp, ShortcodeTable,
+    SharedSymbolRecompiler, ShortcodeColumns, ShortcodePriority, ShortcodeStamp, ShortcodeTable,
     ShortcodeUndoGeneration, SurroundingText, SymbolFileIssue, SymbolFileIssueKind,
     SymbolFileSnapshot, SymbolGuideStatus, TIPS_BIN_FILE, Timings, TipsTable, Translator,
     QueryBudget, QueryTrace, TopKCollector, TraceMode, TracePolicy, mix64, should_sample,

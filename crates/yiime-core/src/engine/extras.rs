@@ -12,7 +12,15 @@ use yiime_dictionary::WordList;
 
 impl Engine {
     pub fn set_shortcode_priority(&mut self, top: bool) {
-        self.shortcode_priority = top;
+        self.set_shortcode_priority_mode(if top {
+            super::ShortcodePriority::Top
+        } else {
+            super::ShortcodePriority::Normal
+        });
+    }
+
+    pub fn set_shortcode_priority_mode(&mut self, mode: super::ShortcodePriority) {
+        self.shortcode_priority = mode;
         self.invalidate_choice_snapshot();
     }
 
@@ -70,20 +78,51 @@ impl Engine {
             translation: None,
             aux_code: None,
         };
-        if !self.shortcode_priority {
-            let mut appended = Vec::new();
-            let mut seen_texts = std::collections::HashSet::new();
-            for word in global_hits.iter().chain(scheme_hits.iter()) {
-                if !seen_texts.insert(word.as_str()) || is_blocked(word) {
-                    continue;
+        match self.shortcode_priority {
+            super::ShortcodePriority::Normal => {
+                let mut appended = Vec::new();
+                let mut seen_texts = std::collections::HashSet::new();
+                for word in global_hits.iter().chain(scheme_hits.iter()) {
+                    if !seen_texts.insert(word.as_str()) || is_blocked(word) {
+                        continue;
+                    }
+                    if items.iter().any(|item| item.text == *word) {
+                        continue;
+                    }
+                    appended.push(make_shortcode(word));
                 }
-                if items.iter().any(|item| item.text == *word) {
-                    continue;
-                }
-                appended.push(make_shortcode(word));
+                items.extend(appended);
+                return;
             }
-            items.extend(appended);
-            return;
+            super::ShortcodePriority::Boost => {
+                // 加权档：去重后插到普通词前面，交由随后的 order_by_context / rerank_choices
+                // 结合个人学习频次与语境排序，不再在重排后强压首位。
+                let mut boosted = Vec::new();
+                let mut seen_texts = std::collections::HashSet::new();
+                for word in global_hits.iter().chain(scheme_hits.iter()) {
+                    if is_blocked(word)
+                        || (single_only && word.chars().count() != 1)
+                        || !seen_texts.insert(word.as_str())
+                    {
+                        continue;
+                    }
+                    boosted.push(make_shortcode(word));
+                }
+                if boosted.is_empty() {
+                    return;
+                }
+                let mut rest = Vec::with_capacity(items.len());
+                for candidate in items.drain(..) {
+                    if !seen_texts.contains(candidate.text.as_str()) {
+                        rest.push(candidate);
+                    }
+                }
+                items.reserve(boosted.len() + rest.len());
+                items.extend(boosted);
+                items.extend(rest);
+                return;
+            }
+            super::ShortcodePriority::Top => {}
         }
 
         let mut t1_global = Vec::with_capacity(global_hits.len());

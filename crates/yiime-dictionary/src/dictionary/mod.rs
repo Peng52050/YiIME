@@ -1,8 +1,8 @@
 use std::path::Path;
 
 use yiime_format::{
-    Container, FLAG_KEYS_CANONICAL, FLAG_UTF8_VALIDATED, FormatError, Kind, Metadata, Table, Text,
-    Writer,
+    Container, FLAG_BOUNDS_VALIDATED, FLAG_KEYS_CANONICAL, FLAG_UTF8_VALIDATED, FormatError, Kind,
+    Metadata, Table, Text, Writer,
 };
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout};
 
@@ -405,19 +405,62 @@ impl Dictionary {
             Err(error) => return Err(error.into()),
         };
         let canonical_keys = container.flags() & FLAG_KEYS_CANONICAL != 0;
-        let mut previous = None;
-        for spill in spills.iter() {
-            let start = spill.start as usize;
-            if spilled.get(start..start + usize::from(spill.len)).is_none()
-                || spill.slot as usize >= slots.len()
-                || previous.is_some_and(|slot| slot >= spill.slot)
-            {
-                return Err(DictionaryError::Corrupt("tone spill out of order or range"));
+        let bounds_validated = container.flags() & FLAG_BOUNDS_VALIDATED != 0;
+        if bounds_validated && stats.is_some() {
+            // 新版写入已保证边界/顺序合法：冷启仅做 O(1) 首尾哨兵检查，避免触发百万槽位缺页扫描。
+            if let Some(first) = spills.first() {
+                let s = first.start as usize;
+                if spilled.get(s..s + usize::from(first.len)).is_none()
+                    || first.slot as usize >= slots.len()
+                {
+                    return Err(DictionaryError::Corrupt("tone spill out of order or range"));
+                }
             }
-            previous = Some(spill.slot);
+            if let Some(last) = spills.last() {
+                let s = last.start as usize;
+                if spilled.get(s..s + usize::from(last.len)).is_none()
+                    || last.slot as usize >= slots.len()
+                    || (spills.len() > 1 && spills[0].slot >= last.slot)
+                {
+                    return Err(DictionaryError::Corrupt("tone spill out of order or range"));
+                }
+            }
+            for slot in slots.first().into_iter().chain(slots.last().filter(|_| slots.len() > 1)) {
+                let s = slot.text_start as usize;
+                if texts.get(s..s + usize::from(slot.text_len)).is_none() {
+                    return Err(DictionaryError::Corrupt(
+                        "slot points outside the text arena",
+                    ));
+                }
+            }
+            for entry in index.first().into_iter().chain(index.last().filter(|_| index.len() > 1)) {
+                let s = entry.key_start as usize;
+                if keys.get(s..s + usize::from(entry.key_len)).is_none() {
+                    return Err(DictionaryError::Corrupt("key points outside the key arena"));
+                }
+                if entry.first_slot as usize + entry.slot_count as usize > slots.len() {
+                    return Err(DictionaryError::Corrupt(
+                        "key points outside the slot table",
+                    ));
+                }
+            }
+        } else {
+            let mut previous = None;
+            for spill in spills.iter() {
+                let start = spill.start as usize;
+                if spilled.get(start..start + usize::from(spill.len)).is_none()
+                    || spill.slot as usize >= slots.len()
+                    || previous.is_some_and(|slot| slot >= spill.slot)
+                {
+                    return Err(DictionaryError::Corrupt("tone spill out of order or range"));
+                }
+                previous = Some(spill.slot);
+            }
         }
         let mut total_frequency = stats.as_ref().map_or(0, |stats| stats.total_frequency);
-        total_frequency += validate_tables(&texts, &slots, &keys, &index, stats.is_none())?;
+        if !(bounds_validated && stats.is_some()) {
+            total_frequency += validate_tables(&texts, &slots, &keys, &index, stats.is_none())?;
+        }
         let has_legacy_keys = !canonical_keys
             && index.iter().any(|entry| {
                 let start = entry.key_start as usize;
@@ -494,6 +537,17 @@ impl Dictionary {
             container.text_trusted(READINGS_TEXT_TAG),
             container.table::<ReadingSlot>(READINGS_INDEX_TAG),
         ) {
+            (Ok(rdx_texts), Ok(rdx_slots)) if bounds_validated => {
+                let ok = rdx_slots
+                    .first()
+                    .into_iter()
+                    .chain(rdx_slots.last().filter(|_| rdx_slots.len() > 1))
+                    .all(|slot| {
+                        let s = slot.start as usize;
+                        rdx_texts.get(s..s + usize::from(slot.len)).is_some()
+                    });
+                ok.then(|| Readings::from_mapped(rdx_texts, rdx_slots))
+            }
             (Ok(rdx_texts), Ok(rdx_slots))
                 if rdx_slots.iter().all(|slot| {
                     let s = slot.start as usize;
@@ -575,7 +629,7 @@ impl Dictionary {
         if !self.has_legacy_keys() {
             writer = writer.flag(FLAG_KEYS_CANONICAL);
         }
-        writer = writer.flag(FLAG_UTF8_VALIDATED);
+        writer = writer.flag(FLAG_UTF8_VALIDATED).flag(FLAG_BOUNDS_VALIDATED);
         if !self.spills.is_empty() {
             writer = writer
                 .section(SPILL_TAG, self.spills.as_bytes())
@@ -818,6 +872,7 @@ mod wg9_zero_copy_tests {
         dict.write_qj(&tmp, &meta).unwrap();
 
         let container = Container::open(&tmp, Kind::Dictionary).unwrap();
+        assert_ne!(container.flags() & FLAG_BOUNDS_VALIDATED, 0);
         assert!(container.bytes(BUCKETS_TAG).is_ok());
         assert!(container.bytes(READINGS_TEXT_TAG).is_ok());
         assert!(container.bytes(READINGS_INDEX_TAG).is_ok());
@@ -836,5 +891,21 @@ mod wg9_zero_copy_tests {
         assert_eq!(reopened.topn_prefix("ceshi").unwrap()[0], ("测试", 300));
         assert!(reopened.topn_prefix("zzzzzz").is_none());
         let _ = std::fs::remove_file(&tmp);
+    }
+
+    #[test]
+    fn split_base_outputs_open_when_present() {
+        for path in [
+            r"D:\ProgramData\.Temp\split-dicts\dict-chars.yi",
+            r"D:\ProgramData\.Temp\split-dicts\base-phrases.yi",
+        ] {
+            let p = Path::new(path);
+            if !p.is_file() {
+                continue;
+            }
+            let dict = Dictionary::open_qj(p).expect("split dictionary must open cleanly");
+            assert!(!dict.is_empty());
+            assert!(matches!(dict.prefix_buckets, PrefixBuckets::Mapped(_)));
+        }
     }
 }

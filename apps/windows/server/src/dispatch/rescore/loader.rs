@@ -69,6 +69,14 @@ impl ModelLoader {
         let spawned = std::thread::Builder::new()
             .name("yima-model-load".to_owned())
             .spawn(move || {
+                // 4844aaf E：后台串行加载门闩——不阻塞输入线程，确保快速切方案时旧加载退出释放前绝不重叠分配第二份模型权重；
+                // 等待期间若已被取消，拿到锁后立即 0 分配退出。
+                static LOAD_GATE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+                let _guard = LOAD_GATE.lock().unwrap_or_else(|p| p.into_inner());
+                if is_cancelled(&cancel_flag) {
+                    tracing::debug!("排队期间本地模型加载已取消，跳过分配");
+                    return;
+                }
                 let Some(outcome) = load_with_cancel(&files, threads, &device, &cancel_flag) else {
                     tracing::debug!("本地模型加载已取消，释放句柄");
                     return;

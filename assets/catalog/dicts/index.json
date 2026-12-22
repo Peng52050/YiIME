@@ -66,6 +66,27 @@
       "raw_path": "assets/dicts/base-v1.0.1.yiz"
     },
     {
+      "id": "base-phrases",
+      "name": "基础词组包（约 30 万词）",
+      "kind": "base",
+      "language": "zh",
+      "version": "1.0.1",
+      "tag": "assets-dicts-v1",
+      "bytes": 5102068,
+      "qj_format": 1,
+      "license": "MIT AND Unicode-3.0 AND CC-BY-SA-4.0 AND GPL-3.0-or-later",
+      "description": "从完整基础词库剥离的约 29.6 万条词组（解压约 13.4 MB）；仅保留 dict-chars.yi 单字底座时可按需下载，关闭后 0 KB 映射。",
+      "author": {
+        "name": "逸输入法",
+        "url": "https://github.com/Peng52050/YiIME"
+      },
+      "official": true,
+      "file": "base-phrases-v1.0.1.yiz",
+      "sha256": "1777c8dbb57d33734c17849e3b8405c9c5d4df90801f3d3d852decd56eeb2664",
+      "min_app": "1.2.0",
+      "raw_path": "assets/dicts/base-phrases-v1.0.1.yiz"
+    },
+    {
       "id": "glossary-de",
       "name": "德语释义表",
       "kind": "glossary",

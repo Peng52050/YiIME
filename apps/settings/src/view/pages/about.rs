@@ -19,6 +19,38 @@ use crate::view::Page;
 use crate::view::parts::actions::with_notice;
 use crate::view::parts::controls::{choice, toggle_info};
 
+/// 「引用与致谢」精简清单：(控件 id, 标题键, 说明键, 按钮键, 跳转动作)。
+const ACKNOWLEDGEMENTS: [(&str, &str, &str, &str, Action); 4] = [
+    (
+        "about-qingjian",
+        "about.qingjian_title",
+        "about.qingjian_text",
+        "about.qingjian_repo",
+        Action::OpenQingjian,
+    ),
+    (
+        "about-zhiyi",
+        "about.zhiyi_title",
+        "about.zhiyi_text",
+        "about.zhiyi_repo",
+        Action::OpenZhiyi,
+    ),
+    (
+        "about-msime",
+        "about.msime_title",
+        "about.msime_text",
+        "about.msime_repo",
+        Action::OpenMsime,
+    ),
+    (
+        "about-trellis",
+        "about.trellis_title",
+        "about.trellis_text",
+        "about.trellis_repo",
+        Action::OpenTrellis,
+    ),
+];
+
 /// 随包数据的来源与许可（与旧设置程序「关于」页一致）：（标题, 正文）的文案键。
 const SOURCES: [(&str, &str); 9] = [
     ("about.source_dictionary", "about.source_dictionary_text"),
@@ -115,29 +147,67 @@ pub fn about(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
     out.push(group(ui, theme, &[license])?);
 
     out.push(section_title(ui, theme, tr("about.section_acknowledgements"))?);
-    let qingjian_btn = Button::new(tr("about.qingjian_repo")).build(
-        ui,
-        theme,
-        "about-qingjian",
-        Message::Run(Action::OpenQingjian),
-    )?;
-    let ack = SettingRow::new(tr("about.qingjian_title"))
-        .detail(tr("about.qingjian_text"))
-        .stacked()
-        .control(qingjian_btn)
-        .build(ui, theme)?;
-    let zhiyi_btn = Button::new(tr("about.zhiyi_repo")).build(
-        ui,
-        theme,
-        "about-zhiyi",
-        Message::Run(Action::OpenZhiyi),
-    )?;
-    let zhiyi_ack = SettingRow::new(tr("about.zhiyi_title"))
-        .detail(tr("about.zhiyi_text"))
-        .stacked()
-        .control(zhiyi_btn)
-        .build(ui, theme)?;
-    let ack_rows = vec![ack, zhiyi_ack];
+    let acks_open = page.settings.acks_open;
+    let acks_toggle = Button::new(if acks_open {
+        tr("about.collapse")
+    } else {
+        tr("about.expand")
+    })
+    .build(ui, theme, "acks-toggle", Message::ToggleAcks)?;
+    let mut ack_rows = vec![
+        SettingRow::new(tr("about.acknowledgements_summary"))
+            .control(acks_toggle)
+            .build(ui, theme)?,
+    ];
+    if acks_open {
+        for (id, title, detail, btn, action) in ACKNOWLEDGEMENTS {
+            let button = Button::new(tr(btn)).build(ui, theme, id, Message::Run(action))?;
+            ack_rows.push(
+                SettingRow::new(tr(title))
+                    .detail(tr(detail))
+                    .control(button)
+                    .build(ui, theme)?,
+            );
+        }
+        let b_skins = Button::new("skins").build(
+            ui,
+            theme,
+            "msime-skins",
+            Message::OpenLink("https://github.com/metasequoiaime/msime-skins".into()),
+        )?;
+        let b_dicts = Button::new("dicts").build(
+            ui,
+            theme,
+            "msime-dicts",
+            Message::OpenLink("https://github.com/metasequoiaime/msime-dictionary".into()),
+        )?;
+        let b_plugins = Button::new("plugins").build(
+            ui,
+            theme,
+            "msime-plugins",
+            Message::OpenLink("https://github.com/metasequoiaime/msime-plugins".into()),
+        )?;
+        let b_cloud = Button::new("cloud").build(
+            ui,
+            theme,
+            "msime-cloud",
+            Message::OpenLink("https://github.com/metasequoiaime/msime-cloud".into()),
+        )?;
+        let msime_links = ui.scene().node(
+            Style {
+                flex_direction: FlexDirection::Row,
+                gap: page.gap(6.0),
+                ..Style::default()
+            },
+            Visual::Group,
+            &[b_skins, b_dicts, b_plugins, b_cloud],
+        )?;
+        ack_rows.push(
+            SettingRow::new("MSIME Repos")
+                .control(msime_links)
+                .build(ui, theme)?,
+        );
+    }
     out.push(group(ui, theme, &ack_rows)?);
 
     let open = page.settings.sources_open;

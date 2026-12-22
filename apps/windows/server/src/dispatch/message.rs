@@ -60,6 +60,16 @@ impl Router {
             }
             ClientMessage::Key { session, event } => {
                 self.note_ime_activity();
+                // WAM.3：若大模型因空闲自动休眠卸载，恢复击键时在后台异步热唤醒，当前首键零阻塞直走词库/静态章句模型。
+                if self.applied_model.enabled
+                    && self.applied_model.idle_unload_minutes > 0
+                    && !self.engine.uses_shape_only()
+                    && !self.engine.has_choice_model()
+                    && !self.engine.has_sentence_scorer()
+                    && self.model_loader.is_none()
+                {
+                    self.load_local_model();
+                }
                 Some(self.handle_key(session, event))
             }
             ClientMessage::Poll { session } => {

@@ -51,7 +51,7 @@ impl Container {
             let _ = map.advise(memmap2::Advice::WillNeed);
         }
         #[cfg(windows)]
-        if prefetch && map.len() >= 1024 * 1024 && map.len() <= 8 * 1024 * 1024 {
+        if prefetch && map.len() >= 1024 * 1024 && map.len() <= 4 * 1024 * 1024 {
             prefetch_mmap_async(Arc::clone(&map));
         }
         Self::from_map(map, expected)
@@ -302,7 +302,8 @@ impl Container {
 #[cfg(windows)]
 fn prefetch_mmap_async(map: Arc<Mmap>) {
     use core::ffi::{c_char, c_void};
-    use std::sync::{OnceLock, mpsc};
+    use std::sync::{Mutex, OnceLock, mpsc};
+    use std::time::Duration;
 
     #[repr(C)]
     struct MemoryRangeEntry {
@@ -318,39 +319,48 @@ fn prefetch_mmap_async(map: Arc<Mmap>) {
         fn GetCurrentProcess() -> *mut c_void;
     }
 
-    // 复用单个串行预取线程，避免批量打开领域词库时产生线程创建风暴。
-    static PREFETCH_TX: OnceLock<Option<mpsc::SyncSender<Arc<Mmap>>>> = OnceLock::new();
-    let Some(tx) = PREFETCH_TX
-        .get_or_init(|| {
-            let (tx, rx) = mpsc::sync_channel::<Arc<Mmap>>(32);
-            std::thread::Builder::new()
-                .name("yima-mmap-prefetch".into())
-                .spawn(move || unsafe {
-                    let k32 = GetModuleHandleA(c"kernel32.dll".as_ptr());
-                    if k32.is_null() {
-                        return;
-                    }
-                    let sym = GetProcAddress(k32, c"PrefetchVirtualMemory".as_ptr());
-                    if sym.is_null() {
-                        return;
-                    }
-                    let prefetch: PrefetchFn = std::mem::transmute(sym);
-                    while let Ok(map) = rx.recv() {
-                        let entry = MemoryRangeEntry {
-                            virtual_address: map.as_ptr().cast(),
-                            number_of_bytes: map.len(),
-                        };
-                        let _ = prefetch(GetCurrentProcess(), 1, &entry, 0);
-                    }
-                })
-                .ok()
-                .map(|_| tx)
-        })
-        .as_ref()
-    else {
+    // 短生命周期串行预取线程（256 KB 栈，空闲 2 秒自动退出释放线程对象与栈内存），
+    // 既避免启动批量打开词库时的线程风暴，也不在常驻期保留闲置线程。
+    static PREFETCH_TX: OnceLock<Mutex<Option<mpsc::SyncSender<Arc<Mmap>>>>> = OnceLock::new();
+    let slot = PREFETCH_TX.get_or_init(|| Mutex::new(None));
+    let Ok(mut guard) = slot.lock() else {
         return;
     };
-    let _ = tx.try_send(map);
+    if let Some(tx) = guard.as_ref()
+        && tx.try_send(Arc::clone(&map)).is_ok()
+    {
+        return;
+    }
+    let (tx, rx) = mpsc::sync_channel::<Arc<Mmap>>(16);
+    if tx.try_send(map).is_err() {
+        return;
+    }
+    let spawned = std::thread::Builder::new()
+        .name("yima-mmap-prefetch".into())
+        .stack_size(256 * 1024)
+        .spawn(move || unsafe {
+            let k32 = GetModuleHandleA(c"kernel32.dll".as_ptr());
+            if k32.is_null() {
+                return;
+            }
+            let sym = GetProcAddress(k32, c"PrefetchVirtualMemory".as_ptr());
+            if sym.is_null() {
+                return;
+            }
+            let prefetch: PrefetchFn = std::mem::transmute(sym);
+            while let Ok(map) = rx.recv_timeout(Duration::from_secs(2)) {
+                let entry = MemoryRangeEntry {
+                    virtual_address: map.as_ptr().cast(),
+                    number_of_bytes: map.len(),
+                };
+                let _ = prefetch(GetCurrentProcess(), 1, &entry, 0);
+            }
+        });
+    if spawned.is_ok() {
+        *guard = Some(tx);
+    } else {
+        *guard = None;
+    }
 }
 
 #[cfg(test)]

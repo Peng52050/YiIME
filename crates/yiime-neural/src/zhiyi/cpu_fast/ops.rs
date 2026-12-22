@@ -289,6 +289,9 @@ impl QLinearCpu {
         ))?;
 
         let bias = bias_name.map(|b| read_f32_vec(st, b)).transpose()?;
+        // WSV.4：已完整量化进 Q8RowMatrix 后，安全丢弃严格内嵌在 4 KB 页对齐边界内的原始权重页，
+        // 避免冷启阶段长时间持有原始 f16/f32 mmap 物理页（不触碰共享页的相邻 embedding 张量）。
+        discard_quantized_mmap_pages(data);
         Ok(Self { weight, bias })
     }
 
@@ -594,5 +597,66 @@ pub(super) fn attend_into(
         for h in 0..heads {
             run_head(h, scores);
         }
+    }
+}
+
+/// 计算切片 `[start, start + len)` 内部严格 4 KB 页对齐的子区间；不足一整页返回 `None`。
+#[inline]
+pub(super) fn aligned_inner_page_range(start: usize, len: usize) -> Option<(usize, usize)> {
+    const PAGE: usize = 4096;
+    let end = start.checked_add(len)?;
+    let aligned_start = start.checked_add(PAGE - 1)? & !(PAGE - 1);
+    let aligned_end = end & !(PAGE - 1);
+    (aligned_end > aligned_start).then_some((aligned_start, aligned_end - aligned_start))
+}
+
+#[cfg(windows)]
+fn discard_quantized_mmap_pages(data: &[u8]) {
+    use core::ffi::{c_char, c_void};
+    use std::sync::OnceLock;
+
+    type DiscardFn = unsafe extern "system" fn(*mut c_void, usize) -> u32;
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetModuleHandleA(lpModuleName: *const c_char) -> *mut c_void;
+        fn GetProcAddress(hModule: *mut c_void, lpProcName: *const c_char) -> *const c_void;
+    }
+
+    let Some((addr, size)) = aligned_inner_page_range(data.as_ptr() as usize, data.len()) else {
+        return;
+    };
+    static DISCARD: OnceLock<Option<DiscardFn>> = OnceLock::new();
+    let Some(discard) = *DISCARD.get_or_init(|| unsafe {
+        let k32 = GetModuleHandleA(c"kernel32.dll".as_ptr());
+        if k32.is_null() {
+            return None;
+        }
+        let sym = GetProcAddress(k32, c"DiscardVirtualMemory".as_ptr());
+        (!sym.is_null()).then(|| std::mem::transmute::<*const c_void, DiscardFn>(sym))
+    }) else {
+        return;
+    };
+    // SAFETY: addr..addr+size 严格落在只读 mmap 切片 data 内且按 4096 字节对齐，
+    // 不越界也不触碰共享边界页的相邻张量。
+    unsafe {
+        let _ = discard(addr as *mut c_void, size);
+    }
+}
+
+#[cfg(not(windows))]
+fn discard_quantized_mmap_pages(_data: &[u8]) {}
+
+#[cfg(test)]
+mod page_discard_tests {
+    use super::aligned_inner_page_range;
+
+    #[test]
+    fn aligned_inner_page_range_never_touches_partial_edge_pages() {
+        assert_eq!(aligned_inner_page_range(100, 3000), None);
+        assert_eq!(aligned_inner_page_range(4096, 4095), None);
+        assert_eq!(aligned_inner_page_range(4096, 4096), Some((4096, 4096)));
+        assert_eq!(aligned_inner_page_range(4097, 8190), None);
+        assert_eq!(aligned_inner_page_range(4097, 8191), Some((8192, 4096)));
+        assert_eq!(aligned_inner_page_range(4096 + 128, 4096 * 3), Some((8192, 8192)));
     }
 }

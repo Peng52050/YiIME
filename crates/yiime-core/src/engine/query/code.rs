@@ -34,9 +34,23 @@ impl Engine {
         let Some(scheme) = &self.code else {
             return Vec::new();
         };
-        let mut hits = scheme.table.lookup(keys, limit);
+        let mut hits = if keys.contains('?') {
+            scheme
+                .table
+                .lookup_wildcard(keys, '?', limit.min(yiime_dictionary::WILDCARD_MAX_RESULTS))
+        } else {
+            scheme.table.lookup(keys, limit)
+        };
         if let Some(words) = self.learner.user_code_words(&scheme.key) {
-            hits.extend(words.lookup(keys, limit));
+            if keys.contains('?') {
+                hits.extend(words.lookup_wildcard(
+                    keys,
+                    '?',
+                    limit.min(yiime_dictionary::WILDCARD_MAX_RESULTS),
+                ));
+            } else {
+                hits.extend(words.lookup(keys, limit));
+            }
         }
         let mut seen = HashSet::new();
         hits.retain(|hit| seen.insert((hit.text, hit.pinyin)));
@@ -142,6 +156,7 @@ impl Engine {
             }
         }
         let is_no_pattern = !self.phonetic
+            && self.sentence_input
             && self
                 .code
                 .as_ref()
@@ -425,12 +440,22 @@ impl Engine {
                         );
                         let choice = (self.learner.choice_weight(sub, hit.text) as f64) * 1.5;
                         let split_cost = if i == 0 { 0.0 } else { -0.35 };
+                        // WAM.1（源自 weasel-next/tiger_sentence）：多字整句切分中对极低频生僻单字施加隔离惩罚（单打该字完全不受影响）。
+                        let rare_penalty = if hit.text.chars().count() == 1
+                            && hit.frequency <= 10
+                            && hit.text.chars().next().is_some_and(|ch| ('\u{4E00}'..='\u{9FFF}').contains(&ch))
+                            && len >= 3
+                        {
+                            -1.2
+                        } else {
+                            0.0
+                        };
                         let len_bonus = if hit.exact {
                             (sub.len().saturating_sub(1) as f64) * 0.25
                         } else {
                             -4.5
                         };
-                        let step = lm + choice + split_cost + len_bonus - (idx as f64) * 0.02;
+                        let step = lm + choice + split_cost + len_bonus + rare_penalty - (idx as f64) * 0.02;
                         let mut segments = parent.segments.clone();
                         segments.push(NoPatternSeg {
                             end,
@@ -459,7 +484,31 @@ impl Engine {
                 }
             }
         }
-        std::mem::take(&mut beam[len])
+        let mut paths = std::mem::take(&mut beam[len]);
+        // WAM.1：纯单字形码码表组出的整句路径，复用 `score_text_trigram_personal` 自动二次分词为自然词组再算三元概率 + 个人习惯分。
+        if paths.len() > 1 && !self.language_model.is_empty() {
+            let personal = self.personal();
+            for path in &mut paths {
+                if path.segments.len() >= 2 {
+                    let sentence_text: String =
+                        path.segments.iter().map(|s| s.text.as_str()).collect();
+                    if let Some((lm_static, lm_personal)) = sentence::score_text_trigram_personal(
+                        &sentence_text,
+                        &*self.language_model,
+                        Some(personal),
+                        |w| self.learner.weight(w),
+                    ) {
+                        path.score = path.score * 0.35 + (lm_static + lm_personal) * 0.65;
+                    }
+                }
+            }
+            paths.sort_by(|a, b| {
+                b.score
+                    .partial_cmp(&a.score)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
+        }
+        paths
     }
 
     /// 混输：形码与拼音两边都出候选。缺省编码打全的形码词在最前，其次拼音，只命中前缀的形码词垫后。

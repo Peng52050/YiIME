@@ -289,6 +289,10 @@ impl Engine {
                 {
                     self.recent_picks.note(&input, &candidate.text);
                 }
+                if corrected_lead && !self.private && !self.learner.muted() && !input.is_empty() {
+                    self.record_ttl_pin(&input, &candidate.text);
+                }
+                self.observe_rerank_gate(&candidate.text);
                 abbreviation = self.abbreviation_key(&candidate.syllables, &input);
                 if !abbreviation.is_empty() {
                     self.learner
@@ -325,6 +329,7 @@ impl Engine {
             // 英文词带出的 emoji、颜文字、符号没有音节，和英文词一样对应整段作用域
             kind if kind.follows_word() && candidate.syllables.is_empty() => self.whole_scope(),
             CandidateKind::Sentence => {
+                self.observe_rerank_gate(&candidate.text);
                 typos = self.accepted_typos(candidate);
                 self.consumed_by(candidate)
             }

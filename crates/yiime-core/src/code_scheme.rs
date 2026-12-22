@@ -641,3 +641,186 @@ mod tests {
         assert_eq!(scheme.phrase_code("甲？"), None);
     }
 }
+
+/// Trellis 三轴纯函数上屏判定结果（`WTD.1`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CommitmentDecision {
+    /// 保持在组句缓冲中等待用户继续输入或选词。
+    Hold,
+    /// 将当前首选顶出上屏（空码顶前字或模板越界顶前字）。
+    CommitTop,
+    /// 满码唯一自动上屏。
+    CommitUnique,
+    /// 空码自动清空当前缓冲。
+    ClearEmpty,
+}
+
+/// Trellis 三轴纯函数上屏判定输入（`WTD.1`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CommitmentInput {
+    pub scope_len: usize,
+    pub target_len: usize,
+    pub hit_count: usize,
+    pub exact_unique: bool,
+    /// 同码存在更高优先级条目（全局/方案简码或自定义短语），严禁抢先自动上屏。
+    pub has_higher_priority_override: bool,
+    pub next_has_hits: bool,
+    pub auto_commit: bool,
+    pub empty_action: EmptyCodeAction,
+}
+
+/// 统一收敛「顶字 / 唯一满码直出 / 空码处理」的无副作用纯函数（`WTD.1`）。
+pub fn resolve_commitment(input: CommitmentInput) -> CommitmentDecision {
+    if input.scope_len == 0 {
+        return CommitmentDecision::Hold;
+    }
+    if input.hit_count == 0 {
+        return match input.empty_action {
+            EmptyCodeAction::Clear => CommitmentDecision::ClearEmpty,
+            EmptyCodeAction::CommitPrev => CommitmentDecision::CommitTop,
+            EmptyCodeAction::Keep | EmptyCodeAction::Block => CommitmentDecision::Hold,
+        };
+    }
+    if input.has_higher_priority_override {
+        return CommitmentDecision::Hold;
+    }
+    if input.auto_commit && input.exact_unique && input.scope_len >= input.target_len {
+        return CommitmentDecision::CommitUnique;
+    }
+    if !input.next_has_hits
+        && input.empty_action == EmptyCodeAction::CommitPrev
+        && input.scope_len >= input.target_len
+    {
+        return CommitmentDecision::CommitTop;
+    }
+    CommitmentDecision::Hold
+}
+
+/// Trellis 声明式顶功格局描述（`WTD.3`）：支持集合差代数与 `DingRule` 双向无损互转。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GrammarSpec {
+    pub category: DingCategory,
+    pub alphabet: String,
+    pub major_keys: String,
+    pub minor_keys: String,
+    pub pattern: String,
+    pub max_len: usize,
+    /// 连续求解预算：`0` 为纯顶功即时流，`1..N` 为允许按窗口 DP 联打。
+    pub sentence_limit: usize,
+    pub unique_auto_commit_len: usize,
+    pub no_conflict_top: bool,
+    pub forbid_minor_start: bool,
+}
+
+impl GrammarSpec {
+    /// 集合差代数：`alphabet \ exclude`（小写去重保序）。
+    pub fn set_diff(alphabet: &str, exclude: &str) -> String {
+        let mut out = String::new();
+        for ch in alphabet.chars() {
+            let c = ch.to_ascii_lowercase();
+            if c.is_ascii_graphic()
+                && !exclude.chars().any(|e| e.to_ascii_lowercase() == c)
+                && !out.contains(c)
+            {
+                out.push(c);
+            }
+        }
+        out
+    }
+
+    pub fn from_ding_rule(rule: &DingRule, max_len: usize, sentence_limit: usize) -> Self {
+        let norm = rule.normalized();
+        let mut alphabet = norm.major_keys.clone();
+        for c in norm.minor_keys.chars() {
+            if !alphabet.contains(c) {
+                alphabet.push(c);
+            }
+        }
+        Self {
+            category: norm.category,
+            alphabet,
+            major_keys: norm.major_keys,
+            minor_keys: norm.minor_keys,
+            pattern: norm.pattern,
+            max_len,
+            sentence_limit,
+            unique_auto_commit_len: norm.unique_auto_commit_len,
+            no_conflict_top: norm.no_conflict_top,
+            forbid_minor_start: norm.forbid_minor_start,
+        }
+    }
+
+    pub fn to_ding_rule(&self) -> DingRule {
+        let minor = if self.minor_keys.is_empty() && !self.alphabet.is_empty() && self.category != DingCategory::NoPattern {
+            Self::set_diff(&self.alphabet, &self.major_keys)
+        } else {
+            self.minor_keys.clone()
+        };
+        DingRule {
+            category: self.category,
+            major_keys: self.major_keys.clone(),
+            minor_keys: minor,
+            pattern: self.pattern.clone(),
+            unique_auto_commit_len: self.unique_auto_commit_len,
+            no_conflict_top: self.no_conflict_top,
+            forbid_minor_start: self.forbid_minor_start,
+        }
+        .normalized()
+    }
+}
+
+#[cfg(test)]
+mod trellis_tests {
+    use super::*;
+
+    #[test]
+    fn resolve_commitment_respects_override_unique_and_empty_actions() {
+        let base = CommitmentInput {
+            scope_len: 4,
+            target_len: 4,
+            hit_count: 1,
+            exact_unique: true,
+            has_higher_priority_override: false,
+            next_has_hits: false,
+            auto_commit: true,
+            empty_action: EmptyCodeAction::Keep,
+        };
+        assert_eq!(resolve_commitment(base), CommitmentDecision::CommitUnique);
+        assert_eq!(
+            resolve_commitment(CommitmentInput {
+                has_higher_priority_override: true,
+                ..base
+            }),
+            CommitmentDecision::Hold
+        );
+        assert_eq!(
+            resolve_commitment(CommitmentInput {
+                hit_count: 0,
+                empty_action: EmptyCodeAction::Clear,
+                ..base
+            }),
+            CommitmentDecision::ClearEmpty
+        );
+        assert_eq!(
+            resolve_commitment(CommitmentInput {
+                hit_count: 0,
+                empty_action: EmptyCodeAction::CommitPrev,
+                ..base
+            }),
+            CommitmentDecision::CommitTop
+        );
+    }
+
+    #[test]
+    fn grammar_spec_set_diff_and_ding_rule_round_trip() {
+        assert_eq!(GrammarSpec::set_diff("abcde", "bd"), "ace");
+        let rule = DingRule::default().normalized();
+        let spec = GrammarSpec::from_ding_rule(&rule, 4, 0);
+        assert_eq!(spec.to_ding_rule(), rule);
+        let derived = GrammarSpec {
+            minor_keys: String::new(),
+            ..spec
+        };
+        assert_eq!(derived.to_ding_rule().minor_keys, "aeiou");
+    }
+}

@@ -632,6 +632,9 @@ impl Engine {
         whole: bool,
         want: usize,
     ) -> Vec<Conversion> {
+        if !self.sentence_input {
+            return Vec::new();
+        }
         let dictionaries = self.all_dictionaries();
         let expanded = self.expand_positions(patterns, typos);
         let k = if self.reranks_paths() {

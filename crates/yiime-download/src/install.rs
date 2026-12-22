@@ -135,7 +135,7 @@ impl Install {
                 unpack_archive(archive, archive_dir, work, &target, tag, verified.as_ref())
             }
             // unpack 先写旁边的 .qj.part、校验过种类才改名换上；若远端包仍带旧头或旧后缀则统一为 YIMA/.ym
-            Self::Qjz { kind, .. } => qjz::unpack(archive, &target, *kind)
+            Self::Qjz { dest, kind } => qjz::unpack(archive, &target, *kind)
                 .map(|_| {
                     let legacy = target.with_extension(yiime_format::EXTENSION);
                     if target != legacy && legacy.is_file() {
@@ -144,9 +144,13 @@ impl Install {
                     if target.extension().and_then(|e| e.to_str()) == Some(yiime_format::EXTENSION) {
                         let _ = yiime_format::upgrade_legacy_container(&target, *kind);
                     }
+                    if let Err(error) = crate::ledger::InstallLedger::record_file(downloads, dest, &target) {
+                        tracing::warn!(dest, %error, "failed to record qjz install in ledger");
+                    }
                 })
                 .map_err(|error| DownloadError::UnpackFailed(error.to_string())),
             Self::DirectFile {
+                dest,
                 file,
                 sha256,
                 kind,
@@ -219,6 +223,9 @@ impl Install {
                             let _ = yiime_format::upgrade_legacy_container(&target, *kind);
                         }
                         write_version_sidecar(&target, file);
+                        if let Err(error) = crate::ledger::InstallLedger::record_file(downloads, dest, &target) {
+                            tracing::warn!(dest, %error, "failed to record direct yiz install in ledger");
+                        }
                         return Ok(());
                     }
                     std::fs::copy(archive, &staging)
@@ -233,6 +240,9 @@ impl Install {
                 std::fs::rename(&staging, &target)
                     .map_err(|error| DownloadError::CantInstall(error.to_string()))?;
                 write_version_sidecar(&target, file);
+                if let Err(error) = crate::ledger::InstallLedger::record_file(downloads, dest, &target) {
+                    tracing::warn!(dest, %error, "failed to record direct install in ledger");
+                }
                 Ok(())
             }
         }
