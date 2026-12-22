@@ -213,7 +213,7 @@ pub fn ymq8_tensor_slice(bytes: &[u8], index: usize) -> Result<&[u8], &'static s
         .checked_add(offset)
         .ok_or("ymq8 tensor offset overflow")?;
     let end = start.checked_add(len).ok_or("ymq8 tensor end overflow")?;
-    if offset % YMQ8_ALIGN != 0 || end > bytes.len() {
+    if !offset.is_multiple_of(YMQ8_ALIGN) || end > bytes.len() {
         return Err("ymq8 tensor slice misaligned or truncated");
     }
     Ok(&bytes[start..end])

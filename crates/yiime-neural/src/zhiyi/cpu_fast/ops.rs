@@ -601,6 +601,7 @@ pub(super) fn attend_into(
 }
 
 /// 计算切片 `[start, start + len)` 内部严格 4 KB 页对齐的子区间；不足一整页返回 `None`。
+#[cfg(any(windows, test))]
 #[inline]
 pub(super) fn aligned_inner_page_range(start: usize, len: usize) -> Option<(usize, usize)> {
     const PAGE: usize = 4096;
