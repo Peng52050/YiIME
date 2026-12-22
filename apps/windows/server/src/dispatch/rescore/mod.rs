@@ -150,6 +150,7 @@ impl Router {
         self.rescore.stop();
         yiime_neural::release_inference_pool();
         // 卸掉大模型后归并空闲堆并软性允许系统回收冷页（不使用 EmptyWorkingSet 避免热页缺页风暴）。
+        #[cfg(windows)]
         crate::ui::compact_process_heap();
         soft_trim_working_set();
     }

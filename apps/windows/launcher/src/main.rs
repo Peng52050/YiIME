@@ -649,11 +649,11 @@ mod app {
     fn register_and_start() -> RegisterOutcome {
         set_op_status("操作状态：正在清理旧服务与旧注册信息…");
         let old_servers = collect_old_server_paths();
-        if let Some(exe) = server_exe() {
-            if let Err(error) = crate::owned_process::stop_for_update(&exe, &old_servers) {
-                set_op_status(format!("操作状态：清理旧服务失败：{error}"));
-                return RegisterOutcome::Failed;
-            }
+        if let Some(exe) = server_exe()
+            && let Err(error) = crate::owned_process::stop_for_update(&exe, &old_servers)
+        {
+            set_op_status(format!("操作状态：清理旧服务失败：{error}"));
+            return RegisterOutcome::Failed;
         }
         set_op_status("操作状态：正在全新注册输入法并重建状态栏图标…");
         if !run_server_wait(&["--register-portable", "--register-only", "--silent"]) {
