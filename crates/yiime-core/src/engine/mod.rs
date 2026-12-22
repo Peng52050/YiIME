@@ -995,15 +995,15 @@ impl Engine {
             return;
         }
         self.ttl_pins.retain(|_, pin| pin.active_at(now_ts));
-        if self.ttl_pins.len() >= 128 && !self.ttl_pins.contains_key(scope) {
-            if let Some(oldest) = self
+        if self.ttl_pins.len() >= 128
+            && !self.ttl_pins.contains_key(scope)
+            && let Some(oldest) = self
                 .ttl_pins
                 .iter()
                 .min_by_key(|(_, pin)| pin.ts)
                 .map(|(k, _)| k.clone())
-            {
-                self.ttl_pins.remove(&oldest);
-            }
+        {
+            self.ttl_pins.remove(&oldest);
         }
         self.ttl_pins.insert(
             scope.to_owned(),

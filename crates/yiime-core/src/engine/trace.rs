@@ -240,7 +240,7 @@ impl<T> TopKCollector<T> {
     }
 
     pub fn finish(mut self) -> Vec<T> {
-        self.items.sort_by(|a, b| b.0.cmp(&a.0));
+        self.items.sort_by_key(|item| std::cmp::Reverse(item.0));
         self.items.into_iter().map(|(_, item)| item).collect()
     }
 }
