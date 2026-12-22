@@ -4,7 +4,7 @@
     {
       "version": "1.2.0",
       "channel": "stable",
-      "published_at": "2026-12-22T16:00:00Z",
+      "published_at": "2026-12-22T11:20:00Z",
       "notes": [
         "dict.yi 解耦为单字读音底座 dict-chars.yi + 按需 30 万词组包 base-phrases-v1.0.1.yiz",
         "方案简码三档排序位置（置前/加权/默认）ShortcodePriority",

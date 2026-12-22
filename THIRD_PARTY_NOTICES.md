@@ -24,6 +24,7 @@
 | `zhen-feather-1212` 等模型（知意 / 社区公开权重） | `Apache-2.0` | `assets/catalog/models/index.json` `external_urls` 外接 | 保持上游签名与固定 SHA-256 校验 |
 | `OpenCC` 港台异体转换表（`ferrous-opencc` 等） | `Apache-2.0` | `yiime-core` 繁简转换 / 远程词包构建 | 保留版权声明 |
 | `rime-cantonese` 粤拼词库（规划中） | `CC BY 4.0` | 远程按需语言包（不入便携包） | 需保留署名、来源与修改说明 |
+| `msime-dictionary` 合规词包（`msime-dicts-v1`） | `CC BY 4.0` / `WTFPL` / `Apache-2.0` | `scripts/sync_msime_dicts.py` + `.github/workflows/sync-msime-dicts.yml` 按许可证分包同步 | 逐包保留上游 `NOTICE.md` 署名：`amzxyz/rime-wanxiang-data`、`modood/Administrative-divisions-of-China`、`KyleBing/rime-wubi86-jidian` |
 | `assets/emoji/`（Unicode CLDR / Emoji 数据） | Unicode License | 随仓附带（见目录内 `LICENSE-unicode.txt`） | — |
 | `assets/stroke/`（CNS11643 笔顺数据） | 见目录内 `LICENSE-CNS11643.txt` | 随仓附带 | — |
 

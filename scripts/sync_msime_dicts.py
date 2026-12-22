@@ -22,17 +22,17 @@ import sys
 APPROVED_PACKS: list[dict[str, str]] = [
     {
         "id": "msime-places",
-        "source_rel": "sources/pinyin-next/places.txt",
-        "license": "Public-Domain",
-        "author": "msime-dictionary",
+        "source_rel": "sources/pinyin/places.txt",
+        "license": "WTFPL",
+        "author": "modood/Administrative-divisions-of-China (via msime-dictionary)",
         "description": "全国行政区划地名词库",
     },
     {
         "id": "msime-wanxiang-base",
-        "source_rel": "sources/pinyin/wanxiang/base.dict.yaml",
+        "source_rel": "sources/pinyin/wanxiang/jichu.dict.yaml",
         "license": "CC-BY-4.0",
         "author": "amzxyz/rime-wanxiang-data",
-        "description": "万象带调基础词库（CC BY 4.0）",
+        "description": "万象带调基础词库 jichu.dict.yaml（CC BY 4.0）",
     },
     {
         "id": "msime-wubi86-jidian",
