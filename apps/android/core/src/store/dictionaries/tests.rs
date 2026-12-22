@@ -48,8 +48,8 @@ fn downloaded_dictionaries_join_mine_after_imported_and_can_be_removed() {
     dictionaries(&data, &user, &request);
     std::fs::create_dir_all(downloaded_dir(&user)).unwrap();
     std::fs::copy(
-        imported_dir(&user).join("food.qj"),
-        downloaded_dir(&user).join("domain-food.qj"),
+        imported_dir(&user).join("food.yi"),
+        downloaded_dir(&user).join("domain-food.yi"),
     )
     .unwrap();
 
@@ -67,7 +67,7 @@ fn downloaded_dictionaries_join_mine_after_imported_and_can_be_removed() {
     };
     let page = dictionaries(&data, &user, &request);
     assert_eq!(page.message, "已删除");
-    assert!(!downloaded_dir(&user).join("domain-food.qj").exists());
+    assert!(!downloaded_dir(&user).join("domain-food.yi").exists());
     assert_eq!(page.imported.len(), 1);
 }
 

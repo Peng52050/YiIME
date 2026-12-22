@@ -215,9 +215,11 @@ mod tests {
     use crate::sentence::Context;
     use std::sync::{Arc, Mutex};
 
+    type LearnedLog = Arc<Mutex<Vec<(String, Vec<String>)>>>;
+
     #[derive(Default)]
     struct CountingLearner {
-        learned: Arc<Mutex<Vec<(String, Vec<String>)>>>,
+        learned: LearnedLog,
         pairs: std::collections::HashMap<(String, String), u32>,
         choices: std::collections::HashMap<(String, String), u32>,
     }

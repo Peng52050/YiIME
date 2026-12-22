@@ -183,12 +183,18 @@ impl Engine {
     ) -> Option<String> {
         let scheme = self.code_input()?;
         let scope = self.composition.scope();
+        let explicitly_in_ding =
+            scheme.ding_rule.major_keys.contains(c) || scheme.ding_rule.minor_keys.contains(c);
+        let easy_semicolon_blocked = c == ';'
+            && !explicitly_in_ding
+            && matches!(scheme.key.as_str(), "yima_easy" | "yima_easy_fixed3");
         if self.phonetic
             || !scheme.ding_42_active()
             || !scheme.top
             || scope.len() != 3
             || !scope.chars().all(|ch| scheme.uses_code_key(ch))
             || !scheme.uses_code_key(c)
+            || easy_semicolon_blocked
         {
             return None;
         }
