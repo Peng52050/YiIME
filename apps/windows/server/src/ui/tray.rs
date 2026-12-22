@@ -220,7 +220,7 @@ fn make_text_badge_icon(text: &str, light_taskbar: bool) -> Result<HICON> {
         let hdc = CreateCompatibleDC(None);
         let dib_ss = CreateDIBSection(None, &bmi_ss, DIB_RGB_COLORS, &mut bits_ss, None, 0)?;
         let prev_bm = SelectObject(hdc, dib_ss.into());
-        let font_px = if text.chars().all(|c| c.is_ascii()) {
+        let font_px = if text.is_ascii() {
             (ss as i32) * 72 / 100
         } else {
             (ss as i32) * 90 / 100
