@@ -73,9 +73,10 @@ impl Repo {
                 }
             }
             DownloadMirror::Modelscope => {
-                let mut hosts = vec![format!(
+                let mut hosts = vec![
                     "https://www.modelscope.cn/models/Peng52050/YiIME/resolve/master/releases"
-                )];
+                        .to_string(),
+                ];
                 hosts.extend(self.auto_release_hosts());
                 hosts
             }

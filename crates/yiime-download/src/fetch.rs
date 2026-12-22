@@ -165,6 +165,24 @@ async fn download(
         client_with(config)?
     };
     let mut hosts = target.repo.release_hosts_for(config);
+    let allow_archive_mirrors = config.mirror == yiime_platform::DownloadMirror::Auto
+        && std::env::var_os("YIMA_DOWNLOAD_MIRROR").is_none_or(|v| v.is_empty());
+    if allow_archive_mirrors && !matches!(&target.install, crate::Install::DirectFile { .. }) {
+        let mut mirrors = crate::mirror::load_mirrors(downloads_dir.parent());
+        crate::mirror::prioritize_sticky(&mut mirrors, downloads_dir);
+        let mut expanded = Vec::new();
+        for mirror in &mirrors {
+            for host in &hosts {
+                let rewritten = mirror.rewrite_url(host);
+                if !expanded.contains(&rewritten) {
+                    expanded.push(rewritten);
+                }
+            }
+        }
+        if !expanded.is_empty() {
+            hosts = expanded;
+        }
+    }
     if let crate::Install::DirectFile {
         file,
         sha256,
@@ -466,30 +484,25 @@ async fn download_direct_file(
                     done: written,
                     total,
                 });
-                loop {
-                    match response.chunk().await.map_err(describe)? {
-                        Some(chunk) => {
-                            if shared.cancelled() {
-                                return Err(DownloadError::Cancelled);
-                            }
-                            let next = written.saturating_add(chunk.len() as u64);
-                            if next > MAX_ARCHIVE_BYTES {
-                                return Err(DownloadError::TooLarge);
-                            }
-                            writer
-                                .write_all(&chunk)
-                                .map_err(|error| DownloadError::CantWrite(error.to_string()))?;
-                            hasher.update(&chunk);
-                            written = next;
-                            if reported.elapsed() >= REPORT_EVERY {
-                                reported = Instant::now();
-                                shared.set(Stage::Downloading {
-                                    done: written,
-                                    total,
-                                });
-                            }
-                        }
-                        None => break,
+                while let Some(chunk) = response.chunk().await.map_err(describe)? {
+                    if shared.cancelled() {
+                        return Err(DownloadError::Cancelled);
+                    }
+                    let next = written.saturating_add(chunk.len() as u64);
+                    if next > MAX_ARCHIVE_BYTES {
+                        return Err(DownloadError::TooLarge);
+                    }
+                    writer
+                        .write_all(&chunk)
+                        .map_err(|error| DownloadError::CantWrite(error.to_string()))?;
+                    hasher.update(&chunk);
+                    written = next;
+                    if reported.elapsed() >= REPORT_EVERY {
+                        reported = Instant::now();
+                        shared.set(Stage::Downloading {
+                            done: written,
+                            total,
+                        });
                     }
                 }
                 writer
