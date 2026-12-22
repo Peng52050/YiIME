@@ -2,6 +2,7 @@
 //! - 第 1 层：核心设置与方案配置（`config.toml`、`schemes/schemes.toml`、`<id>/scheme.toml`）
 //! - 第 2 层：个人源表与自造词（`learning/`、短语、符号表、`build/` 生成表）
 //! - 第 3 层：扩展资源包（`dicts/`、`themes/`、`codes/`、`reverse/`）
+//!
 //! 严禁打包 `user/.env`（WebDAV 密码/API 密钥）、`backups/`、`logs/`、`cache/`、`downloads/`、`models/`；
 //! 附带 `manifest.json` SHA-256 逐文件摘要校验与 Zip-Slip 路径防穿越。
 

@@ -550,28 +550,6 @@ impl TextService_Impl {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use windows::core::ComObject;
-
-    use super::super::TextService;
-
-    /// 组句中被切走（点到命令行这类抢焦点的窗口）而 Server 又连不上：本地组句状态也得清掉。
-    /// 不清的话 `would_eat` 一直当在组句、功能键全被吃掉，看着就是「输入法停了」。
-    /// 连得上时 `commit_pending` 还会把拼音原样落进文档，那条走
-    /// `service/document.rs` 与 Server 侧 `focus_leave_commits_raw_pinyin`，不在这里重复。
-    #[test]
-    fn losing_focus_while_composing_clears_the_local_state() {
-        let service: ComObject<TextService> = TextService::new().into();
-        service.shared.set_composing(true);
-        service.set_focus(false);
-        assert!(
-            !service.shared.composing(),
-            "失焦后不该还当作在组句，否则功能键一直被吃掉"
-        );
-    }
-}
-
 fn collect_alt_composing_combos(input: &InputSettings) -> Vec<KeyCombo> {
     let mut out = Vec::new();
     let mut push_unique = |combo: KeyCombo| {
@@ -610,4 +588,26 @@ fn collect_alt_composing_combos(input: &InputSettings) -> Vec<KeyCombo> {
         });
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use windows::core::ComObject;
+
+    use super::super::TextService;
+
+    /// 组句中被切走（点到命令行这类抢焦点的窗口）而 Server 又连不上：本地组句状态也得清掉。
+    /// 不清的话 `would_eat` 一直当在组句、功能键全被吃掉，看着就是「输入法停了」。
+    /// 连得上时 `commit_pending` 还会把拼音原样落进文档，那条走
+    /// `service/document.rs` 与 Server 侧 `focus_leave_commits_raw_pinyin`，不在这里重复。
+    #[test]
+    fn losing_focus_while_composing_clears_the_local_state() {
+        let service: ComObject<TextService> = TextService::new().into();
+        service.shared.set_composing(true);
+        service.set_focus(false);
+        assert!(
+            !service.shared.composing(),
+            "失焦后不该还当作在组句，否则功能键一直被吃掉"
+        );
+    }
 }

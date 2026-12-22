@@ -8,9 +8,11 @@ use super::Settings;
 /// 外部增删最多隔一小段才会在下次重画时显现；本窗口导入立即清缓存。
 const MAX_AGE: Duration = Duration::from_secs(1);
 
+type LastCount = (Instant, String, (usize, usize));
+
 #[derive(Default)]
 pub(super) struct ReversePool {
-    last_count: RefCell<Option<(Instant, String, (usize, usize))>>,
+    last_count: RefCell<Option<LastCount>>,
 }
 
 impl ReversePool {

@@ -135,7 +135,7 @@ impl Settings {
         let build_dir = dirs.scheme_build_dir(&id, &dir);
         let ovr_dir = dirs
             .is_external_scheme_dir(&dir)
-            .then(|| toml_dir.as_path());
+            .then_some(toml_dir.as_path());
         if let Err(err) =
             yiime_platform::scheme_dict_cache::rime_tree::save_scheme_dict_selection_in(
                 &toml_dir,

@@ -195,7 +195,7 @@ pub(super) fn pull_model(
             return Err(if detail.is_empty() {
                 tr("ollama_runtime.pull_failed").into()
             } else {
-                format!("{}: {detail}", tr("ollama_runtime.pull_failed")).into()
+                format!("{}: {detail}", tr("ollama_runtime.pull_failed"))
             });
         }
         if value.get("status").and_then(|v| v.as_str()) == Some("success") {

@@ -241,24 +241,8 @@ pub struct Settings {
     pub(super) octagram_dirty: bool,
     pub(super) advanced_dirty: bool,
     pub(super) dirty_deploy_rx: Option<std::sync::mpsc::Receiver<Vec<String>>>,
-    pub(super) deploy_rx: Option<
-        std::sync::mpsc::Receiver<
-            Result<(yiime_platform::deploy::DeploySummary, Vec<String>, Library), String>,
-        >,
-    >,
-    pub(super) scheme_bundle_rx: Option<
-        std::sync::mpsc::Receiver<
-            Result<
-                (
-                    String,
-                    yiime_platform::scheme_dict_cache::rime_tree::CompiledBundleStats,
-                    Vec<String>,
-                    Library,
-                ),
-                String,
-            >,
-        >,
-    >,
+    pub(super) deploy_rx: Option<std::sync::mpsc::Receiver<DeployResult>>,
+    pub(super) scheme_bundle_rx: Option<std::sync::mpsc::Receiver<SchemeBundleResult>>,
     pub(super) themes_rx: Option<std::sync::mpsc::Receiver<ThemeLibrary>>,
     pub(super) library_rx: Option<std::sync::mpsc::Receiver<Library>>,
     pub(super) action_rx: Option<std::sync::mpsc::Receiver<(&'static str, String)>>,

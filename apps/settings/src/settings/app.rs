@@ -980,16 +980,13 @@ impl App for Settings {
                             if let Some(dl) = crate::jobs::download::downloads_dir() {
                                 for ext in ["yirev", "ymrev"] {
                                     let p = dl.join("reverse").join(format!("{stem}.{ext}"));
-                                    if p.is_file() {
-                                        if let Err(error) = std::fs::remove_file(&p) {
-                                            self.notice = Some((
-                                                "dicts_download",
-                                                tr_args(
-                                                    "download.cant_remove",
-                                                    &[("error", &error)],
-                                                ),
-                                            ));
-                                        }
+                                    if p.is_file()
+                                        && let Err(error) = std::fs::remove_file(&p)
+                                    {
+                                        self.notice = Some((
+                                            "dicts_download",
+                                            tr_args("download.cant_remove", &[("error", &error)]),
+                                        ));
                                     }
                                 }
                             }
