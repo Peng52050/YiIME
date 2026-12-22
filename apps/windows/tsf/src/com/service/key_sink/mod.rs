@@ -104,12 +104,12 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
         }
         let _ = self.ensure_foreground_from_keystroke();
         let event = self.key_event(vk, is_repeat(lparam));
-        if let Some(pending) = self.pending_preflight.borrow_mut().take() {
-            if self.preflight_matches(&pending, &pic, &event) {
-                return Ok(self.apply_key_outcome(pic, &event, pending.next).into());
-            }
-            // 高速连击导致预检快照失效时，回退至正常 handle_key，绝不直接丢弃本次按键。
+        if let Some(pending) = self.pending_preflight.borrow_mut().take()
+            && self.preflight_matches(&pending, &pic, &event)
+        {
+            return Ok(self.apply_key_outcome(pic, &event, pending.next).into());
         }
+        // 高速连击导致预检快照失效时，回退至正常 handle_key，绝不直接丢弃本次按键。
         Ok(self.handle_key(pic, event).into())
     }
 

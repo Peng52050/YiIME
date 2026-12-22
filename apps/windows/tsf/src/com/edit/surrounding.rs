@@ -159,7 +159,7 @@ pub(super) fn classify_privacy(context: &ITfContext, ec: u32, range: &ITfRange) 
         Ok(scopes) => {
             if scopes.iter().any(|s| PASSWORD_SCOPES.contains(s)) {
                 InputPrivacy::Password
-            } else if scopes.iter().any(|s| *s == IS_PRIVATE) {
+            } else if scopes.contains(&IS_PRIVATE) {
                 InputPrivacy::Incognito
             } else {
                 InputPrivacy::Standard
