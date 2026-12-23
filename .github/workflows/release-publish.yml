@@ -59,9 +59,11 @@ jobs:
           # 字节与摘要不变（update_catalog.py 也据此把两档放进正式更新索引）。
           full="$dir/YiIME-${version}-windows-x86_64-portable.zip"
           lite="$dir/YiIME-${version}-windows-x86_64-portable-lite.zip"
-          [[ -f "$full" && -f "$lite" ]] || { echo "产物里找不到两档便携包" >&2; exit 1; }
-          mv "$dir"/*-portable-UNSIGNED-QA.zip "$full" 2>/dev/null || true
-          mv "$dir"/*-portable-UNSIGNED-QA-lite.zip "$lite" 2>/dev/null || true
+          src_full="$(find "$dir" -name '*-portable-UNSIGNED-QA.zip' | head -n 1)"
+          src_lite="$(find "$dir" -name '*-portable-UNSIGNED-QA-lite.zip' | head -n 1)"
+          [[ -n "$src_full" && -n "$src_lite" ]] || { echo "产物里找不到两档便携包" >&2; exit 1; }
+          mv "$src_full" "$full"
+          mv "$src_lite" "$lite"
           [[ -f "$full" && -f "$lite" ]] || { echo "改名后的便携包不在" >&2; exit 1; }
           (cd "$dir" && sha256sum "$(basename "$full")" "$(basename "$lite")") > "$dir/SHA256SUMS-windows"
           commit="$(cat "$dir/commit.txt")"
