@@ -1,0 +1,102 @@
+name: Windows portable
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Cargo.*'
+      - 'rust-toolchain.toml'
+      - '.cargo/**'
+      - 'apps/**'
+      - 'crates/**'
+      - 'tools/**'
+      - 'scripts/split_base_dict.py'
+      - 'licenses/**'
+      - 'assets/**'
+      - '!assets/catalog/**'
+      - '!assets/glossaries/**'
+      - '!assets/dicts/**'
+      - 'data/**'
+      - '.github/workflows/portable.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: portable-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      PYTHONUTF8: '1'
+      YIMA_UIACCESS: '0'
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+      YIMA_RELEASE_DATA_DIR: ${{ github.workspace }}/target/release-data
+      YIMA_DICTS_RELEASE_BASE: https://github.com/qingjian-team/qingjian-dicts/releases/download
+      YIMA_MODELS_RELEASE_BASE: https://github.com/qingjian-team/qingjian-models/releases/download
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: 核对工作区版本与打包规则
+        run: |
+          version=$(python -c 'import tomllib; print(tomllib.load(open("Cargo.toml","rb"))["workspace"]["package"]["version"])')
+          python tools/release/check-versions.py "$version" windows
+          python -m unittest discover -s apps/windows/scripts -p '*_checks.py'
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: 准备 GNU 工具链
+        run: |
+          toolchain=1.100.0-x86_64-pc-windows-gnu
+          rustup toolchain install "$toolchain" --profile minimal --no-self-update
+          echo "RUSTUP_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
+          echo 'C:\msys64\mingw64\bin' >> "$GITHUB_PATH"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: 拉取锁定的词库和模型，校验反查库并拆分底座
+        run: |
+          python tools/release/dicts-fetch.py
+          python tools/release/models-fetch.py --platform windows
+          python - <<'PY'
+          import hashlib, json, pathlib, urllib.request
+          catalog = json.loads(pathlib.Path('assets/catalog/dicts/index.json').read_bytes())
+          item = next(d for d in catalog['dicts'] if d['id'] == 'component-reverse')
+          url = f"https://github.com/Peng52050/YiIME/releases/download/{item['tag']}/{item['file']}"
+          with urllib.request.urlopen(url, timeout=120) as response:
+              data = response.read()
+          if len(data) != item['bytes'] or hashlib.sha256(data).hexdigest() != item['sha256']:
+              raise ValueError('component-reverse checksum mismatch')
+          path = pathlib.Path('data/reverse/component.yirev')
+          path.parent.mkdir(parents=True, exist_ok=True)
+          path.write_bytes(data)
+          PY
+          python scripts/split_base_dict.py --input data/generated/dict.qj \
+            --chars-out target/split/dict-chars.yi --phrases-out target/split/base-phrases.yi
+      - name: 编译启动器、服务、TSF 和设置
+        run: |
+          cargo build --release --locked --target x86_64-pc-windows-gnu \
+            -p yiime-windows-launcher -p yiime-windows-server -p yiime-windows-tsf -p yiime-settings
+      - name: 生成并复核全量和精简验收包
+        run: |
+          args=("$VERSION" target/x86_64-pc-windows-gnu/release target/dist --split-base-dir target/split --unsigned-qa)
+          python apps/windows/scripts/package-portable.py "${args[@]}"
+          python apps/windows/scripts/package-portable.py "${args[@]}" --lite --without-base-phrases
+          cd target/dist
+          for f in yima-*.zip; do mv "$f" "YiIME-${f#yima-}"; done
+          sha256sum YiIME-*.zip | tee SHA256SUMS
+          sha256sum -c SHA256SUMS
+          echo "$GITHUB_SHA" > commit.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: YiIME-${{ env.VERSION }}-windows-UNSIGNED-QA-${{ github.sha }}
+          path: target/dist/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
