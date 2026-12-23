@@ -1,10 +1,11 @@
-# 正式发布的后置步骤：给已经建好的草稿 Release 生成并签发版本索引、转正草稿，并把新索引同步回主分支。
+# 正式发布的后置步骤：把远端构建的便携包搬进草稿、生成并签发版本索引、转正草稿，并把新索引同步回主分支。
 #
 # 为什么单独一个工作流：release.yml 的 publish job 依赖各平台 job 全部成功，而 Windows 代码签名证书
-# 与 Android 密钥库没配时这些 job 必失败，草稿就转不了正（v1.2.0–v1.2.2 都是建完草稿手工传包转正的）。
-# 这个工作流按需触发，只做「索引 + 转正 + 同步目录」，私钥从仓库 secret 读，不落工作区也不进日志。
+# 与 Android 密钥库没配时那些 job 必失败，草稿就转不了正（v1.2.0–v1.2.2 都是建完草稿手工传包转正的）。
+# 这个工作流按需触发：便携包由 portable.yml 在 Windows runner 上编译打包，本工作流只负责取那份产物、
+# 传上草稿、签发索引、转正并同步目录。私钥从仓库 secret 读，不落工作区也不进日志。
 #
-# 用法：先推 v<版本> 标签让 release.yml 建出草稿并把安装包传上去，再触发本工作流，填同一个标签。
+# 用法：先推 v<版本> 标签让 release.yml 建出草稿，再触发本工作流，填同一个标签与打包那次运行的编号。
 name: release-publish
 
 on:
@@ -12,6 +13,10 @@ on:
     inputs:
       tag:
         description: '要转正的草稿标签（如 v1.2.3）'
+        required: true
+        type: string
+      artifact_run:
+        description: 'portable.yml 那次运行的编号（产物从这里取）'
         required: true
         type: string
 
@@ -37,6 +42,38 @@ jobs:
           toolchain: 1.100.0
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: 取远端构建好的便携包并传上草稿
+        env:
+          TAG: ${{ inputs.tag }}
+          ARTIFACT_RUN: ${{ inputs.artifact_run }}
+        run: |
+          set -euo pipefail
+          pkg="$RUNNER_TEMP/pkg"
+          mkdir -p "$pkg"
+          gh run download "$ARTIFACT_RUN" --repo "$GITHUB_REPOSITORY" --dir "$pkg"
+          built="$(find "$pkg" -name "*.zip" | head -n 1)"
+          dir="$(dirname "$built")"
+          version="${TAG#v}"
+          # 产物是 QA 变体（文件名带 UNSIGNED-QA）；正式名按已发布版本的既有形态，
+          # 字节与摘要不变（update_catalog.py 也据此把两档放进正式更新索引）。
+          full="$dir/YiIME-${version}-windows-x86_64-portable.zip"
+          lite="$dir/YiIME-${version}-windows-x86_64-portable-lite.zip"
+          [[ -f "$full" && -f "$lite" ]] || { echo "产物里找不到两档便携包" >&2; exit 1; }
+          mv "$dir"/*-portable-UNSIGNED-QA.zip "$full" 2>/dev/null || true
+          mv "$dir"/*-portable-UNSIGNED-QA-lite.zip "$lite" 2>/dev/null || true
+          [[ -f "$full" && -f "$lite" ]] || { echo "改名后的便携包不在" >&2; exit 1; }
+          (cd "$dir" && sha256sum "$(basename "$full")" "$(basename "$lite")") > "$dir/SHA256SUMS-windows"
+          commit="$(cat "$dir/commit.txt")"
+          built_at="$(gh run view "$ARTIFACT_RUN" --repo "$GITHUB_REPOSITORY" --json createdAt --jq .createdAt)"
+          jq -n --arg platform windows --arg version "$version" --arg tag "$TAG" --arg commit "$commit" \
+            --arg built_at "$built_at" --arg toolchain "rustc 1.100.0 (x86_64-pc-windows-gnu)" --arg runner windows-latest \
+            '{platform: $platform, version: $version, tag: $tag, commit: $commit, built_at: $built_at,
+              toolchain: $toolchain, runner: $runner, lm_sha256: "", p2c_model_sha256: ""}' > "$dir/build-info-windows.json"
+          guide="$(git ls-files "docs/archive/YiIME-${version}-portable-guide.md")"
+          [[ -n "$guide" ]] || { echo "仓库里没有 $version 的便携手册" >&2; exit 1; }
+          gh release upload "$TAG" "$full" "$lite" "$guide" "$dir/SHA256SUMS-windows" "$dir/build-info-windows.json" --clobber --repo "$GITHUB_REPOSITORY"
+          echo "已把远端产物传上草稿 $TAG"
 
       - name: 合并摘要与构建信息
         run: |
@@ -67,7 +104,7 @@ jobs:
         run: |
           latest=(--latest=false)
           if [[ "${{ inputs.tag }}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then latest=(--latest); fi
-          gh release edit "${{ inputs.tag }}" --draft=false "${latest[@]}"
+          gh release edit "${{ inputs.tag }}" --draft=false "${latest[@]}" --repo "$GITHUB_REPOSITORY"
 
       - name: 正式版公开后更新客户端索引
         working-directory: catalog-main
