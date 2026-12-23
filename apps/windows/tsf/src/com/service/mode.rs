@@ -351,6 +351,7 @@ impl TextService_Impl {
             .map(|client| client.sync_mode());
         match reply {
             Some(Ok(reply)) => {
+                self.last_mode_sync.set(Some(Instant::now()));
                 self.apply_input_settings(reply.input);
                 self.apply_indicator_state(reply.indicator);
                 if let Some(english) = reply.english {
@@ -430,8 +431,10 @@ impl TextService_Impl {
             self.shared.clear_injected_shift();
             self.shared.set_private(true);
             self.shared.set_session_anchor(None);
+            self.unfocused_since.set(Some(Instant::now()));
         }
         if foreground {
+            self.unfocused_since.set(None);
             self.conversion_guard_until
                 .set(Some(Instant::now() + CONVERSION_RESTORE_GUARD));
             self.mode_state.notify();

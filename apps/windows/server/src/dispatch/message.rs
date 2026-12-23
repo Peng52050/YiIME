@@ -167,6 +167,14 @@ impl Router {
                 self.reload_all_binaries();
                 None
             }
+            ClientMessage::PauseLearning { timeout_secs, .. } => {
+                self.pause_learning(timeout_secs);
+                None
+            }
+            ClientMessage::ReloadLearning { .. } => {
+                self.reload_learning_from_disk();
+                None
+            }
             ClientMessage::CloseSession { session } => {
                 self.sessions.remove(&session);
                 // 失焦关闭时清理该会话尚未拉取的点选上屏。

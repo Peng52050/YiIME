@@ -14,6 +14,7 @@ mod panel;
 mod rendered;
 mod status;
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
@@ -43,9 +44,57 @@ const OPTICAL_SIZE: f32 = 17.0;
 /// 候选词的文字样式名：状态条之外只有核对字体回退时直接用到。
 const CANDIDATE_FONT: &str = "candidate";
 
+/// 带字节上限的轻量布局测量缓存，避免热路径重复调用底层文本测量且严格封顶内存占用。
+const DEFAULT_MEASURE_CACHE_MAX_BYTES: usize = 256 * 1024;
+
+struct MeasureCache {
+    entries: HashMap<(String, u32), f32>,
+    approx_bytes: usize,
+    max_bytes: usize,
+}
+
+impl MeasureCache {
+    fn new(max_bytes: usize) -> Self {
+        Self {
+            entries: HashMap::new(),
+            approx_bytes: 0,
+            max_bytes,
+        }
+    }
+
+    fn get(&self, text: &str, size_bits: u32) -> Option<f32> {
+        self.entries.get(&(text.to_owned(), size_bits)).copied()
+    }
+
+    fn insert(&mut self, text: &str, size_bits: u32, width: f32) {
+        let entry_bytes = text.len() + 32;
+        if self.max_bytes == 0 || entry_bytes > self.max_bytes {
+            return;
+        }
+        if self.approx_bytes + entry_bytes > self.max_bytes {
+            self.clear();
+        }
+        if self
+            .entries
+            .insert((text.to_owned(), size_bits), width)
+            .is_none()
+        {
+            self.approx_bytes += entry_bytes;
+        }
+    }
+
+    fn clear(&mut self) {
+        self.entries.clear();
+        self.approx_bytes = 0;
+    }
+}
+
 pub struct Renderer {
     /// 引擎：画位图、留上一帧做过渡与动画。
     stage: Stage,
+
+    /// 字节封顶的文字宽度测量缓存。
+    measure_cache: MeasureCache,
 
     /// 上一帧候选窗的点击区域，动画帧照抄（布局不变）。
     hits: Vec<HitRegion>,
@@ -72,6 +121,7 @@ impl Renderer {
         stage.text().set_optical_size(Some(OPTICAL_SIZE));
         Self {
             stage,
+            measure_cache: MeasureCache::new(DEFAULT_MEASURE_CACHE_MAX_BYTES),
             hits: Vec::new(),
             preedit: None,
             material_support: false,
@@ -123,6 +173,7 @@ impl Renderer {
     /// 空闲时清空底层整形与字形位图缓存。
     pub fn clear_cache(&mut self) {
         self.stage.text().clear_cache();
+        self.measure_cache.clear();
         self.preedit = None;
     }
 
@@ -320,8 +371,14 @@ impl Renderer {
 
     /// 量一段文字在 `size` 点字号下的宽度（点），与原生排版的数值对照用。
     pub fn measure_points(&mut self, text: &str, size: f32) -> f32 {
+        let size_bits = size.to_bits();
+        if let Some(cached) = self.measure_cache.get(text, size_bits) {
+            return cached;
+        }
         let style = TextStyle::new(FontSpec::new(size, size), size, Color::rgb(0, 0, 0), 1.0);
-        self.text().measure(text, &style).width
+        let width = self.text().measure(text, &style).width;
+        self.measure_cache.insert(text, size_bits, width);
+        width
     }
 
     /// 每个字形用到的字族名（按候选词的字号），验证回退链用。
@@ -391,4 +448,25 @@ fn hit_regions(
         region.height += 2.0 * slop;
     }
     Ok(regions)
+}
+
+#[cfg(test)]
+mod measure_cache_tests {
+    use super::*;
+
+    #[test]
+    fn measure_cache_hits_evicts_at_cap_and_clears() {
+        let mut cache = MeasureCache::new(80);
+        cache.insert("abcd", 12.0_f32.to_bits(), 40.0);
+        assert_eq!(cache.get("abcd", 12.0_f32.to_bits()), Some(40.0));
+        cache.insert("efgh", 12.0_f32.to_bits(), 42.0);
+        assert_eq!(cache.get("efgh", 12.0_f32.to_bits()), Some(42.0));
+        // Third entry pushes past 80-byte cap and clears prior entries cleanly.
+        cache.insert("ijkl", 12.0_f32.to_bits(), 44.0);
+        assert_eq!(cache.get("abcd", 12.0_f32.to_bits()), None);
+        assert_eq!(cache.get("ijkl", 12.0_f32.to_bits()), Some(44.0));
+        cache.clear();
+        assert_eq!(cache.approx_bytes, 0);
+        assert_eq!(cache.get("ijkl", 12.0_f32.to_bits()), None);
+    }
 }

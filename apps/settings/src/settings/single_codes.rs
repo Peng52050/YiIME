@@ -119,6 +119,9 @@ impl Settings {
         })();
         if let Ok(Some(text)) | Err(text) = result {
             self.library.rescan_schemes_for(&self.config);
+            if !matches!(action, SingleCodesAction::Export) {
+                self.notify_server_reload();
+            }
             self.notice = Some(("single_codes", text));
         }
     }

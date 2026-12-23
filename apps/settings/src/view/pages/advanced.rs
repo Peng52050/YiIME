@@ -428,16 +428,19 @@ pub fn advanced(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Render
         out.push(section_title(ui, theme, tr("advanced.section_portable"))?);
         out.push(group(ui, theme, &[portable_row])?);
     }
-    let sandbox_note = paragraph(
+    let plugin_buttons = actions(ui, page, &[("导入 plugin.toml", Action::ImportPluginPack)])?;
+    let plugin_row = with_notice(
         ui,
-        theme,
-        &format!(
-            "Plugin Sandbox Protocol v{} (idle reclaim 10m, zero-text stats)",
-            yiime_plugin_host::PLUGIN_PROTOCOL_VERSION
-        ),
-        Some(theme.colors.secondary),
+        page,
+        SettingRow::new("纯数据插件包（plugin.toml）")
+            .info(&format!(
+                "Plugin Sandbox Protocol v{} (idle reclaim 10m, zero-text stats)",
+                yiime_plugin_host::PLUGIN_PROTOCOL_VERSION
+            ))
+            .control(plugin_buttons),
+        "plugin-pack",
     )?;
-    out.push(sandbox_note);
+    out.push(group(ui, theme, &[plugin_row])?);
     Ok(out)
 }
 

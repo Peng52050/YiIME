@@ -221,6 +221,14 @@ impl Engine {
                 CandidateKind::Chinese | CandidateKind::Sentence if !english => {
                     choice.model.align(&keys, &candidate.syllables)
                 }
+                CandidateKind::Code
+                    if !english
+                        && self.sentence_input
+                        && !self.phonetic
+                        && candidate.text.chars().count() >= 2 =>
+                {
+                    Some(choice.model.letter_units(&candidate.text))
+                }
                 _ => None,
             };
             if let Some(units) = units {

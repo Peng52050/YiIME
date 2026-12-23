@@ -302,7 +302,7 @@ impl Install {
                             .ok_or_else(|| {
                                 DownloadError::BadManifest("invalid model install dir".to_owned())
                             })?;
-                        import_zip(archive, work, downloads, Some(model_id))?;
+                        import_zip_inner(archive, work, downloads, Some(model_id), true)?;
                         let _ = write_release_meta(
                             &target,
                             tag,
@@ -495,6 +495,15 @@ fn unpack_archive(
 /// 在同一安装锁下切换目录；失败时回滚，并保留上一版的相邻恢复目录。
 fn replace_dir(source: &Path, work: &Path, target: &Path) -> Result<(), DownloadError> {
     let _lock = crate::install_lock::acquire(target)?;
+    replace_dir_checked_under_lock(source, work, target)
+}
+
+/// 调用方已持有 `target` 安装锁时执行校验并原子切换目录（避免同路径递归加锁）。
+fn replace_dir_checked_under_lock(
+    source: &Path,
+    work: &Path,
+    target: &Path,
+) -> Result<(), DownloadError> {
     recover_previous(target)?;
     if release_auth::installed(target)?.is_some() {
         return Err(unsigned_replacement());
@@ -1038,6 +1047,16 @@ fn import_zip(
     downloads: &Path,
     target_id: Option<&str>,
 ) -> Result<String, DownloadError> {
+    import_zip_inner(source, work, downloads, target_id, false)
+}
+
+fn import_zip_inner(
+    source: &Path,
+    work: &Path,
+    downloads: &Path,
+    target_id: Option<&str>,
+    lock_held: bool,
+) -> Result<String, DownloadError> {
     let file = File::open(source).map_err(|error| DownloadError::CantOpen(error.to_string()))?;
     let mut archive = ZipArchive::new(BufReader::new(file))
         .map_err(|error| DownloadError::UnpackFailed(error.to_string()))?;
@@ -1156,7 +1175,11 @@ fn import_zip(
 
     validate_staged_model_dir(&staging)?;
     write_offline_tag_if_missing(&staging)?;
-    replace_dir(&staging, work, &target)?;
+    if lock_held {
+        replace_dir_checked_under_lock(&staging, work, &target)?;
+    } else {
+        replace_dir(&staging, work, &target)?;
+    }
     Ok(model_id)
 }
 
@@ -1701,6 +1724,86 @@ mod tests {
             std::fs::read(downloads.join("reverse/component.yirev")).unwrap(),
             b"rev-data"
         );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn direct_file_zip_installs_zhiyi_and_tongbian_models_cleanly() {
+        let root =
+            std::env::temp_dir().join(format!("yima-direct-model-zip-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let downloads = root.join("downloads");
+        let work = root.join("work");
+        std::fs::create_dir_all(&downloads).unwrap();
+        std::fs::create_dir_all(&work).unwrap();
+
+        // 1. zhiyi-feather ZIP (safetensors)
+        let zhiyi_zip = work.join("zhiyi-feather-v1.0.0.zip");
+        let zhiyi_bytes = build_zip(&[
+            ("zhiyi-feather/model.safetensors", b"weights" as &[u8]),
+            ("zhiyi-feather/config.json", b"{}" as &[u8]),
+            ("zhiyi-feather/tokenizer.json", b"{}" as &[u8]),
+        ]);
+        std::fs::write(&zhiyi_zip, zhiyi_bytes).unwrap();
+        let zhiyi_install = Install::DirectFile {
+            dest: "models/zhiyi-feather".to_owned(),
+            kind: Kind::Model,
+            file: "zhiyi-feather-v1.0.0.zip".to_owned(),
+            sha256: None,
+            fallback_urls: Vec::new(),
+        };
+        zhiyi_install
+            .run(&zhiyi_zip, &work.join("w1"), &downloads, "assets-models-v1")
+            .unwrap();
+        assert!(
+            downloads
+                .join("models/zhiyi-feather/model.safetensors")
+                .is_file()
+        );
+        assert!(
+            downloads
+                .join("models/zhiyi-feather/.release-meta")
+                .is_file()
+        );
+        assert!(
+            downloads
+                .join("models/zhiyi-feather/.release-tag")
+                .is_file()
+        );
+
+        // 2. hanzhang-tongbian ZIP (.qjm)
+        let qjm_file = work.join("tongbian.qjm");
+        write_test_qjm(&qjm_file, Kind::Model);
+        let qjm_bytes = std::fs::read(&qjm_file).unwrap();
+        let tb_zip = work.join("hanzhang-tongbian-2026-11-20.zip");
+        let tb_bytes = build_zip(&[("hanzhang-tongbian/tongbian.qjm", qjm_bytes.as_slice())]);
+        std::fs::write(&tb_zip, tb_bytes).unwrap();
+        let tb_install = Install::DirectFile {
+            dest: "models/hanzhang-tongbian".to_owned(),
+            kind: Kind::Model,
+            file: "hanzhang-tongbian-2026-11-20.zip".to_owned(),
+            sha256: None,
+            fallback_urls: Vec::new(),
+        };
+        tb_install
+            .run(&tb_zip, &work.join("w2"), &downloads, "assets-models-v1")
+            .unwrap();
+        assert!(
+            downloads
+                .join("models/hanzhang-tongbian/tongbian.qjm")
+                .is_file()
+        );
+        assert!(
+            downloads
+                .join("models/hanzhang-tongbian/.release-meta")
+                .is_file()
+        );
+        assert!(
+            downloads
+                .join("models/hanzhang-tongbian/.release-tag")
+                .is_file()
+        );
+
         let _ = std::fs::remove_dir_all(&root);
     }
 }

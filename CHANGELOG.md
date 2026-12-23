@@ -13,6 +13,13 @@
 
 `python3 tools/release/releases_json.py --check` 按这些写法检查全部版本。
 
+## 1.2.5 · 2026-12-23 · stable
+
+- **Wave AT–AW 全仓审计闭环与真缺陷根治**（Windows / 全平台）：根治 `DirectFile` ZIP 神经模型（知意三档 / 含章通变）下载安装时 `Install::run` 与 `import_zip → replace_dir` 递归加锁导致必败的缺陷；抽取统一 `dispatch::apply_engine_settings` 与 `Config::effective_aux_code_key()` 消除启动与热加载参数漂移；TSF 未组字首键按 `250ms` 节流同步模式确保悬浮状态条切中英在当前宿主窗口即时生效；补齐 `PauseLearning` / `ReloadLearning` IPC 与防并发覆盖；`sync_models.py` 必需源不可达时显式非零退出；`remote_index/job.rs` 刷新在线目录时拦截回退/缺失清单覆盖本地；修正 `hanzhang-tongbian` 与 `zhangju-full` 上游作者/许可署名；自动造词与删除日志改为 `chars` 长度脱敏并新增 `Config::apply_deterministic_shape_preset()`；便携版 `portable-default.toml` 默认开启 `[update] check = true` 且 `releases.json` 优先拉取；纠正 `tools/release/test_windows_migration_layout.py` 中旧名 `yima.iss` → `yiime.iss`
+- **词库热加载、二进制方案词组直挂与选配释义表折叠**（全平台）：异步基础词库重载保留 `Scheme` 尾段并始终直挂预编译 `.yi/.ym/.qj` 方案词组库；收紧非方案 `General`/`Domain` 单字不得反超方案词组；词库页「选配的释义表」默认折叠并支持搜索自动展开；所有反查、模型、词库操作补齐热重载通知与组字期延后防抖（`pending_binary_reload`）
+- **Wave 3 遗留功能收口（`WAN.2/3`、`WAM.1`、`WAF.3`、`WAC.2`、`WAO.2/3`、`WSV.8`、`WAD.2`）**（Windows / 全平台）：新增 `Engine::commit_prefix_chars` 整句前缀切分上屏；验证 30 天读时指数衰减 `AgedNgram` 接入运行期；放行无格式形码整句 `CandidateKind::Code` 多字候选参与微模型重排并增加 `no_pattern_dp` `(i, end)` 查码缓存；`apps/settings`「我的词库」更名「全局个人词库」；`yiime-render` 新增字节上限（256 KB）布局测量缓存 `MeasureCache`；高级页新增纯数据插件包（`plugin.toml`）导入校验入口；`yiime-predict` 新增 `msime_cloud.rs` 协议适配层；TSF 失焦空闲满 `60s` 主动休眠管道连接释放服务端常驻线程；新增 `scripts/bench_models.py` 与 `scripts/sample_server_baseline.ps1` 可重复评测/基线脚本
+- **版本升级**：`Cargo.toml`、`Cargo.lock` 与全工作区统一递增为 `1.2.5`
+
 ## 1.2.4 · 2026-12-23 · stable
 
 - **148 套外置主题 + 15 套内置主题高亮视觉与 WCAG AA 对比度升级（Wave AU / WAU.7 / WAU.10）**（全平台）：148 套外置主题全量升级 180° 零模糊纵深微渐变（`@hl_bg_top` → `@hl_bg_bottom`）、1pt 锐利轮廓（`@hl_border >= 3.0:1`，实测最低 `3.80:1`）、同心胶囊几何（`row` `margin: [0.5, 1.5, 0.5, 1.5]`、`item` `inset: [0.5, 0.5, 0.5, 0.5]`、`radius: 5.5`），提纯 23 套低对比浅色高亮（`>= 2.22:1`）并柔化 8 套高饱和霓虹色（`-12%` OKLCH 彩度），全部 5 项高亮前景色在渐变双色标上均实测 `>= 4.55:1`；同步修复 13 套内置主题（`zhiyi` 默认强调蓝提升白字对比度至 `5.54 / 5.07`、`wechat`、`yima` 基主题、`system-blue`、`sujian`、`slate`、`glass`、`shuishan-glass`、`liquid-highlight`、`sakura`、`dafeiyu`、`miku`、`bocchi`，保留 `high-contrast-light` / `high-contrast-dark`）并扩展 `yiime-render` WCAG AA 单测至全部标准内置主题

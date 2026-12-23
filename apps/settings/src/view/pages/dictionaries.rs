@@ -567,39 +567,61 @@ fn both_shelves(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Render
         }
     }
 
+    let glossaries = shelf_entries(&index, Shelf::Glossaries);
+    let gloss_expand_key = bamboo_slip::Key::ROOT.child("optional-glossaries");
+    let gloss_expanded = page.expand_all || page.settings.expanded.contains(&gloss_expand_key);
+    let gloss_toggle_label = if gloss_expanded {
+        if glossaries.is_empty() {
+            "收起选配释义表".to_owned()
+        } else {
+            format!("收起选配释义表（{} 项）", glossaries.len())
+        }
+    } else if glossaries.is_empty() {
+        "展开选配释义表（按需使用）".to_owned()
+    } else {
+        format!("展开选配释义表（{} 项，按需使用）", glossaries.len())
+    };
+    let gloss_toggle_btn = Button::new(&gloss_toggle_label).build(
+        ui,
+        theme,
+        "toggle-optional-glossaries",
+        Message::Expand(gloss_expand_key),
+    )?;
     out.push(section_title(
         ui,
         theme,
         tr("dictionaries.section_download_glossaries"),
     )?);
-    out.push(glossary_settings_group(ui, page)?);
-    let glossaries = shelf_entries(&index, Shelf::Glossaries);
-    if glossaries.is_empty() {
-        if index.status == Status::Fetched {
-            let empty = paragraph(ui, theme, tr("dictionaries.no_glossaries"), None)?;
-            out.push(toolbar(ui, theme, &[empty])?);
+    out.push(toolbar(ui, theme, &[gloss_toggle_btn])?);
+    if gloss_expanded {
+        out.push(glossary_settings_group(ui, page)?);
+        if glossaries.is_empty() {
+            if index.status == Status::Fetched {
+                let empty = paragraph(ui, theme, tr("dictionaries.no_glossaries"), None)?;
+                out.push(toolbar(ui, theme, &[empty])?);
+            }
+        } else {
+            out.extend(shelf_groups(ui, page, Shelf::Glossaries, glossaries)?);
         }
-    } else {
-        out.extend(shelf_groups(ui, page, Shelf::Glossaries, glossaries)?);
+        // 导入本地释义表：直接弹出文件选择器并自动转换/落盘，附标准 UTF-8 Tab 分隔格式范例
+        let import_gloss_btn = Button::new("选择文件导入").build(
+            ui,
+            theme,
+            "import-local-glossary",
+            Message::ImportGlossary,
+        )?;
+        let local_gloss_row = SettingRow::new("导入本地释义表")
+            .detail(
+                "支持导入 UTF-8 制表符分隔的 `.tsv` / `.txt`（自动编译为 `.yi`），或 `.yi` / `.yiz` / `.qj` / `.qjz` 释义表（自动解包归一为 `YIMA` 魔数）。\n\
+                 标准 UTF-8 Tab 分隔格式范例（每行：中文词<Tab>译文，可带词性前缀）：\n\
+                 开发\tv. develop\n\
+                 输入法\tn. input method",
+            )
+            .stacked()
+            .control(import_gloss_btn)
+            .build(ui, theme)?;
+        out.push(group(ui, theme, &[local_gloss_row])?);
     }
-    // 导入本地释义表：直接弹出文件选择器并自动转换/落盘，附标准 UTF-8 Tab 分隔格式范例
-    let import_gloss_btn = Button::new("选择文件导入").build(
-        ui,
-        theme,
-        "import-local-glossary",
-        Message::ImportGlossary,
-    )?;
-    let local_gloss_row = SettingRow::new("导入本地释义表")
-        .detail(
-            "支持导入 UTF-8 制表符分隔的 `.tsv` / `.txt`（自动编译为 `.yi`），或 `.yi` / `.yiz` / `.qj` / `.qjz` 释义表（自动解包归一为 `YIMA` 魔数）。\n\
-             标准 UTF-8 Tab 分隔格式范例（每行：中文词<Tab>译文，可带词性前缀）：\n\
-             开发\tv. develop\n\
-             输入法\tn. input method",
-        )
-        .stacked()
-        .control(import_gloss_btn)
-        .build(ui, theme)?;
-    out.push(group(ui, theme, &[local_gloss_row])?);
     Ok(out)
 }
 

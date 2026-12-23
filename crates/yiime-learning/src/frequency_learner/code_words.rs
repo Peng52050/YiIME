@@ -24,6 +24,9 @@ pub(super) struct CodeWords {
     /// 按方案 id 由 `words` 建出来的码表，查询用。
     tables: BTreeMap<String, CodeTable>,
 
+    /// 本轮待从对应 `user_words.<scheme>.dict.yaml` 精准移除的 `(方案 id, 词)` 记录。
+    pending_yaml_removals: BTreeSet<(String, String)>,
+
     /// 有没落盘的改动。
     pub dirty: bool,
 }
@@ -93,6 +96,8 @@ impl CodeWords {
             .collect();
         for scheme in &schemes {
             self.words.remove(&(scheme.clone(), text.to_owned()));
+            self.pending_yaml_removals
+                .insert((scheme.clone(), text.to_owned()));
             self.rebuild(scheme);
         }
         let removed = !schemes.is_empty();
@@ -105,6 +110,7 @@ impl CodeWords {
 
     pub(super) fn remove_record(&mut self, key: &(String, String)) {
         self.words.remove(key);
+        self.pending_yaml_removals.insert(key.clone());
         self.rebuild(&key.0);
         self.revision = Arc::new(());
     }
@@ -131,39 +137,53 @@ impl CodeWords {
             }
             Ok(())
         })?;
-        if let Some(dir) = path.parent() {
-            let mut by_scheme: BTreeMap<&str, Vec<(&str, &str)>> = BTreeMap::new();
-            for ((scheme, text), code) in &self.words {
+        // 不再整表重写目录下的 user_words.<scheme>.dict.yaml（造词已走增量追加），
+        // 仅对本轮明确遗忘/删除的 `(方案, 词)` 执行单行精准移除，
+        // 完整保留其他方案、手写注释、自定义权重、多码同词及刚恢复的备份文件。
+        if !self.pending_yaml_removals.is_empty()
+            && let Some(dir) = path.parent()
+        {
+            let mut by_scheme: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+            for (scheme, text) in &self.pending_yaml_removals {
                 by_scheme
                     .entry(scheme.as_str())
                     .or_default()
-                    .push((text.as_str(), code.as_str()));
+                    .insert(text.as_str());
             }
-            if let Ok(entries) = std::fs::read_dir(dir) {
-                for entry in entries.filter_map(Result::ok) {
-                    let p = entry.path();
-                    let Some(name) = p.file_name().and_then(|n| n.to_str()) else {
+            for (scheme, removed_words) in by_scheme {
+                let yaml_path = dir.join(format!("user_words.{scheme}.dict.yaml"));
+                let Ok(raw) = std::fs::read_to_string(&yaml_path) else {
+                    continue;
+                };
+                let mut changed = false;
+                let mut kept = Vec::new();
+                for line in raw.lines() {
+                    if let Some(word) = line.split('\t').next()
+                        && !line.trim_start().starts_with('#')
+                        && line.contains('\t')
+                        && removed_words.contains(word)
+                    {
+                        changed = true;
                         continue;
-                    };
-                    let Some(scheme) = yiime_core::scheme_from_user_words_yaml_name(name) else {
-                        continue;
-                    };
-                    let rows = by_scheme.get(scheme).map(Vec::as_slice).unwrap_or(&[]);
-                    write_atomic(&p, |file| {
-                        writeln!(file, "---")?;
-                        writeln!(file, "name: user_words.{scheme}")?;
-                        writeln!(file, "version: \"1\"")?;
-                        writeln!(file, "sort: by_weight")?;
-                        writeln!(file, "use_preset_vocabulary: false")?;
-                        writeln!(file, "...")?;
-                        for (text, code) in rows {
-                            writeln!(file, "{text}\t{code}\t100")?;
+                    }
+                    kept.push(line);
+                }
+                if changed {
+                    let ends_nl = raw.ends_with('\n');
+                    write_atomic(&yaml_path, |file| {
+                        for (i, line) in kept.iter().enumerate() {
+                            if i + 1 < kept.len() || ends_nl {
+                                writeln!(file, "{line}")?;
+                            } else {
+                                write!(file, "{line}")?;
+                            }
                         }
                         Ok(())
                     })?;
                 }
             }
         }
+        self.pending_yaml_removals.clear();
         self.dirty = false;
         self.ambiguous.clear();
         Ok(())
@@ -172,10 +192,9 @@ impl CodeWords {
 
 fn valid(scheme: &str, text: &str, code: &str) -> bool {
     !scheme.is_empty()
-        && scheme.chars().all(|character| {
-            character.is_ascii_lowercase()
-                || character.is_ascii_digit()
-                || matches!(character, '-' | '_')
+        && !scheme.contains("..")
+        && !scheme.chars().any(|c| {
+            c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
         })
         && (2..=10).contains(&text.chars().count())
         && !text.chars().any(char::is_control)

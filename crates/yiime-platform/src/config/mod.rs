@@ -908,6 +908,26 @@ impl Config {
         toml::from_str(source).map_err(|_| "invalid settings TOML".to_owned())
     }
 
+    /// 统一解析有效直接辅码引导键：若旧 `[aux_code].separator` 显式配置为非默认 ASCII 标点则优先兼容，否则采用 `[general].aux_code_key`。
+    pub fn effective_aux_code_key(&self) -> char {
+        let sep = self.aux_code.separator.trim();
+        if !sep.is_empty() && sep != yiime_core::DEFAULT_AUX_CODE_KEY.to_string() {
+            let ch = self.aux_code.separator_char();
+            if yiime_core::is_valid_aux_code_key(ch, self.general.page_keys()) {
+                return ch;
+            }
+        }
+        self.general.aux_code_key()
+    }
+
+    /// 确定性形码预设：关闭自动学习、动态调频、自动构词与整句组句，保持严格固定表序。
+    pub fn apply_deterministic_shape_preset(&mut self) {
+        self.general.learning = false;
+        self.general.auto_frequency = false;
+        self.auto_phrase.enabled = false;
+        self.general.sentence_input = false;
+    }
+
     /// 导入、启动、轮切和热重载使用同一个方案标识。
     pub fn shortcode_scope(&self) -> String {
         self.general

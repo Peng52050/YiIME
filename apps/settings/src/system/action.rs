@@ -39,6 +39,8 @@ pub enum Action {
     StartPortableServer,
     RegisterPortable,
     UnregisterPortable,
+    /// 导入纯数据扩展插件包（plugin.toml），仅校验声明式静态资源。
+    ImportPluginPack,
 }
 
 impl Action {
@@ -58,6 +60,7 @@ impl Action {
             Self::StartPortableServer | Self::RegisterPortable | Self::UnregisterPortable => {
                 "portable"
             }
+            Self::ImportPluginPack => "plugin-pack",
         }
     }
 
@@ -89,6 +92,7 @@ impl Action {
                 .map(|()| tr("action.portable_registered").to_owned()),
             Self::UnregisterPortable => run_portable_server(&["--unregister-portable", "--silent"])
                 .map(|()| tr("action.portable_unregistered").to_owned()),
+            Self::ImportPluginPack => import_plugin_pack(),
         };
         match result {
             Ok(message) => (!message.is_empty()).then_some(message),
@@ -337,4 +341,29 @@ fn clear_input_log() -> Result<(), String> {
     std::fs::File::create(&path)
         .map(drop)
         .map_err(|error| tr_args("action.clear_failed", &[("error", &error)]))
+}
+
+fn import_plugin_pack() -> Result<String, String> {
+    let picked = rfd::FileDialog::new()
+        .add_filter("Plugin Pack", &["toml"])
+        .pick_file();
+    let Some(source) = picked else {
+        return Ok(String::new());
+    };
+    let text = std::fs::read_to_string(&source)
+        .map_err(|error| format!("读取 plugin.toml 失败：{error}"))?;
+    let manifest = yiime_platform::plugin_pack::PluginManifest::parse_toml(&text)?;
+    let user_dir = paths::user_dir().ok_or(tr("common.no_data_dir"))?;
+    let target_dir = user_dir.join("plugins").join(&manifest.id);
+    std::fs::create_dir_all(&target_dir).map_err(|error| format!("创建插件目录失败：{error}"))?;
+    std::fs::write(
+        target_dir.join(yiime_platform::plugin_pack::PLUGIN_TOML_FILE),
+        text,
+    )
+    .map_err(|error| format!("写入 plugin.toml 失败：{error}"))?;
+    Ok(format!(
+        "已校验并导入纯数据插件「{}」（{} 项声明资源）",
+        manifest.name,
+        manifest.assets.len()
+    ))
 }

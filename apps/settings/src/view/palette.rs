@@ -24,7 +24,7 @@ pub struct Palette {
 pub const LIGHT: Palette = Palette {
     widgets: WidgetColors {
         text: Color::rgb(0x11, 0x22, 0x38),
-        secondary: Color::rgb(0x78, 0x83, 0x95),
+        secondary: Color::rgb(0x58, 0x63, 0x74),
         accent: Color::rgb(0x33, 0x6F, 0x33),
         on_accent: Color::rgb(0xFF, 0xFF, 0xFF),
         well: Color::rgb(0xEC, 0xF1, 0xEA),

@@ -82,6 +82,22 @@ impl TextService_Impl {
         connected
     }
 
+    /// 后台失焦且无组句超过 [`super::IDLE_PIPE_DISCONNECT`] 时主动关闭管道连接，避免常驻闲置线程。
+    pub(super) fn maybe_sleep_idle_pipe(&self) {
+        if self.shared.foreground() || self.shared.composing() {
+            return;
+        }
+        if self.engine.borrow().is_some()
+            && self
+                .unfocused_since
+                .get()
+                .is_some_and(|at| at.elapsed() >= super::IDLE_PIPE_DISCONNECT)
+        {
+            log("idle pipe sleep (unfocused >= 60s), closing server connection");
+            self.disconnect();
+        }
+    }
+
     /// 转发失败后断开，下一键重连。
     pub(super) fn disconnect(&self) {
         *self.engine.borrow_mut() = None;

@@ -125,10 +125,20 @@ impl ShortcodeTable {
             }
             let (cols, weight) = if cols_vec.len() >= 2 {
                 let pair = Some((cols_vec[0], cols_vec[1]));
-                let w = cols_vec
-                    .get(2)
-                    .and_then(|s| s.parse::<u32>().ok())
-                    .unwrap_or(0);
+                let w = if let Some(raw_w) = cols_vec.get(2) {
+                    if let Ok(parsed) = raw_w.parse::<u32>() {
+                        parsed
+                    } else if raw_w.starts_with('-')
+                        && raw_w[1..].chars().all(|c| c.is_ascii_digit())
+                    {
+                        out.invalid += 1;
+                        continue;
+                    } else {
+                        0
+                    }
+                } else {
+                    0
+                };
                 (pair, w)
             } else {
                 (None, 0)
@@ -381,5 +391,13 @@ mod tests {
         assert_eq!(preview.invalid, 0);
         assert_eq!(preview.ambiguous, 0);
         assert_eq!(preview.table.lookup("jm"), ["简", "简码", "简称"]);
+    }
+
+    #[test]
+    fn preview_import_rejects_negative_weight_as_invalid() {
+        let raw = "啊\ta\t10\n坏行\ta\t-5\n";
+        let preview = ShortcodeTable::preview_import(raw, ShortcodeColumns::Auto);
+        assert_eq!(preview.invalid, 1);
+        assert_eq!(preview.table.lookup("a"), ["啊"]);
     }
 }

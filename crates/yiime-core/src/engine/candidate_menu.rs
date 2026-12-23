@@ -195,6 +195,32 @@ impl Engine {
         })
     }
 
+    /// 整句/多字候选前缀切分上屏：仅提交前 `count` 个汉字，并按前 `count` 个音节消耗编码，保留剩余编码续拼。
+    ///
+    /// 仅支持汉字数与音节数一一对应的中文候选，且 `1 <= count < chars.len()`。
+    pub fn commit_prefix_chars(&mut self, candidate: &Candidate, count: usize) -> Option<String> {
+        if candidate.kind != CandidateKind::Chinese || count == 0 {
+            return None;
+        }
+        let chars: Vec<char> = candidate.text.chars().collect();
+        if chars.len() != candidate.syllables.len() || count >= chars.len() {
+            return None;
+        }
+        let text: String = chars[..count].iter().collect();
+        let prefix = Candidate {
+            text,
+            syllables: candidate.syllables[..count].to_vec(),
+            translation: None,
+            ..candidate.clone()
+        };
+        let out = self.commit(&prefix);
+        Some(if out.is_empty() {
+            self.take_held()
+        } else {
+            out
+        })
+    }
+
     /// 降得了权的：自定义短语按权重排，不走降权。
     pub fn demotable(&self, candidate: &Candidate) -> bool {
         !matches!(candidate.kind, CandidateKind::Custom(_)) && !self.composition.scope().is_empty()
@@ -235,5 +261,33 @@ impl Engine {
             .collect();
         keyed.sort_by_key(|(key, _)| *key);
         items.extend(keyed.into_iter().map(|(_, candidate)| candidate));
+    }
+}
+
+#[cfg(test)]
+mod partial_commit_tests {
+    use super::*;
+    use yiime_dictionary::Dictionary;
+
+    #[test]
+    fn commit_prefix_chars_commits_leading_syllables_and_keeps_tail() {
+        let dict = Dictionary::parse("你好世界\tni hao shi jie\t9000\n").unwrap();
+        let mut engine = Engine::new(dict);
+        engine.set_input("nihaoshijie");
+        let cand = engine
+            .query()
+            .unwrap()
+            .candidates
+            .items
+            .into_iter()
+            .find(|c| c.text == "你好世界")
+            .unwrap();
+        assert_eq!(
+            engine.commit_prefix_chars(&cand, 2).as_deref(),
+            Some("你好")
+        );
+        assert_eq!(engine.composition.scope(), "shijie");
+        assert!(engine.commit_prefix_chars(&cand, 0).is_none());
+        assert!(engine.commit_prefix_chars(&cand, 4).is_none());
     }
 }

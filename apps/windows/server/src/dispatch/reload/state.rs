@@ -59,7 +59,7 @@ impl DataDirs {
     }
 
     /// 学习数据目录（个人释义表在这里）。
-    pub(super) fn learning(&self) -> Option<PathBuf> {
+    pub(in crate::dispatch) fn learning(&self) -> Option<PathBuf> {
         self.user.as_ref().map(UserDirs::learning)
     }
 
@@ -167,6 +167,12 @@ pub(crate) struct ConfigReload {
 
     /// 当前是否挂载了方案级 `dicts` 附加词库：切换方案或配置改动时用于还原基础附加词库。
     pub(in crate::dispatch) scheme_dicts_active: bool,
+
+    /// 当前挂载的方案是否声明了 `independent_dict`（异步基础词库重载完成时不回填基础附加词库）。
+    pub(in crate::dispatch) independent_scheme_dict: bool,
+
+    /// 组字期间收到 `ReloadBinaries` IPC 时置位，待上屏/清空后再执行热重载。
+    pub(in crate::dispatch) pending_binary_reload: bool,
 
     /// 诊断计数器：累计词库重载触发次数（单测断言仅改 `[code.<id>]` 顶功参数时为 0）。
     #[cfg(test)]

@@ -160,6 +160,8 @@ impl Router {
             last_webdav_sync: Instant::now(),
             webdav_busy: Arc::new(AtomicBool::new(false)),
             scheme_dicts_active: config.general.custom_shuangpin().is_some(),
+            independent_scheme_dict: false,
+            pending_binary_reload: false,
             scheme_sources: SchemeSources::default(),
             applied_scheme_config: config.clone(),
             tips_stamp,
@@ -182,10 +184,18 @@ impl Router {
         if !self.engine.composition().is_empty() {
             return;
         }
+        // 若组字期间收到了延迟的 `ReloadBinaries` IPC，在空闲瞬间补执行一次。
+        if reload.pending_binary_reload {
+            reload.pending_binary_reload = false;
+            self.reload_all_binaries();
+            return;
+        }
         // 非阻塞接收后台异步预载完成的附加词库（CoW 切换，不阻塞按键热路径）。
-        if let Some(dicts) = reload.poll_loaded_dicts() {
-            self.engine.set_extra_dictionaries(dicts);
-            reload.scheme_dicts_active = false;
+        // 保留已挂载的自定义方案词库尾部；独立词库方案不回填基础附加词库。
+        if let Some(dicts) = reload.poll_loaded_dicts()
+            && !reload.independent_scheme_dict
+        {
+            self.engine.replace_base_extra_dictionaries(dicts);
         }
         if let Some(updates) = &reload.updates {
             updates.poll(&reload.update);
@@ -297,6 +307,12 @@ impl Router {
         let Some(reload) = &mut self.reload else {
             return;
         };
+        if !self.engine.composition().is_empty() {
+            reload.pending_binary_reload = true;
+            tracing::debug!("组字进行中，延后执行二进制资源热重载");
+            return;
+        }
+        reload.pending_binary_reload = false;
         let path = reload.config_path.clone();
         let current_mtime = mtime(&path);
         let loaded_config = if current_mtime != reload.last_mtime {
@@ -328,6 +344,7 @@ impl Router {
             }
         }
         self.reload_model_if_files_changed();
+        self.reload_static_language_models(&effective_config);
         let mut reloaded_punctuation = None;
         if let Some(reload) = &mut self.reload
             && let Some(user) = &reload.dirs.user
@@ -359,10 +376,45 @@ impl Router {
             self.apply_config(config);
         } else {
             self.apply_custom_rime_aux(&effective_config);
-            self.apply_reverse_tables(&effective_config);
         }
+        // 无论 config.toml 是否同时变更，均强制刷新反查池与 .yirev 热表
+        self.apply_reverse_tables(&effective_config);
         self.reload_aux_codes(&effective_config);
         tracing::info!("已按 IPC 指令完成全部二进制资源热重载");
+    }
+
+    /// 按 `user/models > downloads/models > data/generated` 三级目录热重装静态语言模型与 Octagram。
+    fn reload_static_language_models(&mut self, config: &Config) {
+        let Some(reload) = &mut self.reload else {
+            return;
+        };
+        let next_static_lm = if config.general.sentence_input {
+            config.model.normalized_static_lm()
+        } else {
+            "off"
+        };
+        let next_octagram_dir = config.model.octagram_dir.trim();
+        reload.applied_static_lm = next_static_lm.to_owned();
+        reload.applied_octagram_dir = next_octagram_dir.to_owned();
+        let user_models = reload.dirs.user.as_ref().map(|u| u.models());
+        let dl_models = reload.dirs.downloads().map(|d| d.join("models"));
+        let lm_files = user_models
+            .as_deref()
+            .and_then(assembly::LanguageModelFiles::find)
+            .or_else(|| {
+                dl_models
+                    .as_deref()
+                    .and_then(assembly::LanguageModelFiles::find)
+            })
+            .or_else(|| assembly::LanguageModelFiles::find(&reload.root.join("data/generated")));
+        let oct_dir = assembly::resolve_octagram_dir(next_octagram_dir, user_models.as_deref());
+        assembly::install_language_models(
+            &mut self.engine,
+            lm_files.as_ref(),
+            next_static_lm,
+            oct_dir.as_deref(),
+            user_models.as_deref(),
+        );
     }
 
     /// 下载的释义表变了：英→中表重装；学习语言按当前配置重新换一次表（之前缺表没换成的这次能换上）。
@@ -396,97 +448,83 @@ impl Router {
             reload.applied_language = language;
         }
     }
+}
 
+/// 启动与热加载共用的引擎参数装配入口；确保两者设置项始终一一对应。
+pub fn apply_engine_settings(engine: &mut Engine, config: &Config) {
+    engine.set_rime_punctuation(&config.general.rime_punctuation);
+    engine.set_fuzzy(config.fuzzy.clone());
+    if let Err(error) = engine.set_custom_phrases(config.custom_phrases.clone()) {
+        tracing::warn!(%error, "自定义短语配置未应用，保持原短语");
+    }
+    engine.set_traditional(config.general.traditional());
+    engine.set_learning(config.general.learning);
+    engine.set_auto_frequency(config.general.auto_frequency);
+    engine.set_sentence_input(config.general.sentence_input);
+    engine.set_auto_phrase(config.auto_phrase.enabled, config.auto_phrase.max_chars);
+    engine.set_mode_keys(config.shortcut.mode);
+    engine.set_aux_mode(config.general.aux_code_mode());
+    let aux_key = config.effective_aux_code_key();
+    engine.set_aux_code_key(aux_key, config.general.page_keys());
+    engine.set_aux_gather_key(
+        config.general.aux_code_gather_key(),
+        config.general.page_keys(),
+    );
+    engine.set_aux_keep_empty(config.general.aux_code_keep_empty);
+    engine.set_aux_enabled(config.aux_code.enabled);
+    engine.set_phrase_aux_enabled(config.general.phrase_aux_enabled);
+    engine.set_aux_alphabet(&config.aux_code.alphabet);
+    engine.set_aux_show(config.general.aux_code_show);
+    engine.set_aux_weighting(config.general.aux_code_weighting);
+    engine.set_show_tones(config.general.show_tones);
+    engine.set_u_mode_stroke_hint(config.general.u_mode_stroke_hint);
+    engine.set_v_mode_clipboard_cb(config.general.v_mode_clipboard_cb);
+    engine.set_calendar_shortcuts_first(config.general.calendar_shortcuts_first);
+    engine.set_chinese_first(config.general.chinese_first);
+    engine.set_spelling_correction(config.general.spelling_correction);
+    yiime_platform::apply_spelling_rules(engine, config);
+    engine.set_zero_initial_abbreviation(config.general.zero_initial_abbreviation);
+    engine.set_emoji_limit(usize::from(config.general.emoji.get()));
+    engine.set_kaomoji_limit(usize::from(config.general.kaomoji.get()));
+    engine.set_symbol_limit(usize::from(config.general.symbols.get()));
+    engine.set_english_in_chinese(config.general.english_in_chinese);
+    engine.set_show_english_pronunciation(config.general.show_english_pronunciation);
+    engine.set_english_max_in_chinese(config.general.english_max_in_chinese());
+    engine.set_english_min_position(config.general.english_min_position());
+    engine.set_shift_letter_compose(config.general.shift_letter.compose());
+    engine.set_auto_space(config.general.auto_space);
+    engine.set_half_width_symbols(&config.general.half_width_symbols);
+    engine.set_letter_guide_runv(config.general.letter_guide_runv);
+    engine.set_symbol_guide_key(config.general.symbol_guide_key());
+    engine.set_stats_enabled(config.general.stats_enabled);
+    engine.set_shuangpin_raw_preedit(config.general.shuangpin_raw_preedit);
+    engine.set_shuangpin_raw_window(config.general.shuangpin_raw_window);
+    engine.set_shuangpin_full_pinyin(config.general.shuangpin_full_pinyin);
+    engine.set_hold_selections(config.general.hold_selections);
+    engine.set_delimiter_single_char_first(config.general.delimiter_single_char_first_mode());
+    engine.set_auto_word_mode(config.general.auto_word_mode_value());
+    engine.set_user_word_code_rule(config.general.user_word_code_rule_value());
+    engine.set_user_word_priority_top(config.super_comment.priority_top());
+    engine.set_shortcode_priority_mode(config.shortcode_priority_mode().to_core());
+    engine.set_tips_enabled(config.super_tips.enabled);
+    engine.set_reverse_settings(config.reverse_lookup.to_core_settings());
+    engine.set_pair_punctuation(
+        config.general.pair_punctuation,
+        config.general.english_pair_punctuation,
+    );
+    let (pair_disabled, pair_custom) = config.general.parse_pair_rules();
+    engine.set_pair_rules(pair_disabled, pair_custom);
+    engine.set_context_memory(config.model.context_memory_seconds);
+    engine.set_scene_global_fallback(config.model.scene_global_fallback);
+}
+
+impl Router {
     /// 应用新配置。学习语言变了换释义表（词汇等级表启动时已全装，不用换）。
     pub(super) fn apply_config(&mut self, config: &Config) {
         crate::clipboard_process::sync(config.clipboard.enabled);
-        self.engine.set_fuzzy(config.fuzzy.clone());
-        // Windows 端此前漏装 custom_phrases（macOS 端 apply_config 有）；失败只记日志，保持原短语
-        if let Err(error) = self
-            .engine
-            .set_custom_phrases(config.custom_phrases.clone())
-        {
-            tracing::warn!(%error, "自定义短语配置未应用，保持原短语");
-        }
         // 拼音侧与形码侧一起装配（双拼 / 注音 / 混输都在里面）
         self.reload_schemes(config);
-        self.engine.set_traditional(config.general.traditional());
-        self.engine.set_learning(config.general.learning);
-        self.engine
-            .set_auto_frequency(config.general.auto_frequency);
-        self.engine
-            .set_sentence_input(config.general.sentence_input);
-        self.engine
-            .set_auto_phrase(config.auto_phrase.enabled, config.auto_phrase.max_chars);
-        self.engine.set_mode_keys(config.shortcut.mode);
-        self.engine.set_aux_mode(config.general.aux_code_mode());
-        let aux_key = if !config.aux_code.separator.trim().is_empty() {
-            config.aux_code.separator_char()
-        } else {
-            config.general.aux_code_key()
-        };
-        self.engine
-            .set_aux_code_key(aux_key, config.general.page_keys());
-        self.engine.set_aux_gather_key(
-            config.general.aux_code_gather_key(),
-            config.general.page_keys(),
-        );
-        self.engine
-            .set_aux_keep_empty(config.general.aux_code_keep_empty);
-        self.engine.set_aux_enabled(config.aux_code.enabled);
-        self.engine
-            .set_phrase_aux_enabled(config.general.phrase_aux_enabled);
-        self.engine.set_aux_alphabet(&config.aux_code.alphabet);
-        self.engine.set_aux_show(config.general.aux_code_show);
-        self.engine
-            .set_aux_weighting(config.general.aux_code_weighting);
-        self.engine.set_show_tones(config.general.show_tones);
-        self.engine
-            .set_u_mode_stroke_hint(config.general.u_mode_stroke_hint);
-        self.engine
-            .set_v_mode_clipboard_cb(config.general.v_mode_clipboard_cb);
-        self.engine
-            .set_calendar_shortcuts_first(config.general.calendar_shortcuts_first);
-        self.engine.set_chinese_first(config.general.chinese_first);
-        self.engine
-            .set_spelling_correction(config.general.spelling_correction);
-        yiime_platform::apply_spelling_rules(&mut self.engine, config);
-        self.engine
-            .set_zero_initial_abbreviation(config.general.zero_initial_abbreviation);
-        self.engine
-            .set_emoji_limit(usize::from(config.general.emoji.get()));
-        self.engine
-            .set_kaomoji_limit(usize::from(config.general.kaomoji.get()));
-        self.engine
-            .set_symbol_limit(usize::from(config.general.symbols.get()));
-        self.engine
-            .set_english_in_chinese(config.general.english_in_chinese);
-        self.engine
-            .set_show_english_pronunciation(config.general.show_english_pronunciation);
-        self.engine
-            .set_english_max_in_chinese(config.general.english_max_in_chinese());
-        self.engine
-            .set_english_min_position(config.general.english_min_position());
-        self.engine
-            .set_shift_letter_compose(config.general.shift_letter.compose());
-        self.engine.set_auto_space(config.general.auto_space);
-        self.engine
-            .set_half_width_symbols(&config.general.half_width_symbols);
-        self.engine
-            .set_letter_guide_runv(config.general.letter_guide_runv);
-        self.engine
-            .set_symbol_guide_key(config.general.symbol_guide_key());
-        self.engine.set_stats_enabled(config.general.stats_enabled);
-        self.engine
-            .set_delimiter_single_char_first(config.general.delimiter_single_char_first_mode());
-        self.engine
-            .set_auto_word_mode(config.general.auto_word_mode_value());
-        self.engine
-            .set_user_word_code_rule(config.general.user_word_code_rule_value());
-        self.engine
-            .set_user_word_priority_top(config.super_comment.priority_top());
-        self.engine
-            .set_shortcode_priority_mode(config.shortcode_priority_mode().to_core());
+        apply_engine_settings(&mut self.engine, config);
         if let Some(reload) = &mut self.reload
             && let Some(user) = &reload.dirs.user
         {
@@ -497,27 +535,6 @@ impl Router {
                 self.engine.reload_tips_dir(&schemes_dir);
             }
         }
-        self.engine.set_tips_enabled(config.super_tips.enabled);
-        self.engine.set_pair_punctuation(
-            config.general.pair_punctuation,
-            config.general.english_pair_punctuation,
-        );
-        let (pair_disabled, pair_custom) = config.general.parse_pair_rules();
-        self.engine.set_pair_rules(pair_disabled, pair_custom);
-        self.engine
-            .set_rime_punctuation(&config.general.rime_punctuation);
-        self.engine
-            .set_shuangpin_raw_preedit(config.general.shuangpin_raw_preedit);
-        self.engine
-            .set_shuangpin_raw_window(config.general.shuangpin_raw_window);
-        self.engine
-            .set_shuangpin_full_pinyin(config.general.shuangpin_full_pinyin);
-        self.engine
-            .set_hold_selections(config.general.hold_selections);
-        self.engine
-            .set_context_memory(config.model.context_memory_seconds);
-        self.engine
-            .set_scene_global_fallback(config.model.scene_global_fallback);
         let previous = self.config.render_settings();
         let next = RouterConfig::from(config);
         if next.log_level != self.config.log_level {
@@ -602,23 +619,7 @@ impl Router {
         if next_static_lm != reload.applied_static_lm
             || next_octagram_dir != reload.applied_octagram_dir
         {
-            reload.applied_static_lm = next_static_lm.to_owned();
-            reload.applied_octagram_dir = next_octagram_dir.to_owned();
-            let user_models = reload.dirs.user.as_ref().map(|u| u.models());
-            let lm_files = assembly::LanguageModelFiles::find(&reload.root.join("data/generated"))
-                .or_else(|| {
-                    user_models
-                        .as_deref()
-                        .and_then(assembly::LanguageModelFiles::find)
-                });
-            let oct_dir = assembly::resolve_octagram_dir(next_octagram_dir, user_models.as_deref());
-            assembly::install_language_models(
-                &mut self.engine,
-                lm_files.as_ref(),
-                next_static_lm,
-                oct_dir.as_deref(),
-                user_models.as_deref(),
-            );
+            self.reload_static_language_models(config);
         }
         if aux_changed {
             // 配置改动时按常规 `[aux_code]` 重装，防止从 Rime 辅码方案切回常规方案或无辅码双拼时残留旧表

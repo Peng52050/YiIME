@@ -33,7 +33,11 @@ impl Engine {
         if last.text == text {
             return;
         }
-        tracing::debug!(retracted = %last.text, chosen = %text, "retracting learning from previous commit");
+        tracing::debug!(
+            retracted_chars = last.text.chars().count(),
+            chosen_chars = text.chars().count(),
+            "retracting learning from previous commit"
+        );
         self.logger.record(InputLogEntry::Retract {
             of: last.log_id,
             text: last.text.clone(),

@@ -379,7 +379,11 @@ impl Engine {
             }
             self.recent_commits.retain(|c| c.text != candidate.text);
             self.recent_picks.forget(&candidate.text);
-            tracing::debug!(text = %candidate.text, ?forgotten, "删除候选");
+            tracing::debug!(
+                chars = candidate.text.chars().count(),
+                ?forgotten,
+                "删除候选"
+            );
         }
         forgotten
     }

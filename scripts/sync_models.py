@@ -215,14 +215,19 @@ def check_contract() -> int:
     return 0
 
 
-def inspect_qingjian_updates(lock: dict[str, Any], target_id: str, force: bool) -> list[dict[str, Any]]:
+def inspect_qingjian_updates(
+    lock: dict[str, Any], target_id: str, force: bool, failed_sources: list[str] | None = None
+) -> list[dict[str, Any]]:
     if target_id != "all" and target_id not in lock.get("models", {}):
         raise ValueError(f"Unknown model: {target_id!r}")
     updates: list[dict[str, Any]] = []
     try:
         qj_index = fetch_json(QINGJIAN_INDEX_URL)
     except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
-        print(f"[WARN] Failed to fetch qingjian-models index: {exc}", file=sys.stderr)
+        msg = f"qingjian-models ({QINGJIAN_INDEX_URL}): {exc}"
+        print(f"[ERROR] Failed to fetch {msg}", file=sys.stderr)
+        if failed_sources is not None:
+            failed_sources.append(msg)
         return updates
 
     for item in qj_index.get("models", []):
@@ -240,7 +245,9 @@ def inspect_qingjian_updates(lock: dict[str, Any], target_id: str, force: bool) 
     return updates
 
 
-def inspect_huggingface_updates(lock: dict[str, Any], target_id: str, force: bool) -> list[dict[str, Any]]:
+def inspect_huggingface_updates(
+    lock: dict[str, Any], target_id: str, force: bool, failed_sources: list[str] | None = None
+) -> list[dict[str, Any]]:
     updates: list[dict[str, Any]] = []
     for mid, meta in lock.get("models", {}).items():
         if meta.get("source") != "huggingface":
@@ -255,7 +262,10 @@ def inspect_huggingface_updates(lock: dict[str, Any], target_id: str, force: boo
         try:
             info = fetch_json(api_url)
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
-            print(f"[WARN] Failed to fetch HuggingFace metadata for {hf_repo}: {exc}", file=sys.stderr)
+            msg = f"huggingface:{hf_repo}: {exc}"
+            print(f"[ERROR] Failed to fetch {msg}", file=sys.stderr)
+            if failed_sources is not None:
+                failed_sources.append(msg)
             continue
         sibling = next((s for s in info.get("siblings", []) if s.get("rfilename") == filename), None)
         if not sibling:
@@ -278,13 +288,18 @@ def inspect_huggingface_updates(lock: dict[str, Any], target_id: str, force: boo
     return updates
 
 
-def inspect_zhiyi_static_update(lock: dict[str, Any], target_id: str, force: bool) -> list[dict[str, Any]]:
+def inspect_zhiyi_static_update(
+    lock: dict[str, Any], target_id: str, force: bool, failed_sources: list[str] | None = None
+) -> list[dict[str, Any]]:
     if target_id not in ("all", "zhangju-full"):
         return []
     try:
         deps = fetch_json(ZHIYI_DEPS_URL)
     except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
-        print(f"[WARN] Failed to fetch zhiyi deps.lock.json: {exc}", file=sys.stderr)
+        msg = f"zhiyi deps.lock.json ({ZHIYI_DEPS_URL}): {exc}"
+        print(f"[ERROR] Failed to fetch {msg}", file=sys.stderr)
+        if failed_sources is not None:
+            failed_sources.append(msg)
         return []
 
     raw_text = json.dumps(deps)
@@ -483,9 +498,17 @@ def main() -> int:
 
     index_data = json.loads(INDEX_PATH.read_text(encoding="utf-8"))
     lock = json.loads(LOCK_PATH.read_text(encoding="utf-8"))
-    updates = inspect_qingjian_updates(lock, args.model_id, args.force)
-    updates.extend(inspect_huggingface_updates(lock, args.model_id, args.force))
-    inspect_zhiyi_static_update(lock, args.model_id, args.force)
+    failed_sources: list[str] = []
+    updates = inspect_qingjian_updates(lock, args.model_id, args.force, failed_sources)
+    updates.extend(inspect_huggingface_updates(lock, args.model_id, args.force, failed_sources))
+    inspect_zhiyi_static_update(lock, args.model_id, args.force, failed_sources)
+
+    if failed_sources:
+        print(
+            f"[FAIL] {len(failed_sources)} required upstream source(s) unreachable; keeping existing catalog intact.",
+            file=sys.stderr,
+        )
+        return 2
 
     if args.dry_run or not args.publish:
         if updates:

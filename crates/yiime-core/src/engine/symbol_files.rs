@@ -263,14 +263,18 @@ pub fn symbol_file_snapshot(dir: &Path) -> SymbolFileSnapshot {
 pub fn symbol_files_for_scheme(dir: &Path, id: &str) -> SymbolFileSnapshot {
     let mut global = symbol_file_snapshot(dir);
     if let Ok(scoped) = scheme_symbol_directory(dir, id) {
-        global
-            .0
-            .extend(paths(&scoped).iter().map(|path| stamp(path)));
+        global.0.extend(
+            readable_paths(&scoped)
+                .into_iter()
+                .map(|(path, _)| stamp(&path)),
+        );
     }
     if let Some(legacy) = scheme_legacy_symbol_directory(dir, id) {
-        global
-            .0
-            .extend(paths(&legacy).iter().map(|path| stamp(path)));
+        global.0.extend(
+            readable_paths(&legacy)
+                .into_iter()
+                .map(|(path, _)| stamp(&path)),
+        );
     }
     global
 }

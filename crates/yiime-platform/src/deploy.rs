@@ -204,6 +204,49 @@ pub fn send_reload_binaries() -> io::Result<()> {
     Ok(())
 }
 
+/// 通知服务端先落盘并暂停学习数据写回（`timeout_secs` 超时后自动恢复）。
+#[cfg(windows)]
+pub fn send_pause_learning(timeout_secs: u32) -> io::Result<()> {
+    let user = yiime_ipc::pipe::UserSid::current()?;
+    let pipe = yiime_ipc::pipe::pipe_name(&user)?;
+    let mut file = fs::OpenOptions::new().read(true).write(true).open(&pipe)?;
+    yiime_ipc::protocol::write_message(
+        &mut file,
+        &yiime_ipc::protocol::ClientMessage::PauseLearning {
+            session: yiime_ipc::protocol::SessionId(0),
+            timeout_secs,
+        },
+    )
+    .map_err(io::Error::other)?;
+    Ok(())
+}
+
+#[cfg(not(windows))]
+pub fn send_pause_learning(_timeout_secs: u32) -> io::Result<()> {
+    Ok(())
+}
+
+/// 通知服务端解除学习暂停并从磁盘重新加载学习数据。
+#[cfg(windows)]
+pub fn send_reload_learning() -> io::Result<()> {
+    let user = yiime_ipc::pipe::UserSid::current()?;
+    let pipe = yiime_ipc::pipe::pipe_name(&user)?;
+    let mut file = fs::OpenOptions::new().read(true).write(true).open(&pipe)?;
+    yiime_ipc::protocol::write_message(
+        &mut file,
+        &yiime_ipc::protocol::ClientMessage::ReloadLearning {
+            session: yiime_ipc::protocol::SessionId(0),
+        },
+    )
+    .map_err(io::Error::other)?;
+    Ok(())
+}
+
+#[cfg(not(windows))]
+pub fn send_reload_learning() -> io::Result<()> {
+    Ok(())
+}
+
 /// 在后台线程非阻塞地通知运行中的 `YiIMEServer` 重载已编译二进制资源，绝不阻塞 UI 主线程。
 pub fn send_reload_binaries_async() {
     #[cfg(windows)]

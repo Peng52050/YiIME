@@ -446,3 +446,84 @@ fn was2_changing_code_ding_rules_triggers_zero_dict_reloads_and_accepts_jianma()
     drop(router);
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn async_dict_reload_preserves_scheme_tail_and_collects_precompiled_binary_dicts() {
+    let dir = std::env::temp_dir().join(format!("yima-async-scheme-tail-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let config_path = dir.join("config.toml");
+    std::fs::write(&config_path, "[general]\nscheme = \"pinyin\"\n").unwrap();
+    let config = Config::load(&config_path).unwrap();
+    let base = Dictionary::parse("基础\tce shi\t10\n").unwrap();
+    let mut router = Router::new(Engine::new(base), RouterConfig::from(&config));
+    router.watch_config(
+        &config,
+        config_path.clone(),
+        dir.clone(),
+        DataDirs {
+            user: Some(UserDirs::at(dir.clone())),
+            ..DataDirs::default()
+        },
+    );
+
+    let scheme_dict = Dictionary::parse("方案词组\tce shi\t1\n").unwrap();
+    let initial_base = Dictionary::parse("旧基础\tce shi\t5\n").unwrap();
+    router
+        .engine
+        .set_extra_dictionaries_with_scheme_tail(vec![initial_base, scheme_dict], 1);
+    router.reload.as_mut().unwrap().scheme_dicts_active = true;
+    router.reload.as_mut().unwrap().independent_scheme_dict = false;
+
+    // 模拟后台异步词库重载完成，回调必须保留方案词库尾部。
+    let (tx, rx) = std::sync::mpsc::sync_channel(1);
+    let refreshed_base = Dictionary::parse("新基础\tce shi\t5\n").unwrap();
+    tx.send(vec![refreshed_base]).unwrap();
+    router.reload.as_mut().unwrap().pending_dicts_rx = Some(rx);
+    poll(&mut router);
+
+    assert!(router.reload.as_ref().unwrap().scheme_dicts_active);
+    let extras = router.engine.extra_dictionaries();
+    assert_eq!(extras.len(), 2);
+    assert_eq!(extras[1].tier(), yiime_dictionary::DictTier::Scheme);
+    router.engine.set_input("ceshi");
+    let texts: Vec<String> = router
+        .engine
+        .query()
+        .unwrap()
+        .candidates
+        .items
+        .into_iter()
+        .map(|c| c.text)
+        .collect();
+    assert!(texts.iter().any(|t| t == "方案词组"), "texts={texts:?}");
+
+    // 即使 build/lexicon.yi 已存在，也应收集并直读独立的预编译 .yi 二进制词库。
+    let scheme_dir = dir.join("scheme");
+    let dicts_dir = scheme_dir.join("dicts");
+    let build_dir = scheme_dir.join("build");
+    std::fs::create_dir_all(&dicts_dir).unwrap();
+    std::fs::create_dir_all(&build_dir).unwrap();
+    let bin_path = dicts_dir.join("custom_phrases.yi");
+    let phrases = Dictionary::parse("二进制词组\tce shi\t200\n").unwrap();
+    phrases
+        .write_qj(
+            &bin_path,
+            &yiime_format::Metadata {
+                name: "custom_phrases".into(),
+                entries: 1,
+                generator: "test".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let plan = yiime_platform::scheme_dict_cache::rime_tree::SchemeDictPlan::default();
+    let found =
+        crate::dispatch::schemes::collect_precompiled_scheme_dict_paths(&scheme_dir, &plan, &[]);
+    assert_eq!(found, vec![bin_path.clone()]);
+    let opened = Dictionary::open_qj(&found[0]).unwrap();
+    assert_eq!(opened.len(), 1);
+
+    drop(router);
+    std::fs::remove_dir_all(&dir).unwrap();
+}

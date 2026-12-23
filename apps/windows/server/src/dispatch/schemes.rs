@@ -197,6 +197,7 @@ impl Router {
             String::new()
         };
         let mut attached_scheme_dicts = false;
+        let mut independent_scheme = false;
         if !active_scheme_id.is_empty()
             && let Some(m) = manifest
                 .find(&active_scheme_id, yiime_platform::aux_schemes::KIND)
@@ -238,40 +239,69 @@ impl Router {
                     override_dir.as_deref(),
                 );
             let independent = m.independent_dict || plan.independent_dict;
+            independent_scheme = independent;
 
-            let scheme_dicts = if compiled_lexicon.is_file() {
+            let manifest_paths = m.resolve_dict_paths(&schemes_dir);
+            let precompiled_paths =
+                collect_precompiled_scheme_dict_paths(&dict_dir, &plan, &manifest_paths);
+            let has_text_plan_items = plan.items.iter().any(|it| {
+                it.enabled
+                    && it.exists
+                    && !it
+                        .resolved_path
+                        .extension()
+                        .and_then(|e| e.to_str())
+                        .is_some_and(yiime_format::is_dict_ext)
+            });
+            let text_manifest_paths: Vec<PathBuf> = manifest_paths
+                .iter()
+                .filter(|p| {
+                    !p.extension()
+                        .and_then(|e| e.to_str())
+                        .is_some_and(yiime_format::is_dict_ext)
+                })
+                .cloned()
+                .collect();
+
+            let mut scheme_dicts = if compiled_lexicon.is_file() {
                 match yiime_dictionary::Dictionary::open_qj(&compiled_lexicon) {
-                    Ok(dict) => {
-                        vec![dict]
+                    Ok(dict) => vec![dict],
+                    Err(error) => {
+                        tracing::warn!(path = %compiled_lexicon.display(), %error, "Could not open compiled scheme lexicon");
+                        Vec::new()
                     }
-                    Err(_) => Vec::new(),
                 }
-            } else if !plan.items.is_empty() {
-                if let Ok(_) =
-                    yiime_platform::scheme_dict_cache::rime_tree::compile_scheme_rime_bundle_in(
-                        &local_schemes_dir,
-                        &dict_dir,
-                        &build_dir,
-                        override_dir.as_deref(),
-                        &active_scheme_id,
-                    )
+            } else if has_text_plan_items {
+                if yiime_platform::scheme_dict_cache::rime_tree::compile_scheme_rime_bundle_in(
+                    &local_schemes_dir,
+                    &dict_dir,
+                    &build_dir,
+                    override_dir.as_deref(),
+                    &active_scheme_id,
+                )
+                .is_ok()
                     && compiled_lexicon.is_file()
                     && let Ok(dict) = yiime_dictionary::Dictionary::open_qj(&compiled_lexicon)
                 {
                     config.apply_shortcodes(&mut self.engine, &custom_root);
                     vec![dict]
                 } else {
-                    let dict_paths = m.resolve_dict_paths(&schemes_dir);
-                    load_scheme_extra_dicts(&dict_dir, &build_dir, &m.name, &dict_paths)
+                    load_scheme_extra_dicts(&dict_dir, &build_dir, &m.name, &text_manifest_paths)
                 }
+            } else if !text_manifest_paths.is_empty() {
+                load_scheme_extra_dicts(&dict_dir, &build_dir, &m.name, &text_manifest_paths)
             } else {
-                let dict_paths = m.resolve_dict_paths(&schemes_dir);
-                if !dict_paths.is_empty() {
-                    load_scheme_extra_dicts(&dict_dir, &build_dir, &m.name, &dict_paths)
-                } else {
-                    Vec::new()
-                }
+                Vec::new()
             };
+
+            if !precompiled_paths.is_empty() {
+                scheme_dicts.extend(load_scheme_extra_dicts(
+                    &dict_dir,
+                    &build_dir,
+                    &m.name,
+                    &precompiled_paths,
+                ));
+            }
 
             if !scheme_dicts.is_empty() {
                 let mut all = if independent {
@@ -292,6 +322,7 @@ impl Router {
                 self.engine.replace_scheme_extra_dictionaries(Vec::new());
             }
             reload.scheme_dicts_active = attached_scheme_dicts;
+            reload.independent_scheme_dict = attached_scheme_dicts && independent_scheme;
         }
         if !active_scheme_id.is_empty()
             && let Some(overlay) = manifest.overlay_for(&active_scheme_id)
@@ -470,6 +501,7 @@ impl Router {
         self.engine.set_extra_dictionaries(base_dicts);
         if let Some(reload) = &mut self.reload {
             reload.scheme_dicts_active = false;
+            reload.independent_scheme_dict = false;
         }
     }
 
@@ -701,6 +733,59 @@ impl Router {
         self.apply_reverse_tables_in(&new_cfg, Some(user_dirs));
         Some(next.label.clone())
     }
+}
+
+/// 收集方案目录下已启用、存在的预编译二进制词库（`.yi` / `.ym` / `.qj`），保持声明顺序并去重。
+pub(super) fn collect_precompiled_scheme_dict_paths(
+    dict_dir: &Path,
+    plan: &yiime_platform::scheme_dict_cache::rime_tree::SchemeDictPlan,
+    manifest_paths: &[PathBuf],
+) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    let is_binary_dict = |p: &Path| {
+        p.is_file()
+            && p.extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(yiime_format::is_dict_ext)
+    };
+    let mut push_unique = |p: &Path| {
+        if !is_binary_dict(p) {
+            return;
+        }
+        let key = p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
+        if seen.insert(key) {
+            out.push(p.to_path_buf());
+        }
+    };
+
+    for item in &plan.items {
+        if item.enabled && item.exists {
+            push_unique(&item.resolved_path);
+        }
+    }
+    for path in manifest_paths {
+        push_unique(path);
+    }
+    if plan.items.is_empty() && manifest_paths.is_empty() {
+        let dicts_dir = dict_dir.join("dicts");
+        if let Ok(entries) = std::fs::read_dir(&dicts_dir) {
+            let mut extra: Vec<PathBuf> = entries
+                .filter_map(Result::ok)
+                .map(|e| e.path())
+                .filter(|p| {
+                    p.file_name().and_then(|n| n.to_str())
+                        != Some(yiime_platform::scheme_dict_cache::rime_tree::COMPILED_LEXICON_FILE)
+                        && is_binary_dict(p)
+                })
+                .collect();
+            extra.sort();
+            for path in extra {
+                push_unique(&path);
+            }
+        }
+    }
+    out
 }
 
 /// 拼音/辅码方案的 `dicts` 使用与设置页相同的内容寻址缓存。

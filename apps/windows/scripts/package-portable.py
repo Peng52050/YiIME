@@ -298,10 +298,21 @@ def assemble(release_dir: Path, stage: Path, version: str, unsigned_qa: bool = F
         (stage / "QA-ONLY.txt").write_text(
             "Unsigned Windows test candidate. Not a release. Use only in an isolated test account or VM.\n",
             encoding="utf-8")
-        with (stage / "user/config.toml").open("a", encoding="utf-8") as config:
-            config.write("\n[update]\ncheck = false\n")
-            if minimal_qa:
-                config.write('\n[model]\nenabled = false\nstatic_lm = "off"\n')
+        cfg_path = stage / "user/config.toml"
+        cfg_text = cfg_path.read_text(encoding="utf-8")
+        import re as _re
+        if _re.search(r"(?m)^\[update\]\s*$", cfg_text):
+            cfg_text = _re.sub(
+                r"(?ms)(^\[update\]\s*\n.*?)(?=^\[|\Z)",
+                "[update]\ncheck = false\n",
+                cfg_text,
+                count=1,
+            )
+        else:
+            cfg_text = cfg_text.rstrip() + "\n\n[update]\ncheck = false\n"
+        if minimal_qa:
+            cfg_text = cfg_text.rstrip() + '\n\n[model]\nenabled = false\nstatic_lm = "off"\n'
+        cfg_path.write_text(cfg_text, encoding="utf-8", newline="\n")
     config = tomllib.loads((stage / "user/config.toml").read_text(encoding="utf-8"))
     (stage / "README-PORTABLE.txt").write_text(
         (HERE / "portable-readme.txt").read_text(encoding="utf-8").rstrip()
