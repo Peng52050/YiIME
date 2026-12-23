@@ -10,8 +10,8 @@
 
 | 包名 | 体积 | 内置内容 | 推荐给 |
 |---|---|---|---|
-| `YiIME-1.2.5-windows-x86_64-portable-lite.zip`（精简版） | （大小待 portable 产物回填） | 核心引擎 + 纯单字读音底座 `dict-chars.yi`（`837,912` B，`48,404` 条单字读音）+ 内置形码方案，**不含** 30 万基础词组包、离线整句语言模型与大通用词库<br>SHA-256：`__LITE_SHA__` | **形码方案用户**：逸码 / 易码 / 奕码、五笔、小鹤音形等——大词库与神经模型对形码无增益，精简版更轻、解压秒用、占用更低 |
-| `YiIME-1.2.5-windows-x86_64-portable.zip`（全量版） | （大小待 portable 产物回填） | 在精简版基础上完整内置 30 万基础词组包 `dicts/base-phrases.yi`（关闭即 0 KB 映射）+ **含章·章句**离线三元语言模型 `zhangju-full.yim` + 通用大词库 `general.yi` + 部件反查库 `component.yirev` + 多语种释义表<br>SHA-256：`__FULL_SHA__` | **拼音类方案用户**：全拼、九套双拼、简拼、中英混输——开箱即享整句组句与联想，无需再下载模型 |
+| `YiIME-1.2.5-windows-x86_64-portable-lite.zip`（精简版） | 约 29.1 MB（`29,118,841` B） | 核心引擎 + 纯单字读音底座 `dict-chars.yi`（`837,912` B，`48,404` 条单字读音）+ 内置形码方案，**不含** 30 万基础词组包、离线整句语言模型与大通用词库<br>SHA-256：`ca582b5c1d62dbbf944c25e7f0fe45669583c33299099f00460f11f9dd46f60e` | **形码方案用户**：逸码 / 易码 / 奕码、五笔、小鹤音形等——大词库与神经模型对形码无增益，精简版更轻、解压秒用、占用更低 |
+| `YiIME-1.2.5-windows-x86_64-portable.zip`（全量版） | 约 107.1 MB（`107,116,603` B） | 在精简版基础上完整内置 30 万基础词组包 `dicts/base-phrases.yi`（关闭即 0 KB 映射）+ **含章·章句**离线三元语言模型 `zhangju-full.yim` + 通用大词库 `general.yi` + 部件反查库 `component.yirev` + 多语种释义表<br>SHA-256：`6e556fb809bd597bec94a0d4310e18fe4dff7b1f2f7e187a7d3f8750e4b8a3fd` | **拼音类方案用户**：全拼、九套双拼、简拼、中英混输——开箱即享整句组句与联想，无需再下载模型 |
 
 **一句话选择**：打字靠字根/编码（形码）选 **lite**；打字靠拼音、想要整句上屏选 **全量版**。两档均支持在「词库中心」一键直链下载（`raw_path` 优先 + `gh-proxy.com` 镜像竞速 + Release 自动回退）或通过缺失提示条补齐 `base-phrases.yi`、`general.yi`、`component.yirev` 与 `zhangju-full.yim`。
 
@@ -307,5 +307,5 @@ YiIME-portable/
 
 | 版本 | 文件名 | 精确字节数 | SHA-256 |
 | :--- | :--- | :---: | :--- |
-| **精简版**（仅含 `dict-chars.yi`，适合形码方案） | `YiIME-1.2.5-windows-x86_64-portable-lite.zip` | `__LITE_BYTES__` B | `__LITE_SHA__` |
-| **全量版**（含 `dict-chars` + `base-phrases` + 章句模型/大词库/反查库，适合拼音方案） | `YiIME-1.2.5-windows-x86_64-portable.zip` | `__FULL_BYTES__` B | `__FULL_SHA__` |
+| **精简版**（仅含 `dict-chars.yi`，适合形码方案） | `YiIME-1.2.5-windows-x86_64-portable-lite.zip` | `29,118,841` B | `ca582b5c1d62dbbf944c25e7f0fe45669583c33299099f00460f11f9dd46f60e` |
+| **全量版**（含 `dict-chars` + `base-phrases` + 章句模型/大词库/反查库，适合拼音方案） | `YiIME-1.2.5-windows-x86_64-portable.zip` | `107,116,603` B | `6e556fb809bd597bec94a0d4310e18fe4dff7b1f2f7e187a7d3f8750e4b8a3fd` |

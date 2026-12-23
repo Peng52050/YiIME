@@ -20,6 +20,8 @@
 - **Wave 3 遗留功能收口（`WAN.2/3`、`WAM.1`、`WAF.3`、`WAC.2`、`WAO.2/3`、`WSV.8`、`WAD.2`）**（Windows / 全平台）：新增 `Engine::commit_prefix_chars` 整句前缀切分上屏；验证 30 天读时指数衰减 `AgedNgram` 接入运行期；放行无格式形码整句 `CandidateKind::Code` 多字候选参与微模型重排并增加 `no_pattern_dp` `(i, end)` 查码缓存；`apps/settings`「我的词库」更名「全局个人词库」；`yiime-render` 新增字节上限（256 KB）布局测量缓存 `MeasureCache`；高级页新增纯数据插件包（`plugin.toml`）导入校验入口；`yiime-predict` 新增 `msime_cloud.rs` 协议适配层；TSF 失焦空闲满 `60s` 主动休眠管道连接释放服务端常驻线程；新增 `scripts/bench_models.py` 与 `scripts/sample_server_baseline.ps1` 可重复评测/基线脚本
 - **版本升级**：`Cargo.toml`、`Cargo.lock` 与全工作区统一递增为 `1.2.5`
 
+- **双便携包校验信息**（Windows）：完整版 `YiIME-1.2.5-windows-x86_64-portable.zip`（`107,116,603` B，SHA-256 `6e556fb809bd597bec94a0d4310e18fe4dff7b1f2f7e187a7d3f8750e4b8a3fd`）；精简版 `YiIME-1.2.5-windows-x86_64-portable-lite.zip`（`29,118,841` B，SHA-256 `ca582b5c1d62dbbf944c25e7f0fe45669583c33299099f00460f11f9dd46f60e`）
+
 ## 1.2.4 · 2026-12-23 · stable
 
 - **148 套外置主题 + 15 套内置主题高亮视觉与 WCAG AA 对比度升级（Wave AU / WAU.7 / WAU.10）**（全平台）：148 套外置主题全量升级 180° 零模糊纵深微渐变（`@hl_bg_top` → `@hl_bg_bottom`）、1pt 锐利轮廓（`@hl_border >= 3.0:1`，实测最低 `3.80:1`）、同心胶囊几何（`row` `margin: [0.5, 1.5, 0.5, 1.5]`、`item` `inset: [0.5, 0.5, 0.5, 0.5]`、`radius: 5.5`），提纯 23 套低对比浅色高亮（`>= 2.22:1`）并柔化 8 套高饱和霓虹色（`-12%` OKLCH 彩度），全部 5 项高亮前景色在渐变双色标上均实测 `>= 4.55:1`；同步修复 13 套内置主题（`zhiyi` 默认强调蓝提升白字对比度至 `5.54 / 5.07`、`wechat`、`yima` 基主题、`system-blue`、`sujian`、`slate`、`glass`、`shuishan-glass`、`liquid-highlight`、`sakura`、`dafeiyu`、`miku`、`bocchi`，保留 `high-contrast-light` / `high-contrast-dark`）并扩展 `yiime-render` WCAG AA 单测至全部标准内置主题
