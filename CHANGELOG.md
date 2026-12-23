@@ -20,6 +20,8 @@
 - **审计报告汇总与文档收敛**：2026-12-22 / 12-23 两轮全仓深度审计汇总入分析建议第 41 章与待办清单 Wave AT–AW
 - **版本升级**：`Cargo.toml`、`Cargo.lock` 与全工作区统一递增为 `1.2.4`
 
+- **双便携包校验信息**（Windows）：完整版 `YiIME-1.2.4-windows-x86_64-portable.zip`（`107,084,457` B，SHA-256 `a3a7c5fb26895fea68a4fbaf67975d15c4ddbbcd19d7438c324513c4ccdb6e13`）；精简版 `YiIME-1.2.4-windows-x86_64-portable-lite.zip`（`29,086,694` B，SHA-256 `b37f64f01d4b0a70fda2beb6496f899962a066536bd2c0146bc628378fee585d`）
+
 ## 1.2.3 · 2026-12-23 · stable
 
 - **词库五级优先级全链路闭环（WAR.1–WAR.6）**（全平台）：`independent_main_dict = true` 收窄为仅屏蔽随包及下载目录的 `general.yi`（不影响基础词组包、分类词库、个人词库与构字部件反查库），同步修正注释与设置页说明文案；`extra_dictionaries::load()` 按 `DictTier` 升序（`Personal → Base → General → Domain`）执行同名去重与加载，避免低层级文件遮蔽高层级；放宽 `restore_phrase_source_order()` 提前返回条件，确保即使方案无命中也严格执行 `General ≥ Domain`，同时保留 `GB2312` 非方案单字保底；将 `apply_ttl_pin()` 移至 `restore_phrase_source_order()` 之后、`Top` 简码置顶之前，确保手动调频 30 分钟短期锁定不被词库层级覆盖；`ranking::Scored` 与 `arrange()` 细化 `General` vs `Domain`（不回归 `zanen → 咱们`）；整句 `SpanWord` / Viterbi / Lattice / Diagnosis 全链路接通 `DictTier`，正式激活 `DOMAIN_EXTRA_PENALTY = -1.2` 并在同词去重前按 `(tier, -score)` 决胜，杜绝高频低层级词抹掉 `Scheme` 层级
