@@ -198,7 +198,9 @@ pub fn parse_entries(text: &str) -> RimeParsedDict {
         if trimmed.is_empty() || trimmed.starts_with('#') {
             continue;
         }
-        let fields: Vec<&str> = trimmed.split('\t').map(str::trim).collect();
+        // 按左裁剪过的行切列：词字段是空的（源表里 全角空格 那条以制表符开头）时，
+        // 整行 trim 会把开头的制表符吃掉、后面的列整体左移，编码被当成词。
+        let fields: Vec<&str> = line.split('\t').map(str::trim).collect();
         let (word_raw, code_raw, weight_raw) = if columns.is_empty() {
             (
                 fields.first().copied().unwrap_or(""),

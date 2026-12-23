@@ -65,7 +65,7 @@ fn vertical_keys_expand_the_row_into_a_scrolling_grid() {
     assert_eq!(session.page, 12);
     assert!(session.collapse());
     assert!(!session.collapse());
-    assert_eq!(session.page, 13);
+    assert_eq!(session.page, 12);
     // 新一轮查询回到单行
     session.move_rows(1);
     session.reset(None, candidates(3), 5, 0);

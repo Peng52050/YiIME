@@ -60,14 +60,14 @@ pub fn convert(
     }
 
     // Rime 分流把「两个以上汉字 + 单个码」的词条当简码丢进 shortcodes 通道；形码表里那些
-    // 都是正经词组（开发 gant、葡萄牙 aaah），两路都收。
+    // 都是正经词组（开发 gant、葡萄牙 aaah），两路都收。shortcodes 的元组是（编码, 词, 词频）。
     let parsed = parse_entries(&source);
     let mut rows: Vec<String> = parsed.lexicon_tsv.lines().map(str::to_owned).collect();
     rows.extend(
         parsed
             .shortcodes
             .iter()
-            .map(|(word, code, weight)| format!("{word}\t{code}\t{weight}")),
+            .map(|(code, word, weight)| format!("{word}\t{code}\t{weight}")),
     );
     let mut entries: Vec<(String, String, u32, usize)> = Vec::new();
     for (index, raw) in rows.iter().enumerate() {
