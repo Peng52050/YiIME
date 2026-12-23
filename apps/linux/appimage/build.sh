@@ -30,11 +30,11 @@ in_container() {
   install -m 644 apps/linux/fcitx5/data/addon/yima.conf "$appdir/usr/share/fcitx5/addon/yima.conf"
   install -m 644 apps/linux/fcitx5/data/inputmethod/yima.conf "$appdir/usr/share/fcitx5/inputmethod/yima.conf"
   install -m 755 "$here/AppRun" "$appdir/AppRun"
-  sed "s/@VERSION@/$version/" "$here/yima.desktop" > "$appdir/yima.desktop"
+  local name="yima-$version-linux-x86_64.AppImage"
+  sed -e "s/@VERSION@/$version/" -e "s/@APPNAME@/$name/" "$here/yima.desktop" > "$appdir/yima.desktop"
   cp "$appdir/usr/share/icons/hicolor/256x256/apps/yima.png" "$appdir/yima.png"
   ln -s yima.png "$appdir/.DirIcon"
   printf '%s\n' "$version" > "$appdir/usr/share/yima/appimage-version"
-  local name="yima-$version-linux-x86_64.AppImage"
   rm -f "$out/AppDir.squashfs" "$out/$name"
   mksquashfs "$appdir" "$out/AppDir.squashfs" -root-owned -noappend -comp zstd -Xcompression-level 19 -b 1M -quiet
   cat "$out/cache/runtime-$runtime_tag" "$out/AppDir.squashfs" > "$out/$name"

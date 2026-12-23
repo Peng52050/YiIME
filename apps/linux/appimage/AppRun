@@ -13,7 +13,7 @@ plugin="$state/yima.so"
 record="$state/installed"
 addon="$data_home/fcitx5/addon/yima.conf"
 inputmethod="$data_home/fcitx5/inputmethod/yima.conf"
-desktop="$data_home/applications/yima-settings.desktop"
+desktop="$data_home/applications/yiime-settings.desktop"
 autostart="$config_home/autostart/yima-server.desktop"
 marker='# 逸码 AppImage 写入，AppImage 的 uninstall 会删掉'
 min_fcitx5=5.1.8
@@ -37,8 +37,8 @@ desktop_quote() {
 appimage_servers() {
   for link in /proc/[0-9]*/exe; do
     exe=$(readlink "$link" 2>/dev/null) || continue
-    case "$exe" in */usr/bin/yima-linux-server) ;; *) continue ;; esac
-    [ -f "${exe%/usr/bin/yima-linux-server}/AppRun" ] || continue
+    case "$exe" in */usr/bin/yiime-linux-server) ;; *) continue ;; esac
+    [ -f "${exe%/usr/bin/yiime-linux-server}/AppRun" ] || continue
     pid=${link#/proc/}
     printf '%s\n' "${pid%/exe}"
   done
@@ -87,7 +87,7 @@ installed_here() {
 install_integration() {
   [ -n "$self" ] || die '要从 AppImage 文件运行（APPIMAGE 没有设置），不能从解开的目录装。'
   # 程序跑不起来比 Fcitx5 版本更根本，先查
-  if ! error=$("$usr/bin/yima-linux-server" --version 2>&1 >/dev/null); then
+  if ! error=$("$usr/bin/yiime-linux-server" --version 2>&1 >/dev/null); then
     case "$error" in
       *GLIBC_*) die '逸码的程序在这个系统上跑不起来：AppImage 要 glibc 2.41 及以上（Debian 13、Ubuntu 25.04、Fedora 42 或更新）。' ;;
       *) die "逸码的程序在这个系统上跑不起来：$error" ;;
@@ -171,8 +171,8 @@ sync_plugin() {
 case "${1:-}" in
   install) install_integration ;;
   uninstall) uninstall_integration ;;
-  server) shift; sync_plugin; exec "$usr/bin/yima-linux-server" "$@" ;;
-  settings) shift; exec "$usr/bin/yima-settings" "$@" ;;
+  server) shift; sync_plugin; exec "$usr/bin/yiime-linux-server" "$@" ;;
+  settings) shift; exec "$usr/bin/yiime-settings" "$@" ;;
   --version) cat "$usr/share/yima/appimage-version" ;;
   --help|-h)
     cat <<'EOF'
@@ -187,7 +187,7 @@ EOF
     ;;
   '')
     installed_here || install_integration
-    exec "$usr/bin/yima-settings"
+    exec "$usr/bin/yiime-settings"
     ;;
   *) die "不认识的命令：$1（--help 看用法）" ;;
 esac
