@@ -21,7 +21,8 @@ cp "$OUT_DIR/SHA256SUMS" "$OUT_DIR/build-info.json" "$META/$TAG/"
 # 草稿期签索引要带 --draft-tag 把它收进来；已经转正的发布按正式发布收，不带这个参数：
 # 脚本会因「不是草稿」报错，而正式发布之后资产的下载地址才是正式标签的地址。
 DRAFT_ARGS=(--draft-tag "$TAG")
-if [ "$(gh api "repos/$REPO/releases" --paginate --jq ".[] | select(.tag_name == \"$TAG\") | .draft")" != "true" ]; then
+draft_state="$(gh api "repos/$REPO/releases" --paginate --jq ".[] | select(.tag_name == \"$TAG\") | .draft")"
+if [ "$draft_state" != "true" ]; then
   DRAFT_ARGS=()
 fi
 "$PYTHON" tools/release/releases_json.py --repo "$REPO" \
