@@ -152,12 +152,8 @@ where
                     {
                         continue;
                     }
-                    let fallback = fallback_log_prob_with_tier(
-                        &hit.text,
-                        hit.frequency,
-                        hit.tier,
-                        log_total,
-                    );
+                    let fallback =
+                        fallback_log_prob_with_tier(&hit.text, hit.frequency, hit.tier, log_total);
                     let emitted = (input.emission)(start, &hit.text, &hit.syllables);
                     let step = path_weight_bonus((input.weight)(&hit.text), end - start)
                         - hit.penalty

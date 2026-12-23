@@ -190,12 +190,8 @@ where
                 any = true;
                 for (_, hit) in kept_hits(&hits, limit, start, input.emission) {
                     let bonus = path_weight_bonus((input.weight)(&hit.text), end - start);
-                    let fallback = fallback_log_prob_with_tier(
-                        &hit.text,
-                        hit.frequency,
-                        hit.tier,
-                        log_total,
-                    );
+                    let fallback =
+                        fallback_log_prob_with_tier(&hit.text, hit.frequency, hit.tier, log_total);
                     let emitted = (input.emission)(start, &hit.text, &hit.syllables);
                     let delta = bonus - hit.penalty - hit.tone - hit.reading + emitted;
                     let word_id = if supports_ids {

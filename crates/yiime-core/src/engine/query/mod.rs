@@ -104,7 +104,9 @@ impl Engine {
             | ((self.emoji_limit as u64 & 0xf) << 26)
             | ((self.kaomoji_limit as u64 & 0xf) << 30)
             | ((self.symbol_limit as u64 & 0xf) << 34)
-            | ((self.shortcode_priority.as_u64() & 0x3) << 38);
+            | ((self.shortcode_priority.as_u64() & 0x3) << 38)
+            | ((self.english_max_in_chinese as u64 & 0x3) << 40)
+            | ((self.english_min_position as u64 & 0xf) << 42);
         fnv_feed(&mut h, self.composition.rest().as_bytes());
         fnv_feed(&mut h, &[0xff]);
         fnv_feed(&mut h, self.held_text().as_bytes());

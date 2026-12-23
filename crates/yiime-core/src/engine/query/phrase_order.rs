@@ -701,6 +701,10 @@ mod tests {
             .into_iter()
             .map(|c| c.text)
             .collect();
-        assert_eq!(pinned_texts.first().map(String::as_str), Some("锁定词"), "{pinned_texts:?}");
+        assert_eq!(
+            pinned_texts.first().map(String::as_str),
+            Some("锁定词"),
+            "{pinned_texts:?}"
+        );
     }
 }

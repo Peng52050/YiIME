@@ -631,7 +631,10 @@ mod no_pattern_tests {
 
         // 合法拼音前缀 jianma 即使命中形码表且开启 mixed_top/mixed_auto_commit，也绝不截断/抢上屏
         for ch in "jianma".chars() {
-            assert!(!eng.code_tops(ch), "valid pinyin prefix must not top on {ch}");
+            assert!(
+                !eng.code_tops(ch),
+                "valid pinyin prefix must not top on {ch}"
+            );
             eng.push(ch);
             assert!(eng.commit_unique_code().is_none());
         }

@@ -387,10 +387,7 @@ fn learning_language_off_reloads_and_disables_all_translation_directions() {
 
 #[test]
 fn was2_changing_code_ding_rules_triggers_zero_dict_reloads_and_accepts_jianma() {
-    let dir = std::env::temp_dir().join(format!(
-        "yima-was2-ding-reload-{}",
-        std::process::id()
-    ));
+    let dir = std::env::temp_dir().join(format!("yima-was2-ding-reload-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let config_path = dir.join("config.toml");

@@ -252,12 +252,8 @@ fn expand<'ctx, 'g, 'b, W, C>(
             *ctx.any = true;
             for (_, hit) in kept_hits(&hits, limit, ctx.start, ctx.input.emission) {
                 let bonus = path_weight_bonus((ctx.input.weight)(&hit.text), hit.syllables.len());
-                let fallback = fallback_log_prob_with_tier(
-                    &hit.text,
-                    hit.frequency,
-                    hit.tier,
-                    ctx.log_total,
-                );
+                let fallback =
+                    fallback_log_prob_with_tier(&hit.text, hit.frequency, hit.tier, ctx.log_total);
                 let emitted = (ctx.input.emission)(ctx.start, &hit.text, &hit.syllables);
                 let word_id = if ctx.supports_ids {
                     ctx.input.model.lookup_word_id(&hit.text).flatten()

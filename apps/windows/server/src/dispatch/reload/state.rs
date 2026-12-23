@@ -201,7 +201,8 @@ impl ConfigReload {
         let spawned = std::thread::Builder::new()
             .name("yiime-dict-reload".to_owned())
             .spawn(move || {
-                let paths: Vec<&std::path::Path> = user_dicts.iter().map(PathBuf::as_path).collect();
+                let paths: Vec<&std::path::Path> =
+                    user_dicts.iter().map(PathBuf::as_path).collect();
                 let dicts = extra_dictionaries::load(bundled.as_deref(), &paths, &cfg);
                 tracing::info!(count = dicts.len(), "附加词库异步预载完成");
                 let _ = tx.send(dicts);

@@ -110,6 +110,9 @@ mod ring_tests {
         let snap = ring.snapshot();
         assert_eq!(snap.len(), KEY_TRACE_CAP);
         assert_eq!(snap[0].elapsed_us, 5);
-        assert_eq!(snap[KEY_TRACE_CAP - 1].elapsed_us, (KEY_TRACE_CAP + 4) as u32);
+        assert_eq!(
+            snap[KEY_TRACE_CAP - 1].elapsed_us,
+            (KEY_TRACE_CAP + 4) as u32
+        );
     }
 }

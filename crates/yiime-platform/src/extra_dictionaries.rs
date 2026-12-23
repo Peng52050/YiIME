@@ -80,6 +80,9 @@ fn classify_extra_tier(stem: &str, from_bundled_or_download: bool) -> DictTier {
     }
 }
 
+/// 待打开的词库：层级、序号、词库名与它的候选文件（文件名、大小、路径）。
+type PendingDictionary = (DictTier, usize, String, Vec<(String, usize, PathBuf)>);
+
 /// 加载没被关掉的词库：先收集随包目录与用户目录（`user_dirs[0]` 为个人导入目录，`user_dirs[1..]` 为下载目录），
 /// 再按 [`DictTier`] 升序（`Personal → Base → General → Domain`）执行同名 `stem` 去重与打开，确保高层级覆盖低层级且扫描顺序与优先级一致。
 /// `independent_main_dict = true` 仅屏蔽随包及用户目录中的 `general` 通用大词库；`base-phrases` 仅受 `config.base` 控制。
@@ -88,7 +91,7 @@ pub fn load(
     user_dirs: &[&Path],
     config: &DictionariesConfig,
 ) -> Vec<Dictionary> {
-    let mut pending: Vec<(DictTier, usize, String, Vec<(String, usize, PathBuf)>)> = Vec::new();
+    let mut pending: Vec<PendingDictionary> = Vec::new();
     let mut seq = 0usize;
     if let Some(dir) = bundled_dir {
         for candidates in variants(dir).chunk_by(|a, b| a.0 == b.0) {
