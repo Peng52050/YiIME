@@ -26,6 +26,8 @@ permissions:
 env:
   GH_TOKEN: ${{ github.token }}
   YIMA_INDEX_SIGNING_KEY: ${{ secrets.YIMA_INDEX_SIGNING_KEY }}
+  # 仓库 .cargo/config.toml 的 target-dir 是本机 Windows 绝对路径；CI 里必须覆盖，
+  # 否则 Linux 上会算出 /.../D:/ProgramData/... 这种非法路径，cargo 直接报错
 
 jobs:
   publish:
