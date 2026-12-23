@@ -5,13 +5,25 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import time
+import urllib.error
 import urllib.request
 
 
 def fetch_json(url):
     req = urllib.request.Request(url, headers={"User-Agent": "YiIME-sync"})
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        return json.load(resp)
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                return json.load(resp)
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
+            status = getattr(exc, "code", None)
+            retryable = status is None or status in (408, 429, 500, 502, 503, 504)
+            if not retryable or attempt == 2:
+                print(f"::error::Metadata request failed: {url} ({exc!r})")
+                raise
+            print(f"::warning::Retrying metadata request: {url} ({exc!r})")
+            time.sleep(3 * (attempt + 1))
 
 
 def safe_name(name):

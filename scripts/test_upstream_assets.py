@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from upstream_assets import download_archive, safe_name, verify_manifest
+from upstream_assets import download_archive, fetch_json, safe_name, verify_manifest
 from sync_models import inspect_updates, validate_safetensors
 
 
@@ -57,6 +57,15 @@ class UpstreamChecks(unittest.TestCase):
                 file.write_bytes(payload)
                 with self.assertRaises(ValueError):
                     validate_safetensors(file)
+
+    def test_metadata_retries_timeout_but_not_invalid_json(self):
+        with patch("builtins.print"), patch("time.sleep"), patch("urllib.request.urlopen", side_effect=[
+            TimeoutError(), io.BytesIO(b'{"ok":true}'), io.BytesIO(b"invalid")
+        ]) as request:
+            self.assertTrue(fetch_json("https://test.invalid")["ok"])
+            with self.assertRaises(ValueError):
+                fetch_json("https://test.invalid")
+            self.assertEqual(request.call_count, 3)
 
     def test_unknown_target_and_unavailable_upstream_fail(self):
         lock = {"models": {"demo": {"source": "qingjian-models"}}}
