@@ -5,13 +5,13 @@
 
   "variables": {
     "text": "#142c3b",
-    "index": "#95a1af",
-    "index_hl": "#2b7f8a",
-    "gloss": "#5d7383",
-    "fresh": "#1fa8b8",
-    "faint": "#a9b6c2",
-    "cloud": "#27c9da",
-    "diff": "#e64980",
+    "index": "#65707e",
+    "index_hl": "#016570",
+    "gloss": "#495e6e",
+    "fresh": "#006570",
+    "faint": "#525d68",
+    "cloud": "#03656f",
+    "diff": "#b40a58",
     "ink": "#142c3b",
     "cyan": "#27c9da",
     "pink": "#f293c5",
@@ -63,14 +63,15 @@
     },
 
     "miku-preedit": {
-      "type": "preedit", "font": "preedit", "typed": "@ink", "rest": "#6d8291", "struck": "@faint",
+      "type": "preedit", "font": "preedit", "typed": "@ink", "rest": "#5d7281", "struck": "@faint",
       "caret": { "width": 1.5, "color": "@cyan" }
     },
 
     "miku-highlight": {
       "type": "frame", "id": "highlight", "transition": { "duration": 120, "easing": "ease-out" },
       "when": "highlighted", "position": "absolute", "inset": [0, 0, 0, 0], "radius": 8,
-      "fill": { "linear": 100, "stops": ["#92e3e9", "#a9ebef"] }
+      "fill": { "linear": 100, "stops": ["#92e3e9", "#a9ebef"] },
+      "border": { "width": 1.5, "color": "#57979b" }
     },
 
     "miku-word": {

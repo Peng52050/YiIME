@@ -842,11 +842,11 @@ mod tests {
         assert!(Theme::builtin("nope", false).is_none());
         assert_eq!(
             theme.color(&ColorRef::Variable("accent".to_owned())),
-            Color::rgb(0x3b, 0x6d, 0xf6)
+            Color::rgb(0x36, 0x5e, 0xdc)
         );
         assert_eq!(
             Theme::dark().color(&ColorRef::Variable("accent".to_owned())),
-            Color::rgb(0x4f, 0x6e, 0xf7)
+            Color::rgb(0x47, 0x64, 0xde)
         );
     }
 
@@ -1005,6 +1005,12 @@ mod tests {
     fn builtin_glass_and_contrast_themes_meet_wcag_aa() {
         let lib = ThemeLibrary::load(None);
         for (id, dark_modes) in [
+            ("yima", &[false, true][..]),
+            ("zhiyi", &[false, true][..]),
+            ("wechat", &[false, true][..]),
+            ("system-blue", &[false, true][..]),
+            ("sujian", &[false, true][..]),
+            ("slate", &[false, true][..]),
             ("glass", &[false, true][..]),
             ("shuishan-glass", &[false, true][..]),
             ("liquid-highlight", &[false, true][..]),

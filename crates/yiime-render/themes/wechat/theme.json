@@ -4,14 +4,17 @@
   "meta": { "id": "wechat", "name": "微信绿", "author": "逸码", "license": "GPL-3.0-or-later" },
 
   "variables": {
-    "accent": { "light": "#07c160", "dark": "#06ad56" },
-    "status_accent": { "light": "#07c160", "dark": "#06ad56" },
-    "cloud": { "light": "#10aeff", "dark": "#10aeff" },
-    "hl_text": "#ffffff",
-    "hl_gloss": "#ffffffd9",
-    "hl_faint": "#ffffffa6",
-    "hl_fresh": "#fff3b0",
-    "hl_cloud": "#ffffff",
-    "hl_diff": "#ffe08a"
+    "accent": { "light": "#01843f", "dark": "#06ad56" },
+    "hl_bg_top": { "light": "#1a8745", "dark": "#2eb662" },
+    "hl_bg_bottom": { "light": "#007c3a", "dark": "#00ad55" },
+    "hl_border": { "light": "#016931", "dark": "#28cc75" },
+    "status_accent": { "light": "#038741", "dark": "#06ad56" },
+    "cloud": { "light": "#017bb8", "dark": "#10aeff" },
+    "hl_text": { "light": "#ffffff", "dark": "#2e2e2e" },
+    "hl_gloss": { "light": "#fafafa", "dark": "#2e2e2e" },
+    "hl_faint": { "light": "#fafafa", "dark": "#2e2e2e" },
+    "hl_fresh": { "light": "#fffbe1", "dark": "#362e00" },
+    "hl_cloud": { "light": "#ffffff", "dark": "#2e2e2e" },
+    "hl_diff": { "light": "#fffaeb", "dark": "#3a2c00" }
   }
 }

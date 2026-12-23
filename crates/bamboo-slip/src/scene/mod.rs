@@ -144,6 +144,17 @@ impl Scene {
             .any(|current| current == ancestor)
     }
 
+    /// 节点自身是否已配置边框（用于 HUD 叠层避让，避免与主题自带的高亮边框形成双层重影）。
+    pub fn has_border(&self, node: NodeId) -> bool {
+        matches!(
+            self.tree.get_node_context(node),
+            Some(SceneNode {
+                visual: Visual::Box(BoxPaint { border: Some(_), .. }),
+                ..
+            })
+        )
+    }
+
     /// 给已建好的 `parent` 末尾再加一个子节点（画在原有子节点上面）。
     pub fn append(&mut self, parent: NodeId, child: NodeId) -> Result<(), RenderError> {
         self.tree.add_child(parent, child)?;

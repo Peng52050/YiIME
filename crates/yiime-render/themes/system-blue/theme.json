@@ -5,12 +5,15 @@
 
   "variables": {
     "accent": { "light": "#0065d1", "dark": "#0066d6" },
-    "status_accent": { "light": "#0065d1", "dark": "#0066d6" },
+    "hl_bg_top": { "light": "#1a6ed5", "dark": "#1c70dc" },
+    "hl_bg_bottom": { "light": "#005ec4", "dark": "#005fc9" },
+    "hl_border": { "light": "#004fa6", "dark": "#3d8ef0" },
+    "status_accent": { "light": "#0065d1", "dark": "#2f85f7" },
     "hl_text": "#ffffff",
-    "hl_gloss": "#ffffffd9",
-    "hl_faint": "#ffffffa6",
-    "hl_fresh": "#ffe0b2",
+    "hl_gloss": { "light": "#fafafa", "dark": "#ededed" },
+    "hl_faint": { "light": "#fafafa", "dark": "#ededed" },
+    "hl_fresh": { "light": "#ffe7c3", "dark": "#ffeaca" },
     "hl_cloud": "#ffffff",
-    "hl_diff": "#ffe08a"
+    "hl_diff": { "light": "#ffe9ac", "dark": "#ffebb6" }
   }
 }

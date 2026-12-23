@@ -13,6 +13,13 @@
 
 `python3 tools/release/releases_json.py --check` 按这些写法检查全部版本。
 
+## 1.2.4 · 2026-12-23 · stable
+
+- **148 套外置主题 + 15 套内置主题高亮视觉与 WCAG AA 对比度升级（Wave AU / WAU.7 / WAU.10）**（全平台）：148 套外置主题全量升级 180° 零模糊纵深微渐变（`@hl_bg_top` → `@hl_bg_bottom`）、1pt 锐利轮廓（`@hl_border >= 3.0:1`，实测最低 `3.80:1`）、同心胶囊几何（`row` `margin: [0.5, 1.5, 0.5, 1.5]`、`item` `inset: [0.5, 0.5, 0.5, 0.5]`、`radius: 5.5`），提纯 23 套低对比浅色高亮（`>= 2.22:1`）并柔化 8 套高饱和霓虹色（`-12%` OKLCH 彩度），全部 5 项高亮前景色在渐变双色标上均实测 `>= 4.55:1`；同步修复 13 套内置主题（`zhiyi` 默认强调蓝提升白字对比度至 `5.54 / 5.07`、`wechat`、`yima` 基主题、`system-blue`、`sujian`、`slate`、`glass`、`shuishan-glass`、`liquid-highlight`、`sakura`、`dafeiyu`、`miku`、`bocchi`，保留 `high-contrast-light` / `high-contrast-dark`）并扩展 `yiime-render` WCAG AA 单测至全部标准内置主题
+- **渲染器 HUD 防双边框协作**（全平台）：`bamboo-slip` 新增 `Scene::has_border(&self, node: NodeId) -> bool`，`yiime-render` HUD 步骤 `2b`（自动 1px 内描边）避让已自带边框的高亮节点，消除双层重影
+- **审计报告汇总与文档收敛**：2026-12-22 / 12-23 两轮全仓深度审计汇总入分析建议第 41 章与待办清单 Wave AT–AW
+- **版本升级**：`Cargo.toml`、`Cargo.lock` 与全工作区统一递增为 `1.2.4`
+
 ## 1.2.3 · 2026-12-23 · stable
 
 - **词库五级优先级全链路闭环（WAR.1–WAR.6）**（全平台）：`independent_main_dict = true` 收窄为仅屏蔽随包及下载目录的 `general.yi`（不影响基础词组包、分类词库、个人词库与构字部件反查库），同步修正注释与设置页说明文案；`extra_dictionaries::load()` 按 `DictTier` 升序（`Personal → Base → General → Domain`）执行同名去重与加载，避免低层级文件遮蔽高层级；放宽 `restore_phrase_source_order()` 提前返回条件，确保即使方案无命中也严格执行 `General ≥ Domain`，同时保留 `GB2312` 非方案单字保底；将 `apply_ttl_pin()` 移至 `restore_phrase_source_order()` 之后、`Top` 简码置顶之前，确保手动调频 30 分钟短期锁定不被词库层级覆盖；`ranking::Scored` 与 `arrange()` 细化 `General` vs `Domain`（不回归 `zanen → 咱们`）；整句 `SpanWord` / Viterbi / Lattice / Diagnosis 全链路接通 `DictTier`，正式激活 `DOMAIN_EXTRA_PENALTY = -1.2` 并在同词去重前按 `(tier, -score)` 决胜，杜绝高频低层级词抹掉 `Scheme` 层级

@@ -6,22 +6,25 @@
     "text": { "light": "#000000d8", "dark": "#ffffffd8" },
     "gloss": { "light": "#000000ad", "dark": "#ffffffba" },
     "faint": { "light": "#0000008c", "dark": "#ffffff8c" },
-    "fresh": { "light": "#ff8d28", "dark": "#ff9230" },
-    "cloud": { "light": "#00c3d0", "dark": "#00d2e0" },
-    "status_accent": { "light": "#00c3d0", "dark": "#00d2e0" },
-    "diff": { "light": "#e5484d", "dark": "#ff6b6b" },
+    "fresh": { "light": "#b55d00", "dark": "#ff9230" },
+    "cloud": { "light": "#00818a", "dark": "#00d2e0" },
+    "status_accent": { "light": "#00818a", "dark": "#00d2e0" },
+    "diff": { "light": "#d63941", "dark": "#ff6b6b" },
     "surface": { "light": "#ffffff", "dark": "#1e1e1e" },
-    "accent": { "light": "#94be527f", "dark": "#336f33" },
+    "accent": { "light": "#94be527f", "dark": "#3b773a" },
+    "hl_bg_top": { "light": "#d2e7b37f", "dark": "#3e773d" },
+    "hl_bg_bottom": { "light": "#c1d7a07f", "dark": "#327031" },
+    "hl_border": { "light": "#78a032", "dark": "#5ea85d" },
     "key": { "light": "#0000000d", "dark": "#ffffff14" },
     "dim": { "light": "#0000002e", "dark": "#ffffff2e" },
     "divider": { "light": "#0000001a", "dark": "#ffffff22" },
 
-    "hl_text": { "light": "#000000d8", "dark": "#ffffffd8" },
-    "hl_gloss": { "light": "#000000ad", "dark": "#ffffffba" },
-    "hl_faint": { "light": "#0000008c", "dark": "#ffffff99" },
-    "hl_fresh": { "light": "#ff8d28", "dark": "#ff9230" },
-    "hl_cloud": { "light": "#00c3d0", "dark": "#00d2e0" },
-    "hl_diff": { "light": "#e5484d", "dark": "#ff6b6b" }
+    "hl_text": { "light": "#000000d8", "dark": "#ededed" },
+    "hl_gloss": { "light": "#000000ad", "dark": "#ededed" },
+    "hl_faint": { "light": "#5c5c5c", "dark": "#ededed" },
+    "hl_fresh": { "light": "#904a01", "dark": "#ffe9d9" },
+    "hl_cloud": { "light": "#00676f", "dark": "#b6f9ff" },
+    "hl_diff": { "light": "#b81329", "dark": "#ffe8e6" }
   },
 
   "text": {
@@ -111,7 +114,7 @@
       "type": "frame",
       "children": [
         { "type": "frame", "id": "highlight", "transition": { "duration": 100, "easing": "ease-out" },
-          "when": "highlighted", "span": "row", "margin": [0, 0, 0, 0], "fill": "@accent", "radius": 4 },
+          "when": "highlighted", "span": "row", "margin": [0.5, 1.5, 0.5, 1.5], "fill": { "linear": 180, "stops": ["@hl_bg_top", "@hl_bg_bottom"] }, "border": { "width": 1, "color": "@hl_border" }, "radius": 5.5 },
         { "type": "text", "bind": "index", "font": "index", "margin": [2, 0, 0, 5],
           "color": { "if": "highlighted", "then": "@hl_faint", "else": "@faint" } },
         { "type": "use", "component": "word", "margin": [0, 0, 0, 4] },
@@ -127,7 +130,7 @@
       "type": "frame", "padding": [2, 5, 2, 5],
       "children": [
         { "type": "frame", "id": "highlight", "transition": { "duration": 100, "easing": "ease-out" },
-          "when": "highlighted", "position": "absolute", "inset": [0, 0, 0, 0], "fill": "@accent", "radius": 4 },
+          "when": "highlighted", "position": "absolute", "inset": [0.5, 0.5, 0.5, 0.5], "fill": { "linear": 180, "stops": ["@hl_bg_top", "@hl_bg_bottom"] }, "border": { "width": 1, "color": "@hl_border" }, "radius": 5.5 },
         { "type": "text", "bind": "index", "font": "index", "margin": [2, 4, 0, 0],
           "color": { "if": "highlighted", "then": "@hl_faint", "else": "@faint" } },
         { "type": "use", "component": "word", "margin": [0, 0, 0, 0] }
@@ -148,7 +151,7 @@
       "type": "frame", "direction": "column", "padding": [3, 12, 3, 12],
       "children": [
         { "type": "frame", "id": "highlight", "transition": { "duration": 100, "easing": "ease-out" },
-          "when": "highlighted", "position": "absolute", "inset": [0, 2, 0, 2], "fill": "@accent", "radius": 8 },
+          "when": "highlighted", "position": "absolute", "inset": [0, 2, 0, 2], "fill": { "linear": 180, "stops": ["@hl_bg_top", "@hl_bg_bottom"] }, "border": { "width": 1, "color": "@hl_border" }, "radius": 8 },
         { "type": "frame", "align_self": "center", "children": [
           { "type": "icon", "icon": "cloud", "when": "cloud", "size": 14, "height": 23,
             "color": { "if": "highlighted", "then": "@hl_cloud", "else": "@cloud" }, "margin": [0, 4, 0, 0] },

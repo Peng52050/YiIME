@@ -92,22 +92,24 @@ pub(super) fn append_overlays(
             scene.append(root, glow)?;
         }
 
-        // 2b. 1px 自适应同色系内描边
-        let rim_alpha = if dark { 97 } else { 71 };
-        let rim_color = Color::rgba(accent.r, accent.g, accent.b, rim_alpha);
-        let rim = abs_visual(
-            scene,
-            hx,
-            hy,
-            hw,
-            hh,
-            Visual::Box(BoxPaint {
-                fill: None,
-                border: Some((px, rim_color)),
-                radius: inner_radius,
-            }),
-        )?;
-        scene.append(root, rim)?;
+        // 2b. 1px 自适应同色系内描边（主题已自带高亮边框时跳过，避免双层重影）
+        if !scene.has_border(target) {
+            let rim_alpha = if dark { 97 } else { 71 };
+            let rim_color = Color::rgba(accent.r, accent.g, accent.b, rim_alpha);
+            let rim = abs_visual(
+                scene,
+                hx,
+                hy,
+                hw,
+                hh,
+                Visual::Box(BoxPaint {
+                    fill: None,
+                    border: Some((px, rim_color)),
+                    radius: inner_radius,
+                }),
+            )?;
+            scene.append(root, rim)?;
+        }
 
         // 2c. 顶部 1px 内镜面折射微光边
         let cap_inset = inner_radius.max(px * 2.0).min(hw * 0.25);
