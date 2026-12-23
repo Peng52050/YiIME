@@ -67,7 +67,7 @@ def asset_mapping(lines, expected_root):
 class WindowsLayout(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.script = (ROOT / "apps/windows/installer/yima.iss").read_text(encoding="utf-8-sig")
+        cls.script = (ROOT / "apps/windows/installer/yiime.iss").read_text(encoding="utf-8-sig")
         cls.build = (ROOT / "apps/windows/installer/build.ps1").read_text(encoding="utf-8-sig")
         cls.assets, _ = MOD.assets(ROOT, "windows")
 

@@ -45,7 +45,7 @@ pub use self::key_hint::{KeyHintContent, KeyHintView};
 use self::panel::PanelGrid;
 pub use self::panel::{PanelCell, PanelFrame, PanelMouse};
 use self::reload::ConfigReload;
-pub use self::reload::{DataDirs, attach_cloud};
+pub use self::reload::{DataDirs, apply_engine_settings, attach_cloud};
 pub use self::rescore::{ModelDirs, find_model};
 use self::rescore::{ModelLoader, RescoreState};
 pub use self::schemes::{find_bundled_reverse, find_bundled_schemes};
@@ -127,6 +127,9 @@ pub struct Router {
 
     /// 最早允许触发学习数据延后落盘的时间（由消息收口或会话关闭排程，仅在空闲 `tick` 执行）。
     pending_learning_flush: Option<Instant>,
+
+    /// 备份恢复/同步期间暂停学习落盘的截止时间（超时自动恢复，防止内存旧数据覆盖刚恢复的文件）。
+    learning_paused_until: Option<Instant>,
 
     /// 最近一次活跃输入/焦点交互时刻，用于 120s 空闲后执行工作集与字形缓存裁剪。
     last_activity: Instant,
@@ -271,6 +274,7 @@ impl Router {
             navigated: false,
             last_flush: Instant::now(),
             pending_learning_flush: None,
+            learning_paused_until: None,
             reload: None,
             candidates: Box::new(NoopSink),
             status: Box::new(NoopStatusSink),
@@ -501,7 +505,46 @@ impl Router {
         });
     }
 
+    /// 先立即落盘并暂停学习写回（限定 5..=120 秒，防调用方崩溃后永久停写）。
+    pub(super) fn pause_learning(&mut self, timeout_secs: u32) {
+        self.learning_paused_until = None;
+        self.flush_learning();
+        let clamped = u64::from(timeout_secs.clamp(5, 120));
+        self.learning_paused_until = Some(Instant::now() + Duration::from_secs(clamped));
+        tracing::info!(
+            timeout_secs = clamped,
+            "学习写回已暂停（等待恢复/同步完成）"
+        );
+    }
+
+    /// 解除学习暂停并从磁盘重新加载 `FrequencyLearner`。
+    pub(super) fn reload_learning_from_disk(&mut self) {
+        self.learning_paused_until = None;
+        let learning_dir = self.reload.as_ref().and_then(|r| r.dirs.learning());
+        let Some(dir) = learning_dir else {
+            return;
+        };
+        let path = dir.join("user.tsv");
+        match yiime_learning::FrequencyLearner::from_path(&path) {
+            Ok(learner) => {
+                self.engine.replace_learner(Box::new(learner));
+                self.last_flush = Instant::now();
+                self.pending_learning_flush = None;
+                tracing::info!(path = %path.display(), "已从磁盘重载学习数据");
+            }
+            Err(error) => {
+                tracing::warn!(path = %path.display(), %error, "重载学习数据失败，保留当前内存状态");
+            }
+        }
+    }
+
     pub fn flush_learning(&mut self) {
+        if let Some(until) = self.learning_paused_until {
+            if Instant::now() < until {
+                return;
+            }
+            self.learning_paused_until = None;
+        }
         self.engine.flush_learning();
         if let Some((path, store, dirty)) = &mut self.profile_stats
             && *dirty

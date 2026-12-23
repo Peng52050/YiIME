@@ -37,10 +37,10 @@ pub(crate) fn fetch_index(current_version: &str) -> Result<(Index, Vec<u8>), Upd
         if custom_url.is_some() {
             return fetch_from(&client, &url, signature::verify).await;
         }
-        // 优先读 releases.atom（无 404 损耗与 API 限频）；若检测到有新版本，再按需尝试拉取验签版 releases.json。
-        match fetch_github_releases_atom(&client, RELEASES_ATOM_URL).await {
-            Ok((atom_index, raw)) => Ok((atom_index, raw)),
-            Err(_) => fetch_from(&client, &url, signature::verify).await,
+        // 优先拉取并验签完整版本索引 releases.json（含各平台 assets）；主源不可达时再回退 releases.atom 弱提示。
+        match fetch_from(&client, &url, signature::verify).await {
+            Ok(signed) => Ok(signed),
+            Err(_) => fetch_github_releases_atom(&client, RELEASES_ATOM_URL).await,
         }
     })
 }

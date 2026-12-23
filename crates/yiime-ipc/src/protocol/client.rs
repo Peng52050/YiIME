@@ -73,6 +73,15 @@ pub enum ClientMessage {
     ReloadBinaries {
         session: SessionId,
     },
+    /// 备份恢复或同步前先落盘并暂停学习写回（带超时保护，防设置端异常退出后永久停写）。
+    PauseLearning {
+        session: SessionId,
+        timeout_secs: u32,
+    },
+    /// 备份恢复或同步完成后解除暂停并从磁盘重载学习数据。
+    ReloadLearning {
+        session: SessionId,
+    },
     CloseSession {
         session: SessionId,
     },
@@ -97,6 +106,8 @@ impl ClientMessage {
             | Self::ImeSwitched { session }
             | Self::Indicator { session, .. }
             | Self::ReloadBinaries { session }
+            | Self::PauseLearning { session, .. }
+            | Self::ReloadLearning { session }
             | Self::CloseSession { session } => session,
         }
     }

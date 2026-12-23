@@ -56,7 +56,10 @@ impl Engine {
             && !self.knows_word(&candidate)
             && self.learner.choice_weight(&key, &candidate.text) >= AUTO_WORD_THRESHOLD_SAME_BUFFER;
         if created {
-            tracing::debug!(text = %candidate.text, "buffer phrase learned as a user word");
+            tracing::debug!(
+                chars = candidate.text.chars().count(),
+                "buffer phrase learned as a user word"
+            );
             self.learner
                 .learn_word(&candidate.text, &candidate.syllables);
             // 逐字选出来就是用户要的这个词：算选过一次，排序与整句词图里都有它的选择加分

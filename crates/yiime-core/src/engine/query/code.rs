@@ -1,6 +1,6 @@
 //! 形码查询：编码按前缀查码表，没有切分、没有整句，快捷写法与 emoji 照配；以及与拼音的混输。
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
 use crate::engine::keys::choice_key;
@@ -382,6 +382,8 @@ impl Engine {
         let log_total = (scheme.table.total_frequency() as f64).max(1.0).ln();
         let chain_ctx = self.chain.context();
         let mut beam: Vec<Vec<NoPatternPath>> = vec![Vec::new(); len + 1];
+        let mut span_cache: HashMap<(usize, usize), Vec<yiime_dictionary::Match<'_>>> =
+            HashMap::new();
         beam[0].push(NoPatternPath {
             segments: Vec::new(),
             score: 0.0,
@@ -397,7 +399,9 @@ impl Engine {
                     continue;
                 }
                 let sub = &keys[i..end];
-                let all_hits = self.code_hits(sub, 6);
+                let all_hits = span_cache
+                    .entry((i, end))
+                    .or_insert_with(|| self.code_hits(sub, 6));
                 let exact_hits: Vec<_> = all_hits.iter().filter(|h| h.exact).take(3).collect();
                 let cand_hits: Vec<_> = if !exact_hits.is_empty() {
                     exact_hits

@@ -127,7 +127,7 @@ impl Engine {
             .len()
             .saturating_sub(self.scheme_dictionary_count);
         let non_scheme_bucket = |candidate: &Candidate| -> u8 {
-            if candidate.syllables.is_empty() {
+            if non_scheme_len == 0 || candidate.syllables.is_empty() {
                 return 5;
             }
             let patterns: Vec<_> = candidate
@@ -202,10 +202,13 @@ impl Engine {
                             } else {
                                 (3u8, u32::MAX.saturating_sub(freq), dict_idx)
                             }
-                        } else if is_same_code_gb2312_single {
-                            (2u8, u32::MAX, usize::MAX)
                         } else {
-                            (non_scheme_bucket(&candidate), 0u32, 0usize)
+                            let bucket = non_scheme_bucket(&candidate);
+                            if is_same_code_gb2312_single && bucket <= 5 {
+                                (2u8, u32::MAX, usize::MAX)
+                            } else {
+                                (bucket, 0u32, 0usize)
+                            }
                         }
                     }
                     // 精确形码置于方案词库之后、系统自动词库之前（避免混输下稳压所有高频方案词）
@@ -706,5 +709,32 @@ mod tests {
             Some("锁定词"),
             "{pinned_texts:?}"
         );
+    }
+
+    #[test]
+    fn scheme_phrases_outrank_general_and_domain_gb2312_single_chars() {
+        // 主词库无该单字，GB2312 单字「中」「国」仅来自通用扩展 / 分类词库；
+        // 自定义方案定义词组与单字均须严格高于 General，General 高于 Domain。
+        let base = Dictionary::parse("占位\tzhan wei\t10\n").unwrap();
+        let mut domain = Dictionary::parse("国\tz\t99000\n").unwrap();
+        domain.set_tier(yiime_dictionary::DictTier::Domain);
+        let mut general = Dictionary::parse("中\tz\t99000\n").unwrap();
+        general.set_tier(yiime_dictionary::DictTier::General);
+        let scheme = Dictionary::parse("自定义词组\tz\t1\n").unwrap();
+
+        let mut engine = Engine::new(base);
+        engine.set_extra_dictionaries_with_scheme_tail(vec![domain, general, scheme], 1);
+        engine.set_input("z");
+        let texts: Vec<String> = engine
+            .query()
+            .unwrap()
+            .candidates
+            .items
+            .into_iter()
+            .map(|c| c.text)
+            .collect();
+        let pos = |w: &str| texts.iter().position(|t| t == w).unwrap();
+        assert!(pos("自定义词组") < pos("中"), "texts={texts:?}");
+        assert!(pos("中") < pos("国"), "texts={texts:?}");
     }
 }

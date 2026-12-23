@@ -70,8 +70,11 @@ impl Settings {
                 self.notice = Some((SLOT, tr("common.no_data_dir").to_owned()));
                 return;
             };
+            let _ = yiime_platform::deploy::send_pause_learning(30);
             let result = backup::restore_backup_zip(&user_root, &self.path, &source);
+            let _ = yiime_platform::deploy::send_reload_learning();
             self.reload();
+            self.notify_server_reload();
             self.library = Library::scan_for(&self.config);
             self.invalidate_all_caches();
             self.library_dirty = false;

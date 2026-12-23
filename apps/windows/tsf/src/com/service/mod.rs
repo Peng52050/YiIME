@@ -69,6 +69,12 @@ pub struct TextService {
     /// 上次连 Server 失败的时间，按 [`RECONNECT_INTERVAL`] 退避。
     last_connect_failure: Cell<Option<Instant>>,
 
+    /// 失焦起始时刻；空闲且无组句满 [`IDLE_PIPE_DISCONNECT`] 后主动释放管道连接。
+    unfocused_since: Cell<Option<Instant>>,
+
+    /// 上次向 Server 同步中英模式的时间；未组字首键用于兜底即时感知悬浮状态条切换。
+    last_mode_sync: Cell<Option<Instant>>,
+
     /// 中 / 英模式（单击切换键翻转，见 `[shortcut] switch_mode`），与语言栏按钮共用。
     mode_state: Rc<ModeState>,
 
@@ -194,10 +200,17 @@ pub(super) fn on_thread_focus(foreground: bool) {
     with_active(|service| service.set_focus(foreground));
 }
 
-/// 轮询发现前台会话没连着 Server（见 [`super::poll`]）：补连一次。
+/// 失焦且空闲多久后主动关闭 TSF 管道连接以释放服务端线程（获焦/首键无感重连）。
+const IDLE_PIPE_DISCONNECT: Duration = Duration::from_secs(60);
+
+/// 轮询发现前台会话没连着 Server（见 [`super::poll`]）：补连一次；后台失焦超 60s 则优雅断开。
 pub(super) fn on_reconnect_tick() {
     with_active(|service| {
         service.resolve_pending_shift();
+        if !service.shared.foreground() {
+            service.maybe_sleep_idle_pipe();
+            return;
+        }
         service.ensure_connected();
     });
 }
@@ -244,6 +257,8 @@ impl TextService {
             engine,
             poll_timer: RefCell::new(None),
             last_connect_failure: Cell::new(None),
+            unfocused_since: Cell::new(None),
+            last_mode_sync: Cell::new(None),
             mode_state: ModeState::new(),
             mode_button: RefCell::new(None),
             mode_sinks: RefCell::new(Vec::new()),

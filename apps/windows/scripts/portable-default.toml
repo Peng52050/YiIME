@@ -24,3 +24,6 @@ english_in_chinese = true
 [status_bar]
 enabled = true
 size = 100
+
+[update]
+check = true

@@ -248,40 +248,62 @@ impl ModelEntry {
             Some(root.to_path_buf())
         });
         let user_models = crate::system::paths::user_dir().map(|dir| dir.join("models"));
+        let is_static_file = |p: &Path| p.is_file() && p.metadata().is_ok_and(|m| m.len() > 0);
         if self.engine == Engine::StaticLm {
             let user_hit = user_models.as_ref().is_some_and(|dir| {
-                dir.join(format!("{}.yim", self.id)).is_file()
-                    || dir.join(format!("{}.ymm", self.id)).is_file()
+                is_static_file(&dir.join(format!("{}.yim", self.id)))
+                    || is_static_file(&dir.join(format!("{}.ymm", self.id)))
+                    || is_static_file(&dir.join(format!("{}.qjm", self.id)))
             });
             if user_hit {
                 return true;
             }
             let bundled = exe_root.as_ref().is_some_and(|root| {
                 let g = root.join("data/generated");
-                g.join(format!("{}.yim", self.id)).is_file()
-                    || g.join(format!("{}.ymm", self.id)).is_file()
+                is_static_file(&g.join(format!("{}.yim", self.id)))
+                    || is_static_file(&g.join(format!("{}.ymm", self.id)))
+                    || is_static_file(&g.join(format!("{}.qjm", self.id)))
             });
             if bundled {
                 return true;
             }
             return downloads_dir().is_some_and(|dir| {
-                dir.join("models")
-                    .join(format!("{}.yim", self.id))
-                    .is_file()
-                    || dir
-                        .join("models")
-                        .join(format!("{}.ymm", self.id))
-                        .is_file()
-                    || dir
-                        .join("models")
-                        .join(&self.id)
-                        .join(format!("{}.yim", self.id))
-                        .is_file()
+                is_static_file(&dir.join("models").join(format!("{}.yim", self.id)))
+                    || is_static_file(&dir.join("models").join(format!("{}.ymm", self.id)))
+                    || is_static_file(&dir.join("models").join(format!("{}.qjm", self.id)))
+                    || is_static_file(
+                        &dir.join("models")
+                            .join(&self.id)
+                            .join(format!("{}.yim", self.id)),
+                    )
+                    || is_static_file(
+                        &dir.join("models")
+                            .join(&self.id)
+                            .join(format!("{}.qjm", self.id)),
+                    )
             });
         }
-        user_models.is_some_and(|dir| dir.join(&self.id).is_dir())
-            || downloads_dir().is_some_and(|dir| self.install_path(&dir).is_dir())
-            || exe_root.is_some_and(|root| root.join("data/models").join(&self.id).is_dir())
+        let has_model_weights = |dir: &Path| -> bool {
+            let Ok(entries) = std::fs::read_dir(dir) else {
+                return false;
+            };
+            entries.filter_map(Result::ok).any(|e| {
+                let p = e.path();
+                p.is_file()
+                    && p.extension()
+                        .and_then(|ext| ext.to_str())
+                        .is_some_and(|ext| {
+                            matches!(
+                                ext.to_ascii_lowercase().as_str(),
+                                "safetensors" | "onnx" | "bin" | "gguf" | "yim" | "ymm" | "qjm"
+                            )
+                        })
+            })
+        };
+        user_models.is_some_and(|dir| has_model_weights(&dir.join(&self.id)))
+            || downloads_dir().is_some_and(|dir| has_model_weights(&self.install_path(&dir)))
+            || exe_root
+                .is_some_and(|root| has_model_weights(&root.join("data/models").join(&self.id)))
     }
 
     /// 已装到本地的模型是不是比清单里的旧（支持统一 `assets-models-v1` Tag 下按 `sha256`/`version` 判新，也支持 `StaticLm`）。
@@ -403,15 +425,33 @@ impl ModelEntry {
             }
             Ok(())
         };
+        let user_has_static = |base: &Path| {
+            [
+                base.join(format!("{}.yim", self.id)),
+                base.join(format!("{}.ymm", self.id)),
+                base.join(format!("{}.qjm", self.id)),
+                base.join(&self.id).join(format!("{}.yim", self.id)),
+                base.join(&self.id).join(format!("{}.ymm", self.id)),
+                base.join(&self.id).join(format!("{}.qjm", self.id)),
+            ]
+            .iter()
+            .any(|p| p.is_file())
+        };
         if self.engine == Engine::StaticLm {
+            // 仅移除下载器管理的 downloads/models 实例，严禁连带删除 user/models 下的个人副本。
             if let Some(dir) = &dl_dir {
                 remove_static_in(&dir.join("models"), &mut removed_any)?;
             }
-            if let Some(dir) = &user_models {
-                remove_static_in(dir, &mut removed_any)?;
-            }
-            if !removed_any && self.installed() {
-                return Err("该模型为内置只读模型，请通过开关停用。".to_owned());
+            if !removed_any {
+                if user_models.as_ref().is_some_and(|d| user_has_static(d)) {
+                    return Err(
+                        "该模型位于个人目录 user/models，请前往个人模型目录手动移除。".to_owned(),
+                    );
+                }
+                if self.installed() {
+                    return Err("该模型为内置只读模型，请通过开关停用。".to_owned());
+                }
+                let _ = dl_dir.ok_or(tr("common.no_data_dir"))?;
             }
             return Ok(());
         }
@@ -423,15 +463,15 @@ impl ModelEntry {
                 removed_any = true;
             }
         }
-        if let Some(dir) = &user_models {
-            let user_target = dir.join(&self.id);
-            if user_target.exists() {
-                remove_dir_all_retrying(&user_target)
-                    .map_err(|error| tr_args("download.cant_remove", &[("error", &error)]))?;
-                removed_any = true;
-            }
-        }
         if !removed_any {
+            if user_models
+                .as_ref()
+                .is_some_and(|dir| dir.join(&self.id).exists())
+            {
+                return Err(
+                    "该模型位于个人目录 user/models，请前往个人模型目录手动移除。".to_owned(),
+                );
+            }
             if self.installed() {
                 return Err("该模型为内置只读模型，请通过开关停用。".to_owned());
             }

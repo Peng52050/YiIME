@@ -294,68 +294,11 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    engine.set_rime_punctuation(&config.general.rime_punctuation);
-    engine.set_fuzzy(config.fuzzy.clone());
-    // Windows 端此前漏装 custom_phrases（macOS 端 apply_config 有）；失败只记日志不阻塞启动
-    if let Err(error) = engine.set_custom_phrases(config.custom_phrases.clone()) {
-        tracing::warn!(%error, "custom phrase config not applied");
-    }
-    // 拼音侧与形码侧在 `configure_schemes` 里一起装配（双拼 / 注音 / 混输都在那）
-    engine.set_traditional(config.general.traditional());
-    engine.set_learning(config.general.learning);
-    engine.set_auto_frequency(config.general.auto_frequency);
-    engine.set_auto_phrase(config.auto_phrase.enabled, config.auto_phrase.max_chars);
-    engine.set_mode_keys(config.shortcut.mode);
-    engine.set_aux_mode(config.general.aux_code_mode());
-    let aux_key = if !config.aux_code.separator.trim().is_empty() {
-        config.aux_code.separator_char()
-    } else {
-        config.general.aux_code_key()
-    };
-    engine.set_aux_code_key(aux_key, config.general.page_keys());
-    engine.set_aux_gather_key(
-        config.general.aux_code_gather_key(),
-        config.general.page_keys(),
-    );
-    engine.set_aux_keep_empty(config.general.aux_code_keep_empty);
-    engine.set_aux_enabled(config.aux_code.enabled);
-    engine.set_phrase_aux_enabled(config.general.phrase_aux_enabled);
-    engine.set_aux_alphabet(&config.aux_code.alphabet);
-    engine.set_aux_show(config.general.aux_code_show);
-    engine.set_aux_weighting(config.general.aux_code_weighting);
-    engine.set_show_tones(config.general.show_tones);
-    engine.set_u_mode_stroke_hint(config.general.u_mode_stroke_hint);
     // v 模式的 `cb` 读系统剪贴板；读不到文本时 `cb` 原样当普通参数
     engine.set_clipboard_source(std::sync::Arc::new(
         crate::dispatch::clipboard_source::SystemClipboard::system(),
     ));
-    engine.set_v_mode_clipboard_cb(config.general.v_mode_clipboard_cb);
-    engine.set_calendar_shortcuts_first(config.general.calendar_shortcuts_first);
-    engine.set_chinese_first(config.general.chinese_first);
-    engine.set_spelling_correction(config.general.spelling_correction);
-    yiime_platform::apply_spelling_rules(&mut engine, &config);
-    engine.set_zero_initial_abbreviation(config.general.zero_initial_abbreviation);
-    engine.set_emoji_limit(usize::from(config.general.emoji.get()));
-    engine.set_kaomoji_limit(usize::from(config.general.kaomoji.get()));
-    engine.set_symbol_limit(usize::from(config.general.symbols.get()));
-    engine.set_english_in_chinese(config.general.english_in_chinese);
-    engine.set_show_english_pronunciation(config.general.show_english_pronunciation);
-    engine.set_english_max_in_chinese(config.general.english_max_in_chinese());
-    engine.set_english_min_position(config.general.english_min_position());
-    engine.set_shift_letter_compose(config.general.shift_letter.compose());
-    engine.set_auto_space(config.general.auto_space);
-    engine.set_half_width_symbols(&config.general.half_width_symbols);
-    engine.set_letter_guide_runv(config.general.letter_guide_runv);
-    engine.set_symbol_guide_key(config.general.symbol_guide_key());
-    engine.set_stats_enabled(config.general.stats_enabled);
-    engine.set_shuangpin_raw_preedit(config.general.shuangpin_raw_preedit);
-    engine.set_shuangpin_raw_window(config.general.shuangpin_raw_window);
-    engine.set_shuangpin_full_pinyin(config.general.shuangpin_full_pinyin);
-    engine.set_hold_selections(config.general.hold_selections);
-    engine.set_delimiter_single_char_first(config.general.delimiter_single_char_first_mode());
-    engine.set_auto_word_mode(config.general.auto_word_mode_value());
-    engine.set_user_word_code_rule(config.general.user_word_code_rule_value());
-    engine.set_user_word_priority_top(config.super_comment.priority_top());
+    dispatch::apply_engine_settings(&mut engine, &config);
     if let Some(user_dirs) = &user {
         let schemes_dir = user_dirs.root().join("schemes");
         let scope = config.shortcode_scope();
@@ -366,10 +309,6 @@ fn main() -> ExitCode {
         ));
         engine.reload_semicolon_phrases_dir(&schemes_dir, &scope);
     }
-    engine.set_tips_enabled(config.super_tips.enabled);
-    engine.set_reverse_settings(config.reverse_lookup.to_core_settings());
-    engine.set_context_memory(config.model.context_memory_seconds);
-    engine.set_scene_global_fallback(config.model.scene_global_fallback);
     engine.log_session(env!("CARGO_PKG_VERSION"), "windows");
     let usage_path = user
         .as_ref()

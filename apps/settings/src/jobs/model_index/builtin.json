@@ -140,8 +140,8 @@
       "description": "按拼音造句",
       "license": "GPL-3.0-or-later",
       "author": {
-        "name": "青简 / 逸输入法",
-        "url": "https://github.com/Peng52050/YiIME"
+        "name": "青简输入法",
+        "url": "https://gitee.com/qingjian-team/qingjian"
       },
       "variants": [
         {
@@ -164,8 +164,8 @@
       "description": "离线整句 n-gram 语言模型，无需神经推理运行库即可显著提升长句准确率",
       "license": "CC-BY-SA-4.0",
       "author": {
-        "name": "逸输入法",
-        "url": "https://github.com/Peng52050/YiIME"
+        "name": "知意输入法（逸输入法格式转换）",
+        "url": "https://github.com/dd1000001000/zhiyi_models"
       },
       "external_urls": [
         "https://github.com/dd1000001000/zhiyi_models/releases/download/ngram-zh-1017/zhiyi-ngram-zh-1017.zip"

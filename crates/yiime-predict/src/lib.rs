@@ -19,6 +19,7 @@ mod config;
 mod connection;
 mod error;
 mod gloss;
+pub mod msime_cloud;
 mod prompt;
 mod reply;
 mod services;

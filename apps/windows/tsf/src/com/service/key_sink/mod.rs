@@ -65,6 +65,16 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
             return Ok(FALSE);
         }
         let _ = self.ensure_foreground_from_keystroke();
+        // 点击不夺焦的悬浮状态条切中英不会触发宿主失/获焦，未组字首键按 250ms 节流补同步一次。
+        if !self.shared.composing()
+            && self
+                .last_mode_sync
+                .get()
+                .is_none_or(|t| t.elapsed() >= std::time::Duration::from_millis(250))
+            && self.ensure_connected()
+        {
+            self.sync_mode_from_server();
+        }
         let event = self.key_event(vk, is_repeat(lparam));
         if self
             .pending_preflight

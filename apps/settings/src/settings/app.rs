@@ -1004,6 +1004,8 @@ impl App for Settings {
                     } else {
                         if let Err(error) = library::remove_glossary(&entry.stem()) {
                             self.notice = Some(("dicts_download", error));
+                        } else {
+                            self.notify_server_reload();
                         }
                         self.library = Library::scan_for(&self.config);
                     }
@@ -1085,12 +1087,27 @@ impl App for Settings {
                 if remove_armed.as_ref() != Some(&id) {
                     self.remove_armed = Some(id);
                 } else if let Some(entry) = self.model_index.entry(&id) {
-                    // 先关掉再删，输入法不会去读删了一半的目录
-                    if self.model_on(&entry) {
-                        self.use_model(None);
+                    // 先按真实通道停用再删；若移除失败则恢复原开关状态，防止配置漂移。
+                    let was_on = self.model_on(&entry);
+                    let is_static = entry.engine == crate::jobs::model_index::Engine::StaticLm;
+                    if was_on {
+                        if is_static {
+                            self.toggle_static_lm(false);
+                        } else {
+                            self.use_model(None);
+                        }
                     }
                     if let Err(error) = entry.remove() {
+                        if was_on {
+                            if is_static {
+                                self.toggle_static_lm(true);
+                            } else {
+                                self.use_model(Some(&entry));
+                            }
+                        }
                         self.notice = Some(("download", error));
+                    } else {
+                        self.notify_server_reload();
                     }
                 }
             }
@@ -1588,6 +1605,10 @@ impl App for Settings {
                             self.dict_shelf = crate::jobs::dict_index::Shelf::Dictionaries;
                         } else if region == shelf_glossaries_key {
                             self.dict_shelf = crate::jobs::dict_index::Shelf::Glossaries;
+                            let expand_key = bamboo_slip::Key::ROOT.child("optional-glossaries");
+                            if !self.expanded.contains(&expand_key) {
+                                self.expanded.push(expand_key);
+                            }
                         } else if region == vocab_timeline_key {
                             if let Some(book) = self.vocabulary.as_mut() {
                                 book.view = crate::vocabulary::View::Timeline;
@@ -1744,11 +1765,13 @@ impl App for Settings {
                 }
                 let entry = self.model_index.entry(&id);
                 self.use_model(entry.as_ref());
+                self.notify_server_reload();
                 self.restore_next();
             }
-            // 下好的词库和导入的一样缺省开着，重扫清单显示出来
+            // 下好的词库和导入的一样缺省开着，重扫清单显示出来并通知输入法热加载
             Some(Item::Dict(id)) => {
                 self.library = Library::scan_for(&self.config);
+                self.notify_server_reload();
                 self.restore.done(&id);
                 self.restore_next();
             }
@@ -1784,6 +1807,7 @@ impl App for Settings {
                 Ok(installed) => {
                     self.paused_for_offline_import = false;
                     self.use_offline_model(&installed);
+                    self.notify_server_reload();
                     self.notice = Some((
                         "offline_model",
                         tr_args("notice.offline_imported", &[("id", &installed.model_id)]),

@@ -97,13 +97,24 @@ impl<T: Listing> RemoteIndex<T> {
             if let Ok(mut slot) = state.lock() {
                 match result {
                     Ok((items, bytes)) => {
-                        tracing::info!(what = T::WHAT, count = items.len(), "index fetched");
-                        if let Some(path) = &cache {
-                            save_cache::<T>(path, &bytes);
+                        if !T::prefer_cache(&items, &slot.items) {
+                            tracing::warn!(
+                                what = T::WHAT,
+                                count = items.len(),
+                                "rejected stale or regressed remote index"
+                            );
+                            slot.status = Status::Failed(crate::DownloadError::BadIndex(
+                                "remote index regressed relative to current catalog".to_owned(),
+                            ));
+                        } else {
+                            tracing::info!(what = T::WHAT, count = items.len(), "index fetched");
+                            if let Some(path) = &cache {
+                                save_cache::<T>(path, &bytes);
+                            }
+                            slot.items = items;
+                            slot.fetched_at = Some(SystemTime::now());
+                            slot.status = Status::Fetched;
                         }
-                        slot.items = items;
-                        slot.fetched_at = Some(SystemTime::now());
-                        slot.status = Status::Fetched;
                     }
                     Err(error) => {
                         tracing::warn!(what = T::WHAT, %error, "index not fetched");

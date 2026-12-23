@@ -60,6 +60,12 @@ impl Engine {
         self
     }
 
+    /// 热替换学习器（用于备份恢复 / 同步完成后的 `ReloadLearning` IPC），同时作废格子缓存。
+    pub fn replace_learner(&mut self, learner: Box<dyn Learner>) {
+        self.learner.replace(learner);
+        self.forget_span_cache();
+    }
+
     pub fn learner(&self) -> &dyn Learner {
         self.learner.inner()
     }

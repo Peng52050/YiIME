@@ -176,3 +176,25 @@ model = "sample"
     );
     let _ = std::fs::remove_file(path);
 }
+
+#[test]
+fn effective_aux_code_key_and_deterministic_shape_preset() {
+    let mut cfg = Config::default();
+    assert_eq!(cfg.effective_aux_code_key(), ';');
+    cfg.general.aux_code_key = "'".to_owned();
+    assert_eq!(cfg.effective_aux_code_key(), ';');
+    cfg.general.aux_code_key = ":".to_owned();
+    assert_eq!(cfg.effective_aux_code_key(), ':');
+    cfg.aux_code.separator = "/".to_owned();
+    assert_eq!(cfg.effective_aux_code_key(), '/');
+
+    cfg.general.learning = true;
+    cfg.general.auto_frequency = true;
+    cfg.auto_phrase.enabled = true;
+    cfg.general.sentence_input = true;
+    cfg.apply_deterministic_shape_preset();
+    assert!(!cfg.general.learning);
+    assert!(!cfg.general.auto_frequency);
+    assert!(!cfg.auto_phrase.enabled);
+    assert!(!cfg.general.sentence_input);
+}

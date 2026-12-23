@@ -42,7 +42,10 @@ impl ConnectionSessions {
             },
             // DLL 被停用后、或设置端 / CLI `--deploy` 通知热重载时用临时连接发送，不开会话；
             // 命名管道层已做同用户 SID 校验，Router 处理这两类消息不看会话号。
-            ClientMessage::ImeSwitched { .. } | ClientMessage::ReloadBinaries { .. } => {
+            ClientMessage::ImeSwitched { .. }
+            | ClientMessage::ReloadBinaries { .. }
+            | ClientMessage::PauseLearning { .. }
+            | ClientMessage::ReloadLearning { .. } => {
                 self.open.get(&local).copied().unwrap_or(NO_SESSION)
             }
             _ => match self.open.get(&local) {

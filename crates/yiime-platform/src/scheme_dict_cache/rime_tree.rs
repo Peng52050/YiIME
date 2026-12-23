@@ -647,6 +647,17 @@ pub fn compile_scheme_rime_bundle_in(
         if let Some(s) = stat_stamp(scheme_dir, path) {
             stamps.push(s);
         }
+        if path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(yiime_format::is_dict_ext)
+        {
+            tracing::debug!(
+                path = %path.display(),
+                "skipping precompiled binary scheme dictionary in text bundle compilation; loaded directly via mmap"
+            );
+            continue;
+        }
         let Ok(raw) = fs::read_to_string(path) else {
             continue;
         };

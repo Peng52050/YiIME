@@ -98,7 +98,7 @@ impl Engine {
         if self.knows_word(&candidate) {
             return;
         }
-        tracing::debug!(text = %candidate.text, "自动造词");
+        tracing::debug!(chars = candidate.text.chars().count(), "自动造词");
         self.learner
             .learn_word(&candidate.text, &candidate.syllables);
         self.learner.record(&candidate);

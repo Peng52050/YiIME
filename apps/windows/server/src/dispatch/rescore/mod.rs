@@ -95,13 +95,18 @@ impl Router {
         }
     }
 
-    /// 空闲轮询时看当前启用模型的目录文件有没有原地更新；变了就卸载重装。
+    /// 空闲轮询或收到 `ReloadBinaries` 时检查当前启用模型的目录文件有没有原地更新；
+    /// 若文件变更或此前尚未成功加载（如刚下载/离线导入），立即卸载并后台重装。
     pub(super) fn reload_model_if_files_changed(&mut self) {
         if !self.applied_model.enabled {
+            self.unload_local_model();
             return;
         }
         let stamp = self.model_dirs.stamp(&self.applied_model);
-        if stamp == self.applied_model_stamp {
+        let missing_loaded = self.model_loader.is_none()
+            && !self.engine.has_sentence_scorer()
+            && !self.engine.has_choice_model();
+        if stamp == self.applied_model_stamp && !missing_loaded {
             return;
         }
         self.applied_model_stamp = stamp;
