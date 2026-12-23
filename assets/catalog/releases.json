@@ -2,6 +2,50 @@
   "schema_version": 1,
   "releases": [
     {
+      "version": "1.2.4",
+      "date": "2026-12-23",
+      "channel": "stable",
+      "notes": [
+        "**148 套外置主题 + 15 套内置主题高亮视觉与 WCAG AA 对比度升级（Wave AU / WAU.7 / WAU.10）**（全平台）：148 套外置主题全量升级 180° 零模糊纵深微渐变（`@hl_bg_top` → `@hl_bg_bottom`）、1pt 锐利轮廓（`@hl_border >= 3.0:1`，实测最低 `3.80:1`）、同心胶囊几何（`row` `margin: [0.5, 1.5, 0.5, 1.5]`、`item` `inset: [0.5, 0.5, 0.5, 0.5]`、`radius: 5.5`），提纯 23 套低对比浅色高亮（`>= 2.22:1`）并柔化 8 套高饱和霓虹色（`-12%` OKLCH 彩度），全部 5 项高亮前景色在渐变双色标上均实测 `>= 4.55:1`；同步修复 13 套内置主题（`zhiyi` 默认强调蓝提升白字对比度至 `5.54 / 5.07`、`wechat`、`yima` 基主题、`system-blue`、`sujian`、`slate`、`glass`、`shuishan-glass`、`liquid-highlight`、`sakura`、`dafeiyu`、`miku`、`bocchi`，保留 `high-contrast-light` / `high-contrast-dark`）并扩展 `yiime-render` WCAG AA 单测至全部标准内置主题",
+        "**渲染器 HUD 防双边框协作**（全平台）：`bamboo-slip` 新增 `Scene::has_border(&self, node: NodeId) -> bool`，`yiime-render` HUD 步骤 `2b`（自动 1px 内描边）避让已自带边框的高亮节点，消除双层重影",
+        "**审计报告汇总与文档收敛**：2026-12-22 / 12-23 两轮全仓深度审计汇总入分析建议第 41 章与待办清单 Wave AT–AW",
+        "**版本升级**：`Cargo.toml`、`Cargo.lock` 与全工作区统一递增为 `1.2.4`",
+        "**双便携包校验信息**（Windows）：完整版 `YiIME-1.2.4-windows-x86_64-portable.zip`（`107,084,457` B，SHA-256 `a3a7c5fb26895fea68a4fbaf67975d15c4ddbbcd19d7438c324513c4ccdb6e13`）；精简版 `YiIME-1.2.4-windows-x86_64-portable-lite.zip`（`29,086,694` B，SHA-256 `b37f64f01d4b0a70fda2beb6496f899962a066536bd2c0146bc628378fee585d`）"
+      ],
+      "mirrors": [],
+      "commit": "8df29247024727f828edd697be59f7d925741809",
+      "built_at": "2026-12-23T12:32:28Z",
+      "toolchain": "rustc 1.100.0 (x86_64-pc-windows-gnu)",
+      "assets": [
+        {
+          "platform": "windows",
+          "arch": "x64 portable",
+          "cpu": "x86_64",
+          "file": "YiIME-1.2.4-windows-x86_64-portable.zip",
+          "url": "https://github.com/Peng52050/YiIME/releases/download/v1.2.4/YiIME-1.2.4-windows-x86_64-portable.zip",
+          "size": 107084457,
+          "sha256": "a3a7c5fb26895fea68a4fbaf67975d15c4ddbbcd19d7438c324513c4ccdb6e13",
+          "name": "YiIME-1.2.4-windows-x86_64-portable.zip",
+          "bytes": 107084457,
+          "tag": "v1.2.4",
+          "variant": "portable"
+        },
+        {
+          "platform": "windows",
+          "arch": "x64 portable lite",
+          "cpu": "x86_64",
+          "file": "YiIME-1.2.4-windows-x86_64-portable-lite.zip",
+          "url": "https://github.com/Peng52050/YiIME/releases/download/v1.2.4/YiIME-1.2.4-windows-x86_64-portable-lite.zip",
+          "size": 29086694,
+          "sha256": "b37f64f01d4b0a70fda2beb6496f899962a066536bd2c0146bc628378fee585d",
+          "name": "YiIME-1.2.4-windows-x86_64-portable-lite.zip",
+          "bytes": 29086694,
+          "tag": "v1.2.4",
+          "variant": "portable-lite"
+        }
+      ]
+    },
+    {
       "version": "1.2.3",
       "date": "2026-12-23",
       "channel": "stable",
