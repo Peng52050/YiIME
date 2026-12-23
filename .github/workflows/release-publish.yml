@@ -31,7 +31,7 @@ jobs:
   publish:
     runs-on: ubuntu-26.04
     steps:
-      - uses: actions/checkout@3d3c42e5aac8ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           ref: ${{ inputs.tag }}
@@ -84,7 +84,7 @@ jobs:
         run: tools/release/publish-releases-json.sh "${{ inputs.tag }}" "$RUNNER_TEMP/release"
 
       - name: 读取当前主线的已签名更新目录
-        uses: actions/checkout@3d3c42e5aac8ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           path: catalog-main
