@@ -67,4 +67,6 @@ Windows 本机只 `cargo check --target x86_64-pc-windows-gnu`，真编译与真
 
 @docs/contributing.md
 
+涉及本地验证、GitHub Actions、上游同步或发版时，按 [YiIME 开发指南](YiIME开发指南.md) 选择任务路径，并以当前工作流和用户授权为准。
+
 交流用中文。

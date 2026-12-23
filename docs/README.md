@@ -4,7 +4,7 @@ README.md 只介绍项目（各语言译本在 [i18n/](i18n/)），所有技术�
 
 > 致谢声明：逸输入法（YiIME）以开源项目 [青简输入法（Qingjian）](https://gitee.com/qingjian-team/qingjian) 为核心框架开发构建，由衷感谢青简输入法团队及所有上游开源贡献者。
 
-[GitHub 仓库规划、上游同步与发布验收](design/github-workflows.md)
+[本地 AI 开发指南](../YiIME开发指南.md) · [GitHub 仓库规划、上游同步与发布验收](design/github-workflows.md)
 
 | 目录 | 放什么 |
 |---|---|
