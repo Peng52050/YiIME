@@ -53,8 +53,11 @@ jobs:
           set -euo pipefail
           # gh release create --draft 建出来的是没挂标签的草稿（tag_name 是 untagged-*），
           # 按标签上传会报 release not found；这里把标签补上。
-          id="$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq '.[] | select(.draft) | .id' | head -n 1)"
-          [[ -n "$id" ]] || { echo "找不到草稿 Release" >&2; exit 1; }
+          id="$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq ".[] | select(.tag_name == \"$TAG\") | .id" | head -n 1)"
+          if [[ -z "$id" ]]; then
+            id="$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq '.[] | select(.draft) | .id' | head -n 1)"
+          fi
+          [[ -n "$id" ]] || { echo "找不到本次发布的 Release" >&2; exit 1; }
           current="$(gh api "repos/$GITHUB_REPOSITORY/releases/$id" --jq .tag_name)"
           if [[ "$current" != "$TAG" ]]; then
             gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -f tag_name="$TAG" >/dev/null
