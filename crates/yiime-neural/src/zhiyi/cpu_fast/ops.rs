@@ -608,7 +608,8 @@ pub(super) fn aligned_inner_page_range(start: usize, len: usize) -> Option<(usiz
     let end = start.checked_add(len)?;
     let aligned_start = start.checked_add(PAGE - 1)? & !(PAGE - 1);
     let aligned_end = end & !(PAGE - 1);
-    (aligned_end > aligned_start).then_some((aligned_start, aligned_end - aligned_start))
+    // 惰性求值：区间不足一整页时 aligned_end <= aligned_start，先减会下溢。
+    (aligned_end > aligned_start).then(|| (aligned_start, aligned_end - aligned_start))
 }
 
 #[cfg(windows)]
