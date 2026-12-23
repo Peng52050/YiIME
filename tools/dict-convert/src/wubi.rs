@@ -12,7 +12,7 @@ use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 
 use yiime_dictionary::Dictionary;
-use yiime_dictionary::import::{looks_like_rime, to_tsv};
+use yiime_dictionary::import::{looks_like_rime, parse_entries};
 
 use crate::error::ConvertError;
 
@@ -59,9 +59,18 @@ pub fn convert(
         }
     }
 
-    let tsv = to_tsv(&source).tsv;
+    // Rime 分流把「两个以上汉字 + 单个码」的词条当简码丢进 shortcodes 通道；形码表里那些
+    // 都是正经词组（开发 gant、葡萄牙 aaah），两路都收。shortcodes 的元组是（编码, 词, 词频）。
+    let parsed = parse_entries(&source);
+    let mut rows: Vec<String> = parsed.lexicon_tsv.lines().map(str::to_owned).collect();
+    rows.extend(
+        parsed
+            .shortcodes
+            .iter()
+            .map(|(code, word, weight)| format!("{word}\t{code}\t{weight}")),
+    );
     let mut entries: Vec<(String, String, u32, usize)> = Vec::new();
-    for (index, raw) in tsv.lines().enumerate() {
+    for (index, raw) in rows.iter().enumerate() {
         // 只去尾部空白：词字段可能是空的（源表里 全角空格 那条以制表符开头），
         // 整行 trim 会把开头的制表符吃掉、后面的列整体左移，编码被当成词
         let line = raw.trim_end();

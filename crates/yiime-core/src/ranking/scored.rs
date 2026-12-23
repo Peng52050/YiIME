@@ -47,6 +47,7 @@ pub type SortKey<'a> = (
     Reverse<usize>,
     usize,
     Reverse<bool>,
+    bool,
     u8,
     Reverse<u32>,
     Reverse<i64>,
@@ -63,6 +64,10 @@ impl<'a> Scored<'a> {
         self.hit.exact && !self.hit.secondary
     }
 
+    fn is_domain(&self) -> bool {
+        self.hit.tier == yiime_dictionary::DictTier::Domain
+    }
+
     /// 命中不是敲的原样（模糊音或敲错变体）。
     pub fn altered(&self) -> bool {
         self.penalty > 0.0
@@ -77,11 +82,12 @@ impl<'a> Scored<'a> {
         let chars = u128::from(u8::try_from(self.hit.text.chars().count()).unwrap_or(u8::MAX));
         let coverage = u128::from(u8::try_from(self.coverage).unwrap_or(u8::MAX));
         let abbreviated = u128::from(u8::try_from(self.abbreviated).unwrap_or(u8::MAX));
-        (u128::from(!self.split) << 99)
-            | (u128::from(self.first_tier()) << 98)
-            | (coverage << 90)
-            | ((0xFF - abbreviated) << 82)
-            | (u128::from(self.full_last) << 81)
+        (u128::from(!self.split) << 100)
+            | (u128::from(self.first_tier()) << 99)
+            | (coverage << 91)
+            | ((0xFF - abbreviated) << 83)
+            | (u128::from(self.full_last) << 82)
+            | (u128::from(!self.is_domain()) << 81)
             | (u128::from(0xFF - self.tone_cost) << 73)
             | (u128::from(self.weight) << 41)
             | (u128::from(frequency) << 9)
@@ -96,6 +102,7 @@ impl<'a> Scored<'a> {
             Reverse(self.coverage),
             self.abbreviated,
             Reverse(self.full_last),
+            self.is_domain(),
             self.tone_cost,
             Reverse(choice),
             Reverse((score * 1000.0).round() as i64),

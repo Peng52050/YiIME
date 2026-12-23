@@ -54,6 +54,7 @@ mod tests {
             syllables: vec!["ba".to_owned()],
             frequency: 1,
             secondary: false,
+            tier: yiime_dictionary::DictTier::Base,
             penalty: 0.0,
             tone: 0.0,
             reading: 0.0,

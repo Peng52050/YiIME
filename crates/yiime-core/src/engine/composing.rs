@@ -335,16 +335,12 @@ impl Engine {
 
     pub fn clear(&mut self) {
         self.cancel_making_word();
-        self.active_rime_choices = None;
-        self.ding_42_selection = None;
+        self.reset_transient_submode();
         self.cancel_rescoring();
         self.retract_held_learning();
         self.composition.clear();
         self.held.clear();
         self.take_panel();
-        self.aux_code = None;
-        self.phrase_aux = None;
-        self.delimiter_single_first = false;
         self.chain.leave_buffer();
         // 壳给的光标前文只对这段组句有效，下一段第一键再读
         self.rescoring_before = None;

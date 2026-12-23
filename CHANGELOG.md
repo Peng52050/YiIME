@@ -13,6 +13,14 @@
 
 `python3 tools/release/releases_json.py --check` 按这些写法检查全部版本。
 
+## 1.2.3 · 2026-12-23 · stable
+
+- **词库五级优先级全链路闭环（WAR.1–WAR.6）**（全平台）：`independent_main_dict = true` 收窄为仅屏蔽随包及下载目录的 `general.yi`（不影响基础词组包、分类词库、个人词库与构字部件反查库），同步修正注释与设置页说明文案；`extra_dictionaries::load()` 按 `DictTier` 升序（`Personal → Base → General → Domain`）执行同名去重与加载，避免低层级文件遮蔽高层级；放宽 `restore_phrase_source_order()` 提前返回条件，确保即使方案无命中也严格执行 `General ≥ Domain`，同时保留 `GB2312` 非方案单字保底；将 `apply_ttl_pin()` 移至 `restore_phrase_source_order()` 之后、`Top` 简码置顶之前，确保手动调频 30 分钟短期锁定不被词库层级覆盖；`ranking::Scored` 与 `arrange()` 细化 `General` vs `Domain`（不回归 `zanen → 咱们`）；整句 `SpanWord` / Viterbi / Lattice / Diagnosis 全链路接通 `DictTier`，正式激活 `DOMAIN_EXTRA_PENALTY = -1.2` 并在同词去重前按 `(tier, -score)` 决胜，杜绝高频低层级词抹掉 `Scheme` 层级
+- **智能模型与全自动 Workflow 核对整改（WAR.7–WAR.10）**（Windows / CI）：移除 `scripts/sync_zhiyi_assets.py` 中废弃的 `zhen-feather-1212` / `laya.feather.onnx` 模型写回段，消除与 `sync-models.yml` 的定时冲突；修正 `sync_models.py` 与 `upstream-lock.json` 中的 `zhiyi_ime` `scripts/deps.lock.json` 地址；`.github/workflows/assets.yml` 新增 `workflow_run` 触发器，解决 `GITHUB_TOKEN` push 不触发 `.sig` 重签的断链；`sync_models.py` 补齐 `SHA256SUMS` 生成上传与 `msime` 版本化文件名 N-1 回滚窗口，并对 `zhangju-full` 上游漂移输出明确 `::notice::`；`install.rs` 的 `version_from_filename()` 兼容无 `-v` 的 `YYYY-MM-DD` 日期版本；修复 `model_index` 单测断言滞后（覆盖全部 7 个模型 ID）
+- **版本升级**：`Cargo.toml`、`Cargo.lock` 与全工作区统一递增为 `1.2.3`
+- **修**：导入符号表不再替用户打开「启用符号引导」（引导键关着就还关着，只提示先自行打开开关，与用户文档一致）；候选页的译词语言、词性与英文注音几行归到词库页后，帮助链接（ⓘ）与行首图标随之改回词库页；剪贴板一项的名字统一为「逸输入法剪贴板」
+- **双便携包校验信息**（Windows）：完整版 `YiIME-1.2.3-windows-x86_64-portable.zip`（`113,482,276` B，SHA-256 `b9e5c96a3f0a95f5a012e7f8be5a22ea5d5769eed5a960683d1667de355c0fdb`）；精简版 `YiIME-1.2.3-windows-x86_64-portable-lite.zip`（`29,810,023` B，SHA-256 `28242a96b7b1656dffc6915ee07152a10ac4ae1a2d33d015f6ec7ff80a97b70c`）
+
 ## 1.2.2 · 2026-12-22 · stable
 
 - **接入水杉 `chinese-ime-lm` 并一并上架微擎 4M / 25M（WAQ.9）**（Windows / 全平台）：`yiime-neural` 新增纯 Rust 零 `unsafe` 适配器 `msime.rs`（Apache-2.0，来源 `metasequoiaime/msime-windows`），打通服务端 `ChoiceModel` 异步重排与 `user/models > downloads/models > data/models` 三级路径发现；正式在模型中心上架 **微擎 4M（`4.28 MB`，每字 `0.33 ms`，常驻免休眠）** 与 **微擎 25M（`24.30 MB`，整句命中 `92.9%` 零误改）**，并纳入 `assets-models-v1` 与 HuggingFace 自动巡检

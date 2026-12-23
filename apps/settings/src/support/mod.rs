@@ -270,7 +270,7 @@ impl Feature {
             Self::CandidateDiffHighlight => "候选差异字高亮",
             Self::ExperimentalModels => "实验功能（知意、含章·通变）",
             Self::ZhiyiAutoTier => "知意按电源自动切档",
-            Self::Clipboard => "逸码剪贴板",
+            Self::Clipboard => "逸输入法剪贴板",
             Self::VClipboardArg => "v 模式参数 `cb` 读系统剪贴板",
             Self::NumpadDigit => "小键盘数字",
             Self::ShuangpinRawWindow => "双拼候选窗显示按键",

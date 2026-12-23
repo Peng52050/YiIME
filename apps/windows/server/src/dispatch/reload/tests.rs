@@ -384,3 +384,65 @@ fn learning_language_off_reloads_and_disables_all_translation_directions() {
     drop(router);
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn was2_changing_code_ding_rules_triggers_zero_dict_reloads_and_accepts_jianma() {
+    let dir = std::env::temp_dir().join(format!("yima-was2-ding-reload-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let config_path = dir.join("config.toml");
+    let config_source = "[general]\nscheme = \"pinyin\"\n";
+    std::fs::write(&config_path, config_source).unwrap();
+    let config = Config::load(&config_path).unwrap();
+    let dict = Dictionary::parse("简码\tjian ma\t1000\n").unwrap();
+    let mut router = Router::new(Engine::new(dict), RouterConfig::from(&config));
+    router.handle(ClientMessage::OpenSession {
+        session: SessionId(1),
+        app: None,
+        protocol: PROTOCOL_VERSION,
+    });
+    router.watch_config(
+        &config,
+        config_path.clone(),
+        dir.clone(),
+        DataDirs {
+            user: Some(UserDirs::at(dir.clone())),
+            ..DataDirs::default()
+        },
+    );
+    // 模拟之前挂载过方案级附加词库（旧实现会在 else if 分支无条件同步重读全部大词库）。
+    router.reload.as_mut().unwrap().scheme_dicts_active = true;
+
+    // 仅修改 [code.wubi] 顶功参数，词库域/方案域/反查域均未变化。
+    std::fs::write(
+        &config_path,
+        "[general]\nscheme = \"pinyin\"\n\n[code.wubi]\ninput_mode = \"fixed_3\"\ntop = true\n",
+    )
+    .unwrap();
+    modified_at(&config_path, 400);
+    poll(&mut router);
+    assert_eq!(
+        router.reload.as_ref().unwrap().dict_reload_count,
+        0,
+        "changing only [code.<id>] ding settings must NOT trigger dictionary reload"
+    );
+
+    // 随后连续敲入 jianma（6 键），必须完整保留零丢键。
+    for (vkey, ch) in [
+        (0x4a, 'j'),
+        (0x49, 'i'),
+        (0x41, 'a'),
+        (0x4e, 'n'),
+        (0x4d, 'm'),
+        (0x41, 'a'),
+    ] {
+        router.handle(ClientMessage::Key {
+            session: SessionId(1),
+            event: KeyEvent::new(vkey, Some(ch), KeyModifiers::default()),
+        });
+    }
+    assert_eq!(router.engine.composition().scope(), "jianma");
+
+    drop(router);
+    std::fs::remove_dir_all(&dir).unwrap();
+}

@@ -222,6 +222,10 @@ impl Engine {
         if self.aux_code.is_none() {
             return false;
         }
+        if self.composition.is_empty() {
+            self.clear_aux();
+            return false;
+        }
         if !self.aux_alphabet.is_empty() {
             if c == self.aux_code_key || !self.aux_alphabet.contains(c) {
                 if c.is_ascii_lowercase() && c != self.aux_code_key {

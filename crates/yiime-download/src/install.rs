@@ -413,6 +413,27 @@ fn version_from_filename(filename: &str) -> Option<&str> {
         .then_some(date)
 }
 
+#[cfg(test)]
+mod version_parse_tests {
+    use super::version_from_filename;
+
+    #[test]
+    fn parses_semver_and_date_versions() {
+        assert_eq!(
+            version_from_filename("component-reverse-v1.0.0.yirev"),
+            Some("1.0.0")
+        );
+        assert_eq!(
+            version_from_filename("zhiyi-flash-2026-11-30.zip"),
+            Some("2026-11-30")
+        );
+        assert_eq!(
+            version_from_filename("msime-reranker-4m-sentence-model.safetensors"),
+            None
+        );
+    }
+}
+
 /// 解到临时目录，写入 Release 标签后再把旧的模型目录换掉。
 fn unpack_archive(
     archive: &Path,

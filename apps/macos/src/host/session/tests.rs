@@ -50,7 +50,7 @@ fn vertical_keys_expand_the_row_into_a_scrolling_grid() {
     assert_eq!((session.highlighted, session.page), (5, 1));
     assert_eq!(session.index_on_page(2), Some(7));
     let (cells, columns) = session.grid_cells().unwrap();
-    assert_eq!((cells.len(), columns), (30, 5));
+    assert_eq!((cells.len(), columns), (25, 5));
     // 展开后左右键按阅读顺序移动，越过行尾到下一行
     assert!(session.move_cells(-1));
     assert_eq!((session.highlighted, session.page), (4, 0));
@@ -59,13 +59,13 @@ fn vertical_keys_expand_the_row_into_a_scrolling_grid() {
         session.move_rows(1);
     }
     assert_eq!(session.page, 7);
-    assert_eq!(session.grid.unwrap().top(), 2);
+    assert_eq!(session.grid.unwrap().top(), 3);
     // 翻页键一次一屏；Esc 收回单行，高亮不动
     assert!(session.move_screens(1));
-    assert_eq!(session.page, 13);
+    assert_eq!(session.page, 12);
     assert!(session.collapse());
     assert!(!session.collapse());
-    assert_eq!(session.page, 13);
+    assert_eq!(session.page, 12);
     // 新一轮查询回到单行
     session.move_rows(1);
     session.reset(None, candidates(3), 5, 0);

@@ -1,14 +1,15 @@
 //! 配置热加载记的状态。
 
 use std::path::PathBuf;
-use std::sync::{Arc, atomic::AtomicBool};
+use std::sync::{Arc, atomic::AtomicBool, mpsc};
 use std::time::{Instant, SystemTime};
 
 use yiime_core::Language;
 use yiime_dictionary::Dictionary;
 use yiime_platform::code_tables::AuxCodeSources;
 use yiime_platform::{
-    AuxCodeConfig, DictionariesConfig, UpdateConfig, UserDirs, WebDavConfig, extra_dictionaries,
+    AuxCodeConfig, DictionariesConfig, ReverseLookupConfig, UpdateConfig, UserDirs, WebDavConfig,
+    extra_dictionaries,
 };
 use yiime_predict::PredictConfig;
 use yiime_translate::DOWNLOADED_DIR;
@@ -132,6 +133,14 @@ pub(crate) struct ConfigReload {
     /// 已应用的 `[aux_code]`。
     pub(super) applied_aux_code: AuxCodeConfig,
 
+    /// 已应用的 `[reverse_lookup]` 与方案域指纹（避免仅改顶功参数时重读词库/反查/辅码）。
+    pub(super) applied_reverse_lookup: ReverseLookupConfig,
+    pub(super) applied_scheme_id: String,
+    pub(super) applied_schemes_dir: String,
+
+    /// 异步单槽词库重载结果接收端（组句空闲时原子切换，不阻塞按键热路径）。
+    pub(super) pending_dicts_rx: Option<mpsc::Receiver<Vec<Dictionary>>>,
+
     /// 已应用的静态三元语言模型策略与 `.gram` 目录。
     pub(super) applied_static_lm: String,
     pub(super) applied_octagram_dir: String,
@@ -158,6 +167,10 @@ pub(crate) struct ConfigReload {
 
     /// 当前是否挂载了方案级 `dicts` 附加词库：切换方案或配置改动时用于还原基础附加词库。
     pub(in crate::dispatch) scheme_dicts_active: bool,
+
+    /// 诊断计数器：累计词库重载触发次数（单测断言仅改 `[code.<id>]` 顶功参数时为 0）。
+    #[cfg(test)]
+    pub(super) dict_reload_count: usize,
 }
 
 impl ConfigReload {
@@ -172,5 +185,47 @@ impl ConfigReload {
         );
         tracing::info!(count = dictionaries.len(), "附加词库已热重装");
         dictionaries
+    }
+
+    /// 投递单槽后台异步词库重载任务（新任务覆盖旧槽位，仅保留最新配置快照）。
+    pub(super) fn spawn_dict_reload(&mut self) {
+        #[cfg(test)]
+        {
+            self.dict_reload_count += 1;
+        }
+        let bundled = self.dirs.bundled_dicts.clone();
+        let user_dicts = self.dirs.extra_dict_dirs();
+        let cfg = self.applied_dictionaries.clone();
+        let (tx, rx) = mpsc::channel();
+        self.pending_dicts_rx = Some(rx);
+        let spawned = std::thread::Builder::new()
+            .name("yiime-dict-reload".to_owned())
+            .spawn(move || {
+                let paths: Vec<&std::path::Path> =
+                    user_dicts.iter().map(PathBuf::as_path).collect();
+                let dicts = extra_dictionaries::load(bundled.as_deref(), &paths, &cfg);
+                tracing::info!(count = dicts.len(), "附加词库异步预载完成");
+                let _ = tx.send(dicts);
+            });
+        if spawned.is_err() {
+            self.pending_dicts_rx = None;
+            tracing::warn!("附加词库异步重载线程启动失败，跳过本次后台重载");
+        }
+    }
+
+    /// 尝试非阻塞取出后台预载完成的词库（仅最新槽位有效）。
+    pub(super) fn poll_loaded_dicts(&mut self) -> Option<Vec<Dictionary>> {
+        let rx = self.pending_dicts_rx.as_ref()?;
+        match rx.try_recv() {
+            Ok(dicts) => {
+                self.pending_dicts_rx = None;
+                Some(dicts)
+            }
+            Err(mpsc::TryRecvError::Empty) => None,
+            Err(mpsc::TryRecvError::Disconnected) => {
+                self.pending_dicts_rx = None;
+                None
+            }
+        }
     }
 }

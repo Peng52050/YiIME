@@ -3,13 +3,13 @@
 //! 状态只按前一个词分（束宽内），个人三元要的前二词取前驱节点的回指（它那条最优路径上的前一个词）：
 //! 不扩状态，代价是三元上下文是近似的，个人数据量下够用。
 
-use yiime_dictionary::{Match, SyllablePattern};
+use yiime_dictionary::{DictTier, Match, SyllablePattern};
 
 use super::{
-    Context, Conversion, EMITTED_SPAN_POOL, LanguageModel, MAX_WORD_SYLLABLES, MIN_PARTIAL_LETTERS,
-    NBEST_HISTORIES, Personal, SECONDARY_PENALTY, SearchInput, SearchLimits, SentenceWord,
-    SpanCache, SpanWord, TONE_PENALTY, fallback_log_prob, kept_hits, reading_cost,
-    transition_log_prob,
+    Context, Conversion, DOMAIN_EXTRA_PENALTY, EMITTED_SPAN_POOL, LanguageModel,
+    MAX_WORD_SYLLABLES, MIN_PARTIAL_LETTERS, NBEST_HISTORIES, Personal, SECONDARY_PENALTY,
+    SearchInput, SearchLimits, SentenceWord, SpanCache, SpanWord, TONE_PENALTY,
+    fallback_log_prob_with_tier, kept_hits, reading_cost, transition_log_prob,
 };
 use crate::ranking::path_weight_bonus;
 use crate::zhuyin::tone;
@@ -191,7 +191,7 @@ where
                 for (_, hit) in kept_hits(&hits, limit, start, input.emission) {
                     let bonus = path_weight_bonus((input.weight)(&hit.text), end - start);
                     let fallback =
-                        fallback_log_prob(&hit.text, hit.frequency, hit.secondary, log_total);
+                        fallback_log_prob_with_tier(&hit.text, hit.frequency, hit.tier, log_total);
                     let emitted = (input.emission)(start, &hit.text, &hit.syllables);
                     let delta = bonus - hit.penalty - hit.tone - hit.reading + emitted;
                     let word_id = if supports_ids {
@@ -452,18 +452,33 @@ where
                 0.0
             };
             // 补充词库的片段多，不打折会把敲错边上的常用词（`zanen` 的 咱们）挤出格子
-            let discount = if penalty == 0.0 && tone == 0.0 && !m.secondary {
+            let secondary = match m.tier {
+                DictTier::General => -SECONDARY_PENALTY,
+                DictTier::Domain => -(SECONDARY_PENALTY + DOMAIN_EXTRA_PENALTY),
+                _ => 0.0,
+            };
+            let discount = if penalty == 0.0 && tone == 0.0 && secondary == 0.0 {
                 1.0
             } else {
-                let secondary = if m.secondary { -SECONDARY_PENALTY } else { 0.0 };
                 (-(penalty + tone + secondary)).exp()
             };
             let score = f64::from(m.frequency.max(1)) * (1.0 + f64::from(seen)) * discount;
             scored.push((score, penalty, tone, m));
         }
     }
-    scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+    // 去重前先按 (文本, 层级升序, 得分降序) 排，确保高频 General/Domain 不覆盖低频 Scheme 层级。
+    scored.sort_by(|a, b| {
+        a.3.text
+            .cmp(b.3.text)
+            .then_with(|| a.3.tier.cmp(&b.3.tier))
+            .then_with(|| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal))
+    });
     scored.dedup_by(|a, b| a.3.text == b.3.text);
+    scored.sort_by(|a, b| {
+        b.0.partial_cmp(&a.0)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| a.3.tier.cmp(&b.3.tier))
+    });
     scored.truncate(limit);
     let words = scored
         .into_iter()
@@ -472,6 +487,7 @@ where
             syllables: hit.syllables().map(str::to_owned).collect(),
             frequency: hit.frequency,
             secondary: hit.secondary,
+            tier: hit.tier,
             penalty,
             tone,
             reading: reading_cost(&hit),

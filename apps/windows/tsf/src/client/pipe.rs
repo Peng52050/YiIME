@@ -25,7 +25,7 @@ use yiime_ipc::pipe::{CLIENT_ACCESS, CLIENT_QOS, UserSid, pipe_name, server_is_t
 
 use crate::com::service::launch::server_exe;
 
-const DEFAULT_IO_TIMEOUT_MS: u32 = 120;
+const DEFAULT_IO_TIMEOUT_MS: u32 = 300;
 
 /// 基于 `FILE_FLAG_OVERLAPPED` 的命名管道：每次读写附带超时与 `CancelIoEx`，绝不在宿主 UI 线程无限挂死。
 #[derive(Debug)]

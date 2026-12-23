@@ -70,8 +70,16 @@ impl Engine {
                 }
             }
         }
+        let non_scheme_len = self
+            .extra_dictionaries
+            .len()
+            .saturating_sub(self.scheme_dictionary_count);
+        let has_domain_extra = self.extra_dictionaries[..non_scheme_len]
+            .iter()
+            .any(|dict| dict.tier() == yiime_dictionary::DictTier::Domain);
         if exact_codes.is_empty()
             && scheme_freqs.is_empty()
+            && !has_domain_extra
             && !items
                 .iter()
                 .any(|item| matches!(item.kind, CandidateKind::Custom(n) if n > 0))
@@ -650,6 +658,53 @@ mod tests {
         assert!(
             !engine.is_user_extra_dict_word("领域词", &["ce".into(), "shi".into()]),
             "domain dictionary must never be classified as user dictionary"
+        );
+    }
+
+    #[test]
+    fn general_beats_domain_even_without_scheme_hit_and_ttl_pin_wins() {
+        let base = Dictionary::parse("基础\tce shi\t10\n").unwrap();
+        let mut domain = Dictionary::parse("领域词\tmu biao\t90000\n").unwrap();
+        domain.set_tier(yiime_dictionary::DictTier::Domain);
+        let mut general = Dictionary::parse("通用词\tmu biao\t5\n").unwrap();
+        general.set_tier(yiime_dictionary::DictTier::General);
+        let scheme = Dictionary::parse("无关方案\tce shi\t1\n").unwrap();
+
+        let mut engine = Engine::new(base);
+        engine.set_extra_dictionaries_with_scheme_tail(vec![domain, general, scheme], 1);
+        engine.set_input("mubiao");
+        let texts: Vec<String> = engine
+            .query()
+            .unwrap()
+            .candidates
+            .items
+            .into_iter()
+            .map(|c| c.text)
+            .collect();
+        let pos = |w: &str| texts.iter().position(|t| t == w).unwrap();
+        assert!(pos("通用词") < pos("领域词"), "texts={texts:?}");
+
+        // 对低层级的领域词触发 TTL 短期锁定后，再查同拼音时仍须位于方案词库之前
+        let base2 = Dictionary::parse("基础\tce shi\t10\n").unwrap();
+        let mut domain2 = Dictionary::parse("锁定词\tce shi\t5\n").unwrap();
+        domain2.set_tier(yiime_dictionary::DictTier::Domain);
+        let scheme2 = Dictionary::parse("方案词\tce shi\t9000\n").unwrap();
+        let mut engine2 = Engine::new(base2);
+        engine2.set_extra_dictionaries_with_scheme_tail(vec![domain2, scheme2], 1);
+        engine2.record_ttl_pin("ceshi", "锁定词");
+        engine2.set_input("ceshi");
+        let pinned_texts: Vec<String> = engine2
+            .query()
+            .unwrap()
+            .candidates
+            .items
+            .into_iter()
+            .map(|c| c.text)
+            .collect();
+        assert_eq!(
+            pinned_texts.first().map(String::as_str),
+            Some("锁定词"),
+            "{pinned_texts:?}"
         );
     }
 }

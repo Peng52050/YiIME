@@ -222,6 +222,9 @@ pub struct Router {
     /// 正在进行的这段组句的按键账；没在组句为 `None`。
     trace: Option<CompositionTrace>,
 
+    /// 最近 64 键轻量隐私脱敏环形诊断缓冲（排查吞键路径与耗时尖刺）。
+    key_trace: trace::KeyTraceRing,
+
     /// 最近一次非空上屏文本，供 `{重复上屏}` / `{repeat}` 动态宏展开。
     last_committed: Option<String>,
 
@@ -287,6 +290,7 @@ impl Router {
             panel: None,
             last_panel: None,
             trace: None,
+            key_trace: trace::KeyTraceRing::default(),
             model_dirs: ModelDirs::default(),
             bundled_schemes: None,
             bundled_reverse: None,

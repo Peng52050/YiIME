@@ -135,7 +135,7 @@ pub fn dictionaries(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Re
             page,
             tr("dictionaries.independent_main_dict"),
             Some(
-                "开启后自动跳过基础词组包（base-phrases）与通用扩展词库（general.yi），实现 0 KB 零额外内存并仅启用自定义方案词库；构字部件反查库不受影响。",
+                "开启后仅跳过通用扩展词库（general.yi）以降低内存占用；基础词组包、分类词库、个人词库与构字部件反查库仍可独立启停。",
             ),
             ("dictionaries", "independent_main_dict"),
             config.independent_main_dict,
@@ -146,7 +146,7 @@ pub fn dictionaries(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Re
             core_rows.push(paragraph(
                 ui,
                 theme,
-                "已启用「独立主词库」：基础词组包与通用扩展词库已自动跳过（0 KB 内存）；构字部件反查库仍可独立启停。",
+                "已启用「独立主词库」：通用扩展词库（general.yi）已跳过；基础词组包、分类词库与构字部件反查库仍可独立启停。",
                 Some(theme.colors.secondary),
             )?);
         }

@@ -197,6 +197,7 @@ mod tests {
                     syllables: vec!["kai".to_owned(), "fa".to_owned()],
                     frequency: 9,
                     secondary: false,
+                    tier: yiime_dictionary::DictTier::Base,
                     penalty: 0.0,
                     tone: 0.0,
                     reading: 0.0,

@@ -115,7 +115,7 @@ impl Harness {
                         self.problems
                             .insert(name, "写进了配置，输入法的 Config 里没有这个键".to_owned());
                     }
-                    Some(read_back) if !same(read_back, value) => {
+                    Some(read_back) if !covers(read_back, value) => {
                         self.problems
                             .insert(name, format!("写的是 {value}，输入法读成 {read_back}"));
                     }
@@ -179,6 +179,17 @@ fn same(a: &toml::Value, b: &toml::Value) -> bool {
         | (toml::Value::Float(f), toml::Value::Integer(i)) => (*i as f64 - f).abs() < 1e-6,
         (toml::Value::Float(x), toml::Value::Float(y)) => (x - y).abs() < 1e-4,
         _ => a == b,
+    }
+}
+
+/// 表可以比设置程序写的多：输入法读回时会补上自己的缺省键（例如 `[general] language_queue` 里的
+/// `last_scheme`），多出来的键不算读错；但设置程序写进去的那部分必须原样读得到。
+fn covers(read: &toml::Value, written: &toml::Value) -> bool {
+    match (read, written) {
+        (toml::Value::Table(read), toml::Value::Table(written)) => written
+            .iter()
+            .all(|(key, value)| read.get(key).is_some_and(|read| covers(read, value))),
+        _ => same(read, written),
     }
 }
 

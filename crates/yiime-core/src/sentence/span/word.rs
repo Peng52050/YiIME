@@ -13,6 +13,9 @@ pub struct SpanWord {
     /// 来自补充词库，兜底打分多扣一点（[`super::super::SECONDARY_PENALTY`]）。
     pub secondary: bool,
 
+    /// 命中的五级词库角色（用于 `Scheme ≥ Personal ≥ Base ≥ General ≥ Domain` 去重与惩罚区分）。
+    pub tier: yiime_dictionary::DictTier,
+
     /// 命中的音节不是敲的原样（模糊音 / 敲错变体）时的代价之和，进路径得分时扣掉；原样命中是 0。
     pub penalty: f64,
 
