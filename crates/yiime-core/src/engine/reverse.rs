@@ -1104,6 +1104,10 @@ sort: original
             .and_then(|p| p.parent())
             .expect("yima root");
         let comp = root.join("data/reverse/component.yirev");
+        // 部件反查库是生成的数据（`data/` 不进仓库），干净检出与 CI 里没有就跳过。
+        if !comp.is_file() {
+            return;
+        }
         let table = ReverseTable::load_bin(&comp).expect("component.ymrev must load");
         assert!(table.len() > 200_000);
         let hits = table.lookup(ReverseCategory::Chaizi, "ri'zou", 10);

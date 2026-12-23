@@ -94,12 +94,30 @@ def safe_extract_zip(archive: Path, out_dir: Path) -> None:
         zf.extractall(out_dir)
 
 
+def validate_safetensors(path: Path) -> None:
+    """校验 .safetensors 头部：下回来的不是 HTML 报错页、头长度与张量偏移都得对得上。"""
+    with path.open("rb") as stream:
+        size = int.from_bytes(stream.read(8), "little")
+        if not 2 <= size <= min(16 * 1024**2, path.stat().st_size - 9):
+            raise ValueError(f"invalid safetensors header length: {path}")
+        header = json.loads(stream.read(size))
+    if not isinstance(header, dict) or not header.keys() - {"__metadata__"}:
+        raise ValueError(f"missing tensors in {path}")
+    for key, value in header.items():
+        if key != "__metadata__":
+            start, end = value["data_offsets"]
+            if not 0 <= start <= end <= path.stat().st_size - 8 - size:
+                raise ValueError(f"invalid tensor offsets in {path}")
+
+
 def validate_model_tree(model_dir: Path, engine: str) -> None:
     if engine == "zhiyi":
         for req in REQUIRED_FILES_BY_ENGINE["zhiyi"]:
             hits = list(model_dir.rglob(req))
             if not hits or hits[0].stat().st_size == 0:
                 raise ValueError(f"missing required zhiyi file: {req}")
+        for weights in model_dir.rglob("*.safetensors"):
+            validate_safetensors(weights)
     elif engine == "hanzhang":
         qjms = list(model_dir.rglob("*.qjm"))
         if not qjms or qjms[0].stat().st_size < 1024:
@@ -198,6 +216,8 @@ def check_contract() -> int:
 
 
 def inspect_qingjian_updates(lock: dict[str, Any], target_id: str, force: bool) -> list[dict[str, Any]]:
+    if target_id != "all" and target_id not in lock.get("models", {}):
+        raise ValueError(f"Unknown model: {target_id!r}")
     updates: list[dict[str, Any]] = []
     try:
         qj_index = fetch_json(QINGJIAN_INDEX_URL)

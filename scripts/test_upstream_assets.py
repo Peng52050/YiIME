@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from upstream_assets import download_archive, fetch_json, safe_name, verify_manifest
-from sync_models import inspect_updates, validate_safetensors
+from sync_models import inspect_qingjian_updates, validate_safetensors
 
 
 class UpstreamChecks(unittest.TestCase):
@@ -67,10 +67,10 @@ class UpstreamChecks(unittest.TestCase):
                 fetch_json("https://test.invalid")
             self.assertEqual(request.call_count, 3)
 
-    def test_unknown_target_and_unavailable_upstream_fail(self):
+    def test_unknown_target_fails_and_unavailable_upstream_is_skipped(self):
         lock = {"models": {"demo": {"source": "qingjian-models"}}}
         with self.assertRaises(ValueError):
-            list(inspect_updates(lock, "missing", False))
+            inspect_qingjian_updates(lock, "missing", False)
+        # 上游取不到时只跳过这一个来源并留下警告，不让整轮检查崩掉
         with patch("sync_models.fetch_json", side_effect=TimeoutError):
-            with self.assertRaises(TimeoutError):
-                list(inspect_updates(lock, "all", False))
+            self.assertEqual(inspect_qingjian_updates(lock, "all", False), [])
