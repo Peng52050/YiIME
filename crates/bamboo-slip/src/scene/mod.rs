@@ -149,7 +149,10 @@ impl Scene {
         matches!(
             self.tree.get_node_context(node),
             Some(SceneNode {
-                visual: Visual::Box(BoxPaint { border: Some(_), .. }),
+                visual: Visual::Box(BoxPaint {
+                    border: Some(_),
+                    ..
+                }),
                 ..
             })
         )
