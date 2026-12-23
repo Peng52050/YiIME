@@ -6,11 +6,11 @@
   "variables": {
     "text": "#302632",
     "index": "#5a4a58",
-    "gloss": "#8c6d7a",
-    "fresh": "#d0607f",
-    "faint": "#bfa6b0",
-    "cloud": "#ef85a2",
-    "diff": "#c92a2a",
+    "gloss": "#694b58",
+    "fresh": "#962b4f",
+    "faint": "#634e57",
+    "cloud": "#913051",
+    "diff": "#ab0213",
     "ink": "#302632",
     "rose": "#d98d9e",
     "accent": "#ef85a2",
@@ -75,14 +75,15 @@
     },
 
     "bocchi-preedit": {
-      "type": "preedit", "font": "preedit", "typed": "@ink", "rest": "#8c6d7a", "struck": "@faint",
+      "type": "preedit", "font": "preedit", "typed": "@ink", "rest": "#846572", "struck": "@faint",
       "caret": { "width": 2, "color": "@accent" }
     },
 
     "bocchi-highlight": {
       "type": "frame", "id": "highlight", "transition": { "duration": 120, "easing": "ease-out" },
       "when": "highlighted", "position": "absolute", "inset": [0, 0, 0, 0], "radius": 12,
-      "fill": { "linear": 135, "stops": ["#fbc5d1", "#f8b8c9"] }
+      "fill": { "linear": 135, "stops": ["#fbc5d1", "#f8b8c9"] },
+      "border": { "width": 1.5, "color": "#d16b88" }
     },
 
     "bocchi-word": {

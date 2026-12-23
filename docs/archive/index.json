@@ -1,25 +1,25 @@
 {
-    "format":  1,
-    "description":  "逸输入法文档归档清单。字段与词库仓库 index.json 对齐：每项按 tag 发一个 Release，资源放在该 Release 下；下载 URL 见 README.md 的“下载 URL 约定”。",
-    "repository":  "https://github.com/Peng52050/YiIME",
-    "docs":  [
-                 {
-                     "id":  "portable-guide",
-                     "name":  "Windows 便携版使用说明",
-                     "kind":  "guide",
-                     "language":  "zh",
-                     "version":  "1.2.3",
-                     "tag":  "v1.2.3",
-                     "file":  "YiIME-1.2.3-portable-guide.md",
-                     "bytes":  43662,
-                     "sha256":  "157e8e1ba7d03c317b3bd0713afdf3fcb122b6f5fb1b013f27b836117359188e",
-                     "license":  "GPL-3.0-or-later",
-                     "description":  "Windows 便携版完整使用手册（v1.2.3）：精简版/全量版选择、词库五级优先级、Wave AS 吞键根治、自定义方案与词库/模型管理、核心优势与实战范例、常见问题排查。详见仓库 docs/archive。",
-                     "author":  {
-                                    "name":  "逸输入法",
-                                    "url":  "https://github.com/Peng52050/YiIME"
-                                },
-                     "official":  true
-                 }
-             ]
+  "format": 1,
+  "description": "逸输入法文档归档清单。字段与词库仓库 index.json 对齐：每项按 tag 发一个 Release，资源放在该 Release 下；下载 URL 见 README.md 的“下载 URL 约定”。",
+  "repository": "https://github.com/Peng52050/YiIME",
+  "docs": [
+    {
+      "id": "portable-guide",
+      "name": "Windows 便携版使用说明",
+      "kind": "guide",
+      "language": "zh",
+      "version": "1.2.4",
+      "tag": "v1.2.4",
+      "file": "YiIME-1.2.4-portable-guide.md",
+      "bytes": 44446,
+      "sha256": "7b9baa205c8990576eff8b15b5e614ecc5584ab44c8407a3f8fae3d3448acb8e",
+      "license": "GPL-3.0-or-later",
+      "description": "Windows 便携版完整使用手册（v1.2.4）：精简版/全量版选择、主题与 HUD 视觉升级、词库五级优先级、模型管理、自定义方案与实战范例。详见仓库 docs/archive。",
+      "author": {
+        "name": "逸输入法",
+        "url": "https://github.com/Peng52050/YiIME"
+      },
+      "official": true
+    }
+  ]
 }

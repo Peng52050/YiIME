@@ -9,18 +9,24 @@
     "gloss": { "light": "#1d1d1fcc", "dark": "#f5f5f7d9" },
     "faint": { "light": "#1d1d1fb8", "dark": "#f5f5f7b8" },
     "dim": { "light": "#1d1d1f2e", "dark": "#f5f5f72e" },
+    "fresh": { "light": "#884501", "dark": "#ffb883" },
+    "cloud": { "light": "#006067", "dark": "#24dcea" },
+    "diff": { "light": "#b10223", "dark": "#ffb5b0" },
     "surface": { "light": "#fbfbfde6", "dark": "#2c2c2ee6" },
-    "edge": { "light": "#00000029", "dark": "#ffffff2e" },
+    "edge": { "light": "#909092", "dark": "#727272" },
     "divider": { "light": "#0000001f", "dark": "#ffffff26" },
-    "accent": { "light": "#1d5fd6", "dark": "#2563eb" },
-    "status_accent": { "light": "#1d5fd6", "dark": "#4a90ff" },
+    "accent": { "light": "#1d5fd6", "dark": "#2a68f1" },
+    "hl_bg_top": { "light": "#2968da", "dark": "#316df0" },
+    "hl_bg_bottom": { "light": "#1056d1", "dark": "#205fec" },
+    "hl_border": { "light": "#1448a8", "dark": "#6093ff" },
+    "status_accent": { "light": "#094ec4", "dark": "#a7c9fe" },
 
     "hl_text": "#ffffff",
-    "hl_gloss": "#ffffffd9",
-    "hl_faint": "#ffffffcc",
-    "hl_fresh": "#ffe0b2",
+    "hl_gloss": { "light": "#ffffffd9", "dark": "#fafafa" },
+    "hl_faint": "#fafafa",
+    "hl_fresh": { "light": "#ffe0b2", "dark": "#fff9f0" },
     "hl_cloud": "#ffffff",
-    "hl_diff": "#ffe08a"
+    "hl_diff": { "light": "#ffe59c", "dark": "#fffaeb" }
   },
 
   // 垫得了系统材质时（macOS、Windows 11）窗口底下是系统的玻璃 / 亚克力，fill 只在垫不了时用（Windows 10）；
@@ -56,7 +62,7 @@
       "type": "frame",
       "children": [
         { "type": "frame", "id": "highlight", "transition": { "duration": 100, "easing": "ease-out" },
-          "when": "highlighted", "span": "row", "margin": [0, 0, 0, 0], "fill": "@accent", "radius": 6 },
+          "when": "highlighted", "span": "row", "margin": [0.5, 1.5, 0.5, 1.5], "fill": { "linear": 180, "stops": ["@hl_bg_top", "@hl_bg_bottom"] }, "border": { "width": 1, "color": "@hl_border" }, "radius": 5.5 },
         { "type": "text", "bind": "index", "font": "index", "margin": [2, 0, 0, 5],
           "color": { "if": "highlighted", "then": "@hl_faint", "else": "@faint" } },
         { "type": "use", "component": "word", "margin": [0, 0, 0, 4] },
@@ -72,7 +78,7 @@
       "type": "frame", "padding": [2, 5, 2, 5],
       "children": [
         { "type": "frame", "id": "highlight", "transition": { "duration": 100, "easing": "ease-out" },
-          "when": "highlighted", "position": "absolute", "inset": [0, 0, 0, 0], "fill": "@accent", "radius": 6 },
+          "when": "highlighted", "position": "absolute", "inset": [0.5, 0.5, 0.5, 0.5], "fill": { "linear": 180, "stops": ["@hl_bg_top", "@hl_bg_bottom"] }, "border": { "width": 1, "color": "@hl_border" }, "radius": 5.5 },
         { "type": "text", "bind": "index", "font": "index", "margin": [2, 4, 0, 0],
           "color": { "if": "highlighted", "then": "@hl_faint", "else": "@faint" } },
         { "type": "use", "component": "word" }

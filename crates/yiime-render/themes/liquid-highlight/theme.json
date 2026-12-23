@@ -12,19 +12,25 @@
   "variables": {
     "text": { "light": "#0f172a", "dark": "#f8fafc" },
     "gloss": { "light": "#334155e6", "dark": "#e2e8f0e0" },
-    "faint": { "light": "#334155bf", "dark": "#cbd5e1c2" },
+    "faint": { "light": "#4c5766", "dark": "#b3bcc7" },
     "dim": { "light": "#47556938", "dark": "#cbd5e133" },
+    "fresh": { "light": "#874400", "dark": "#fea763" },
+    "cloud": { "light": "#035f66", "dark": "#24dcea" },
+    "diff": { "light": "#af0222", "dark": "#ffa29e" },
     "surface": { "light": "#f8fafcd6", "dark": "#1e222cd1" },
-    "edge": { "light": "#ffffffa6", "dark": "#ffffff45" },
+    "edge": { "light": "#909091", "dark": "#66686e" },
     "divider": { "light": "#0f172a1c", "dark": "#ffffff24" },
     "accent": { "light": "#2563eb", "dark": "#2563eb" },
-    "status_accent": { "light": "#2563eb", "dark": "#60a5fa" },
+    "hl_bg_top": { "light": "#306def", "dark": "#306def" },
+    "hl_bg_bottom": { "light": "#1a59e6", "dark": "#1a59e6" },
+    "hl_border": { "light": "#1a4cb8", "dark": "#6096ff" },
+    "status_accent": { "light": "#0b48cf", "dark": "#8bbeff" },
     "hl_text": "#ffffff",
-    "hl_gloss": "#ffffffe0",
-    "hl_faint": "#ffffffc7",
-    "hl_fresh": "#fde68a",
+    "hl_gloss": { "light": "#fafafa", "dark": "#f1f2f3" },
+    "hl_faint": { "light": "#fafafa", "dark": "#f1f2f3" },
+    "hl_fresh": "#fff2be",
     "hl_cloud": "#ffffff",
-    "hl_diff": "#fef08a"
+    "hl_diff": "#fff4a1"
   },
 
   "material": { "kind": "glass" }
