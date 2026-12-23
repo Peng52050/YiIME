@@ -43,6 +43,21 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
+      - name: 确保草稿挂上标签
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          # gh release create --draft 建出来的是没挂标签的草稿（tag_name 是 untagged-*），
+          # 按标签上传会报 release not found；这里把标签补上。
+          id="$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq '.[] | select(.draft) | .id' | head -n 1)"
+          [[ -n "$id" ]] || { echo "找不到草稿 Release" >&2; exit 1; }
+          current="$(gh api "repos/$GITHUB_REPOSITORY/releases/$id" --jq .tag_name)"
+          if [[ "$current" != "$TAG" ]]; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -f tag_name="$TAG" >/dev/null
+            echo "草稿已挂上标签 $TAG"
+          fi
+
       - name: 取远端构建好的便携包并传上草稿
         env:
           TAG: ${{ inputs.tag }}
