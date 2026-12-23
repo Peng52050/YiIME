@@ -391,12 +391,26 @@ fn write_version_sidecar(target: &Path, filename: &str) {
 
 fn version_from_filename(filename: &str) -> Option<&str> {
     let stem = filename.rsplit_once('.').map_or(filename, |(stem, _)| stem);
-    let (_, ver) = stem.rsplit_once("-v")?;
-    if !ver.is_empty() && ver.bytes().all(|b| b.is_ascii_digit() || b == b'.') {
-        Some(ver)
-    } else {
-        None
+    if let Some((_, ver)) = stem.rsplit_once("-v")
+        && ver
+            .split('.')
+            .all(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return Some(ver);
     }
+    // 纯 Rust 模型用 YYYY-MM-DD，既有 ZIP 无 v 前缀。
+    let date = stem.get(stem.len().checked_sub(10)?..)?;
+    let prefix = stem.strip_suffix(date)?;
+    if !prefix.ends_with('-') && !prefix.ends_with("-v") {
+        return None;
+    }
+    date.bytes()
+        .enumerate()
+        .all(|(i, b)| match i {
+            4 | 7 => b == b'-',
+            _ => b.is_ascii_digit(),
+        })
+        .then_some(date)
 }
 
 /// 解到临时目录，写入 Release 标签后再把旧的模型目录换掉。
@@ -1202,6 +1216,23 @@ fn rename_dir(from: &Path, to: &Path) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn asset_versions_support_semver_and_dated_models() {
+        for (file, expected) in [
+            ("base-phrases-v1.0.1.yiz", Some("1.0.1")),
+            ("zhiyi-feather-2026-11-27.zip", Some("2026-11-27")),
+            (
+                "msime-reranker-4m-abcd-v2026-12-20.safetensors",
+                Some("2026-12-20"),
+            ),
+            ("msime-reranker-4m-sentence-model.safetensors", None),
+            ("bad-2026-aa-23.zip", None),
+            ("词.zip", None),
+        ] {
+            assert_eq!(version_from_filename(file), expected, "{file}");
+        }
+    }
     use flate2::Compression;
     use flate2::write::GzEncoder;
 

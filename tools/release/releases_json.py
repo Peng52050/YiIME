@@ -76,8 +76,9 @@ SCHEMA_VERSION = 1
 ASSET_KINDS = [
     (re.compile(r"^yima-.+-macos-arm64\.pkg$"), "macos", "Apple Silicon", "arm64"),
     (re.compile(r"^yima-.+-macos-x86_64\.pkg$"), "macos", "Intel", "x86_64"),
-    (re.compile(r"^yima-.+-windows-x86_64-setup\.exe$"), "windows", "x64", "x86_64"),
-    (re.compile(r"^yima-.+-windows-x86_64-portable\.zip$"), "windows", "x64 portable", "x86_64"),
+    (re.compile(r"^(?:YiIME|yima)-.+-windows-x86_64-setup\.exe$"), "windows", "x64", "x86_64"),
+    (re.compile(r"^(?:YiIME|yima)-.+-windows-x86_64-portable\.zip$"), "windows", "x64 portable", "x86_64"),
+    (re.compile(r"^(?:YiIME|yima)-.+-windows-x86_64-portable-lite\.zip$"), "windows", "x64 portable lite", "x86_64"),
     (re.compile(r"^yima-.+-linux-x86_64\.AppImage$"), "linux", "x64 AppImage", "x86_64"),
     (re.compile(r"^yima-.+-linux-x86_64\.tar\.gz$"), "linux", "x64 tar.gz", "x86_64"),
     (re.compile(r"^yima-.+-android-arm64\.apk$"), "android", "arm64", "arm64"),

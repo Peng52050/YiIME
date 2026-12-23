@@ -3,7 +3,7 @@
 # 流程：prepare 核对版本、建草稿 Release → 各平台 job 并行打包，把安装包与摘要 / 构建信息片段传到草稿上
 # → publish 合并片段、生成并验证签名索引、转正、触发官网构建。任何平台失败都停在草稿，不会发出缺平台的版本。
 # 流程见 docs/notes/release.md。macOS 的签名与公证可选，下面的 Secrets 配齐才签，否则出 ad-hoc 包；
-# Windows 现在没有代码签名（YIMA_UIACCESS=0 关掉 uiAccess，否则没签名的 Server 起不来），证书办下来再加 signtool。
+# Windows 在 windows-sign 环境使用 YIIME_WINDOWS_PFX_BASE64 / YIIME_WINDOWS_PFX_PASSWORD。
 #   YIMA_CERT_P12            Developer ID Application + Installer 两张证书（含私钥）导出的 .p12，base64
 #   YIMA_CERT_PASSWORD       .p12 的密码
 #   YIMA_SIGN_IDENTITY       "Developer ID Application: 名字 (TEAMID)"
@@ -132,6 +132,10 @@ jobs:
           echo "sign=${{ secrets.YIMA_CERT_P12 != '' }}" >> "$GITHUB_OUTPUT"
           echo "notarize=${{ secrets.YIMA_NOTARY_KEY != '' }}" >> "$GITHUB_OUTPUT"
 
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+
       - name: Fetch product data
         env:
           GH_TOKEN: ${{ github.token }}
@@ -186,6 +190,7 @@ jobs:
         run: tools/release/upload-build.sh macos "macOS $(sw_vers -productVersion)" target/pkg/*.pkg
 
   windows:
+    environment: windows-sign
     needs: prepare
     if: needs.prepare.outputs.windows == 'true'
     runs-on: windows-latest
@@ -196,9 +201,11 @@ jobs:
         shell: bash
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
-      # 没有代码签名证书：Server 不带 uiAccess（没签名的 exe 带 uiAccess=true 起不来；build.rs 缺省也不带，build.ps1 还会按 -Sign 重设）。证书办下来后在 build.ps1 加 signtool、走 -Sign。
       YIMA_UIACCESS: '0'
       PYTHON: python
+      YIMA_RELEASE_DATA_DIR: ${{ github.workspace }}/target/release-data
+      YIMA_DICTS_RELEASE_BASE: https://github.com/qingjian-team/qingjian-dicts/releases/download
+      YIMA_MODELS_RELEASE_BASE: https://github.com/qingjian-team/qingjian-models/releases/download
       # Windows 上 Python 的标准输出缺省 cp1252，中文更新日志会编码失败。
       PYTHONUTF8: '1'
     steps:
@@ -240,22 +247,46 @@ jobs:
         shell: pwsh
         run: powershell -NoProfile -ExecutionPolicy Bypass -File apps\windows\installer\build.ps1
 
-      - name: Verify Authenticode before upload
-        shell: pwsh
+      - name: 准备 GNU 工具链
+        shell: bash
         run: |
-          $files = @(Get-ChildItem 'target/installer/*-setup.exe' -File)
-          if ($files.Count -eq 0) { throw "未找到 Windows 安装包" }
-          foreach ($file in $files) {
-            $signature = Get-AuthenticodeSignature -LiteralPath $file.FullName
-            if ($signature.Status -ne 'Valid') {
-              throw "Windows Authenticode 校验失败：$($file.Name) $($signature.Status)。请先配置签名服务。"
+          toolchain=1.100.0-x86_64-pc-windows-gnu
+          rustup toolchain install "$toolchain" --profile minimal --no-self-update
+          echo "RUSTUP_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
+          echo 'C:\msys64\mingw64\bin' >> "$GITHUB_PATH"
+      - uses: ./.github/actions/portable-build
+      - name: Windows 安装程序和便携组件签名
+        shell: pwsh
+        env:
+          CERT_BASE64: ${{ secrets.YIIME_WINDOWS_PFX_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.YIIME_WINDOWS_PFX_PASSWORD }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (!$env:CERT_BASE64) { throw 'windows-sign 缺少代码签名证书，停止发布' }
+          $cert = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new(
+            [Convert]::FromBase64String($env:CERT_BASE64), $env:CERT_PASSWORD,
+            [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::UserKeySet)
+          try {
+            $files = @(Get-ChildItem 'target/installer/*-setup.exe' -File)
+            if ($files.Count -ne 1) { throw 'Windows 安装程序数量异常' }
+            foreach ($binary in 'YiIME.exe','YiIMEServer.exe','YiIMEConfig.exe','yiime_tsf.dll') {
+              $files += Get-Item "target/x86_64-pc-windows-gnu/release/$binary"
             }
-          }
+            foreach ($file in $files) {
+              $signed = Set-AuthenticodeSignature -FilePath $file.FullName -Certificate $cert -HashAlgorithm SHA256 -TimestampServer 'http://timestamp.digicert.com'
+              if ($signed.Status -ne 'Valid' -or !$signed.TimeStamperCertificate) {
+                throw "签名或时间戳校验失败 $($file.Name) $($signed.Status)"
+              }
+            }
+          } finally { $cert.Dispose() }
+
+      - name: 打包与验证正式便携版
+        run: bash tools/release/package-pair.sh signed
 
       - name: Upload to draft release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: tools/release/upload-build.sh windows "$(powershell -NoProfile -Command '(Get-CimInstance Win32_OperatingSystem).Caption' | tr -d '\r')" target/installer/*.exe
+        run: tools/release/upload-build.sh windows "$(powershell -NoProfile -Command '(Get-CimInstance Win32_OperatingSystem).Caption' | tr -d '\r')" target/installer/*-setup.exe target/dist/YiIME-*.zip
 
   # deb / rpm：全在容器里编（Rust 部分 Ubuntu 22.04，含设置程序；fcitx5 插件对着 Debian 13 / Fedora 42 各编一份），见 docs/notes/linux-packaging.md。
   # 只挂在 Release 上、不进 releases.json：每种格式两个包（yima 与 yima-fcitx5），检查更新与官网下载页按 AppImage 认 Linux。
@@ -440,6 +471,26 @@ jobs:
           YIMA_INDEX_SIGNING_KEY: ${{ secrets.YIMA_INDEX_SIGNING_KEY }}
         run: tools/release/publish-releases-json.sh "$GITHUB_REF_NAME" "$RUNNER_TEMP/release"
 
+      - name: 读取当前主线的已签名更新目录
+        if: startsWith(github.ref_name, 'v') && !contains(github.ref_name, '-')
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          path: catalog-main
+          sparse-checkout: assets/catalog
+
+      - name: 验证原索引并签发本次正式版的更新目录
+        if: startsWith(github.ref_name, 'v') && !contains(github.ref_name, '-')
+        env:
+          YIMA_INDEX_SIGNING_KEY: ${{ secrets.YIMA_INDEX_SIGNING_KEY }}
+        run: |
+          index=catalog-main/assets/catalog/releases.json
+          signer="$CARGO_TARGET_DIR/release/yiime-release-sign"
+          "$signer" verify "$index"
+          python3 tools/release/update_catalog.py "$index" "$RUNNER_TEMP/release/releases.json" "$GITHUB_REF_NAME"
+          "$signer" sign "$index"
+          "$signer" verify "$index"
+
       - name: Publish verified draft
         env:
           GH_TOKEN: ${{ github.token }}
@@ -448,6 +499,16 @@ jobs:
           LATEST=(--latest=false)
           if [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then LATEST=(--latest); fi
           gh release edit "$GITHUB_REF_NAME" --draft=false "${LATEST[@]}"
+
+      - name: 正式版公开后更新客户端索引
+        if: startsWith(github.ref_name, 'v') && !contains(github.ref_name, '-')
+        working-directory: catalog-main
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add assets/catalog/releases.json assets/catalog/releases.json.sig
+          git commit -m "chore(catalog): sync $GITHUB_REF_NAME release index"
+          git push origin HEAD:refs/heads/main
 
       - name: Sync verified index to stable latest
         if: contains(needs.prepare.outputs.version, '-')

@@ -16,7 +16,7 @@ jobs:
   size-guard:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
@@ -25,7 +25,6 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         run: |
           set -euo pipefail
-          git fetch --no-tags --depth=1 origin "$BASE_REF"
           python3 - <<'PY'
           import fnmatch, os, subprocess, sys
 
@@ -48,11 +47,11 @@ jobs:
 
           base = os.environ["BASE_REF"]
           out = subprocess.check_output(
-              ["git", "diff", "--name-only", "--diff-filter=ACMR", f"origin/{base}...HEAD"], text=True
+              ["git", "diff", "-z", "--name-only", "--diff-filter=ACMR", f"origin/{base}...HEAD"], text=True
           )
           bad = []
           n = 0
-          for f in out.splitlines():
+          for f in out.split("\0"):
               if not os.path.isfile(f):
                   continue
               lim = limit_for(f)

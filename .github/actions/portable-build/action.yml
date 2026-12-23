@@ -1,0 +1,30 @@
+name: Build Windows portable binaries
+description: Prepare the locked data and compile the four x64 GNU binaries
+runs:
+  using: composite
+  steps:
+    - name: 拉取锁定的词库和模型，校验反查库并拆分底座
+      shell: bash
+      run: |
+        python tools/release/dicts-fetch.py
+        python tools/release/models-fetch.py --platform windows
+        python - <<'PY'
+        import hashlib, json, pathlib, urllib.request
+        catalog = json.loads(pathlib.Path('assets/catalog/dicts/index.json').read_bytes())
+        item = next(d for d in catalog['dicts'] if d['id'] == 'component-reverse')
+        url = f"https://github.com/Peng52050/YiIME/releases/download/{item['tag']}/{item['file']}"
+        with urllib.request.urlopen(url, timeout=120) as response:
+            data = response.read()
+        if len(data) != item['bytes'] or hashlib.sha256(data).hexdigest() != item['sha256']:
+            raise ValueError('component-reverse checksum mismatch')
+        path = pathlib.Path('data/reverse/component.yirev')
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        PY
+        python scripts/split_base_dict.py --input data/generated/dict.qj \
+          --chars-out target/split/dict-chars.yi --phrases-out target/split/base-phrases.yi
+    - name: 编译启动器、服务、TSF 和设置
+      shell: bash
+      run: |
+        cargo build --release --locked --target x86_64-pc-windows-gnu \
+          -p yiime-windows-launcher -p yiime-windows-server -p yiime-windows-tsf -p yiime-settings

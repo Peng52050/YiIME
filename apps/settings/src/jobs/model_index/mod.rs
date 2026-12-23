@@ -78,6 +78,8 @@ mod tests {
         assert_eq!(
             ids,
             [
+                "msime-reranker-4m",
+                "msime-reranker-25m",
                 "zhiyi-flash",
                 "zhiyi-feather",
                 "zhiyi-pumpkin",
@@ -113,12 +115,12 @@ mod tests {
         // 与 builtin 同版或更新的在线缓存应保留
         assert!(ModelEntry::prefer_cache(&fallback, &fallback));
         let mut newer_cache = fallback.clone();
-        newer_cache[0].version = "2027-01-15".to_owned();
+        newer_cache[0].version = "9999-01-15".to_owned();
         assert!(ModelEntry::prefer_cache(&newer_cache, &fallback));
 
         // 缓存里某个模型版本号落后于 builtin 时也应回退用 builtin
         let mut lagging_cache = fallback.clone();
-        lagging_cache[0].version = "2026-11-01".to_owned();
+        lagging_cache[0].version = "0.0.0".to_owned();
         assert!(!ModelEntry::prefer_cache(&lagging_cache, &fallback));
     }
 }

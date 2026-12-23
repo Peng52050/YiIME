@@ -7,6 +7,7 @@ import tempfile
 import unittest
 
 import releases_json
+import update_catalog
 
 
 def load_script(filename):
@@ -40,6 +41,25 @@ class ReleaseGates(unittest.TestCase):
 
     def build(self, drafts, tag=TAG):
         return releases_json.build(self.log, drafts, "example/repo", self.root, tag)
+
+    def test_stable_catalog_preserves_history_and_needs_both_portable_packages(self):
+        catalog = {"schema_version": 1, "releases": [{"version": "1.2.2"}]}
+        draft = self.build([self.draft])
+        files = draft["releases"][0]["assets"]
+        files.clear()
+        for suffix in ("portable", "portable-lite"):
+            name = f"YiIME-1.2.3-windows-x86_64-{suffix}.zip"
+            self.assertEqual(releases_json.classify(name)[0], "windows")
+            files.append(dict(platform="windows", file=name, size=123, sha256=DIGEST,
+                              url=f"https://github.com/example/repo/releases/download/{TAG}/{name}"))
+        result = update_catalog.merge(catalog, draft, TAG)
+        self.assertEqual(result["releases"][1:], catalog["releases"])
+        self.assertEqual(result["releases"][0]["assets"][1]["variant"], "portable-lite")
+        with self.assertRaises(ValueError):
+            update_catalog.merge(result, draft, TAG)
+        files.pop()
+        with self.assertRaises(ValueError):
+            update_catalog.merge(catalog, draft, TAG)
 
     def test_only_current_draft_enters_signed_index(self):
         ignored = {"draft": True, "tag_name": "v1.2.4"}
