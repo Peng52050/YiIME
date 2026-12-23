@@ -2,6 +2,50 @@
   "schema_version": 1,
   "releases": [
     {
+      "version": "1.2.5",
+      "date": "2026-12-23",
+      "channel": "stable",
+      "notes": [
+        "**Wave AT–AW 全仓审计闭环与真缺陷根治**（Windows / 全平台）：根治 `DirectFile` ZIP 神经模型（知意三档 / 含章通变）下载安装时 `Install::run` 与 `import_zip → replace_dir` 递归加锁导致必败的缺陷；抽取统一 `dispatch::apply_engine_settings` 与 `Config::effective_aux_code_key()` 消除启动与热加载参数漂移；TSF 未组字首键按 `250ms` 节流同步模式确保悬浮状态条切中英在当前宿主窗口即时生效；补齐 `PauseLearning` / `ReloadLearning` IPC 与防并发覆盖；`sync_models.py` 必需源不可达时显式非零退出；`remote_index/job.rs` 刷新在线目录时拦截回退/缺失清单覆盖本地；修正 `hanzhang-tongbian` 与 `zhangju-full` 上游作者/许可署名；自动造词与删除日志改为 `chars` 长度脱敏并新增 `Config::apply_deterministic_shape_preset()`；便携版 `portable-default.toml` 默认开启 `[update] check = true` 且 `releases.json` 优先拉取；纠正 `tools/release/test_windows_migration_layout.py` 中旧名 `yima.iss` → `yiime.iss`",
+        "**词库热加载、二进制方案词组直挂与选配释义表折叠**（全平台）：异步基础词库重载保留 `Scheme` 尾段并始终直挂预编译 `.yi/.ym/.qj` 方案词组库；收紧非方案 `General`/`Domain` 单字不得反超方案词组；词库页「选配的释义表」默认折叠并支持搜索自动展开；所有反查、模型、词库操作补齐热重载通知与组字期延后防抖（`pending_binary_reload`）",
+        "**Wave 3 遗留功能收口（`WAN.2/3`、`WAM.1`、`WAF.3`、`WAC.2`、`WAO.2/3`、`WSV.8`、`WAD.2`）**（Windows / 全平台）：新增 `Engine::commit_prefix_chars` 整句前缀切分上屏；验证 30 天读时指数衰减 `AgedNgram` 接入运行期；放行无格式形码整句 `CandidateKind::Code` 多字候选参与微模型重排并增加 `no_pattern_dp` `(i, end)` 查码缓存；`apps/settings`「我的词库」更名「全局个人词库」；`yiime-render` 新增字节上限（256 KB）布局测量缓存 `MeasureCache`；高级页新增纯数据插件包（`plugin.toml`）导入校验入口；`yiime-predict` 新增 `msime_cloud.rs` 协议适配层；TSF 失焦空闲满 `60s` 主动休眠管道连接释放服务端常驻线程；新增 `scripts/bench_models.py` 与 `scripts/sample_server_baseline.ps1` 可重复评测/基线脚本",
+        "**版本升级**：`Cargo.toml`、`Cargo.lock` 与全工作区统一递增为 `1.2.5`",
+        "**双便携包校验信息**（Windows）：完整版 `YiIME-1.2.5-windows-x86_64-portable.zip`（`107,116,603` B，SHA-256 `6e556fb809bd597bec94a0d4310e18fe4dff7b1f2f7e187a7d3f8750e4b8a3fd`）；精简版 `YiIME-1.2.5-windows-x86_64-portable-lite.zip`（`29,118,841` B，SHA-256 `ca582b5c1d62dbbf944c25e7f0fe45669583c33299099f00460f11f9dd46f60e`）"
+      ],
+      "mirrors": [],
+      "commit": "ec3263a3ed8ff136b2dc5841ed8336b57c2cad23",
+      "built_at": "2026-12-23T15:48:33Z",
+      "toolchain": "rustc 1.100.0 (x86_64-pc-windows-gnu)",
+      "assets": [
+        {
+          "platform": "windows",
+          "arch": "x64 portable",
+          "cpu": "x86_64",
+          "file": "YiIME-1.2.5-windows-x86_64-portable.zip",
+          "url": "https://github.com/Peng52050/YiIME/releases/download/v1.2.5/YiIME-1.2.5-windows-x86_64-portable.zip",
+          "size": 107116603,
+          "sha256": "6e556fb809bd597bec94a0d4310e18fe4dff7b1f2f7e187a7d3f8750e4b8a3fd",
+          "name": "YiIME-1.2.5-windows-x86_64-portable.zip",
+          "bytes": 107116603,
+          "tag": "v1.2.5",
+          "variant": "portable"
+        },
+        {
+          "platform": "windows",
+          "arch": "x64 portable lite",
+          "cpu": "x86_64",
+          "file": "YiIME-1.2.5-windows-x86_64-portable-lite.zip",
+          "url": "https://github.com/Peng52050/YiIME/releases/download/v1.2.5/YiIME-1.2.5-windows-x86_64-portable-lite.zip",
+          "size": 29118841,
+          "sha256": "ca582b5c1d62dbbf944c25e7f0fe45669583c33299099f00460f11f9dd46f60e",
+          "name": "YiIME-1.2.5-windows-x86_64-portable-lite.zip",
+          "bytes": 29118841,
+          "tag": "v1.2.5",
+          "variant": "portable-lite"
+        }
+      ]
+    },
+    {
       "version": "1.2.4",
       "date": "2026-12-23",
       "channel": "stable",
