@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from upstream_assets import download_archive, safe_name, verify_manifest
-from sync_models import inspect_updates
+from sync_models import inspect_updates, validate_safetensors
 
 
 class UpstreamChecks(unittest.TestCase):
@@ -49,6 +49,14 @@ class UpstreamChecks(unittest.TestCase):
                         else:
                             download_archive("https://test.invalid", self.meta, target)
                             self.assertEqual(target.read_bytes(), b"ab")
+
+    def test_reject_html_or_truncated_weights(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            file = Path(tmp) / "sentence-model.safetensors"
+            for payload in (b"<html>error</html>", b"", b"\x08" + b"\x00" * 7):
+                file.write_bytes(payload)
+                with self.assertRaises(ValueError):
+                    validate_safetensors(file)
 
     def test_unknown_target_and_unavailable_upstream_fail(self):
         lock = {"models": {"demo": {"source": "qingjian-models"}}}

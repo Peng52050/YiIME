@@ -1,49 +1,34 @@
-# Yima 单仓资产清单目录（`assets/catalog/`）
+# YiIME 资产目录
 
-本目录是 **逸输入法（YiIME）** 单仓分发体系的唯一清单入口（对应 `https://github.com/Peng52050/YiIME` 与魔搭 `Peng52050/YiIME` 镜像），由 `yiime-download`、`yiime-update` 与 `.github/workflows/docs-contract.yml` 共同消费和校验。
+[GitHub 工作流、签名与发布验收](../../docs/design/github-workflows.md) · [在线目录](https://github.com/Peng52050/YiIME/tree/main/assets/catalog) · [发行版](https://github.com/Peng52050/YiIME/releases)
 
-## 目录结构
+本目录存放客户端更新索引、下载清单和上游版本记录。下表中的条目数量以 2026-12-23 的核对结果为准。
 
-```text
-assets/catalog/
-├── README.md            # 本说明
-├── dicts/index.json     # 词库与反查库清单（含 general.yi / component.yirev / zhangju-full.yim）
-├── schemes/index.json   # 输入方案包清单
-├── models/index.json    # AI 模型清单（支持 external_urls 外接 Apache-2.0 权重）
-└── themes/index.json    # 外部主题包清单
+| 路径 | 用途 | 配套文件 |
+| --- | --- | --- |
+| [releases.json](releases.json) | 软件稳定版，使用 `schema_version = 1` | releases.json.sig |
+| [dicts/index.json](dicts/index.json) | 21 项词库、反查和多语释义 | [客户端内置副本](../../crates/yiime-download/src/dicts/builtin.json) |
+| [models/index.json](models/index.json) | 6 个神经模型和 1 个静态模型 | [设置端内置副本](../../apps/settings/src/jobs/model_index/builtin.json) · [模型锁](models/upstream-lock.json) |
+| [schemes/index.json](schemes/index.json) | 方案目录与参考来源，暂无独立下载项 | schemes/index.json.sig |
+| [themes/index.json](themes/index.json) | 主题目录，暂无独立下载项 | themes/index.json.sig |
+| [upstream-lock.json](upstream-lock.json) | 知意正式版的词库和静态模型来源记录 | 与运行时文件版本分别维护 |
+
+四类资产目录均采用 `format = 1`，同目录下的 `index.json.sig` 用于验签。修改词库或模型时保持内置副本同步。模型需逐字节匹配，词库核对 dicts 数组。上游锁文件用于维护和变更检测。
+
+## 下载和回退
+
+- 以各条目或变体的 tag、file、bytes、sha256 为准。GitHub 主源为 `https://github.com/Peng52050/YiIME/releases/download/<tag>/<file>`。有 raw_path 的小词包还在主分支保留副本。
+- 可选魔搭镜像的模型仓名为 `Peng52050/YiIME`。远端目录分别为 `catalog/<类别>/` 和 `releases/<tag>/`，启用前核对文件和签名。
+- `assets-core-v1` 承载通用扩展词库、构字部件反查库和章句静态模型。`assets-dicts-v1` 与 `qingjian-dicts-v1` 分发词包，`assets-models-v1` 分发神经模型。`msime-dicts-v1` 单独保存带署名的原始词包。所有数据通道均须保持 `--latest=false`。
+- 旧附件供现有客户端回退。发生同步错误时，先查看工作流中的摘要与路径检查结果，避免用不同内容覆盖同名文件。
+
+## 本地离线检查
+
+在仓库根运行以下命令。
+
+```bash
+python3 scripts/check_catalogs.py
+python3 -m unittest discover -s scripts -p test_upstream_assets.py
 ```
 
-## 清单契约（Schema）
-
-- 每个 `index.json` 顶层**必须**声明 `"format": 1`（严禁使用旧 `"schema": 1`，该字段仅用于 `yiime-render` 主题 `theme.json`）。
-- 资产下载地址统一指向：
-  - 主源：`https://github.com/Peng52050/YiIME/releases/download/<tag>/<file>`
-  - 镜像：`https://www.modelscope.cn/models/Peng52050/YiIME/resolve/master/releases/<tag>/<file>`（与 `repo.rs` 严格一致）
-- 外接公开权重（如 `Apache-2.0` 的 `zhen-feather-1212`）使用 `external_urls` + 固定 `SHA-256`，不镜像复制进主仓 Git。
-
-## Release Tag 分类与 `Latest` 规则
-
-| Tag 类型 | 示例 | 是否允许标记为 `Latest` | 用途 |
-| :--- | :--- | :--- | :--- |
-| 软件正式版 | `v1.0.0` | **是**（唯一） | 客户端安装包与便携包 |
-| 核心资产 | `assets-core-v1` | 否（必须 `--latest=false`） | `general.yi`、`component.yirev`、`zhangju-full.yim` |
-| 词库资产 | `assets-dicts-v1` | 否（必须 `--latest=false`） | 领域/多语言扩展词库 |
-| 方案资产 | `assets-schemes-v1` | 否（必须 `--latest=false`） | 远程方案包 |
-| 模型资产 | `assets-models-v1` | 否（必须 `--latest=false`） | 逸码自有/托管模型资产 |
-| 主题资产 | `assets-themes-v1` | 否（必须 `--latest=false`） | 148 套外部主题包等 |
-
-## 离线包规范（Stored-Zip）
-
-- 命名：`yima-offline-<category>-<id>-v<version>.zip`（兼容 `zhiyi-offline-*.zip`）。
-- 压缩方式：必须为 **Stored（`method == 0`，无压缩）** 且仅含平铺安全文件名（禁目录嵌套、禁 `..`、禁隐藏文件），由 `yiime_download::offline_package::validate_stored_zip_package` 与 `extract_stored_zip_package` 强制校验并原子解包至 `user/downloads/{dicts,reverse,schemes,models,themes}/`。
-
-## 本地契约校验命令
-
-```powershell
-python -c "import json, pathlib
-for p in sorted(pathlib.Path('assets/catalog').rglob('index.json')):
-    assert json.loads(p.read_text(encoding='utf-8')).get('format') == 1, p
-    print('OK:', p)"
-```
-
-CI 自动化校验见 [.github/workflows/docs-contract.yml](../../.github/workflows/docs-contract.yml)。
+在线试跑和恢复方法见[维护者指南](../../docs/design/github-workflows.md)。

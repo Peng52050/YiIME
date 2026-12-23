@@ -6,17 +6,19 @@ import argparse
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tarfile
 import tempfile
-from upstream_assets import download_archive, fetch_json, safe_name, sha256_file, upload_once, verify_manifest
-from sync_zhiyi_assets import ngram
 import urllib.request
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
+
+from sync_zhiyi_assets import ngram
+from upstream_assets import (
+    download_archive, fetch_json, safe_name, sha256_file, upload_once, verify_manifest,
+)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 INDEX_PATH = REPO_ROOT / "assets" / "catalog" / "models" / "index.json"
@@ -27,45 +29,57 @@ QINGJIAN_INDEX_URL = "https://raw.githubusercontent.com/qingjian-team/qingjian-m
 QJ_BASE = "https://github.com/qingjian-team/qingjian-models/releases/download"
 HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 
-REQUIRED_FILES_BY_ENGINE = {
-    "zhiyi": ("model.safetensors", "config.json", "tokenizer.json", "unified_vocab.json"),
-    "hanzhang": (),  # checked via .qjm extension
-    "msime": (),     # single self-describing sentence-model.safetensors
-    "static_lm": (),  # checked via .yim header magic
-}
-
-
-def download_stream(url: str, dest: Path, timeout: int = 120) -> None:
+def download_stream(url: str, dest: Path, size: int) -> None:
     req = urllib.request.Request(url, headers={"User-Agent": "YiIME-ModelSync/1.0"})
-    with urllib.request.urlopen(req, timeout=timeout) as resp, dest.open("wb") as out:
-        shutil.copyfileobj(resp, out, length=1024 * 1024)
+    with urllib.request.urlopen(req, timeout=120) as resp, dest.open("wb") as out:
+        while chunk := resp.read(1024 * 1024):
+            if out.tell() + len(chunk) > size:
+                raise ValueError("oversized Hugging Face download")
+            out.write(chunk)
 
 
 def safe_extract_tar(archive: Path, out_dir: Path) -> None:
-    out_real = out_dir.resolve()
+    total = 0
     with tarfile.open(archive, "r:*") as tf:
-        for member in tf.getmembers():
+        for index, member in enumerate(tf):
+            total += member.size
+            if index >= 4096 or total > 2**31:
+                raise ValueError("archive exceeds model limits")
             if not (member.isfile() or member.isdir()):
-                raise ValueError(f"unsafe symlink/hardlink in tar: {member.name}")
-            target = (out_dir / member.name).resolve()
-            if not str(target).startswith(str(out_real) + os.sep) and target != out_real:
+                raise ValueError(f"unsupported entry in tar: {member.name}")
+            if not (out_dir / member.name).resolve().is_relative_to(out_dir.resolve()):
                 raise ValueError(f"path traversal detected in tar: {member.name}")
         tf.extractall(out_dir, filter="data")
 
 
+def validate_safetensors(path: Path) -> None:
+    with path.open("rb") as stream:
+        size = int.from_bytes(stream.read(8), "little")
+        if not 2 <= size <= min(16 * 1024**2, path.stat().st_size - 9):
+            raise ValueError(f"invalid safetensors header length: {path}")
+        header = json.loads(stream.read(size))
+    if not isinstance(header, dict) or not header.keys() - {"__metadata__"}:
+        raise ValueError(f"missing tensors in {path}")
+    for key, value in header.items():
+        if key != "__metadata__":
+            start, end = value["data_offsets"]
+            if not 0 <= start <= end <= path.stat().st_size - 8 - size:
+                raise ValueError(f"invalid tensor offsets in {path}")
+
+
 def validate_model_tree(model_dir: Path, engine: str) -> None:
     if engine == "zhiyi":
-        for req in REQUIRED_FILES_BY_ENGINE["zhiyi"]:
-            hits = list(model_dir.rglob(req))
-            if not hits or hits[0].stat().st_size == 0:
-                raise ValueError(f"missing required zhiyi file: {req}")
+        validate_safetensors(model_dir / "model.safetensors")
+        for name in ("config.json", "tokenizer.json", "unified_vocab.json"):
+            if not json.loads((model_dir / name).read_bytes()):
+                raise ValueError(f"empty zhiyi file: {name}")
     elif engine == "hanzhang":
-        qjms = list(model_dir.rglob("*.qjm"))
-        if not qjms or qjms[0].stat().st_size < 1024:
-            raise ValueError("missing valid .qjm file for hanzhang model")
-    elif engine == "static_lm":
-        if not model_dir.is_file() or model_dir.stat().st_size < 1024 * 1024:
-            raise ValueError("invalid static_lm .yim file size")
+        qjm, = model_dir.glob("*.qjm")
+        with qjm.open("rb") as stream:
+            if qjm.stat().st_size < 1024 or stream.read(10) != b"QINGJIAN\x01\x00":
+                raise ValueError("invalid hanzhang .qjm header")
+    else:
+        raise ValueError(f"unexpected archive engine: {engine}")
 
 
 def pack_stored_zip(src_dir: Path, zip_path: Path, model_id: str) -> None:
@@ -221,9 +235,10 @@ def publish_updates(updates, index, lock):
                 raise ValueError(f"{mid}: unexpected channel")
             if entry["source"] == "huggingface":
                 asset = work / f"{mid}-{source['sha256'][:12]}-v{version}.safetensors"
-                download_stream(url, asset)
+                download_stream(url, asset, source["size"])
                 if sha256_file(asset) != source["sha256"] or asset.stat().st_size != source["size"]:
                     raise ValueError(f"{mid}: LFS hash or size mismatch")
+                validate_safetensors(asset)
                 model["external_urls"] = [url]
             else:
                 archive = work / f"{mid}.tar.gz"

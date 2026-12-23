@@ -1,6 +1,12 @@
 name: Docs & Catalog Contract
 
+permissions:
+  contents: read
+
 on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 5 * * 3'
   push:
     branches: [main]
     paths:
@@ -10,6 +16,8 @@ on:
       - "apps/settings/src/jobs/model_index/builtin.json"
       - "crates/yiime-download/src/dicts/builtin.json"
       - "scripts/*catalog*.py"
+      - "scripts/*upstream_assets.py"
+      - ".github/workflows/docs-contract.yml"
       - "scripts/sync*.py"
       - "assets/catalog/**"
       - "apps/settings/src/docs.rs"
@@ -22,6 +30,8 @@ on:
       - "apps/settings/src/jobs/model_index/builtin.json"
       - "crates/yiime-download/src/dicts/builtin.json"
       - "scripts/*catalog*.py"
+      - "scripts/*upstream_assets.py"
+      - ".github/workflows/docs-contract.yml"
       - "scripts/sync*.py"
       - "assets/catalog/**"
       - "apps/settings/src/docs.rs"
@@ -34,50 +44,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: python3 scripts/check_catalogs.py
       - run: python3 -m unittest discover -s scripts -p test_upstream_assets.py
-      - name: Validate Catalog JSON format == 1, raw_path integrity, and forbid dead legacy domains
+      - name: 核对 GitHub 上的 Latest、模型和词库附件
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/check_catalogs.py --github
+      - name: 禁用已废弃的域名
         run: |
           python3 - <<'PY'
-          import hashlib, json, pathlib, sys
-          catalog = pathlib.Path("assets/catalog")
-          for p in sorted(catalog.rglob("index.json")):
-              data = json.loads(p.read_text(encoding="utf-8"))
-              if data.get("format") != 1:
-                  print(f"ERROR: {p} must declare '\"format\": 1'", file=sys.stderr)
-                  sys.exit(1)
-              print(f"OK: {p} (format=1)")
-          # 方案 B 直存词包存在性、字节数与 SHA-256 自动化门禁
-          dicts_idx = json.loads((catalog / "dicts/index.json").read_text(encoding="utf-8"))
-          checked_raw = 0
-          for entry in dicts_idx.get("dicts", []):
-              raw_path = entry.get("raw_path")
-              if not raw_path:
-                  continue
-              fp = pathlib.Path(raw_path)
-              if not fp.is_file():
-                  print(f"ERROR: missing raw_path file {fp} for {entry.get('id')}", file=sys.stderr)
-                  sys.exit(1)
-              blob = fp.read_bytes()
-              if entry.get("bytes") and len(blob) != entry["bytes"]:
-                  print(f"ERROR: size mismatch for {fp}: got {len(blob)} expected {entry['bytes']}", file=sys.stderr)
-                  sys.exit(1)
-              if entry.get("sha256"):
-                  got_sha = hashlib.sha256(blob).hexdigest()
-                  if got_sha != entry["sha256"]:
-                      print(f"ERROR: sha256 mismatch for {fp}: got {got_sha} expected {entry['sha256']}", file=sys.stderr)
-                      sys.exit(1)
-              checked_raw += 1
-          print(f"OK: verified {checked_raw} Plan B raw_path assets (existence + bytes + sha256)")
-          # 确保内置离线兜底与远端 catalog 索引严格同构
-          dicts_builtin = json.loads(pathlib.Path("crates/yiime-download/src/dicts/builtin.json").read_text(encoding="utf-8"))
-          if dicts_idx.get("dicts") != dicts_builtin.get("dicts"):
-              print("ERROR: crates/yiime-download/src/dicts/builtin.json is out of sync with assets/catalog/dicts/index.json", file=sys.stderr)
-              sys.exit(1)
-          models_idx = json.loads((catalog / "models/index.json").read_text(encoding="utf-8"))
-          models_builtin = json.loads(pathlib.Path("apps/settings/src/jobs/model_index/builtin.json").read_text(encoding="utf-8"))
-          if models_idx != models_builtin:
-              print("ERROR: apps/settings/src/jobs/model_index/builtin.json is out of sync with assets/catalog/models/index.json", file=sys.stderr)
-              sys.exit(1)
-          print("OK: dicts/models builtin.json match assets/catalog/*/index.json")
+          import pathlib, sys
           bad_tokens = ("https://yima.app", "https://yima.im", "github.com/Peng52050/yima/download")
           check_paths = [
               pathlib.Path("README.md"),
