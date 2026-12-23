@@ -53,8 +53,9 @@ def pack_dir(src_root: Path, out_dir: Path) -> dict[str, object]:
     items = []
     for spec in APPROVED_PACKS:
         src = src_root / spec["source_rel"]
-        if not src.is_file():
-            continue
+        if (not src.is_file() or src.is_symlink() or not src.stat().st_size
+                or not src.resolve().is_relative_to(src_root.resolve())):
+            raise ValueError(f"受许可词包缺失、为空或路径异常: {src}")
         raw = src.read_bytes()
         gz_bytes = gzip.compress(raw, compresslevel=9, mtime=0)
         dest_name = f"{spec['id']}.txt.gz"

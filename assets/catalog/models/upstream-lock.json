@@ -29,57 +29,62 @@
     },
     "zhiyi-flash": {
       "source": "qingjian-models",
-      "upstream_repo": "https://gitee.com/qingjian-team/qingjian-models",
+      "upstream_repo": "https://github.com/qingjian-team/qingjian-models",
       "secondary_watch": "https://github.com/dd1000001000/zhiyi_models",
       "release_tag": "assets-models-v1",
       "version": "2026-11-30",
       "file": "zhiyi-flash-2026-11-30.zip",
       "sha256": "9a3bfa543747ea29b38f3912c630350d48961539bd54f4c678de546c083e3de7",
       "bytes": 217235912,
-      "previous_file": null
+      "previous_file": null,
+      "archive_sha256": "a848bb46bb6f3c641ad46c5116cda1dd03fd2fe53f661812007d8f7ba1bc5dd4"
     },
     "zhiyi-feather": {
       "source": "qingjian-models",
-      "upstream_repo": "https://gitee.com/qingjian-team/qingjian-models",
+      "upstream_repo": "https://github.com/qingjian-team/qingjian-models",
       "secondary_watch": "https://github.com/dd1000001000/zhiyi_models",
       "release_tag": "assets-models-v1",
       "version": "2026-11-27",
       "file": "zhiyi-feather-2026-11-27.zip",
       "sha256": "66cb0a9ca60d333badd6e6c1c3a5a6042b013f1c918cdf0d7611c0f8a03911eb",
       "bytes": 46272810,
-      "previous_file": null
+      "previous_file": null,
+      "archive_sha256": "8609829083fbf7ab95d037589436b6c7a0e9ae768170241bec1388a7673d7019"
     },
     "zhiyi-pumpkin": {
       "source": "qingjian-models",
-      "upstream_repo": "https://gitee.com/qingjian-team/qingjian-models",
+      "upstream_repo": "https://github.com/qingjian-team/qingjian-models",
       "secondary_watch": "https://github.com/dd1000001000/zhiyi_models",
       "release_tag": "assets-models-v1",
       "version": "2026-12-02",
       "file": "zhiyi-pumpkin-2026-12-02.zip",
       "sha256": "6795ced9d193e77fae04dfcc39e18e31df26abfaffc802555329b289a7276352",
       "bytes": 247928709,
-      "previous_file": null
+      "previous_file": null,
+      "archive_sha256": "b2a966c69a210ef24a18b20e55c40c82120f5c8e81be68b9d2bbbda2636b3c31"
     },
     "hanzhang-tongbian": {
       "source": "qingjian-models",
-      "upstream_repo": "https://gitee.com/qingjian-team/qingjian-models",
+      "upstream_repo": "https://github.com/qingjian-team/qingjian-models",
       "release_tag": "assets-models-v1",
       "version": "2026-11-20",
       "file": "hanzhang-tongbian-2026-11-20.zip",
       "sha256": "f8b5b9d93f9b467dc515829edf7b3f02f50dce7ba4525a405dca98217289eb07",
       "bytes": 46034095,
-      "previous_file": null
+      "previous_file": null,
+      "archive_sha256": "2c31255d84568d34731b3e79995345c9067da60ea6aac6e09308d2b5e437d83a"
     },
     "zhangju-full": {
       "source": "zhiyi-deps",
       "upstream_repo": "https://github.com/dd1000001000/zhiyi_ime",
-      "deps_url": "https://raw.githubusercontent.com/dd1000001000/zhiyi_ime/main/deps.lock.json",
+      "deps_url": "https://raw.githubusercontent.com/dd1000001000/zhiyi_ime/main/scripts/deps.lock.json",
       "release_tag": "assets-core-v1",
       "version": "1.0.0",
       "file": "zhangju-full-v1.0.0.yim",
       "sha256": "474ef61507d30a670a48cf38e0689f233991614c03b6d51df3496c99b587180a",
       "bytes": 80242000,
-      "previous_file": null
+      "previous_file": null,
+      "ngram_sha256": "0a9e5c151d7dc90665358b3f6ab10436520457a26e9cfe1fa2054d6c046f72cd"
     }
   }
 }

@@ -14,8 +14,7 @@ import hashlib
 import json
 import struct
 import sys
-import time
-import urllib.request
+from upstream_assets import download_archive, fetch_json, safe_name, sha256_file, verify_manifest
 from pathlib import Path
 
 QINGJIAN_MAGIC = b"QINGJIAN"
@@ -58,51 +57,6 @@ def convert_qjz_to_yiz(src_path: Path, dst_path: Path) -> tuple[int, str]:
     return total, sha.hexdigest()
 
 
-def fetch_json(url: str) -> dict:
-    req = urllib.request.Request(url, headers={"User-Agent": "YiIME-Sync/1.1.0"})
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        return json.loads(resp.read().decode("utf-8"))
-
-
-def download_file(url: str, dst: Path, expected_sha: str | None = None, retries: int = 3) -> tuple[int, str]:
-    """流式下载到 dst，返回 (字节数, sha256)，供 manifest 校验使用。
-    网络中断或 sha 不符时自动重试（上游偶发断流会导致半截文件）。"""
-    last_err: Exception | None = None
-    for attempt in range(retries):
-        digest = hashlib.sha256()
-        total = 0
-        try:
-            req = urllib.request.Request(url, headers={"User-Agent": "YiIME-Sync/1.1.0"})
-            with urllib.request.urlopen(req, timeout=120) as resp, dst.open("wb") as fout:
-                while True:
-                    chunk = resp.read(65536)
-                    if not chunk:
-                        break
-                    fout.write(chunk)
-                    digest.update(chunk)
-                    total += len(chunk)
-            actual = digest.hexdigest()
-            if expected_sha and actual != expected_sha:
-                raise ValueError(f"sha 校验失败（期望 {expected_sha[:12]}… 实得 {actual[:12]}…）")
-            return total, actual
-        except Exception as exc:
-            last_err = exc
-            print(f"  下载重试 {attempt + 1}/{retries}: {url.rsplit('/', 1)[-1]} ({exc})")
-            time.sleep(2)
-    raise RuntimeError(f"下载失败（已重试 {retries} 次）: {url} — {last_err}")
-
-
-def part_name(part) -> str:
-    """上游 manifest.parts 既可能是对象 {"name":..., "bytes":..., "sha256":...}，也可能是字符串。"""
-    if isinstance(part, dict):
-        return part["name"]
-    return str(part)
-
-
-def part_sha256(part) -> str | None:
-    return part.get("sha256") if isinstance(part, dict) else None
-
-
 def sync(args: argparse.Namespace) -> int:
     catalog_path = Path(args.catalog)
     out_dir = Path(args.out_dir)
@@ -129,40 +83,33 @@ def sync(args: argparse.Namespace) -> int:
     merged = {item["id"]: item for item in local_catalog.get("dicts", [])}
     converted_count = 0
 
+    tracked = {key for key, item in merged.items() if item["tag"] == args.target_tag}
+    if not tracked or not tracked.issubset({d["id"] for d in upstream_dicts}):
+        raise ValueError("上游缺少已跟踪词包，请检查来源")
     for item in upstream_dicts:
         item_id = item.get("id")
-        version = item.get("version", "1.0.0")
-        tag = item.get("tag", "")
-        if not item_id or not tag:
+        if item_id not in tracked:
+            print(f"未纳入同步白名单，等待授权复核: {item_id}")
+            continue
+        previous = merged[item_id]
+        if not item.get("author") or not item.get("license") or item["license"] != previous["license"]:
+            raise ValueError(f"{item_id}: 请复核署名和许可")
+        version = safe_name(item["version"])
+        tag = safe_name(item["tag"])
+        base = f"{args.release_base}/{tag}"
+        manifest = fetch_json(f"{base}/manifest.json")
+        verify_manifest(manifest, "dict", item_id, version, tag)
+        if version == previous["version"]:
+            raw = Path(previous["raw_path"])
+            if raw.stat().st_size != previous["bytes"] or sha256_file(raw) != previous["sha256"]:
+                raise ValueError(f"{item_id}: 本地词包校验失败")
+            print(f"[OK] {tag}")
             continue
         if args.dry_run:
-            print(f"[DRY-RUN] 将同步 {item_id} v{version} ({item.get('kind', 'extra')})")
+            print(f"[UPDATE] {item_id} -> {version}")
             continue
-
-        manifest_url = f"{args.release_base}/{tag}/manifest.json"
-        parts: list = []
-        try:
-            manifest = fetch_json(manifest_url)
-            # parts 是对象数组 [{"name","bytes","sha256"}] 或字符串数组；兼容两者。
-            raw_parts = manifest.get("parts") or []
-            parts = [p for p in raw_parts if part_name(p)]
-            if not parts and manifest.get("file"):
-                parts = [manifest["file"]]
-        except Exception:
-            parts = []
-
-        # manifest 拉取失败时按惯例拼接单文件回退名
-        if not parts:
-            parts = [f"{item_id}-v{version}.qjz"]
-
         combined_qjz = tmp_dir / f"{item_id}-v{version}.qjz"
-        with combined_qjz.open("wb") as fout:
-            for part in parts:
-                name = part_name(part)
-                part_path = tmp_dir / name
-                expected_sha = part_sha256(part)
-                download_file(f"{args.release_base}/{tag}/{name}", part_path, expected_sha)
-                fout.write(part_path.read_bytes())
+        download_archive(base, manifest, combined_qjz)
 
         out_file = f"{item_id}-v{version}.yiz"
         out_path = out_dir / out_file
@@ -170,6 +117,8 @@ def sync(args: argparse.Namespace) -> int:
         print(f"已转换 {item_id} -> {out_file} ({size} B, sha256={digest[:12]}…)")
 
         sub = "glossaries" if item.get("kind") == "glossary" else "dicts"
+        if size > (12 if sub == "glossaries" else 8) * 1024**2:
+            raise ValueError(f"{item_id}: 超出 Git 直存上限")
         raw_rel = f"assets/{sub}/{out_file}"
         raw_dst = Path(raw_rel)
         raw_dst.parent.mkdir(parents=True, exist_ok=True)
@@ -186,7 +135,7 @@ def sync(args: argparse.Namespace) -> int:
         merged[item_id] = entry
         converted_count += 1
 
-    if not args.dry_run:
+    if converted_count:
         local_catalog["dicts"] = list(merged.values())
         catalog_path.write_text(
             json.dumps(local_catalog, ensure_ascii=False, indent=2) + "\n",

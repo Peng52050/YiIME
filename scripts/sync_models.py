@@ -1,22 +1,8 @@
 #!/usr/bin/env python3
-"""Full-auto upstream model sync & contract checker for Peng52050/YiIME.
-
-Supports:
-  --check-contract  Validate assets/catalog/models/index.json, builtin.json byte-equality,
-                    and upstream-lock.json consistency (offline, zero network).
-  --dry-run         Check upstream manifests for version/SHA-256 drift without downloading or uploading.
-  --model-id ID     Filter to a single model id (default: all).
-  --force           Force repack/republish even if upstream version matches upstream-lock.json.
-  --publish         Download changed models, verify SHA-256 & required files, repack into single
-                    Stored-Zip archives (<id>-<version>.zip), upload to Release (--latest=false),
-                    prune N-2 old assets (keeping N-1 rollback window), and atomically update
-                    index.json / builtin.json / upstream-lock.json.
-"""
-
+"""核对七个模型。默认只检查，--publish 发布变更并刷新内置索引和锁文件。"""
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import re
@@ -25,20 +11,20 @@ import subprocess
 import sys
 import tarfile
 import tempfile
-import urllib.error
+from upstream_assets import download_archive, fetch_json, safe_name, sha256_file, upload_once, verify_manifest
+from sync_zhiyi_assets import ngram
 import urllib.request
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 INDEX_PATH = REPO_ROOT / "assets" / "catalog" / "models" / "index.json"
 BUILTIN_PATH = REPO_ROOT / "apps" / "settings" / "src" / "jobs" / "model_index" / "builtin.json"
 LOCK_PATH = REPO_ROOT / "assets" / "catalog" / "models" / "upstream-lock.json"
 
-QINGJIAN_INDEX_URL = "https://gitee.com/qingjian-team/qingjian-models/raw/main/index.json"
-ZHIYI_DEPS_URL = "https://raw.githubusercontent.com/dd1000001000/zhiyi_ime/main/deps.lock.json"
+QINGJIAN_INDEX_URL = "https://raw.githubusercontent.com/qingjian-team/qingjian-models/main/index.json"
+QJ_BASE = "https://github.com/qingjian-team/qingjian-models/releases/download"
 HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 
 REQUIRED_FILES_BY_ENGINE = {
@@ -47,20 +33,6 @@ REQUIRED_FILES_BY_ENGINE = {
     "msime": (),     # single self-describing sentence-model.safetensors
     "static_lm": (),  # checked via .yim header magic
 }
-
-
-def sha256_file(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as f:
-        for chunk in iter(lambda: f.read(1024 * 1024), b""):
-            h.update(chunk)
-    return h.hexdigest()
-
-
-def fetch_json(url: str, timeout: int = 30) -> Any:
-    req = urllib.request.Request(url, headers={"User-Agent": "YiIME-ModelSync/1.0"})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read().decode("utf-8"))
 
 
 def download_stream(url: str, dest: Path, timeout: int = 120) -> None:
@@ -73,25 +45,12 @@ def safe_extract_tar(archive: Path, out_dir: Path) -> None:
     out_real = out_dir.resolve()
     with tarfile.open(archive, "r:*") as tf:
         for member in tf.getmembers():
-            if member.issym() or member.islnk():
+            if not (member.isfile() or member.isdir()):
                 raise ValueError(f"unsafe symlink/hardlink in tar: {member.name}")
             target = (out_dir / member.name).resolve()
             if not str(target).startswith(str(out_real) + os.sep) and target != out_real:
                 raise ValueError(f"path traversal detected in tar: {member.name}")
-        tf.extractall(out_dir)
-
-
-def safe_extract_zip(archive: Path, out_dir: Path) -> None:
-    out_real = out_dir.resolve()
-    with zipfile.ZipFile(archive, "r") as zf:
-        for info in zf.infolist():
-            mode = (info.external_attr >> 16) & 0o170000
-            if mode == 0o120000:
-                raise ValueError(f"unsafe symlink in zip: {info.filename}")
-            target = (out_dir / info.filename).resolve()
-            if not str(target).startswith(str(out_real) + os.sep) and target != out_real:
-                raise ValueError(f"path traversal detected in zip: {info.filename}")
-        zf.extractall(out_dir)
+        tf.extractall(out_dir, filter="data")
 
 
 def validate_model_tree(model_dir: Path, engine: str) -> None:
@@ -179,7 +138,8 @@ def check_contract() -> int:
                 errors.append(f"model {mid} contains deprecated onnx variant")
             if mid in lock.get("models", {}):
                 lm = lock["models"][mid]
-                if lm.get("sha256") != sha or lm.get("file") != fname or lm.get("version") != m.get("version"):
+                if (lm.get("sha256"), lm.get("file"), lm.get("version"), lm.get("bytes"), lm.get("release_tag")) != (
+                        sha, fname, m.get("version"), b, tag):
                     errors.append(f"upstream-lock.json mismatch for {mid}")
             else:
                 errors.append(f"model {mid} missing from upstream-lock.json")
@@ -188,6 +148,8 @@ def check_contract() -> int:
             if not ext_url.startswith("https://") or ext_url.endswith("/releases"):
                 errors.append(f"model {mid} invalid non-direct external_url: {ext_url!r}")
 
+    if seen_ids != set(lock["models"]) or len(seen_ids) != 7:
+        errors.append("expected all seven locked model IDs")
     if errors:
         for e in errors:
             print(f"[ERROR] {e}", file=sys.stderr)
@@ -197,254 +159,123 @@ def check_contract() -> int:
     return 0
 
 
-def inspect_qingjian_updates(lock: dict[str, Any], target_id: str, force: bool) -> list[dict[str, Any]]:
-    updates: list[dict[str, Any]] = []
-    try:
-        qj_index = fetch_json(QINGJIAN_INDEX_URL)
-    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
-        print(f"[WARN] Failed to fetch qingjian-models index: {exc}", file=sys.stderr)
-        return updates
-
-    for item in qj_index.get("models", []):
-        mid = item.get("id")
-        if mid not in lock.get("models", {}):
+def inspect_updates(lock, target, force):
+    models = lock["models"]
+    if target != "all" and target not in models:
+        raise ValueError(f"Unknown model: {target!r}")
+    qj = None
+    for mid, meta in models.items():
+        if target not in ("all", mid):
             continue
-        if target_id != "all" and mid != target_id:
-            continue
-        if lock["models"][mid].get("source") != "qingjian-models":
-            continue
-        version = str(item.get("version", "")).strip()
-        locked_ver = str(lock["models"][mid].get("version", "")).strip()
-        if version and (force or version != locked_ver):
-            updates.append({"id": mid, "source": "qingjian-models", "version": version, "entry": item})
-    return updates
-
-
-def inspect_huggingface_updates(lock: dict[str, Any], target_id: str, force: bool) -> list[dict[str, Any]]:
-    updates: list[dict[str, Any]] = []
-    for mid, meta in lock.get("models", {}).items():
-        if meta.get("source") != "huggingface":
-            continue
-        if target_id != "all" and mid != target_id:
-            continue
-        hf_repo = meta.get("hf_repo", "")
-        filename = meta.get("filename", "sentence-model.safetensors")
-        if not hf_repo:
-            continue
-        api_url = f"https://huggingface.co/api/models/{hf_repo}?blobs=true"
-        try:
-            info = fetch_json(api_url)
-        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
-            print(f"[WARN] Failed to fetch HuggingFace metadata for {hf_repo}: {exc}", file=sys.stderr)
-            continue
-        sibling = next((s for s in info.get("siblings", []) if s.get("rfilename") == filename), None)
-        if not sibling:
-            print(f"[WARN] {hf_repo} missing {filename}", file=sys.stderr)
-            continue
-        lfs = sibling.get("lfs") or {}
-        remote_sha = str(lfs.get("sha256", "")).lower()
-        remote_size = int(lfs.get("size") or sibling.get("size") or 0)
-        locked_sha = str(meta.get("sha256", "")).lower()
-        if remote_sha and (force or remote_sha != locked_sha):
-            download_url = f"https://huggingface.co/{hf_repo}/resolve/main/{filename}"
-            updates.append({
-                "id": mid,
-                "source": "huggingface",
-                "version": str(info.get("lastModified") or meta.get("version") or "")[:10] or meta.get("version", "0.2.0"),
-                "download_url": download_url,
-                "sha256": remote_sha,
-                "bytes": remote_size,
-            })
-    return updates
-
-
-def inspect_zhiyi_static_update(lock: dict[str, Any], target_id: str, force: bool) -> list[dict[str, Any]]:
-    if target_id not in ("all", "zhangju-full"):
-        return []
-    try:
-        deps = fetch_json(ZHIYI_DEPS_URL)
-    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
-        print(f"[WARN] Failed to fetch zhiyi deps.lock.json: {exc}", file=sys.stderr)
-        return []
-
-    raw_text = json.dumps(deps)
-    m = re.search(r"(ngram-zh-[A-Za-z0-9._-]+)", raw_text)
-    if not m:
-        return []
-    upstream_tag = m.group(1)
-    locked_ver = str(lock["models"]["zhangju-full"].get("version", ""))
-    if force or upstream_tag != locked_ver:
-        print(f"[INFO] Upstream zhiyi static LM tag observed: {upstream_tag} (locked: {locked_ver})")
-    return []
-
-
-def ensure_release(tag: str) -> None:
-    res = subprocess.run(["gh", "release", "view", tag], cwd=REPO_ROOT, capture_output=True)
-    if res.returncode != 0:
-        subprocess.run(
-            [
-                "gh", "release", "create", tag,
-                "--title", f"YiIME Model Assets ({tag})",
-                "--notes", "Automated upstream model assets (non-latest release channel).",
-                "--latest=false",
-            ],
-            cwd=REPO_ROOT,
-            check=True,
-        )
-
-
-def publish_updates(updates: list[dict[str, Any]], index_data: dict[str, Any], lock: dict[str, Any]) -> int:
-    if not updates:
-        print("[OK] All tracked models are up to date; nothing to publish.")
-        return 0
-
-    models_by_id = {m["id"]: m for m in index_data["models"]}
-    with tempfile.TemporaryDirectory(prefix="yiime-sync-models-") as tmp:
-        work = Path(tmp)
-        for upd in updates:
-            mid = upd["id"]
-            version = upd["version"]
-            model = models_by_id[mid]
-            variant = model["variants"][0]
-            tag = variant["tag"]
-            if upd["source"] == "huggingface":
-                asset_name = f"{mid}-sentence-model.safetensors"
-                asset_path = work / asset_name
-                download_stream(upd["download_url"], asset_path)
-                got_sha = sha256_file(asset_path)
-                if upd.get("sha256") and got_sha != upd["sha256"].lower():
-                    raise ValueError(f"{mid}: HuggingFace sha256 mismatch ({got_sha} != {upd['sha256']})")
-                asset_bytes = asset_path.stat().st_size
-                ensure_release(tag)
-                subprocess.run(
-                    ["gh", "release", "upload", tag, str(asset_path), "--clobber"],
-                    cwd=REPO_ROOT,
-                    check=True,
-                )
-                lock_entry = lock["models"][mid]
-                lock_entry["previous_file"] = lock_entry.get("file") if lock_entry.get("file") != asset_name else lock_entry.get("previous_file")
-                lock_entry["version"] = version
-                lock_entry["file"] = asset_name
-                lock_entry["sha256"] = got_sha
-                lock_entry["bytes"] = asset_bytes
-                model["version"] = version
-                variant["file"] = asset_name
-                variant["sha256"] = got_sha
-                variant["bytes"] = asset_bytes
-                print(f"[PUBLISHED] {mid} (HF) -> {tag}/{asset_name} ({asset_bytes} B, {got_sha[:12]}...)")
-                continue
-            entry = upd["entry"]
-            variants = entry.get("variants", [])
-            candle = next((v for v in variants if v.get("runtime") in ("candle", "safetensors")), None)
-            if not candle:
-                print(f"[WARN] {mid}: no compatible candle/safetensors variant upstream, skipping.")
-                continue
-
-            parts = candle.get("parts") or []
-            if not parts:
-                print(f"[WARN] {mid}: upstream variant missing parts list, skipping.")
-                continue
-
-            archive_path = work / f"{mid}-{version}.tar.gz"
-            with archive_path.open("wb") as merged:
-                for part in parts:
-                    part_url = part.get("url")
-                    part_sha = part.get("sha256", "")
-                    if not part_url:
-                        raise ValueError(f"{mid}: upstream part missing url")
-                    part_file = work / Path(part_url).name
-                    download_stream(part_url, part_file)
-                    if part_sha and sha256_file(part_file) != part_sha.lower():
-                        raise ValueError(f"{mid}: part checksum mismatch for {part_file.name}")
-                    with part_file.open("rb") as pf:
-                        shutil.copyfileobj(pf, merged, length=1024 * 1024)
-                    part_file.unlink(missing_ok=True)
-
-            extract_dir = work / f"extract-{mid}"
-            extract_dir.mkdir(parents=True, exist_ok=True)
-            safe_extract_tar(archive_path, extract_dir)
-            validate_model_tree(extract_dir, model["engine"])
-
-            # Locate directory root containing model files
-            if model["engine"] == "zhiyi":
-                model_root = next(extract_dir.rglob("model.safetensors")).parent
-            else:
-                model_root = next(extract_dir.rglob("*.qjm")).parent
-
-            zip_name = f"{mid}-{version}.zip"
-            zip_path = work / zip_name
-            pack_stored_zip(model_root, zip_path)
-            zip_sha = sha256_file(zip_path)
-            zip_bytes = zip_path.stat().st_size
-
-            ensure_release(tag)
-            subprocess.run(
-                ["gh", "release", "upload", tag, str(zip_path), "--clobber"],
-                cwd=REPO_ROOT,
-                check=True,
-            )
-
-            # Prune N-2 asset (keep N-1 rollback window)
-            lock_entry = lock["models"][mid]
-            older_file = lock_entry.get("previous_file")
-            current_file = lock_entry.get("file")
-            if older_file and older_file not in (current_file, zip_name):
-                subprocess.run(
-                    ["gh", "release", "delete-asset", tag, older_file, "--yes"],
-                    cwd=REPO_ROOT,
-                    check=False,
-                )
-
-            lock_entry["previous_file"] = current_file if current_file != zip_name else older_file
-            lock_entry["version"] = version
-            lock_entry["file"] = zip_name
-            lock_entry["sha256"] = zip_sha
-            lock_entry["bytes"] = zip_bytes
-
-            model["version"] = version
-            variant["file"] = zip_name
-            variant["sha256"] = zip_sha
-            variant["bytes"] = zip_bytes
-            print(f"[PUBLISHED] {mid} -> {tag}/{zip_name} ({zip_bytes} B, {zip_sha[:12]}...)")
-
-    lock["updated_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    formatted_index = json.dumps(index_data, ensure_ascii=False, indent=2) + "\n"
-    INDEX_PATH.write_text(formatted_index, encoding="utf-8")
-    BUILTIN_PATH.write_text(formatted_index, encoding="utf-8")
-    LOCK_PATH.write_text(json.dumps(lock, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    return check_contract()
-
-
-def main() -> int:
-    parser = argparse.ArgumentParser(description="YiIME full-auto upstream model sync tool")
-    parser.add_argument("--check-contract", action="store_true", help="Verify local catalog contract only")
-    parser.add_argument("--dry-run", action="store_true", help="Check upstream drift without downloading or uploading")
-    parser.add_argument("--publish", action="store_true", help="Download, repack, upload to GitHub Release, and update catalogs")
-    parser.add_argument("--model-id", default="all", help="Single model id or 'all'")
-    parser.add_argument("--force", action="store_true", help="Force update even if version matches lockfile")
-    args = parser.parse_args()
-
-    if args.check_contract:
-        return check_contract()
-
-    if check_contract() != 0:
-        return 1
-
-    index_data = json.loads(INDEX_PATH.read_text(encoding="utf-8"))
-    lock = json.loads(LOCK_PATH.read_text(encoding="utf-8"))
-    updates = inspect_qingjian_updates(lock, args.model_id, args.force)
-    updates.extend(inspect_huggingface_updates(lock, args.model_id, args.force))
-    inspect_zhiyi_static_update(lock, args.model_id, args.force)
-
-    if args.dry_run or not args.publish:
-        if updates:
-            for u in updates:
-                print(f"[UPDATE AVAILABLE] {u['id']}: {lock['models'][u['id']]['version']} -> {u['version']}")
+        if meta["source"] == "zhiyi-deps":
+            _, digest = ngram(fetch_json(meta["deps_url"]))
+            if digest != meta["ngram_sha256"]:
+                raise ValueError("知意 zh.ngram 已变化，须复核许可、转换及兼容性后更新基线；保留章句 .yim")
+            print("[OK] zh.ngram unchanged (watch only)")
+        elif meta["source"] == "qingjian-models":
+            if qj is None:
+                qj = {m["id"]: m for m in fetch_json(QINGJIAN_INDEX_URL)["models"]}
+            item = qj[mid]
+            version = safe_name(item["version"])
+            candle = next(v for v in item["variants"] if v["runtime"] == "candle")
+            base = f"{QJ_BASE}/{safe_name(candle['tag'])}"
+            manifest = fetch_json(f"{base}/manifest.json")
+            verify_manifest(manifest, "model", mid.replace("-", "/", 1), version, candle["tag"])
+            if manifest["archive"]["bytes"] != candle["bytes"]:
+                raise ValueError(f"{mid}: archive length differs from index")
+            if version == meta["version"] and manifest["archive"]["sha256"] != meta["archive_sha256"]:
+                raise ValueError(f"{mid}: upstream changed same-version archive")
+            if force or version != meta["version"]:
+                yield mid, version, base, manifest
+        elif meta["source"] == "huggingface":
+            repo = meta["hf_repo"]
+            info = fetch_json(f"https://huggingface.co/api/models/{repo}?blobs=true")
+            filename = meta["filename"]
+            lfs = next(s["lfs"] for s in info["siblings"] if s["rfilename"] == filename)
+            if not HEX64_RE.fullmatch(lfs["sha256"]) or not 0 < lfs["size"] <= 2**30:
+                raise ValueError(f"{mid}: invalid LFS metadata")
+            if force or lfs["sha256"] != meta["sha256"]:
+                url = f"https://huggingface.co/{repo}/resolve/{safe_name(info['sha'])}/{filename}"
+                version = safe_name(info["lastModified"][:10])
+                yield mid, version, url, lfs
         else:
-            print("[OK] Dry-run complete: no pending model updates.")
-        return 0
+            raise ValueError(f"{mid}: unknown source")
 
-    return publish_updates(updates, index_data, lock)
+
+def publish_updates(updates, index, lock):
+    if not updates:
+        print("[OK] no changes")
+        return
+    models = {m["id"]: m for m in index["models"]}
+    tag = "assets-models-v1"
+    with tempfile.TemporaryDirectory(prefix="yiime-sync-") as tmp:
+        work = Path(tmp)
+        files = []
+        for mid, version, url, source in updates:
+            entry = lock["models"][mid]
+            model = models[mid]
+            if entry["release_tag"] != tag:
+                raise ValueError(f"{mid}: unexpected channel")
+            if entry["source"] == "huggingface":
+                asset = work / f"{mid}-{source['sha256'][:12]}-v{version}.safetensors"
+                download_stream(url, asset)
+                if sha256_file(asset) != source["sha256"] or asset.stat().st_size != source["size"]:
+                    raise ValueError(f"{mid}: LFS hash or size mismatch")
+                model["external_urls"] = [url]
+            else:
+                archive = work / f"{mid}.tar.gz"
+                download_archive(url, source, archive)
+                dest = work / mid
+                safe_extract_tar(archive, dest)
+                root = dest / source["model"]
+                validate_model_tree(root, model["engine"])
+                asset = work / f"{mid}-{version}.zip"
+                pack_stored_zip(root, asset)
+                entry["archive_sha256"] = source["archive"]["sha256"]
+            if asset.name != entry["file"]:
+                entry["previous_file"] = entry["file"]
+            variant = dict(file=asset.name, bytes=asset.stat().st_size, sha256=sha256_file(asset))
+            model["version"] = version
+            model["variants"][0].update(variant)
+            entry.update(variant, version=version)
+            files.append(asset)
+
+        lock["updated_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        encoded = (json.dumps(index, ensure_ascii=False, indent=2) + "\n").encode()
+        for path in (INDEX_PATH, BUILTIN_PATH):
+            path.write_bytes(encoded)
+        LOCK_PATH.write_text(json.dumps(lock, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        if check_contract():
+            raise ValueError("refuse to upload invalid catalog")
+        upload_once(tag, files)
+        sums = work / "SHA256SUMS"
+        sums.write_text("".join(sorted(
+            f"{m['sha256']}  {m['file']}\n" for m in lock["models"].values() if m["release_tag"] == tag
+        )), encoding="utf-8")
+        subprocess.run(["gh", "release", "upload", tag, str(sums), "--clobber"], check=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check-contract", action="store_true")
+    mode.add_argument("--dry-run", action="store_true")
+    mode.add_argument("--publish", action="store_true")
+    parser.add_argument("--model-id", default="all")
+    parser.add_argument("--force", action="store_true")
+    args = parser.parse_args()
+    status = check_contract()
+    if status or args.check_contract:
+        return status
+    lock = json.loads(LOCK_PATH.read_bytes())
+    updates = list(inspect_updates(lock, args.model_id, args.force))
+    for mid, version, _, _ in updates:
+        print(f"[UPDATE] {mid}: {lock['models'][mid]['version']} -> {version}")
+    if args.publish:
+        publish_updates(updates, json.loads(INDEX_PATH.read_bytes()), lock)
+    else:
+        print(f"[OK] dry run: {len(updates)} pending")
+    return 0
 
 
 if __name__ == "__main__":

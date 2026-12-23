@@ -34,6 +34,7 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
+  CARGO_TARGET_DIR: ${{ github.workspace }}/target
 
 jobs:
   prepare:
@@ -54,13 +55,7 @@ jobs:
 
       - name: Check versions match tag and tag is on main
         id: gate
-        env:
-          INDEX_KEY_SET: ${{ secrets.YIMA_INDEX_SIGNING_KEY != '' }}
         run: |
-          if [[ "$INDEX_KEY_SET" != "true" ]]; then
-            echo "没配 YIMA_INDEX_SIGNING_KEY：releases.json 签不了名，已装的逸码都不认这份索引、收不到更新提示（docs/notes/release.md）" >&2
-            exit 1
-          fi
           case "$GITHUB_REF_NAME" in
             v*) PLATFORMS="macos windows linux android"; VERSION="${GITHUB_REF_NAME#v}" ;;
             *-v*) PLATFORMS="${GITHUB_REF_NAME%%-v*}"; VERSION="${GITHUB_REF_NAME#*-v}" ;;
@@ -411,6 +406,7 @@ jobs:
         run: tools/release/upload-build.sh android "$(. /etc/os-release && echo "$PRETTY_NAME"), NDK $NDK_VERSION" target/android-package/*.apk
 
   publish:
+    environment: release
     needs: [prepare, macos, windows, linux-packages, linux-appimage, android]
     # 没选中的平台是 skipped，照样发；有平台失败就停在草稿
     if: ${{ !cancelled() && needs.prepare.result == 'success' && !contains(needs.*.result, 'failure') }}
@@ -449,8 +445,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          LATEST=(--latest)
-          [[ "$VERSION" != *-* ]] || LATEST=(--latest=false)
+          LATEST=(--latest=false)
+          if [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then LATEST=(--latest); fi
           gh release edit "$GITHUB_REF_NAME" --draft=false "${LATEST[@]}"
 
       - name: Sync verified index to stable latest

@@ -5,12 +5,24 @@ on:
     branches: [main]
     paths:
       - "docs/**"
+      - "assets/dicts/**"
+      - "assets/glossaries/**"
+      - "apps/settings/src/jobs/model_index/builtin.json"
+      - "crates/yiime-download/src/dicts/builtin.json"
+      - "scripts/*catalog*.py"
+      - "scripts/sync*.py"
       - "assets/catalog/**"
       - "apps/settings/src/docs.rs"
       - "apps/settings/locales/**"
   pull_request:
     paths:
       - "docs/**"
+      - "assets/dicts/**"
+      - "assets/glossaries/**"
+      - "apps/settings/src/jobs/model_index/builtin.json"
+      - "crates/yiime-download/src/dicts/builtin.json"
+      - "scripts/*catalog*.py"
+      - "scripts/sync*.py"
       - "assets/catalog/**"
       - "apps/settings/src/docs.rs"
       - "apps/settings/locales/**"
@@ -19,7 +31,9 @@ jobs:
   validate-catalog-and-links:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: python3 scripts/check_catalogs.py
+      - run: python3 -m unittest discover -s scripts -p test_upstream_assets.py
       - name: Validate Catalog JSON format == 1, raw_path integrity, and forbid dead legacy domains
         run: |
           python3 - <<'PY'

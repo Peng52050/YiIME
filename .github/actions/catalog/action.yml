@@ -1,0 +1,63 @@
+name: Sign and commit catalogs
+description: Validate, sign and verify asset indexes before pushing a single commit to main
+inputs:
+  scope:
+    description: models, dicts or all
+    required: true
+  signing-key:
+    description: assets environment index signing key
+    required: true
+outputs:
+  changed:
+    value: ${{ steps.commit.outputs.changed }}
+    description: Whether main was updated
+runs:
+  using: composite
+  steps:
+    - id: plan
+      shell: bash
+      env:
+        SCOPE: ${{ inputs.scope }}
+      run: |
+        python3 scripts/check_catalogs.py
+        case "$SCOPE" in
+          models) git add assets/catalog/models/{index,upstream-lock}.json apps/settings/src/jobs/model_index/builtin.json ;;
+          dicts) git add assets/catalog/dicts/index.json assets/{dicts,glossaries}/*.yiz crates/yiime-download/src/dicts/builtin.json ;;
+          all) ;;
+          *) exit 1 ;;
+        esac
+        if [[ "$SCOPE" == all ]] || ! git diff --cached --quiet; then
+          echo 'sign=true' >> "$GITHUB_OUTPUT"
+        fi
+    - if: steps.plan.outputs.sign == 'true'
+      shell: bash
+      run: cargo build -p yiime-release-sign --locked --release --target-dir "$RUNNER_TEMP/sign"
+    - if: steps.plan.outputs.sign == 'true'
+      shell: bash
+      env:
+        YIMA_INDEX_SIGNING_KEY: ${{ inputs.signing-key }}
+        SCOPE: ${{ inputs.scope }}
+      run: |
+        : "${YIMA_INDEX_SIGNING_KEY:?Missing assets signing key}"
+        signer="$RUNNER_TEMP/sign/release/yiime-release-sign"
+        indexes=("assets/catalog/$SCOPE/index.json")
+        if [[ "$SCOPE" == all ]]; then
+          indexes=(assets/catalog/{dicts,models,schemes,themes}/index.json)
+        fi
+        for index in "${indexes[@]}"; do
+          "$signer" sign "$index"
+          "$signer" verify "$index"
+          git add -- "$index.sig"
+        done
+    - id: commit
+      shell: bash
+      env:
+        SCOPE: ${{ inputs.scope }}
+      run: |
+        if ! git diff --cached --quiet; then
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "chore(catalog): sync $SCOPE with verified signatures"
+          git push origin HEAD:refs/heads/main
+          echo 'changed=true' >> "$GITHUB_OUTPUT"
+        fi

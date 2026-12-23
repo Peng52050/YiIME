@@ -1,0 +1,22 @@
+name: Mirror signed assets
+description: Mirror active dictionary and model files and their signed catalogs
+inputs:
+  token:
+    description: ModelScope write token
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        python -m pip install modelscope-hub==0.7.3
+        for file in assets/catalog/{dicts,models}/index.json; do
+          "$RUNNER_TEMP/sign/release/yiime-release-sign" verify "$file"
+        done
+        python scripts/mirror_modelscope.py "$RUNNER_TEMP/mirror"
+    - shell: bash
+      env:
+        MODELSCOPE_TOKEN: ${{ inputs.token }}
+      run: |
+        : "${MODELSCOPE_TOKEN:?Missing ModelScope token}"
+        python scripts/mirror_modelscope.py "$RUNNER_TEMP/mirror" --upload
