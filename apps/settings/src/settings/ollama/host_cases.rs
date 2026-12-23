@@ -81,7 +81,12 @@ fn accept(listener: &TcpListener) -> TcpStream {
     let until = Instant::now() + Duration::from_secs(4);
     loop {
         match listener.accept() {
-            Ok((stream, _)) => return stream,
+            Ok((stream, _)) => {
+                // Windows 上 accept 出来的连接会继承监听套接字的非阻塞标志，
+                // 这里改回阻塞：服务端这边的读要等到对端发数据或关闭才返回。
+                stream.set_nonblocking(false).unwrap();
+                return stream;
+            }
             Err(error)
                 if error.kind() == std::io::ErrorKind::WouldBlock && Instant::now() < until =>
             {

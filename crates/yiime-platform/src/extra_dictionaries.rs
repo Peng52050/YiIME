@@ -80,56 +80,45 @@ fn classify_extra_tier(stem: &str, from_bundled_or_download: bool) -> DictTier {
     }
 }
 
-/// 加载没被关掉的词库：先随包领域词库，再用户目录（`user_dirs[0]` 为个人导入目录，`user_dirs[1..]` 为下载目录）。坏文件只记日志、跳过：一本词库坏了不能拖垮输入法。
-/// 随包里有通用大词库时，用户目录里同名的那本（从下载列表装的）不再加载，免得同一批词挂两份。
+/// 加载没被关掉的词库：先收集随包目录与用户目录（`user_dirs[0]` 为个人导入目录，`user_dirs[1..]` 为下载目录），
+/// 再按 [`DictTier`] 升序（`Personal → Base → General → Domain`）执行同名 `stem` 去重与打开，确保高层级覆盖低层级且扫描顺序与优先级一致。
+/// `independent_main_dict = true` 仅屏蔽随包及用户目录中的 `general` 通用大词库；`base-phrases` 仅受 `config.base` 控制。
 pub fn load(
     bundled_dir: Option<&Path>,
     user_dirs: &[&Path],
     config: &DictionariesConfig,
 ) -> Vec<Dictionary> {
-    let mut loaded = Vec::new();
-    let mut seen_stems: HashSet<String> = HashSet::new();
+    let mut pending: Vec<(DictTier, usize, String, Vec<(String, usize, PathBuf)>)> = Vec::new();
+    let mut seq = 0usize;
     if let Some(dir) = bundled_dir {
         for candidates in variants(dir).chunk_by(|a, b| a.0 == b.0) {
             let stem = &candidates[0].0;
-            let tier = classify_extra_tier(stem, true);
             if stem == BASE_PHRASES_DICTIONARY {
-                if config.base
-                    && let Some(dictionary) = open_first(candidates, tier)
-                {
-                    seen_stems.insert(stem.clone());
-                    loaded.push(dictionary);
-                } else {
+                if !config.base {
                     tracing::debug!(name = %stem, "base phrases disabled, mmap skipped");
+                    continue;
                 }
-                continue;
-            }
-            if config.independent_main_dict {
-                continue;
-            }
-            if stem == GENERAL_DICTIONARY {
-                if config.is_enabled(stem)
-                    && let Some(dictionary) = open_first(candidates, tier)
-                {
-                    seen_stems.insert(stem.clone());
-                    loaded.push(dictionary);
+            } else if stem == GENERAL_DICTIONARY {
+                if config.independent_main_dict {
+                    tracing::debug!(name = %stem, "independent_main_dict on, bundled general dictionary skipped");
+                    continue;
                 }
-                continue;
-            }
-            if !config.is_domain_enabled(stem) {
+                if !config.is_enabled(stem) {
+                    continue;
+                }
+            } else if !config.is_domain_enabled(stem) {
                 tracing::debug!(name = %stem, "bundled domain dictionary off, skipped");
                 continue;
             }
-            if let Some(dictionary) = open_first(candidates, tier) {
-                seen_stems.insert(stem.clone());
-                loaded.push(dictionary);
-            }
+            let tier = classify_extra_tier(stem, true);
+            pending.push((tier, seq, stem.clone(), candidates.to_vec()));
+            seq += 1;
         }
     }
     for (dir_idx, dir) in user_dirs.iter().enumerate() {
         let from_download = dir_idx >= 1;
         for candidates in variants(dir).chunk_by(|a, b| a.0 == b.0) {
-            let (stem, _, path) = &candidates[0];
+            let stem = &candidates[0].0;
             if stem == BASE_PHRASES_DICTIONARY && !config.base {
                 tracing::debug!(name = %stem, "base phrases disabled, user mmap skipped");
                 continue;
@@ -142,15 +131,23 @@ pub fn load(
                 tracing::debug!(name = %stem, "extra dictionary disabled, skipped");
                 continue;
             }
-            if seen_stems.contains(stem.as_str()) {
-                tracing::debug!(file = %path.display(), stem = %stem, "duplicate dictionary stem skipped");
-                continue;
-            }
             let tier = classify_extra_tier(stem, from_download);
-            if let Some(dictionary) = open_first(candidates, tier) {
-                seen_stems.insert(stem.clone());
-                loaded.push(dictionary);
-            }
+            pending.push((tier, seq, stem.clone(), candidates.to_vec()));
+            seq += 1;
+        }
+    }
+    // 先按层级升序（Personal → Base → General → Domain），同级保持原扫描顺序（随包优先于下载目录，再按文件名）。
+    pending.sort_by_key(|(tier, order, _, _)| (*tier, *order));
+    let mut loaded = Vec::new();
+    let mut seen_stems: HashSet<String> = HashSet::new();
+    for (tier, _, stem, candidates) in pending {
+        if seen_stems.contains(stem.as_str()) {
+            tracing::debug!(file = %candidates[0].2.display(), stem = %stem, "duplicate dictionary stem skipped");
+            continue;
+        }
+        if let Some(dictionary) = open_first(&candidates, tier) {
+            seen_stems.insert(stem);
+            loaded.push(dictionary);
         }
     }
     loaded
@@ -254,7 +251,8 @@ mod tests {
 
         let loaded = load(None, &[dir.as_path()], &DictionariesConfig::default());
         let secondary: Vec<bool> = loaded.iter().map(Dictionary::is_secondary).collect();
-        assert_eq!(secondary, [true, false]);
+        // Personal（law）严格先于 General（general）加载
+        assert_eq!(secondary, [false, true]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -281,7 +279,8 @@ mod tests {
             &DictionariesConfig::default(),
         );
         let secondary: Vec<bool> = loaded.iter().map(Dictionary::is_secondary).collect();
-        assert_eq!(secondary, [true, false]);
+        // Personal（law）严格先于 General（general）加载
+        assert_eq!(secondary, [false, true]);
 
         let off = DictionariesConfig {
             disabled: vec![GENERAL_DICTIONARY.to_owned()],
@@ -367,22 +366,44 @@ mod tests {
     }
 
     #[test]
-    fn independent_main_dict_skips_bundled_and_general_dictionaries() {
+    fn independent_main_dict_skips_only_general_and_orders_by_tier() {
         let bundled = Scratch::new("extra-ind-bundled");
         let user = Scratch::new("extra-ind-user");
+        let downloads = Scratch::new("extra-ind-dl");
         std::fs::write(bundled.0.join("general.tsv"), "大库\tda ku\t10\n").unwrap();
-        std::fs::write(user.0.join("general.tsv"), "下载大库\txia zai\t10\n").unwrap();
+        std::fs::write(bundled.0.join("idioms.tsv"), "成语\tcheng yu\t10\n").unwrap();
+        std::fs::write(downloads.0.join("general.tsv"), "下载大库\txia zai\t10\n").unwrap();
+        std::fs::write(downloads.0.join("domain-law.tsv"), "法条\tfa tiao\t10\n").unwrap();
         std::fs::write(user.0.join("personal.tsv"), "个人\tge ren\t10\n").unwrap();
+        // 同名 stem 放在个人目录与下载目录：Personal 必须覆盖 Domain
+        std::fs::write(user.0.join("shared.tsv"), "个人覆盖\tge ren\t10\n").unwrap();
+        std::fs::write(downloads.0.join("shared.tsv"), "下载被盖\tge ren\t999\n").unwrap();
 
         let cfg = DictionariesConfig {
             independent_main_dict: true,
             ..DictionariesConfig::default()
         };
-        let loaded = load(Some(&bundled.0), &[&user.0], &cfg);
-        assert_eq!(loaded.len(), 1);
-        assert_eq!(loaded[0].tier(), DictTier::Personal);
-        assert!(loaded[0].is_user());
-        assert!(!loaded[0].is_secondary());
+        let loaded = load(
+            Some(&bundled.0),
+            &[user.0.as_path(), downloads.0.as_path()],
+            &cfg,
+        );
+        let tiers: Vec<DictTier> = loaded.iter().map(Dictionary::tier).collect();
+        assert_eq!(
+            tiers,
+            [
+                DictTier::Personal,
+                DictTier::Personal,
+                DictTier::Domain,
+                DictTier::Domain
+            ]
+        );
+        let all_words: Vec<&str> = loaded
+            .iter()
+            .flat_map(|d| d.lookup(&["ge", "ren"], false).into_iter().map(|m| m.text))
+            .collect();
+        assert!(all_words.contains(&"个人覆盖"));
+        assert!(!all_words.contains(&"下载被盖"));
     }
 
     #[test]

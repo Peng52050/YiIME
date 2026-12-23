@@ -148,6 +148,25 @@ use crate::traditional::Traditional;
 
 use commit::CommitChain;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SchemeProfile {
+    PhoneticOnly,
+    ShapeOnly,
+    Mixed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ComposeSubMode {
+    Normal,
+    AuxFilter,
+    ReverseLookup,
+    SymbolGuide,
+    SemicolonPhrase,
+    Raw,
+    Expression,
+    Question,
+}
+
 pub struct Engine {
     /// 静态词库。
     dictionary: Dictionary,
@@ -1057,6 +1076,78 @@ impl Engine {
         let mut gate = self.rerank_gate.get();
         gate.observe(baseline_hit, head_hit);
         self.rerank_gate.set(gate);
+    }
+
+    /// 方案组合正交分类：避免外部重复手写 `(self.phonetic, self.code.is_some())` 分支。
+    pub fn scheme_profile(&self) -> SchemeProfile {
+        match (self.phonetic, self.code.is_some()) {
+            (false, true) => SchemeProfile::ShapeOnly,
+            (true, true) => SchemeProfile::Mixed,
+            _ => SchemeProfile::PhoneticOnly,
+        }
+    }
+
+    /// 当前组句所处的唯一瞬态子模式；形码规则仅在 [`ComposeSubMode::Normal`] 下生效。
+    pub fn compose_sub_mode(&self) -> ComposeSubMode {
+        if self.in_aux() {
+            return ComposeSubMode::AuxFilter;
+        }
+        if self.expression_mode() {
+            return ComposeSubMode::Expression;
+        }
+        if self.question_mode() {
+            return ComposeSubMode::Question;
+        }
+        if self.raw_mode() {
+            return ComposeSubMode::Raw;
+        }
+        if self.in_symbol_guide() {
+            return ComposeSubMode::SymbolGuide;
+        }
+        if self.in_semicolon_phrase() {
+            return ComposeSubMode::SemicolonPhrase;
+        }
+        let text = self.composition.text();
+        if self.wubi_temp_pinyin(text).is_some() || self.custom_reverse_route(text).is_some() {
+            return ComposeSubMode::ReverseLookup;
+        }
+        ComposeSubMode::Normal
+    }
+
+    /// 统一清理瞬态子模式状态，确保方案切换 / 清空缓冲 / 轴切换不残留辅码或分段选择态。
+    pub(in crate::engine) fn reset_transient_submode(&mut self) {
+        self.active_rime_choices = None;
+        self.ding_42_selection = None;
+        self.delimiter_single_first = false;
+        self.clear_aux();
+    }
+
+    /// 混输拼音保护（Mixed Pinyin Guard）：当前缓冲区是合法拼音/双拼前缀时，
+    /// 禁止形码 `mixed_top` / `mixed_auto_commit` 误判截断或抢先顶出（如 `jianma` → `jianm`）。
+    pub(in crate::engine) fn is_valid_pinyin_prefix(&self, scope: &str) -> bool {
+        if scope.is_empty() || self.zhuyin {
+            return false;
+        }
+        if self.shuangpin.is_some() {
+            return self
+                .decode(scope)
+                .is_some_and(|decoded| decoded.tail().is_empty() && !decoded.pinyin().is_empty());
+        }
+        if let Ok((segs, tail)) = self.segment_longest_prefix(scope) {
+            let tail_ok = tail.is_empty() || crate::parser::is_syllable_prefix(tail);
+            if !tail_ok {
+                return false;
+            }
+            if segs.is_empty() {
+                return crate::parser::is_syllable_prefix(tail);
+            }
+            crate::parser::is_syllable_prefix(scope)
+                || segs
+                    .iter()
+                    .any(|seg| seg.syllables.iter().any(|s| s.complete))
+        } else {
+            false
+        }
     }
 }
 

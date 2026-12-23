@@ -901,8 +901,37 @@ impl TextService_Impl {
                 self.read_selection(pic, request);
                 true
             }
+            // Server 断线/超时兜底：已声明吃下的可打印字符由 TSF 自身直接插入，严禁静默吞键；
+            // 功能键与带命令修饰键的组合仍交还宿主应用。
+            (Next::Abort, Some(c)) if insertable => {
+                if passthrough_digit_to_app(c, None) {
+                    return false;
+                }
+                self.update_document(&pic, Some(c.to_string()), String::new(), None);
+                true
+            }
             (Next::Abort, _) => false,
         }
+    }
+}
+
+#[cfg(test)]
+fn should_insert_on_abort(character: Option<char>, has_command_key: bool) -> Option<char> {
+    let c = character.filter(|c| !c.is_control())?;
+    (!has_command_key && !passthrough_digit_to_app(c, None)).then_some(c)
+}
+
+#[cfg(test)]
+mod abort_fallback_tests {
+    use super::should_insert_on_abort;
+
+    #[test]
+    fn abort_fallback_emits_printable_letters_and_skips_command_keys() {
+        assert_eq!(should_insert_on_abort(Some('a'), false), Some('a'));
+        assert_eq!(should_insert_on_abort(Some('j'), false), Some('j'));
+        assert_eq!(should_insert_on_abort(Some('a'), true), None);
+        assert_eq!(should_insert_on_abort(Some('\x08'), false), None);
+        assert_eq!(should_insert_on_abort(None, false), None);
     }
 }
 

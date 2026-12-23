@@ -24,7 +24,7 @@ pub struct DictionariesConfig {
     #[serde(default)]
     pub blocked: Vec<String>,
 
-    /// 独立主词库模式：开启后跳过随包及通用大词库（64 MB `general.yi` 及随包领域词库），仅加载方案与个人词库。
+    /// 独立主词库模式：开启后仅跳过随包及下载目录的 `general.yi` 通用大词库；不影响基础词组包、分类词库、个人词库及构字部件反查库。
     #[serde(default)]
     pub independent_main_dict: bool,
 

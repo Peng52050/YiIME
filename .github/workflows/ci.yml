@@ -391,7 +391,7 @@ jobs:
         run: cargo doc -p yiime-windows-launcher -p yiime-windows-server -p yiime-windows-tsf -p yiime-windows-settings -p yiime-settings -p yiime-clipboard-app --no-deps --locked
 
       - name: Test (manual punctuation reload)
-        run: cargo test -p yiime-windows-server --locked manual_punctuation_file_reloads_without_config_changes
+        run: cargo test -p yiime-windows-server --locked manual_punctuation_file_reloads_via_ipc_without_polling
 
       - name: Test (Server, TSF DLL, Settings, platform)
         run: cargo test -p yiime-platform -p yiime-windows-launcher -p yiime-windows-server -p yiime-windows-tsf -p yiime-windows-settings -p yiime-settings -p yiime-clipboard-app --locked

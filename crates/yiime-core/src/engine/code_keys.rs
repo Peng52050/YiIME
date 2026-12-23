@@ -361,6 +361,9 @@ impl Engine {
             return false;
         }
         if self.phonetic {
+            if self.is_valid_pinyin_prefix(scope) {
+                return false;
+            }
             return scheme.mixed_top && scope.len() >= scheme.effective_code_length();
         }
         let by_mode = match scheme.input_mode {
@@ -410,6 +413,9 @@ impl Engine {
             }
         }
         let enabled = if self.phonetic {
+            if self.is_valid_pinyin_prefix(scope) {
+                return None;
+            }
             scheme.mixed_auto_commit
         } else {
             if scheme.key == "yima_yi" && scheme.ding_42 {
@@ -542,11 +548,10 @@ impl Engine {
         let scheme = self.code.as_ref()?;
         let text = self.composition.text();
         let plain = !self.english_mode
-            && self.aux_code.is_none()
+            && self.compose_sub_mode() == super::ComposeSubMode::Normal
             && self.composition.cursor() == text.len()
             && !text.is_empty()
-            && text.chars().all(|c| scheme.table.accepts_key(c))
-            && self.wubi_temp_pinyin(text).is_none();
+            && text.chars().all(|c| scheme.table.accepts_key(c));
         plain.then_some(scheme)
     }
 }
@@ -609,5 +614,69 @@ mod no_pattern_tests {
         assert_eq!(eng.composition().scope(), "defgh");
         let q2 = eng.query().unwrap();
         assert_eq!(q2.candidates.items[0].text, "国人");
+    }
+
+    #[test]
+    fn was1_mixed_mode_pinyin_guard_protects_jianma_while_non_pinyin_tops() {
+        let table = CodeTable::parse("简码\tjian\t500\n键\tjianm\t500\n甲\txwxw\t500\n").unwrap();
+        let mut scheme = CodeScheme::new("mixed_guard_test", table);
+        scheme.code_length = 4;
+        scheme.mixed_top = true;
+        scheme.mixed_auto_commit = true;
+        let dict = yiime_dictionary::Dictionary::parse("简码\tjian ma\t1000\n").unwrap();
+        let mut eng = Engine::new(dict);
+        eng.set_code_scheme(Some(scheme));
+        eng.set_phonetic(true);
+        assert_eq!(eng.scheme_profile(), super::super::SchemeProfile::Mixed);
+
+        // 合法拼音前缀 jianma 即使命中形码表且开启 mixed_top/mixed_auto_commit，也绝不截断/抢上屏
+        for ch in "jianma".chars() {
+            assert!(!eng.code_tops(ch), "valid pinyin prefix must not top on {ch}");
+            eng.push(ch);
+            assert!(eng.commit_unique_code().is_none());
+        }
+        assert_eq!(eng.composition().scope(), "jianma");
+
+        // 非合法拼音前缀 xwxw 仍正常允许混输形码顶屏
+        eng.clear();
+        for ch in "xwxw".chars() {
+            eng.push(ch);
+        }
+        assert!(eng.code_tops('a'));
+    }
+
+    #[test]
+    fn was1_phonetic_only_switching_ding_rules_never_drops_jianma() {
+        let dict = yiime_dictionary::Dictionary::parse("简码\tjian ma\t1000\n").unwrap();
+        let mut eng = Engine::new(dict);
+        eng.set_phonetic(true);
+        eng.set_code_advanced_rules(
+            CodeInputMode::Fixed3,
+            crate::DingRule::default(),
+            EmptyCodeAction::Keep,
+        );
+        for ch in "jianma".chars() {
+            assert!(!eng.code_tops(ch));
+            eng.push(ch);
+            assert!(eng.commit_unique_code().is_none());
+        }
+        assert_eq!(eng.composition().scope(), "jianma");
+    }
+
+    #[test]
+    fn was1_empty_composition_aux_guard_and_scheme_switch_reset() {
+        let dict = yiime_dictionary::Dictionary::parse("啊\ta\t500\n").unwrap();
+        let mut eng = Engine::new(dict);
+        eng.set_aux_alphabet("aeiuvo");
+        eng.aux_code = Some(String::new());
+        // 空缓冲区残留辅码态时输入元音 'a'，必须立即清理并返回 false（绝不吞键）
+        assert!(!eng.push_aux_code('a'));
+        assert!(!eng.in_aux());
+
+        // 切方案时同样强制清理残留辅码态
+        eng.push('j');
+        eng.aux_code = Some("e".to_owned());
+        eng.set_code_scheme(None);
+        assert!(!eng.in_aux());
     }
 }

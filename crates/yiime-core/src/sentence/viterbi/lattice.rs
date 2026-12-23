@@ -4,11 +4,12 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use yiime_dictionary::{AuxCodeLookup, Match, SyllablePattern};
+use yiime_dictionary::{AuxCodeLookup, DictTier, Match, SyllablePattern};
 
 use super::super::{
-    Conversion, EMITTED_SPAN_POOL, LatticeEdge, MAX_WORD_SYLLABLES, Personal, SECONDARY_PENALTY,
-    SearchInput, SearchLimits, SpanCache, SpanWord, fallback_log_prob, kept_hits, reading_cost,
+    Conversion, DOMAIN_EXTRA_PENALTY, EMITTED_SPAN_POOL, LatticeEdge, MAX_WORD_SYLLABLES, Personal,
+    SECONDARY_PENALTY, SearchInput, SearchLimits, SpanCache, SpanWord, fallback_log_prob_with_tier,
+    kept_hits, reading_cost,
 };
 use super::{NoModel, Node, UNKNOWN_LOG_PROB, backtrack, best_predecessor, populate_histories};
 use crate::ranking::path_weight_bonus;
@@ -251,8 +252,12 @@ fn expand<'ctx, 'g, 'b, W, C>(
             *ctx.any = true;
             for (_, hit) in kept_hits(&hits, limit, ctx.start, ctx.input.emission) {
                 let bonus = path_weight_bonus((ctx.input.weight)(&hit.text), hit.syllables.len());
-                let fallback =
-                    fallback_log_prob(&hit.text, hit.frequency, hit.secondary, ctx.log_total);
+                let fallback = fallback_log_prob_with_tier(
+                    &hit.text,
+                    hit.frequency,
+                    hit.tier,
+                    ctx.log_total,
+                );
                 let emitted = (ctx.input.emission)(ctx.start, &hit.text, &hit.syllables);
                 let word_id = if ctx.supports_ids {
                     ctx.input.model.lookup_word_id(&hit.text).flatten()
@@ -333,14 +338,29 @@ where
             if filter_aux && !matches_word_aux(input.aux_codes, m.text, aux_span) {
                 continue;
             }
-            let secondary = if m.secondary { -SECONDARY_PENALTY } else { 0.0 };
+            let secondary = match m.tier {
+                DictTier::General => -SECONDARY_PENALTY,
+                DictTier::Domain => -(SECONDARY_PENALTY + DOMAIN_EXTRA_PENALTY),
+                _ => 0.0,
+            };
             let score =
                 f64::from(m.frequency.max(1)) * (1.0 + f64::from(seen)) * (-secondary).exp();
             scored.push((score, m));
         }
     }
-    scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+    // 去重前先按 (文本, 层级升序, 得分降序) 排，确保高频 General/Domain 不覆盖低频 Scheme 层级。
+    scored.sort_by(|a, b| {
+        a.1.text
+            .cmp(b.1.text)
+            .then_with(|| a.1.tier.cmp(&b.1.tier))
+            .then_with(|| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal))
+    });
     scored.dedup_by(|a, b| a.1.text == b.1.text);
+    scored.sort_by(|a, b| {
+        b.0.partial_cmp(&a.0)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| a.1.tier.cmp(&b.1.tier))
+    });
     scored.truncate(limit);
     let words = scored
         .into_iter()
@@ -349,6 +369,7 @@ where
             syllables: hit.syllables().map(str::to_owned).collect(),
             frequency: hit.frequency,
             secondary: hit.secondary,
+            tier: hit.tier,
             penalty: 0.0,
             tone: 0.0,
             reading: reading_cost(&hit),

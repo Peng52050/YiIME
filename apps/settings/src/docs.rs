@@ -72,7 +72,7 @@ const LINKS: &[(PageId, &str, &str, &str)] = &[
         "码表",
     ),
     (
-        PageId::Candidates,
+        PageId::Dictionaries,
         "candidates.translation",
         "learning/translation",
         "译词",
@@ -132,7 +132,7 @@ const LINKS: &[(PageId, &str, &str, &str)] = &[
         "本地整句模型",
     ),
     (
-        PageId::Candidates,
+        PageId::Dictionaries,
         "candidates.english_in_chinese",
         "input/english-mode",
         "在中文模式里打英文",
@@ -304,12 +304,6 @@ const LINKS: &[(PageId, &str, &str, &str)] = &[
         "dictionaries.import",
         "personalize/dictionaries",
         "导入自己的词库",
-    ),
-    (
-        PageId::Dictionaries,
-        "dictionaries.shape_import",
-        "personalize/dictionaries",
-        "导入五笔词库",
     ),
     (PageId::Cloud, "cloud.enabled", "cloud/index", "开启"),
     (

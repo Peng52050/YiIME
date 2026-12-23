@@ -203,8 +203,7 @@ impl Engine {
 
     /// 换形码方案，`None` 回到拼音的诸方案。编码与拼音是两套键，纠错缓存一并清掉。
     pub fn set_code_scheme(&mut self, scheme: Option<CodeScheme>) {
-        self.ding_42_selection = None;
-        self.clear_aux();
+        self.reset_transient_submode();
         self.cancel_rescoring();
         self.chain.reset();
         self.code = scheme;
@@ -285,13 +284,12 @@ impl Engine {
     /// 拼音侧参不参与查询。形码开着时把它关掉就是「只用形码」（`[general] scheme = "none"`）；
     /// 两边都开是混输，见 [`Self::set_code_scheme`] 与 `query_mixed`。
     pub fn set_phonetic(&mut self, on: bool) {
-        if self.phonetic != on {
-            self.clear_phrase_aux_focus();
-            self.ding_42_selection = None;
+        let changed = self.phonetic != on;
+        if changed {
+            self.reset_transient_submode();
             self.cancel_rescoring();
             self.chain.reset();
         }
-        let changed = self.phonetic != on;
         self.phonetic = on;
         if changed {
             self.sync_user_words_yaml_target();

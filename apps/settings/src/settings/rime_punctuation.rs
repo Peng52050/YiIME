@@ -139,9 +139,8 @@ impl Settings {
             Ok(0) => lines.push(tr("input.symbol_guide_unchanged").to_owned()),
             Ok(count) => {
                 lines.push(tr_args("input.symbol_imported", &[("count", &count)]));
-                if self.config.general.symbol_guide_key().is_none() {
-                    self.write("general", "symbol_guide_key", "/");
-                }
+                // 导入符号表不替用户打开「启用符号引导」：引导键关着就还关着，
+                // 下面的提示会告诉用户要先自己打开开关。
                 lines.push(self.symbol_guide_usage(schemes));
                 self.notify_server_reload();
                 self.refresh_symbol_statuses();

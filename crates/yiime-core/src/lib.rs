@@ -67,7 +67,7 @@ pub use engine::CodeWordUndo;
 pub use engine::{
     AnnotationReport, AppProfile, AutoWordMode, AuxCodeMode, AuxSegment, BOOKS, Backspace, Book,
     CandidateOrigin, CharTable, ChoiceModel, ChoiceNote, ChoiceProfile, ChoiceScore, ChoiceTier,
-    CloudWord, CommitEntry, DEFAULT_AUX_CODE_KEY, DEFAULT_AUX_GATHER_KEY, DelimiterSingleCharMode,
+    CloudWord, CommitEntry, ComposeSubMode, DEFAULT_AUX_CODE_KEY, DEFAULT_AUX_GATHER_KEY, DelimiterSingleCharMode,
     ENGLISH_CANDIDATES_MAX, Encounter, Engine, EngineSession, ExplicitWordError, FRESH_UNTIL,
     FilledGloss, Forgotten, GlossFiller, INPUT_LOG_VERSION, ImportPreview, InputLogEntry,
     InputLogger, InputPrivacy, InputSource, Learner, LevelCount, MadeWord, MarkedKind,
@@ -76,7 +76,7 @@ pub use engine::{
     PredictionPolicy, PredictionRequest, Predictor, PreparedSymbolGuide, QUESTION_PREFIX, Query,
     QueryBudget, QueryTrace, RESCORE_CONTEXT_CHARS, RawPreedit, ReverseCategory, ReverseSettings,
     ReverseTable, SEMICOLON_PHRASE_FILE, SYMBOLS_BIN_FILE, SYMBOLS_SHARED_DIR,
-    SemicolonSplitPreview, SemicolonStatus, SequenceAction, SharedPunctuationWatcher,
+    SchemeProfile, SemicolonSplitPreview, SemicolonStatus, SequenceAction, SharedPunctuationWatcher,
     SharedSymbolRecompiler, ShortcodeColumns, ShortcodePriority, ShortcodeStamp, ShortcodeTable,
     ShortcodeUndoGeneration, SurroundingText, SymbolFileIssue, SymbolFileIssueKind,
     SymbolFileSnapshot, SymbolGuideStatus, TIPS_BIN_FILE, Timings, TipsTable, TopKCollector,

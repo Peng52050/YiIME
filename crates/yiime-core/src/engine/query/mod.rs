@@ -448,7 +448,6 @@ impl Engine {
         });
         // 屏蔽词过滤、备选整句截断、单字首页保底都会抽走前排中文词，把英文块往前顺移；
         // 最后再兜底对齐一次 `[general] english_min_position`，避免设定第 7 位却滑到第 6 位。
-        self.apply_ttl_pin(&mut query.candidates.items);
         self.place_english(&mut query.candidates.items);
         if self.aux_filter().is_none() && query.syllable_aux.iter().all(Option::is_none) {
             self.restore_phrase_source_order(
@@ -457,6 +456,9 @@ impl Engine {
                 query.tail.is_empty(),
             );
         }
+        // TTL 短期锁定在词库层级恢复之后、`Top` 简码置顶之前应用，避免手动调频后的锁定词被方案词库重新压下去；
+        // 且 `apply_ttl_pin` 仅把候选往前挪，不会破坏 `english_min_position`。
+        self.apply_ttl_pin(&mut query.candidates.items);
         // 用户明确关闭「词库置顶」时保留其正常排序，否则简码（全局 ≥ 方案）在重排之后最高；
         // 直接辅码（syllable_aux）场景下仍优先保留精确简码命中，仅显式辅码过滤态（aux_filter）让路。
         if self.shortcode_priority == super::ShortcodePriority::Top && self.aux_filter().is_none() {

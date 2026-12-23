@@ -145,6 +145,10 @@ impl Router {
             applied_predict: config.predict.clone(),
             applied_dictionaries: config.dictionaries.clone(),
             applied_aux_code: config.aux_code.clone(),
+            applied_reverse_lookup: config.reverse_lookup.clone(),
+            applied_scheme_id: config.general.scheme.trim().to_owned(),
+            applied_schemes_dir: config.general.schemes_dir.trim().to_owned(),
+            pending_dicts_rx: None,
             applied_static_lm: config.model.normalized_static_lm().to_owned(),
             applied_octagram_dir: config.model.octagram_dir.trim().to_owned(),
             dictionary_files,
@@ -159,6 +163,8 @@ impl Router {
             scheme_sources: SchemeSources::default(),
             applied_scheme_config: config.clone(),
             tips_stamp,
+            #[cfg(test)]
+            dict_reload_count: 0,
         });
     }
 
@@ -175,6 +181,11 @@ impl Router {
         // 组句过程中不做配置重装，避免输入中断卡顿。
         if !self.engine.composition().is_empty() {
             return;
+        }
+        // 非阻塞接收后台异步预载完成的附加词库（CoW 切换，不阻塞按键热路径）。
+        if let Some(dicts) = reload.poll_loaded_dicts() {
+            self.engine.set_extra_dictionaries(dicts);
+            reload.scheme_dicts_active = false;
         }
         if let Some(updates) = &reload.updates {
             updates.poll(&reload.update);
@@ -551,26 +562,36 @@ impl Router {
         {
             reload.applied_language = language;
         }
+        let next_scheme_id = config.general.scheme.trim();
+        let next_schemes_dir = config.general.schemes_dir.trim();
+        let scheme_domain_changed = next_scheme_id != reload.applied_scheme_id
+            || next_schemes_dir != reload.applied_schemes_dir;
+        if scheme_domain_changed {
+            reload.applied_scheme_id = next_scheme_id.to_owned();
+            reload.applied_schemes_dir = next_schemes_dir.to_owned();
+        }
+        // 仅当词库域实际变化，或方案域变化且之前挂载了方案级附加词库时才触发异步重载；
+        // 绝不再因为仅修改 `[code.<id>]` 顶功参数而在同步按键热路径重读大词库！
         let mut glossaries_toggled = false;
         if config.dictionaries != reload.applied_dictionaries {
             glossaries_toggled = config.dictionaries.disabled_glossaries
                 != reload.applied_dictionaries.disabled_glossaries;
             reload.applied_dictionaries = config.dictionaries.clone();
             self.engine
-                .set_extra_dictionaries(reload.load_dictionaries());
-            self.engine
                 .set_blocked_words(config.dictionaries.blocked.clone());
             self.engine.set_base_words(config.dictionaries.base);
-            reload.scheme_dicts_active = false;
-        } else if reload.scheme_dicts_active {
-            self.engine
-                .set_extra_dictionaries(reload.load_dictionaries());
-            reload.scheme_dicts_active = false;
+            reload.spawn_dict_reload();
+        } else if scheme_domain_changed && reload.scheme_dicts_active {
+            reload.spawn_dict_reload();
         }
         let mut aux_changed = false;
         if config.aux_code != reload.applied_aux_code {
             reload.applied_aux_code = config.aux_code.clone();
             aux_changed = true;
+        }
+        let reverse_changed = config.reverse_lookup != reload.applied_reverse_lookup;
+        if reverse_changed {
+            reload.applied_reverse_lookup = config.reverse_lookup.clone();
         }
         let next_static_lm = if config.general.sentence_input {
             config.model.normalized_static_lm()
@@ -606,10 +627,19 @@ impl Router {
         if glossaries_toggled {
             self.reload_glossaries();
         }
-        // 若当前方案选了 `user/schemes/<id>` 下的 Rime `;` 辅码方案（如 `pinyin_simp`），
-        // 在常规 aux_code 应用之后挂载，防止被 `[aux_code] enabled = false` 覆盖。
-        self.apply_custom_rime_aux(config);
-        self.apply_reverse_tables(config);
+        // 若非组句态且方案/辅码/反查域变化，清空残留瞬态辅码态，避免元音被旧辅码吞掉。
+        if self.engine.composition().is_empty()
+            && (aux_changed || scheme_domain_changed || reverse_changed)
+        {
+            self.engine.clear_aux();
+        }
+        // 仅在对应域发生变更时才重装 Rime 辅码方案与反查词表，消除热规则变更引发的 I/O 尖刺。
+        if aux_changed || scheme_domain_changed {
+            self.apply_custom_rime_aux(config);
+        }
+        if reverse_changed || scheme_domain_changed {
+            self.apply_reverse_tables(config);
+        }
     }
 
     /// 按当前配置重装辅码码表：`codes/` 目录变了或 `[aux_code]` 变了都走这里。

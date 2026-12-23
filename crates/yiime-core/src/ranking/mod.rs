@@ -225,8 +225,10 @@ pub fn arrange(
     let late = guesses.split_off(guesses.len().min(COMPLETIONS_BEFORE_PREFIXES));
     // 补充词库：盖住整段的（rizhi 的 日职、日制）跟在主词库的整词后面照样占名额，前缀词多半凑不成话（你邮、泥涌），排最后
     let movable = |(item, kept): &(Scored<'_>, bool)| several && !kept && item.hit.secondary;
-    let (whole_secondary, mut words): (Vec<_>, Vec<_>) = words.into_iter().partition(movable);
-    let (secondary, prefixes): (Vec<_>, Vec<_>) = prefixes.into_iter().partition(movable);
+    let (mut whole_secondary, mut words): (Vec<_>, Vec<_>) = words.into_iter().partition(movable);
+    let (mut secondary, prefixes): (Vec<_>, Vec<_>) = prefixes.into_iter().partition(movable);
+    whole_secondary.sort_by_key(|(item, _)| item.hit.tier == yiime_dictionary::DictTier::Domain);
+    secondary.sort_by_key(|(item, _)| item.hit.tier == yiime_dictionary::DictTier::Domain);
     words.extend(whole_secondary);
     words.extend(guesses);
     words.extend(prefixes);
