@@ -40,4 +40,9 @@ jobs:
           if ! gh release view msime-dicts-v1 >/dev/null 2>&1; then
             gh release create msime-dicts-v1 --latest=false --title "Synced MSIME Permissive Dicts" --notes "按许可证分包同步自 metasequoiaime/msime-dictionary（逐包保留 NOTICE.md 原作者与许可证）。"
           fi
-          gh release upload msime-dicts-v1 dist/msime-dicts/* --clobber
+          PYTHONPATH=scripts python3 - <<'PYTHON'
+          from pathlib import Path
+          from upstream_assets import upload_once
+          upload_once("msime-dicts-v1", Path("dist/msime-dicts").glob("*.txt.gz"))
+          PYTHON
+          gh release upload msime-dicts-v1 dist/msime-dicts/msime-manifest.json --clobber

@@ -58,7 +58,7 @@ def pack_dir(src_root: Path, out_dir: Path) -> dict[str, object]:
             raise ValueError(f"受许可词包缺失、为空或路径异常: {src}")
         raw = src.read_bytes()
         gz_bytes = gzip.compress(raw, compresslevel=9, mtime=0)
-        dest_name = f"{spec['id']}.txt.gz"
+        dest_name = f"{spec['id']}-{sha256_bytes(gz_bytes)[:12]}.txt.gz"
         dest = out_dir / dest_name
         dest.write_bytes(gz_bytes)
         items.append(

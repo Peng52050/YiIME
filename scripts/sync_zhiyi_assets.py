@@ -2,6 +2,8 @@
 """记录知意正式版的来源信息，不用 SQLite/ONNX/zh.ngram 改写 YiIME 运行时目录。"""
 import argparse
 import json
+import os
+import subprocess
 from pathlib import Path
 
 from upstream_assets import fetch_json, safe_name
@@ -20,7 +22,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
-    release = fetch_json("https://api.github.com/repos/dd1000001000/zhiyi_ime/releases/latest")
+    endpoint = "repos/dd1000001000/zhiyi_ime/releases/latest"
+    if os.environ.get("GH_TOKEN"):
+        release = json.loads(subprocess.check_output(["gh", "api", endpoint]))
+    else:
+        release = fetch_json(f"https://api.github.com/{endpoint}")
     tag = safe_name(release["tag_name"])
     url, digest = ngram(fetch_json(f"{RAW}/{tag}/scripts/deps.lock.json"))
     metadata = {
@@ -39,4 +45,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as exc:
+        print(f"::error::Zhiyi metadata check failed: {exc!r}")
+        raise

@@ -68,12 +68,12 @@ def validate_model_tree(model_dir: Path, engine: str) -> None:
             raise ValueError("invalid static_lm .yim file size")
 
 
-def pack_stored_zip(src_dir: Path, zip_path: Path) -> None:
+def pack_stored_zip(src_dir: Path, zip_path: Path, model_id: str) -> None:
     """Create a deterministic Stored-Zip (ZIP_STORED) for fast zero-CPU unpack."""
     files = sorted(p for p in src_dir.rglob("*") if p.is_file() and not p.name.startswith("."))
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_STORED) as zf:
         for f in files:
-            arcname = f.relative_to(src_dir).as_posix()
+            arcname = f"{safe_name(model_id)}/{f.relative_to(src_dir).as_posix()}"
             info = zipfile.ZipInfo(arcname, date_time=(2026, 1, 1, 0, 0, 0))
             info.compress_type = zipfile.ZIP_STORED
             zf.writestr(info, f.read_bytes())
@@ -176,6 +176,9 @@ def inspect_updates(lock, target, force):
             if qj is None:
                 qj = {m["id"]: m for m in fetch_json(QINGJIAN_INDEX_URL)["models"]}
             item = qj[mid]
+            catalog = json.loads(INDEX_PATH.read_bytes())["models"]
+            if item["license"] != next(m["license"] for m in catalog if m["id"] == mid):
+                raise ValueError(f"{mid}: upstream license changed, review required")
             version = safe_name(item["version"])
             candle = next(v for v in item["variants"] if v["runtime"] == "candle")
             base = f"{QJ_BASE}/{safe_name(candle['tag'])}"
@@ -230,7 +233,10 @@ def publish_updates(updates, index, lock):
                 root = dest / source["model"]
                 validate_model_tree(root, model["engine"])
                 asset = work / f"{mid}-{version}.zip"
-                pack_stored_zip(root, asset)
+                pack_stored_zip(root, asset, mid)
+                if version == entry["version"] and sha256_file(asset) != entry["sha256"]:
+                    # 早期包保留构建机时间戳；重打包走新文件名，旧链接保持可用。
+                    asset = asset.rename(work / f"{mid}-{sha256_file(asset)[:12]}-{version}.zip")
                 entry["archive_sha256"] = source["archive"]["sha256"]
             if asset.name != entry["file"]:
                 entry["previous_file"] = entry["file"]
