@@ -419,13 +419,13 @@ impl Router {
             }),
             separator: Some('\''),
             symbol_guide: config.general.symbol_guide_key.trim().chars().next(),
+            word_make: config.general.word_making_key(),
             page_keys: Some(self.config.page_keys),
             extra_page_keys,
             select_second: self.config.quick_select.second,
             select_third: self.config.quick_select.third,
             pick_char_pair: self.config.pick_char_pair,
             punct_commits: self.config.punct_commits,
-            ..yiime_core::KeymapSpec::default()
         });
         self.compiled_keymap = std::sync::Arc::new(compiled);
         self.publish_visible_state();

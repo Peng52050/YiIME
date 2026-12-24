@@ -940,6 +940,15 @@ impl Router {
         self.apply_prepared_scheme(&new_cfg, Some(&custom), prepared);
         self.apply_custom_rime_aux_in(&new_cfg, Some(user_dirs));
         self.apply_reverse_tables_in(&new_cfg, Some(user_dirs));
+        let local_schemes = custom.join("schemes");
+        let active_id = next.id.trim();
+        let guide = if active_id.is_empty() {
+            yiime_core::PreparedSymbolGuide::load(&local_schemes)
+        } else {
+            yiime_core::PreparedSymbolGuide::load_for_scheme(&local_schemes, active_id)
+        };
+        self.engine.apply_prepared_symbol_guide(guide);
+        self.rebuild_compiled_keymap(&new_cfg);
         // WAX.2: 标记当帧随 KeyResult 立即回传 updated_input，消灭 TSF 250ms 旧键位盲窗。
         self.mark_input_settings_dirty();
         Some(next.label.clone())
