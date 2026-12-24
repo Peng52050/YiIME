@@ -350,21 +350,36 @@ impl Router {
                 }
             }
 
-            let mut scheme_dicts = if let Some(lex_path) = active_lexicon {
-                // WAX.7: 优先从零拷贝 LRU-2 缓存取回已打开的 Dictionary（< 0.1 ms 零磁盘读取）。
-                let cached = self
-                    .scheme_dict_lru
+            let mut target_paths =
+                Vec::with_capacity(precompiled_paths.len() + usize::from(active_lexicon.is_some()));
+            if let Some(p) = &active_lexicon {
+                target_paths.push(p.clone());
+            }
+            target_paths.extend(precompiled_paths.iter().cloned());
+
+            // WAX.7 / WAZ.12: 优先从零拷贝 LRU-2 整包缓存取回全部已打开的 Dictionary（< 0.1 ms 零磁盘读取）。
+            let bundle_cached = if text_manifest_paths.is_empty() && !target_paths.is_empty() {
+                self.scheme_dict_lru
                     .iter()
-                    .position(|(p, _)| p == &lex_path)
-                    .and_then(|idx| self.scheme_dict_lru.remove(idx));
-                if let Some((_, dict)) = cached {
+                    .position(|(paths, _)| paths == &target_paths)
+                    .and_then(|idx| self.scheme_dict_lru.remove(idx))
+            } else {
+                None
+            };
+
+            let mut scheme_dicts = if let Some((_, cached_dicts)) = bundle_cached {
+                if let Some(lex_path) = active_lexicon.as_ref() {
                     health_active_lexicon = lex_path
                         .file_name()
                         .map(|n| n.to_string_lossy().into_owned());
-                    health_dict_files.push(lex_path.display().to_string());
-                    vec![dict]
-                } else {
-                    match yiime_dictionary::Dictionary::open_qj(&lex_path) {
+                }
+                for p in &target_paths {
+                    health_dict_files.push(p.display().to_string());
+                }
+                cached_dicts
+            } else {
+                let mut loaded = if let Some(lex_path) = active_lexicon.as_ref() {
+                    match yiime_dictionary::Dictionary::open_qj(lex_path) {
                         Ok(dict) => {
                             health_active_lexicon = lex_path
                                 .file_name()
@@ -403,39 +418,45 @@ impl Router {
                             }
                         }
                     }
-                }
-            } else if !text_manifest_paths.is_empty() {
-                load_scheme_extra_dicts(
-                    &dict_dir,
-                    &build_dir,
-                    &scheme_display_name,
-                    &text_manifest_paths,
-                )
-            } else {
-                Vec::new()
-            };
+                } else if !text_manifest_paths.is_empty() {
+                    load_scheme_extra_dicts(
+                        &dict_dir,
+                        &build_dir,
+                        &scheme_display_name,
+                        &text_manifest_paths,
+                    )
+                } else {
+                    Vec::new()
+                };
 
-            if !precompiled_paths.is_empty() {
-                for p in &precompiled_paths {
-                    health_dict_files.push(p.display().to_string());
+                if !precompiled_paths.is_empty() {
+                    for p in &precompiled_paths {
+                        health_dict_files.push(p.display().to_string());
+                    }
+                    loaded.extend(load_scheme_extra_dicts(
+                        &dict_dir,
+                        &build_dir,
+                        &scheme_display_name,
+                        &precompiled_paths,
+                    ));
                 }
-                scheme_dicts.extend(load_scheme_extra_dicts(
-                    &dict_dir,
-                    &build_dir,
-                    &scheme_display_name,
-                    &precompiled_paths,
-                ));
-            }
+                loaded
+            };
 
             // WAX.6: 非破坏性 O(1) 掩码 —— 屏蔽/恢复 general.yi 无需清空个人词库或重读磁盘。
             self.engine.set_general_masked(independent);
             if !scheme_dicts.is_empty() {
                 self.stash_active_scheme_lexicon_lru();
-                self.active_scheme_lexicon_path = health_dict_files
-                    .first()
-                    .filter(|_| health_active_lexicon.is_some())
-                    .map(PathBuf::from);
-                self.engine.replace_scheme_dictionaries(scheme_dicts);
+                let cacheable_paths: Vec<PathBuf> = if text_manifest_paths.is_empty()
+                    && health_dict_files.len() == scheme_dicts.len()
+                {
+                    health_dict_files.iter().map(PathBuf::from).collect()
+                } else {
+                    Vec::new()
+                };
+                self.active_scheme_lexicon_paths = cacheable_paths;
+                self.engine
+                    .replace_scheme_dictionaries(std::mem::take(&mut scheme_dicts));
                 attached_scheme_dicts = true;
             }
         } else {
@@ -687,19 +708,19 @@ impl Router {
         self.rebuild_compiled_keymap(config);
     }
 
-    /// 零拷贝将当前方案单主编译词库移入 LRU-2 热缓存（仅缓存单主词库方案）。
+    /// 零拷贝将当前方案多词库整包移入 LRU-2 热缓存（`WAZ.12`）。
     fn stash_active_scheme_lexicon_lru(&mut self) {
-        let Some(prev_path) = self.active_scheme_lexicon_path.take() else {
+        let prev_paths = std::mem::take(&mut self.active_scheme_lexicon_paths);
+        if prev_paths.is_empty() {
             return;
-        };
-        let mut taken = self.engine.take_scheme_dictionaries();
-        if taken.len() == 1 {
-            let dict = taken.pop().unwrap();
-            self.scheme_dict_lru.retain(|(p, _)| p != &prev_path);
+        }
+        let taken = self.engine.take_scheme_dictionaries();
+        if taken.len() == prev_paths.len() && !taken.is_empty() {
+            self.scheme_dict_lru.retain(|(p, _)| p != &prev_paths);
             if self.scheme_dict_lru.len() >= 2 {
                 self.scheme_dict_lru.pop_front();
             }
-            self.scheme_dict_lru.push_back((prev_path, dict));
+            self.scheme_dict_lru.push_back((prev_paths, taken));
         }
     }
 
@@ -1797,5 +1818,46 @@ favorite_schemes = ["xiaohe"]
 
         drop(router);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn waz12_lru2_caches_multi_dict_scheme_bundle_and_evicts_oldest() {
+        let mut router = Router::new(
+            yiime_core::Engine::new(yiime_dictionary::Dictionary::parse("你\tni\t1000\n").unwrap()),
+            crate::dispatch::RouterConfig::default(),
+        );
+        let make_dict = |text: &str, syl: &str| {
+            yiime_dictionary::Dictionary::parse(&format!("{text}\t{syl}\t500\n")).unwrap()
+        };
+
+        let p_a = vec![PathBuf::from("a1.yi"), PathBuf::from("a2.yi")];
+        router.active_scheme_lexicon_paths = p_a.clone();
+        router.engine.replace_scheme_dictionaries(vec![
+            make_dict("甲一", "jia yi"),
+            make_dict("甲二", "jia er"),
+        ]);
+        router.stash_active_scheme_lexicon_lru();
+        assert_eq!(router.scheme_dict_lru.len(), 1);
+        assert_eq!(router.scheme_dict_lru[0].0, p_a);
+        assert_eq!(router.scheme_dict_lru[0].1.len(), 2);
+
+        let p_b = vec![PathBuf::from("b1.yi"), PathBuf::from("b2.yi")];
+        router.active_scheme_lexicon_paths = p_b.clone();
+        router.engine.replace_scheme_dictionaries(vec![
+            make_dict("乙一", "yi yi"),
+            make_dict("乙二", "yi er"),
+        ]);
+        router.stash_active_scheme_lexicon_lru();
+        assert_eq!(router.scheme_dict_lru.len(), 2);
+
+        let p_c = vec![PathBuf::from("c1.yi")];
+        router.active_scheme_lexicon_paths = p_c.clone();
+        router
+            .engine
+            .replace_scheme_dictionaries(vec![make_dict("丙一", "bing yi")]);
+        router.stash_active_scheme_lexicon_lru();
+        assert_eq!(router.scheme_dict_lru.len(), 2);
+        assert_eq!(router.scheme_dict_lru[0].0, p_b);
+        assert_eq!(router.scheme_dict_lru[1].0, p_c);
     }
 }

@@ -31,7 +31,7 @@ impl Engine {
             if head.chars().count() < 2 || tail.is_empty() {
                 continue;
             }
-            let words = self.dictionary.lookup(&[head, tail], false);
+            let words = self.lexicon.base_chars().lookup(&[head, tail], false);
             if words.is_empty() {
                 continue;
             }
@@ -182,7 +182,7 @@ impl Engine {
             if split.iter().any(|part| part.chars().count() < 2) {
                 continue;
             }
-            let words = self.dictionary.lookup(&split, false);
+            let words = self.lexicon.base_chars().lookup(&split, false);
             let Some(word) = words.first() else {
                 continue;
             };
@@ -244,7 +244,8 @@ impl Engine {
 
     /// 这个音节最常见的单字。
     fn top_char(&self, syllable: &str) -> Option<char> {
-        self.dictionary
+        self.lexicon
+            .base_chars()
             .lookup(&[syllable], false)
             .into_iter()
             .find_map(|found| {

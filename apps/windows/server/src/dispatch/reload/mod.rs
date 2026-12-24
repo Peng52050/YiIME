@@ -251,9 +251,10 @@ impl Router {
                 yiime_platform::scheme_dict_cache::rime_tree::resolve_active_lexicon(&build_dir)
             && let Ok(dict) = yiime_dictionary::Dictionary::open_qj(&lex_path)
         {
-            self.scheme_dict_lru.retain(|(p, _)| p != &lex_path);
+            self.scheme_dict_lru
+                .retain(|(paths, _)| !paths.iter().any(|p| p == &lex_path));
             self.engine.replace_scheme_dictionaries(vec![dict]);
-            self.active_scheme_lexicon_path = Some(lex_path.clone());
+            self.active_scheme_lexicon_paths = vec![lex_path.clone()];
             tracing::info!(scheme = %scheme_id, lexicon = %lex_path.display(), "后台代际方案词库已原子切换");
         }
         let Some(reload) = &mut self.reload else {

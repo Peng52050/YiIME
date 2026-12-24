@@ -1,9 +1,193 @@
-//! 5 槽具名分层词库（`WAX.6`）：主单字底座、基础词组包、通用大词库、个人/分类词库、方案词库正交隔离。
+//! 5 槽具名分层词库（`WAX.6` / `WAZ.12`）：主单字底座、基础词组包、通用大词库、个人/分类词库、方案词库正交隔离。
+//! 通过 [`LayeredLexicon`] 维护强类型槽位边界，彻底消除 `Vec + scheme_dictionary_count` 隐式算术；
 //! 屏蔽词与查词汇总均基于 O(1) 掩码控制，切回方案无需重读磁盘。
 
 use super::{Engine, Learner};
 use crate::EmojiTable;
 use yiime_dictionary::{DictTier, Dictionary, WordList};
+
+/// 强类型 5 槽分层词库容器（单块连续 `Vec` + 具名边界，零双份存储且 100% 兼容 `extra_dictionaries(&self) -> &[Dictionary]`）。
+/// 物理区间不变量：`[0..base_end]` = Base，`[base_end..general_end]` = General，
+/// `[general_end..user_end]` = Personal/Domain，`[user_end..]` = Scheme。
+pub(in crate::engine) struct LayeredLexicon {
+    base_chars: Dictionary,
+    extras: Vec<Dictionary>,
+    base_end: usize,
+    general_end: usize,
+    user_end: usize,
+    general_masked: bool,
+    base_phrases_masked: bool,
+}
+
+impl LayeredLexicon {
+    pub(in crate::engine) fn new(base_chars: Dictionary) -> Self {
+        Self {
+            base_chars,
+            extras: Vec::new(),
+            base_end: 0,
+            general_end: 0,
+            user_end: 0,
+            general_masked: false,
+            base_phrases_masked: false,
+        }
+    }
+
+    #[inline]
+    pub(in crate::engine) fn base_chars(&self) -> &Dictionary {
+        &self.base_chars
+    }
+
+    #[inline]
+    pub(in crate::engine) fn base_chars_mut(&mut self) -> &mut Dictionary {
+        &mut self.base_chars
+    }
+
+    pub(in crate::engine) fn replace_base_chars(&mut self, mut dictionary: Dictionary) {
+        dictionary.set_chars_only(self.base_chars.is_chars_only());
+        self.base_chars = dictionary;
+    }
+
+    pub(in crate::engine) fn set_general_masked(&mut self, masked: bool) -> bool {
+        if self.general_masked == masked {
+            return false;
+        }
+        self.general_masked = masked;
+        true
+    }
+
+    #[inline]
+    pub(in crate::engine) fn general_masked(&self) -> bool {
+        self.general_masked
+    }
+
+    pub(in crate::engine) fn set_base_phrases_masked(&mut self, masked: bool) -> bool {
+        if self.base_phrases_masked == masked {
+            return false;
+        }
+        self.base_phrases_masked = masked;
+        true
+    }
+
+    #[inline]
+    pub(in crate::engine) fn base_phrases_masked(&self) -> bool {
+        self.base_phrases_masked
+    }
+
+    #[inline]
+    pub(in crate::engine) fn base_phrases(&self) -> &[Dictionary] {
+        &self.extras[..self.base_end]
+    }
+
+    #[inline]
+    pub(in crate::engine) fn general(&self) -> &[Dictionary] {
+        &self.extras[self.base_end..self.general_end]
+    }
+
+    #[inline]
+    pub(in crate::engine) fn user_and_domain(&self) -> &[Dictionary] {
+        &self.extras[self.general_end..self.user_end]
+    }
+
+    #[inline]
+    pub(in crate::engine) fn scheme(&self) -> &[Dictionary] {
+        &self.extras[self.user_end..]
+    }
+
+    #[inline]
+    pub(in crate::engine) fn non_scheme(&self) -> &[Dictionary] {
+        &self.extras[..self.user_end]
+    }
+
+    #[inline]
+    pub(in crate::engine) fn all_extras(&self) -> &[Dictionary] {
+        &self.extras
+    }
+
+    /// 迭代当前未被 O(1) 掩码屏蔽的非方案附加词库。
+    pub(in crate::engine) fn active_non_scheme(&self) -> impl Iterator<Item = &Dictionary> {
+        let base = if self.base_phrases_masked {
+            &[][..]
+        } else {
+            self.base_phrases()
+        };
+        let general = if self.general_masked {
+            &[][..]
+        } else {
+            self.general()
+        };
+        base.iter()
+            .chain(general.iter())
+            .chain(self.user_and_domain().iter())
+    }
+
+    fn rebuild_slots(&mut self, non_scheme: Vec<Dictionary>, mut scheme: Vec<Dictionary>) {
+        let mut base = Vec::new();
+        let mut general = Vec::new();
+        let mut other = Vec::new();
+        for dict in non_scheme {
+            match dict.tier() {
+                DictTier::Base => base.push(dict),
+                DictTier::General => general.push(dict),
+                _ => other.push(dict),
+            }
+        }
+        for dict in &mut scheme {
+            dict.set_tier(DictTier::Scheme);
+        }
+        let base_end = base.len();
+        let general_end = base_end + general.len();
+        let user_end = general_end + other.len();
+        let mut extras = Vec::with_capacity(user_end + scheme.len());
+        extras.extend(base);
+        extras.extend(general);
+        extras.extend(other);
+        extras.extend(scheme);
+        self.extras = extras;
+        self.base_end = base_end;
+        self.general_end = general_end;
+        self.user_end = user_end;
+    }
+
+    pub(in crate::engine) fn set_all_with_scheme_tail(
+        &mut self,
+        mut dictionaries: Vec<Dictionary>,
+        scheme_count: usize,
+    ) {
+        let scheme_count = scheme_count.min(dictionaries.len());
+        let split_at = dictionaries.len() - scheme_count;
+        let scheme = dictionaries.split_off(split_at);
+        self.rebuild_slots(dictionaries, scheme);
+    }
+
+    pub(in crate::engine) fn set_non_scheme(&mut self, dictionaries: Vec<Dictionary>) {
+        let scheme = self.extras.split_off(self.user_end);
+        self.rebuild_slots(dictionaries, scheme);
+    }
+
+    pub(in crate::engine) fn set_scheme(&mut self, mut dictionaries: Vec<Dictionary>) {
+        self.extras.truncate(self.user_end);
+        for dict in &mut dictionaries {
+            dict.set_tier(DictTier::Scheme);
+        }
+        self.extras.extend(dictionaries);
+    }
+
+    pub(in crate::engine) fn take_scheme(&mut self) -> Vec<Dictionary> {
+        self.extras.split_off(self.user_end)
+    }
+
+    pub(in crate::engine) fn summary(&self) -> LexiconSlotSummary {
+        LexiconSlotSummary {
+            base_chars_entries: self.base_chars.len(),
+            base_phrases_dicts: self.base_phrases().len(),
+            general_dicts: self.general().len(),
+            user_and_domain_dicts: self.user_and_domain().len(),
+            scheme_dicts: self.scheme().len(),
+            general_masked: self.general_masked,
+            base_phrases_masked: self.base_phrases_masked,
+        }
+    }
+}
 
 /// 5 槽词库加载快照（供设置页 `SchemeHealthReport` 与单测诊断）。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -19,13 +203,12 @@ pub struct LexiconSlotSummary {
 
 impl Engine {
     pub fn dictionary(&self) -> &Dictionary {
-        &self.dictionary
+        self.lexicon.base_chars()
     }
 
     /// 运行期热替换主单字读音底座（`dict-chars.yi` / `dict.yi`），补装或升级免重启（`WAX.6`）。
-    pub fn replace_base_dictionary(&mut self, mut dictionary: Dictionary) {
-        dictionary.set_chars_only(self.dictionary.is_chars_only());
-        self.dictionary = dictionary;
+    pub fn replace_base_dictionary(&mut self, dictionary: Dictionary) {
+        self.lexicon.replace_base_chars(dictionary);
         self.forget_span_cache();
         self.invalidate_choice_snapshot();
     }
@@ -51,29 +234,26 @@ impl Engine {
 
     /// O(1) 非破坏性屏蔽或恢复 `DictTier::General`（独立主词库方案切入 0ms 屏蔽，切回全拼 0ms 恢复）。
     pub fn set_general_masked(&mut self, masked: bool) {
-        if self.general_masked != masked {
-            self.general_masked = masked;
+        if self.lexicon.set_general_masked(masked) {
             self.forget_span_cache();
             self.invalidate_choice_snapshot();
         }
     }
 
     pub fn general_masked(&self) -> bool {
-        self.general_masked
+        self.lexicon.general_masked()
     }
 
     /// O(1) 开关基础词组包槽位（`DictTier::Base`）。
     pub fn set_base_phrases_enabled(&mut self, on: bool) {
-        let masked = !on;
-        if self.base_phrases_masked != masked {
-            self.base_phrases_masked = masked;
+        if self.lexicon.set_base_phrases_masked(!on) {
             self.forget_span_cache();
             self.invalidate_choice_snapshot();
         }
     }
 
     pub fn base_phrases_enabled(&self) -> bool {
-        !self.base_phrases_masked
+        !self.lexicon.base_phrases_masked()
     }
 
     /// 原子替换个人与分类领域词库槽，物理上不触碰方案词库尾部。
@@ -86,15 +266,10 @@ impl Engine {
         self.replace_scheme_extra_dictionaries(dictionaries);
     }
 
-    /// 零拷贝移出当前方案词库槽（供上层 `Router` 写入 LRU-2 热缓存，`WAX.7`）。
+    /// 零拷贝移出当前方案词库槽（供上层 `Router` 写入 LRU-2 热缓存，`WAX.7` / `WAZ.12`）。
     pub fn take_scheme_dictionaries(&mut self) -> Vec<Dictionary> {
-        let count = self
-            .scheme_dictionary_count
-            .min(self.extra_dictionaries.len());
-        let split_at = self.extra_dictionaries.len() - count;
-        let taken = self.extra_dictionaries.split_off(split_at);
-        self.scheme_dictionary_count = 0;
-        if count > 0 {
+        let taken = self.lexicon.take_scheme();
+        if !taken.is_empty() {
             self.forget_span_cache();
             self.invalidate_choice_snapshot();
         }
@@ -102,29 +277,7 @@ impl Engine {
     }
 
     pub fn lexicon_slot_summary(&self) -> LexiconSlotSummary {
-        let non_scheme_len = self
-            .extra_dictionaries
-            .len()
-            .saturating_sub(self.scheme_dictionary_count);
-        let mut base_phrases_dicts = 0usize;
-        let mut general_dicts = 0usize;
-        let mut user_and_domain_dicts = 0usize;
-        for d in &self.extra_dictionaries[..non_scheme_len] {
-            match d.tier() {
-                DictTier::Base => base_phrases_dicts += 1,
-                DictTier::General => general_dicts += 1,
-                _ => user_and_domain_dicts += 1,
-            }
-        }
-        LexiconSlotSummary {
-            base_chars_entries: self.dictionary.len(),
-            base_phrases_dicts,
-            general_dicts,
-            user_and_domain_dicts,
-            scheme_dicts: self.scheme_dictionary_count,
-            general_masked: self.general_masked,
-            base_phrases_masked: self.base_phrases_masked,
-        }
+        self.lexicon.summary()
     }
 
     /// 设置屏蔽词：候选文本里含有其中任何一个就整条丢掉（优惠券 也挡掉 优惠券领取）。
@@ -169,74 +322,49 @@ impl Engine {
     /// 最后 `scheme_count` 项是当前绑定的方案词库，标记为 [`yiime_dictionary::DictTier::Scheme`]，按优先级高于通用附加词库。
     pub fn set_extra_dictionaries_with_scheme_tail(
         &mut self,
-        mut dictionaries: Vec<Dictionary>,
+        dictionaries: Vec<Dictionary>,
         scheme_count: usize,
     ) {
-        let scheme_count = scheme_count.min(dictionaries.len());
-        let start = dictionaries.len() - scheme_count;
-        for dict in &mut dictionaries[start..] {
-            dict.set_tier(yiime_dictionary::DictTier::Scheme);
-        }
-        self.scheme_dictionary_count = scheme_count;
-        self.extra_dictionaries = dictionaries;
+        self.lexicon
+            .set_all_with_scheme_tail(dictionaries, scheme_count);
         self.forget_span_cache();
         self.invalidate_choice_snapshot();
     }
 
     /// 重读通用附加词库，保留仍在使用的方案词库。
-    pub fn replace_base_extra_dictionaries(&mut self, mut dictionaries: Vec<Dictionary>) {
-        let start = self
-            .extra_dictionaries
-            .len()
-            .saturating_sub(self.scheme_dictionary_count);
-        let tail_len = self.extra_dictionaries.len().saturating_sub(start);
-        dictionaries.extend(self.extra_dictionaries.drain(start..));
-        self.set_extra_dictionaries_with_scheme_tail(dictionaries, tail_len);
+    pub fn replace_base_extra_dictionaries(&mut self, dictionaries: Vec<Dictionary>) {
+        self.lexicon.set_non_scheme(dictionaries);
+        self.forget_span_cache();
+        self.invalidate_choice_snapshot();
     }
 
     /// 只替换方案词库尾部，保留后台构建期间可能已经更新的通用词库。
     pub fn replace_scheme_extra_dictionaries(&mut self, dictionaries: Vec<Dictionary>) {
-        let base_len = self
-            .extra_dictionaries
-            .len()
-            .saturating_sub(self.scheme_dictionary_count);
-        let count = dictionaries.len();
-        let mut all = std::mem::take(&mut self.extra_dictionaries);
-        all.truncate(base_len);
-        all.extend(dictionaries);
-        self.set_extra_dictionaries_with_scheme_tail(all, count);
+        self.lexicon.set_scheme(dictionaries);
+        self.forget_span_cache();
+        self.invalidate_choice_snapshot();
     }
 
     pub fn extra_dictionaries(&self) -> &[Dictionary] {
-        &self.extra_dictionaries
+        self.lexicon.all_extras()
     }
 
     /// 开关基础词库里的词：关掉时主词库只出单字，词与整句里的词全靠附加词库（用户导入、下载的）。
     /// 单字照常出，关掉也打得出字。格子缓存随之作废。
     pub fn set_base_words(&mut self, on: bool) {
-        if self.dictionary.is_chars_only() != on {
+        if self.lexicon.base_chars().is_chars_only() != on {
             return;
         }
-        self.dictionary.set_chars_only(!on);
+        self.lexicon.base_chars_mut().set_chars_only(!on);
         self.forget_span_cache();
     }
 
     /// 查词用的全部词库：主词库、附加词库（按 O(1) 槽位掩码跳过已屏蔽的 `General` / `Base`）、内置符号、通讯录、用户词。
     pub(super) fn all_dictionaries(&self) -> Vec<&Dictionary> {
-        let non_scheme_len = self
-            .extra_dictionaries
-            .len()
-            .saturating_sub(self.scheme_dictionary_count);
-        let mut all = Vec::with_capacity(self.extra_dictionaries.len() + 2);
-        all.push(&self.dictionary);
-        for dict in &self.extra_dictionaries[..non_scheme_len] {
-            match dict.tier() {
-                DictTier::General if self.general_masked => continue,
-                DictTier::Base if self.base_phrases_masked => continue,
-                _ => all.push(dict),
-            }
-        }
-        all.extend(self.extra_dictionaries[non_scheme_len..].iter());
+        let mut all = Vec::with_capacity(self.lexicon.all_extras().len() + 3);
+        all.push(self.lexicon.base_chars());
+        all.extend(self.lexicon.active_non_scheme());
+        all.extend(self.lexicon.scheme().iter());
         all.extend(self.companion_words);
         all.extend(self.contact_book().map(crate::ContactBook::dictionary));
         if let Some(user) = self.learner.user_words() {
@@ -253,5 +381,57 @@ impl Engine {
             .filter(|d| !d.is_secondary())
             .map(|d| d.total_frequency())
             .sum()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn waz12_layered_lexicon_slots_masking_and_scheme_swap_stay_isolated() {
+        let base_chars = Dictionary::parse("你\tni\t1000\n").unwrap();
+        let mut base_phrases = Dictionary::parse("你好\tni hao\t500\n").unwrap();
+        base_phrases.set_tier(DictTier::Base);
+        let mut general = Dictionary::parse("通用\ttong yong\t400\n").unwrap();
+        general.set_tier(DictTier::General);
+        let mut personal = Dictionary::parse("个人\tge ren\t300\n").unwrap();
+        personal.set_tier(DictTier::Personal);
+        let mut scheme = Dictionary::parse("方案\tfang an\t200\n").unwrap();
+        scheme.set_tier(DictTier::Scheme);
+
+        let mut eng = Engine::new(base_chars);
+        // 故意打乱非方案输入顺序，验证 LayeredLexicon 强类型分桶不变量。
+        eng.set_extra_dictionaries_with_scheme_tail(
+            vec![personal, general, base_phrases, scheme],
+            1,
+        );
+        let s = eng.lexicon_slot_summary();
+        assert_eq!(s.base_phrases_dicts, 1);
+        assert_eq!(s.general_dicts, 1);
+        assert_eq!(s.user_and_domain_dicts, 1);
+        assert_eq!(s.scheme_dicts, 1);
+        assert_eq!(eng.all_dictionaries().len(), 5);
+
+        eng.set_general_masked(true);
+        assert_eq!(eng.all_dictionaries().len(), 4);
+        eng.set_base_phrases_enabled(false);
+        assert_eq!(eng.all_dictionaries().len(), 3);
+
+        // 移出方案槽不影响个人/通用/基础词组槽。
+        let taken = eng.take_scheme_dictionaries();
+        assert_eq!(taken.len(), 1);
+        assert_eq!(eng.lexicon_slot_summary().scheme_dicts, 0);
+        assert_eq!(eng.lexicon_slot_summary().user_and_domain_dicts, 1);
+        assert_eq!(eng.lexicon_slot_summary().general_dicts, 1);
+        assert_eq!(eng.lexicon_slot_summary().base_phrases_dicts, 1);
+
+        // 放回双词库方案包，验证整包计数精确。
+        let mut s2 = Dictionary::parse("方案二\tfang an er\t150\n").unwrap();
+        s2.set_tier(DictTier::Scheme);
+        let mut bundle = taken;
+        bundle.push(s2);
+        eng.replace_scheme_dictionaries(bundle);
+        assert_eq!(eng.lexicon_slot_summary().scheme_dicts, 2);
     }
 }

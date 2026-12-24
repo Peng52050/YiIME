@@ -8,7 +8,7 @@ impl Engine {
     pub(super) fn extract_single_char_readings(&self) -> Vec<(char, Vec<String>)> {
         let mut map: std::collections::HashMap<char, Vec<String>> =
             std::collections::HashMap::with_capacity(8192);
-        for dict in std::iter::once(&self.dictionary).chain(&self.extra_dictionaries) {
+        for dict in std::iter::once(self.lexicon.base_chars()).chain(self.lexicon.all_extras()) {
             for hit in dict.entries() {
                 let mut chars = hit.text.chars();
                 if let (Some(ch), None) = (chars.next(), chars.next())

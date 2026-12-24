@@ -129,19 +129,15 @@ impl Engine {
         text: &str,
         syllables: &[String],
     ) -> bool {
-        if syllables.is_empty() || self.extra_dictionaries.is_empty() {
+        if syllables.is_empty() || self.lexicon.user_and_domain().is_empty() {
             return false;
         }
         let patterns: Vec<_> = syllables
             .iter()
             .map(|s| yiime_dictionary::SyllablePattern::complete(s))
             .collect();
-        // 排除尾部 `scheme_dictionary_count` 本自定义方案词库，确保方案词库不被误判为全局个人词库（不显示 ◈）。
-        let non_scheme_len = self
-            .extra_dictionaries
-            .len()
-            .saturating_sub(self.scheme_dictionary_count);
-        self.extra_dictionaries[..non_scheme_len]
+        self.lexicon
+            .user_and_domain()
             .iter()
             .filter(|dict| dict.is_user())
             .any(|dict| {
@@ -156,18 +152,14 @@ impl Engine {
         text: &str,
         syllables: &[String],
     ) -> bool {
-        if syllables.is_empty() || self.scheme_dictionary_count == 0 {
+        if syllables.is_empty() || self.lexicon.scheme().is_empty() {
             return false;
         }
         let patterns: Vec<_> = syllables
             .iter()
             .map(|s| yiime_dictionary::SyllablePattern::complete(s))
             .collect();
-        let start = self
-            .extra_dictionaries
-            .len()
-            .saturating_sub(self.scheme_dictionary_count);
-        self.extra_dictionaries[start..].iter().any(|dict| {
+        self.lexicon.scheme().iter().any(|dict| {
             dict.lookup_exact(&patterns)
                 .iter()
                 .any(|hit| hit.text == text)

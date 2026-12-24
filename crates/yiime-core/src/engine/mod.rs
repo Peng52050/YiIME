@@ -171,9 +171,6 @@ pub enum ComposeSubMode {
 }
 
 pub struct Engine {
-    /// 静态词库。
-    dictionary: Dictionary,
-
     /// 译文提供方，缺省为 [`NoTranslator`]。
     translator: Box<dyn Translator>,
 
@@ -194,18 +191,8 @@ pub struct Engine {
     /// `u` 模式候选旁看不看那行笔顺 / 读音小字（配置 `[general] u_mode_stroke_hint`，缺省看）。
     u_stroke_hint: bool,
 
-    /// 附加词库（领域词库、用户导入的），与主词库一起查词、一起进整句词图；不参与语言模型（它们没有 bigram，
-    /// 走词频兜底）。壳按用户目录 `dicts/` 与配置 `[dictionaries]` 装配。
-    extra_dictionaries: Vec<Dictionary>,
-
-    /// 附加词库末尾有多少项只属于当前输入方案。
-    scheme_dictionary_count: usize,
-
-    /// O(1) 非破坏性屏蔽开关：屏蔽 `DictTier::General`（`independent_main_dict` 或方案 `independent_dict`），切回全拼 0ms 恢复。
-    general_masked: bool,
-
-    /// O(1) 非破坏性开关：屏蔽 `DictTier::Base`（基础词组包）。
-    base_phrases_masked: bool,
+    /// 强类型 5 槽分层词库容器（`WAZ.12`：主单字、基础词组、通用大词库、个人/分类、方案词库）。
+    lexicon: dictionaries::LayeredLexicon,
 
     /// 内置的符号、emoji 名字（尖括号、笑死），带上 emoji 表时启用：词库里没有它们，不收就打不出这个词、也就配不上符号。
     companion_words: Option<&'static Dictionary>,
@@ -822,12 +809,8 @@ impl Engine {
 
     pub fn new(dictionary: Dictionary) -> Self {
         Self {
-            dictionary,
+            lexicon: dictionaries::LayeredLexicon::new(dictionary),
             u_stroke_hint: true,
-            extra_dictionaries: Vec::new(),
-            scheme_dictionary_count: 0,
-            general_masked: false,
-            base_phrases_masked: false,
             companion_words: None,
             translator: Box::new(NoTranslator),
             english_translator: Box::new(NoTranslator),

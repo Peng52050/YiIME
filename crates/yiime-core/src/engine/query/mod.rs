@@ -170,7 +170,7 @@ impl Engine {
         {
             return None;
         }
-        self.dictionary.topn_prefix(prefix)
+        self.lexicon.base_chars().topn_prefix(prefix)
     }
 
     /// 构造惰性分页窗口（对齐 `WR.2`）：复用查询去重与 `first_page_target(page_size)` 配额。

@@ -25,12 +25,8 @@ impl Engine {
         let mut scheme_freqs: HashMap<(&str, Vec<&str>), (u32, usize)> = HashMap::new();
         let mut reserve = Vec::new();
         let limit = items.len().max(MAX_CANDIDATES);
-        if complete && self.scheme_dictionary_count > 0 {
+        if complete && !self.lexicon.scheme().is_empty() {
             let single = self.single_char_lock || self.composition.single_chars();
-            let start = self
-                .extra_dictionaries
-                .len()
-                .saturating_sub(self.scheme_dictionary_count);
             // 先完整切分，再简拼/前缀切分，并在方案词库内部记录最高静态词频与首次声明词库序（同频按声明先后决胜）。
             let ordered_segs = segmentations
                 .iter()
@@ -42,7 +38,7 @@ impl Engine {
                 );
             for seg in ordered_segs {
                 let patterns = seg.patterns();
-                for (dict_idx, dict) in self.extra_dictionaries[start..].iter().enumerate() {
+                for (dict_idx, dict) in self.lexicon.scheme().iter().enumerate() {
                     for word in dict.lookup_exact(&patterns) {
                         let syllables: Vec<_> = word.syllables().collect();
                         if self
@@ -70,17 +66,12 @@ impl Engine {
                 }
             }
         }
-        let non_scheme_len = self
-            .extra_dictionaries
-            .len()
-            .saturating_sub(self.scheme_dictionary_count);
-        let has_domain_extra = self.extra_dictionaries[..non_scheme_len]
-            .iter()
-            .any(|dict| match dict.tier() {
-                yiime_dictionary::DictTier::General => !self.general_masked,
-                yiime_dictionary::DictTier::Domain => true,
-                _ => false,
-            });
+        let has_domain_extra = self.lexicon.active_non_scheme().any(|dict| {
+            matches!(
+                dict.tier(),
+                yiime_dictionary::DictTier::General | yiime_dictionary::DictTier::Domain
+            )
+        });
         if exact_codes.is_empty()
             && scheme_freqs.is_empty()
             && !has_domain_extra
@@ -126,12 +117,9 @@ impl Engine {
         items.extend(restored);
         let scope = self.composition.scope();
         let scope_len = scope.len();
-        let non_scheme_len = self
-            .extra_dictionaries
-            .len()
-            .saturating_sub(self.scheme_dictionary_count);
+        let non_scheme_empty = self.lexicon.non_scheme().is_empty();
         let non_scheme_bucket = |candidate: &Candidate| -> u8 {
-            if non_scheme_len == 0 || candidate.syllables.is_empty() {
+            if non_scheme_empty || candidate.syllables.is_empty() {
                 return 6;
             }
             let patterns: Vec<_> = candidate
@@ -140,7 +128,8 @@ impl Engine {
                 .map(|s| yiime_dictionary::SyllablePattern::complete(s))
                 .collect();
             if self
-                .dictionary
+                .lexicon
+                .base_chars()
                 .lookup_exact(&patterns)
                 .iter()
                 .any(|m| m.text == candidate.text)
@@ -148,12 +137,7 @@ impl Engine {
                 return 6;
             }
             let mut best = None;
-            for dict in &self.extra_dictionaries[..non_scheme_len] {
-                if (self.general_masked && dict.tier() == yiime_dictionary::DictTier::General)
-                    || (self.base_phrases_masked && dict.tier() == yiime_dictionary::DictTier::Base)
-                {
-                    continue;
-                }
+            for dict in self.lexicon.active_non_scheme() {
                 if dict
                     .lookup_exact(&patterns)
                     .iter()

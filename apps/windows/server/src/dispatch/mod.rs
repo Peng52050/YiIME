@@ -249,9 +249,9 @@ pub struct Router {
     /// 不可变表驱动 6 级键位映射（`WAX.1`：切方案原子替换，L2 编码键铁律不被 L4 抢占）。
     compiled_keymap: std::sync::Arc<yiime_core::CompiledKeymap>,
 
-    /// 零拷贝 LRU-2 热方案编译词库缓存（`WAX.7`：切走移入槽位，切回 `< 0.1 ms` 零读盘）。
-    scheme_dict_lru: std::collections::VecDeque<(PathBuf, yiime_dictionary::Dictionary)>,
-    active_scheme_lexicon_path: Option<PathBuf>,
+    /// 零拷贝 LRU-2 热方案多词库整包缓存（`WAX.7` / `WAZ.12`：切走整包移入槽位，切回 `< 0.1 ms` 零读盘）。
+    scheme_dict_lru: std::collections::VecDeque<(Vec<PathBuf>, Vec<yiime_dictionary::Dictionary>)>,
+    active_scheme_lexicon_paths: Vec<PathBuf>,
 
     /// 64 字节跨进程共享可见状态页写入端（`WAX.2`：供 TSF `OnTestKeyDown` 0ms 查 `EatBitmap`）。
     #[cfg(windows)]
@@ -347,7 +347,7 @@ impl Router {
                 },
             )),
             scheme_dict_lru: std::collections::VecDeque::with_capacity(2),
-            active_scheme_lexicon_path: None,
+            active_scheme_lexicon_paths: Vec::new(),
             #[cfg(windows)]
             visible_state: visible_state::VisibleStateWriter::create(),
         }

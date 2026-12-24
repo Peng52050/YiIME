@@ -163,7 +163,7 @@ impl Engine {
             complete: true,
         }];
         let mut best = (0u32, 0u32);
-        for hit in self.dictionary.lookup_exact(&pattern) {
+        for hit in self.lexicon.base_chars().lookup_exact(&pattern) {
             let weight = self.learner.weight(hit.text);
             if (weight, hit.frequency) > best {
                 best = (weight, hit.frequency);

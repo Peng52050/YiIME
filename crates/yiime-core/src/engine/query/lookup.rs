@@ -68,7 +68,7 @@ impl Engine {
         &self,
         positions: &[Vec<yiime_dictionary::SyllablePattern<'_>>],
     ) -> Vec<Match<'_>> {
-        let mut hits = self.dictionary.lookup_pattern_alt(positions);
+        let mut hits = self.lexicon.base_chars().lookup_pattern_alt(positions);
         let mut prefix_inc = 1u32;
         let mut exact_inc = 0u32;
         let mut user_inc = 0u32;
@@ -119,7 +119,7 @@ impl Engine {
         &self,
         positions: &[Vec<yiime_dictionary::SyllablePattern<'_>>],
     ) -> Vec<Match<'_>> {
-        let mut hits = self.dictionary.lookup_exact_alt(positions);
+        let mut hits = self.lexicon.base_chars().lookup_exact_alt(positions);
         let mut exact_inc = 1u32;
         for dictionary in self.all_dictionaries().into_iter().skip(1) {
             hits.extend(dictionary.lookup_exact_alt(positions));
@@ -149,7 +149,7 @@ impl Engine {
         &self,
         positions: &[Vec<yiime_dictionary::SyllablePattern<'_>>],
     ) -> (Vec<Match<'_>>, bool) {
-        let (mut hits, mut has_longer) = self.dictionary.lookup_exact_alt_step(positions);
+        let (mut hits, mut has_longer) = self.lexicon.base_chars().lookup_exact_alt_step(positions);
         let mut exact_inc = 1u32;
         for dictionary in self.all_dictionaries().into_iter().skip(1) {
             let (more, longer) = dictionary.lookup_exact_alt_step(positions);
