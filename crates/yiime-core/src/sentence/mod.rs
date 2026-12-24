@@ -40,7 +40,7 @@ pub use lattice_edge::LatticeEdge;
 pub use personal::{HALF_LIFE_DAYS, PIN_TTL_SECS, Personal, TtlPin, decayed_count};
 pub use phrase_model::PhraseModel;
 pub use pieces::text_pieces;
-pub use rerank_gate::RerankQualityGate;
+pub use rerank_gate::{OnlineRerankHead, RerankQualityGate};
 pub use scorer::{
     GenerationMode, InferenceCancelGuard, InferenceCancelToken, SentenceScorer,
     current_cancel_token, guard_inference_serial, inference_cancelled, install_cancel_token,

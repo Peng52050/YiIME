@@ -381,6 +381,7 @@ pub struct Engine {
 
     /// 在线重排 200 样本影子质量闸统计（`WP.9` / `WAO.5`）。
     rerank_gate: std::cell::Cell<crate::sentence::RerankQualityGate>,
+    rerank_head: std::cell::Cell<crate::sentence::OnlineRerankHead>,
 
     /// 本次查询中被本地神经模型重排置顶的候选文本（`rescore_paths` / `rerank_choices` 写，`query` 开头清空）。
     last_reranked: std::cell::RefCell<Vec<String>>,
@@ -887,6 +888,7 @@ impl Engine {
             last_choice_scores: std::cell::RefCell::default(),
             ttl_pins: HashMap::new(),
             rerank_gate: std::cell::Cell::new(crate::sentence::RerankQualityGate::default()),
+            rerank_head: std::cell::Cell::new(crate::sentence::OnlineRerankHead::default()),
             last_reranked: std::cell::RefCell::default(),
             corrected_alternates: std::cell::RefCell::default(),
             retype_snapshot: None,
@@ -990,6 +992,11 @@ impl Engine {
     /// 返回当前在线重排 200 样本影子质量闸累计统计（`WP.9` / `WAO.5`）。
     pub fn rerank_quality_gate(&self) -> crate::sentence::RerankQualityGate {
         self.rerank_gate.get()
+    }
+
+    /// 返回在线 3 维线性融合头快照（`WAO.5`）。
+    pub fn rerank_head(&self) -> crate::sentence::OnlineRerankHead {
+        self.rerank_head.get()
     }
 
     fn current_unix_secs() -> i64 {

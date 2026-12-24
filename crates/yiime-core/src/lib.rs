@@ -51,7 +51,9 @@ pub use candidate::{
 };
 pub use code_scheme::{
     BUILTIN_DING_PRESETS, CodeInputMode, CodeScheme, CommitmentDecision, CommitmentInput,
-    DingCategory, DingPreset, DingRule, EmptyCodeAction, GrammarSpec, resolve_commitment,
+    DingCategory, DingPreset, DingRule, EmptyCodeAction, GrammarSpec, TrellisHookBudget,
+    TrellisHookOutcome, TrellisSandboxHook, UnityTableEncoder, resolve_commitment,
+    resolve_commitment_with_hook,
 };
 pub use composition::Composition;
 pub use contacts::{Contact, ContactBook};

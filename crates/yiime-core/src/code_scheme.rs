@@ -848,6 +848,123 @@ impl GrammarSpec {
     }
 }
 
+/// 统一形码规则造词编码器（`WAO.5`）：支持标准 2/3/4+ 字五笔规则及自定义位置规则（如 `Ca1+Cb1+Cc1+Cz1`）。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct UnityTableEncoder {
+    /// 可选自定义 2/3/4+ 字规则（空时采用标准 `a1a2b1b2` / `a1b1c1c2` / `a1b1c1z1`）。
+    pub rule_2: Option<String>,
+    pub rule_3: Option<String>,
+    pub rule_4: Option<String>,
+}
+
+impl UnityTableEncoder {
+    pub fn standard() -> Self {
+        Self::default()
+    }
+
+    /// 根据各字全码生成词组编码；支持 `a`/`b`/`c`/`z`（末字）与 `1`..`9`（码位）或 `e`（末码）规则。
+    pub fn encode_phrase(&self, word_codes: &[&str]) -> Option<String> {
+        if word_codes.len() < 2 || word_codes.iter().any(|c| c.is_empty()) {
+            return None;
+        }
+        let default_rule = match word_codes.len() {
+            2 => self.rule_2.as_deref().unwrap_or("Ca1+Ca2+Cb1+Cb2"),
+            3 => self.rule_3.as_deref().unwrap_or("Ca1+Cb1+Cc1+Cc2"),
+            _ => self.rule_4.as_deref().unwrap_or("Ca1+Cb1+Cc1+Cz1"),
+        };
+        let mut out = String::new();
+        for token in default_rule.split('+') {
+            let tok = token.trim().strip_prefix('C').unwrap_or(token.trim());
+            let mut chars = tok.chars();
+            let who = chars.next()?;
+            let pos = chars.next()?;
+            let word_idx = match who.to_ascii_lowercase() {
+                'a' => 0,
+                'b' => 1,
+                'c' => 2,
+                'd' => 3,
+                'z' => word_codes.len() - 1,
+                _ => return None,
+            };
+            let code = word_codes.get(word_idx)?;
+            let ch = if pos.eq_ignore_ascii_case(&'e') {
+                code.chars().last()
+            } else if let Some(d) = pos.to_digit(10)
+                && d >= 1
+            {
+                let idx = (d as usize) - 1;
+                code.chars().nth(idx).or_else(|| code.chars().last())
+            } else {
+                return None;
+            }?;
+            out.push(ch);
+        }
+        (!out.is_empty()).then_some(out)
+    }
+}
+
+/// Trellis 限时沙箱扩展钩子执行预算（`WAO.4`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TrellisHookBudget {
+    pub max_steps: usize,
+    pub max_duration: std::time::Duration,
+}
+
+impl Default for TrellisHookBudget {
+    fn default() -> Self {
+        Self {
+            max_steps: 64,
+            max_duration: std::time::Duration::from_millis(2),
+        }
+    }
+}
+
+/// Trellis 限时沙箱扩展钩子执行结果（`WAO.4`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TrellisHookOutcome {
+    Applied(CommitmentDecision),
+    Skipped,
+    BudgetExceeded,
+    Panicked,
+}
+
+/// 供方案扩展实现的无副作用顶功决策钩子；受步数、时长与 `catch_unwind` 三重沙箱隔离。
+pub trait TrellisSandboxHook {
+    fn evaluate(
+        &self,
+        input: CommitmentInput,
+        steps_left: &mut usize,
+    ) -> Option<CommitmentDecision>;
+}
+
+/// 执行带限时/限步/`catch_unwind` 隔离的 Trellis 决策：任何越界、超时或 panic 均无损回退纯函数 [`resolve_commitment`]。
+pub fn resolve_commitment_with_hook(
+    input: CommitmentInput,
+    hook: Option<&dyn TrellisSandboxHook>,
+    budget: TrellisHookBudget,
+) -> (CommitmentDecision, TrellisHookOutcome) {
+    let fallback = resolve_commitment(input);
+    let Some(hook) = hook else {
+        return (fallback, TrellisHookOutcome::Skipped);
+    };
+    if budget.max_steps == 0 || budget.max_duration.is_zero() {
+        return (fallback, TrellisHookOutcome::BudgetExceeded);
+    }
+    let start = std::time::Instant::now();
+    let mut steps_left = budget.max_steps;
+    let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        hook.evaluate(input, &mut steps_left)
+    }));
+    match res {
+        Err(_) => (fallback, TrellisHookOutcome::Panicked),
+        Ok(_) if start.elapsed() > budget.max_duration || steps_left == 0 => {
+            (fallback, TrellisHookOutcome::BudgetExceeded)
+        }
+        Ok(Some(decision)) => (decision, TrellisHookOutcome::Applied(decision)),
+        Ok(None) => (fallback, TrellisHookOutcome::Skipped),
+    }
+}
+
 #[cfg(test)]
 mod trellis_tests {
     use super::*;
@@ -888,6 +1005,96 @@ mod trellis_tests {
             }),
             CommitmentDecision::CommitTop
         );
+    }
+
+    #[test]
+    fn wao5_unity_table_encoder_handles_standard_and_custom_rules() {
+        let enc = UnityTableEncoder::standard();
+        assert_eq!(
+            enc.encode_phrase(&["abcd", "efgh"]).as_deref(),
+            Some("abef")
+        );
+        assert_eq!(
+            enc.encode_phrase(&["abcd", "efgh", "ijkl"]).as_deref(),
+            Some("aeij")
+        );
+        assert_eq!(
+            enc.encode_phrase(&["abcd", "efgh", "ijkl", "mnop", "qrst"])
+                .as_deref(),
+            Some("aeiq")
+        );
+        let custom = UnityTableEncoder {
+            rule_2: Some("Ca1+Cze".to_owned()),
+            ..UnityTableEncoder::default()
+        };
+        assert_eq!(
+            custom.encode_phrase(&["abcd", "efgh"]).as_deref(),
+            Some("ah")
+        );
+    }
+
+    #[test]
+    fn wao4_trellis_sandbox_hook_enforces_override_budget_and_panic_isolation() {
+        struct OverrideHook;
+        impl TrellisSandboxHook for OverrideHook {
+            fn evaluate(
+                &self,
+                _input: CommitmentInput,
+                steps_left: &mut usize,
+            ) -> Option<CommitmentDecision> {
+                *steps_left = steps_left.saturating_sub(1);
+                Some(CommitmentDecision::CommitTop)
+            }
+        }
+        struct GreedyHook;
+        impl TrellisSandboxHook for GreedyHook {
+            fn evaluate(
+                &self,
+                _input: CommitmentInput,
+                steps_left: &mut usize,
+            ) -> Option<CommitmentDecision> {
+                *steps_left = 0;
+                Some(CommitmentDecision::ClearEmpty)
+            }
+        }
+        struct PanicHook;
+        impl TrellisSandboxHook for PanicHook {
+            fn evaluate(
+                &self,
+                _input: CommitmentInput,
+                _steps_left: &mut usize,
+            ) -> Option<CommitmentDecision> {
+                panic!("boom");
+            }
+        }
+
+        let base = CommitmentInput {
+            scope_len: 4,
+            target_len: 4,
+            hit_count: 1,
+            exact_unique: true,
+            has_higher_priority_override: false,
+            next_has_hits: false,
+            auto_commit: true,
+            empty_action: EmptyCodeAction::Keep,
+        };
+        let (d1, o1) =
+            resolve_commitment_with_hook(base, Some(&OverrideHook), TrellisHookBudget::default());
+        assert_eq!(d1, CommitmentDecision::CommitTop);
+        assert_eq!(
+            o1,
+            TrellisHookOutcome::Applied(CommitmentDecision::CommitTop)
+        );
+
+        let (d2, o2) =
+            resolve_commitment_with_hook(base, Some(&GreedyHook), TrellisHookBudget::default());
+        assert_eq!(d2, CommitmentDecision::CommitUnique);
+        assert_eq!(o2, TrellisHookOutcome::BudgetExceeded);
+
+        let (d3, o3) =
+            resolve_commitment_with_hook(base, Some(&PanicHook), TrellisHookBudget::default());
+        assert_eq!(d3, CommitmentDecision::CommitUnique);
+        assert_eq!(o3, TrellisHookOutcome::Panicked);
     }
 
     #[test]
