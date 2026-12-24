@@ -4,13 +4,11 @@ use crate::i18n::tr;
 use crate::i18n::tr_args;
 use crate::message::Message;
 use crate::message::Popup;
-use crate::message::ShortcodeImportChoice;
 use crate::support::Feature;
 use crate::view::Page;
 use crate::view::parts::actions::with_notice;
 use crate::view::parts::branch::branch;
 use crate::view::parts::branch::nested;
-use crate::view::parts::controls::choice;
 use crate::view::parts::controls::select;
 use crate::view::parts::controls::switch;
 use crate::view::parts::controls::toggle_info;
@@ -19,12 +17,9 @@ use bamboo_slip::Branch;
 use bamboo_slip::Button;
 use bamboo_slip::Checkbox;
 use bamboo_slip::RenderError;
-use bamboo_slip::Segmented;
 use bamboo_slip::SettingRow;
 use bamboo_slip::Ui;
 use bamboo_slip::Visual;
-use bamboo_slip::group;
-use bamboo_slip::paragraph;
 use bamboo_slip::section_title;
 use bamboo_slip::taffy::FlexDirection;
 use bamboo_slip::taffy::FlexWrap;
@@ -431,141 +426,6 @@ pub(super) fn render(
         general.letter_guide_runv,
         false,
     )?));
-    if Feature::SchemeShortcodes.here() {
-        rows.push(Branch::leaf(paragraph(
-            ui,
-            theme,
-            tr("dictionaries.priority_hint"),
-            Some(theme.colors.secondary),
-        )?));
-        let busy = page.settings.shortcode_import_busy();
-        let prompt = page.settings.shortcode_import_prompt();
-        let import_scheme_sc = Button::new(tr(if busy {
-            "shortcodes.import_working"
-        } else {
-            "shortcodes.import"
-        }))
-        .disabled(busy || prompt.is_some())
-        .build(
-            ui,
-            theme,
-            "import-shortcodes-scheme",
-            Message::ImportShortcodes,
-        )?;
-        let scope_global = page.settings.shortcode_global;
-        let current_scope = config.shortcode_scope();
-        let current_name = page.settings.shortcode_name(&current_scope);
-        let scope_labels = [
-            tr("common.scope_global").to_owned(),
-            tr_args("common.scope_scheme", &[("name", &current_name)]),
-        ];
-        let scope_refs: Vec<&str> = scope_labels.iter().map(String::as_str).collect();
-        let scope_selector = Segmented::new(&scope_refs, usize::from(!scope_global)).build(
-            ui,
-            theme,
-            "shortcode-scope-select",
-            |idx| Message::ShortcodeScope(idx == 0),
-        )?;
-        let scope = if scope_global {
-            yiime_core::SYMBOLS_SHARED_DIR.to_owned()
-        } else {
-            current_scope
-        };
-        let name = page.settings.shortcode_name(&scope);
-        let scope_info = tr_args("shortcodes.scope", &[("name", &name), ("id", &scope)]);
-        let info = format!("{scope_info} {}", tr("shortcodes.import_help"));
-        rows.push(Branch::leaf(
-            SettingRow::new(tr("common.import_scope"))
-                .control(scope_selector)
-                .build(ui, theme)?,
-        ));
-        rows.push(Branch::leaf(with_notice(
-            ui,
-            page,
-            SettingRow::new(tr("shortcodes.title"))
-                .detail(&info)
-                .stacked()
-                .control(import_scheme_sc),
-            "shortcodes",
-        )?));
-        if let Some((note, columns)) = prompt {
-            use ShortcodeImportChoice::{Cancel, CodeFirst, Merge, Replace, WordFirst};
-            let options = if columns {
-                [
-                    ("shortcodes.code_first", CodeFirst),
-                    ("shortcodes.word_first", WordFirst),
-                ]
-            } else {
-                [("shortcodes.merge", Merge), ("shortcodes.replace", Replace)]
-            };
-            let detail = paragraph(ui, theme, note, None)?;
-            let buttons = options
-                .into_iter()
-                .chain([("shortcodes.cancel", Cancel)])
-                .map(|(key, choice)| {
-                    Button::new(tr(key)).build(
-                        ui,
-                        theme,
-                        key,
-                        Message::ShortcodeImportChoice(choice),
-                    )
-                })
-                .collect::<Result<Vec<_>, _>>()?;
-            let buttons = ui.scene().node(
-                Style {
-                    flex_direction: FlexDirection::Row,
-                    flex_wrap: FlexWrap::Wrap,
-                    gap: page.gap(8.0),
-                    ..Style::default()
-                },
-                Visual::Group,
-                &buttons,
-            )?;
-            rows.push(Branch::leaf(group(ui, theme, &[detail, buttons])?));
-        }
-        let undo = Button::new(tr("shortcodes.undo"))
-            .disabled(busy || prompt.is_some())
-            .build(ui, theme, "undo-shortcodes", Message::UndoShortcodes)?;
-        let clear_sc = crate::view::parts::actions::clear_button(
-            ui,
-            page,
-            crate::message::ClearTarget::Shortcodes,
-        )?;
-        let sc_actions = ui.scene().node(
-            Style {
-                flex_direction: FlexDirection::Row,
-                gap: page.gap(8.0),
-                ..Style::default()
-            },
-            Visual::Group,
-            &[undo, clear_sc],
-        )?;
-        rows.push(Branch::leaf(
-            SettingRow::new(tr("shortcodes.backup"))
-                .detail(tr("shortcodes.backup_help"))
-                .control(sc_actions)
-                .build(ui, theme)?,
-        ));
-        let priority_mode = config.shortcode_priority_mode().key();
-        rows.push(Branch::leaf(
-            SettingRow::new(tr("shortcodes.pin"))
-                .info(tr("shortcodes.pin_info"))
-                .control(choice(
-                    ui,
-                    page,
-                    "shortcodes-priority",
-                    &["top", "boost", "normal"],
-                    priority_mode,
-                    |v| match v {
-                        "boost" => tr("candidates.priority_boost"),
-                        "normal" => tr("candidates.priority_normal"),
-                        _ => tr("candidates.priority_top"),
-                    },
-                    Message::ShortcodePriority,
-                )?)
-                .build(ui, theme)?,
-        ));
-    }
     if scheme.is_shuangpin() && Feature::KeyHint.here() {
         rows.push(super::shape::key_hint(ui, page)?);
     }

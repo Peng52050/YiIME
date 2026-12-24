@@ -94,7 +94,7 @@ fn import_links_reveal_the_labelled_setting_row() {
     let index = view::index(&settings);
     let mut targets = vec![(PageId::Phrases, "phrases.transfer")];
     if Feature::SchemeShortcodes.here() {
-        targets.push((PageId::Input, "shortcodes.title"));
+        targets.push((PageId::Phrases, "shortcodes.title"));
     }
     if Feature::AuxCode.here() {
         targets.push((PageId::Input, "input.import_code_table"));

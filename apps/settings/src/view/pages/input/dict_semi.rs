@@ -1,9 +1,8 @@
-//! 「输入 → 音码类」自定义方案词库与 `;` 引导符号管理区。
+//! 「输入 → 音码类」自定义方案词库管理区（`WBA.1`：引导符号与方案简码已迁至「短语与符号」页）。
 
 use crate::i18n::tr;
 use crate::i18n::tr_args;
 use crate::message::Message;
-use crate::shortcut::Shortcut;
 use crate::support::Feature;
 use crate::view::Page;
 use crate::view::parts::actions::with_notice;
@@ -49,6 +48,12 @@ pub(super) fn render(
                 "scheme-summary-shortcuts",
                 Message::PageAtRow(crate::page_id::PageId::Shortcuts, "shortcuts.page_keys"),
             )?,
+            Button::new(tr("shortcodes.title")).build(
+                ui,
+                theme,
+                "scheme-summary-shortcodes",
+                Message::PageAtRow(crate::page_id::PageId::Phrases, "shortcodes.title"),
+            )?,
         ];
         if Feature::AutoPhrase.here() {
             jump_buttons.push(Button::new(tr("input.section_auto_phrase")).build(
@@ -84,15 +89,6 @@ pub(super) fn render(
         let dicts_branch = custom_scheme_dicts_branch(ui, page, &scheme_id)?;
         out.push(nested(ui, page, vec![dicts_branch])?);
     }
-    if crate::support::Platform::CURRENT == crate::support::Platform::Windows {
-        out.push(section_title(
-            ui,
-            theme,
-            tr("language.semicolon_guide_title"),
-        )?);
-        let semicolon = semicolon_guide_rows(ui, page)?;
-        out.push(nested(ui, page, semicolon)?);
-    }
     Ok(out)
 }
 
@@ -115,9 +111,18 @@ fn custom_scheme_dicts_branch(
 
     let enabled_count = plan.items.iter().filter(|item| item.enabled).count();
     let total_count = plan.items.len();
-    let ind_label = if plan.independent_dict { "开" } else { "关" };
-    let summary = format!(
-        "已启用 {enabled_count} / {total_count} 份词库 · 独立主词库：{ind_label}（点击展开勾选与调序）"
+    let ind_label = tr(if plan.independent_dict {
+        "dictionaries.scheme_dicts_ind_on"
+    } else {
+        "dictionaries.scheme_dicts_ind_off"
+    });
+    let summary = tr_args(
+        "dictionaries.scheme_dicts_summary",
+        &[
+            ("enabled", &enabled_count),
+            ("total", &total_count),
+            ("independent", &ind_label),
+        ],
     );
     let head = SettingRow::new(tr("dictionaries.scheme_dicts_manager_title"))
         .info(&summary)
@@ -234,211 +239,4 @@ fn custom_scheme_dicts_branch(
         )?);
         Ok(rows)
     })
-}
-
-fn semicolon_guide_rows(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<Branch>, RenderError> {
-    let theme = &page.theme;
-    let scope = page.settings.config.shortcode_scope();
-    let sym_on = page.settings.config.general.symbol_guide_key().is_some();
-    let sym_toggle = switch(page, sym_on).build(
-        ui,
-        theme,
-        "symbol-guide-toggle",
-        Message::set("general", "symbol_guide_key", if sym_on { "" } else { "/" }),
-    )?;
-    let sym_toggle_row = SettingRow::new(tr("language.symbols_guide_toggle"))
-        .info(tr("language.symbols_guide_info"))
-        .control(sym_toggle)
-        .build(ui, theme)?;
-
-    let (global_count, scheme_count, merged_count, has_global_bak, has_scheme_bak) = page
-        .settings
-        .semicolon_status
-        .as_ref()
-        .map_or((0, 0, 0, false, false), |s| {
-            (
-                s.global_count,
-                s.scheme_count,
-                s.merged_count,
-                s.has_global_backup,
-                s.has_scheme_backup,
-            )
-        });
-    let semicolon_summary = tr_args(
-        "language.semicolon_status",
-        &[
-            ("global", &global_count),
-            ("scope", &scope),
-            ("scheme", &scheme_count),
-            ("merged", &merged_count),
-        ],
-    );
-    let guide_source_line = page.settings.symbol_guide_status.as_ref().map(|status| {
-        if let Some(path) = status.scheme_path.as_ref().or(status.active_path.as_ref()) {
-            let p = path.display().to_string();
-            tr_args(
-                "language.symbols_source_path",
-                &[("path", &p), ("count", &status.entry_count)],
-            )
-        } else {
-            tr_args(
-                "language.symbols_source_builtin",
-                &[("count", &status.entry_count)],
-            )
-        }
-    });
-    let mut detail = format!(
-        "{}\n{semicolon_summary}",
-        tr("language.semicolon_guide_info")
-    );
-    if let Some(line) = guide_source_line {
-        detail.push('\n');
-        detail.push_str(&line);
-    }
-
-    let import_global = Button::new(tr("language.semicolon_import_global")).build(
-        ui,
-        theme,
-        "import-semicolon-global",
-        Message::ImportSemicolon { global: true },
-    )?;
-    let import_scheme = Button::new(tr("language.semicolon_import_scheme")).build(
-        ui,
-        theme,
-        "import-semicolon-scheme",
-        Message::ImportSemicolon { global: false },
-    )?;
-    let mut actions = vec![import_global, import_scheme];
-    if has_global_bak {
-        actions.push(Button::new(tr("language.semicolon_restore_global")).build(
-            ui,
-            theme,
-            "restore-semicolon-global",
-            Message::RestoreSemicolon { global: true },
-        )?);
-    }
-    if has_scheme_bak {
-        actions.push(Button::new(tr("language.semicolon_restore_scheme")).build(
-            ui,
-            theme,
-            "restore-semicolon-scheme",
-            Message::RestoreSemicolon { global: false },
-        )?);
-    }
-    let controls = ui.scene().node(
-        Style {
-            flex_direction: FlexDirection::Row,
-            flex_wrap: FlexWrap::Wrap,
-            gap: page.gap(8.0),
-            ..Style::default()
-        },
-        Visual::Group,
-        &actions,
-    )?;
-    let mut rows = vec![
-        Branch::leaf(bamboo_slip::paragraph(
-            ui,
-            theme,
-            tr("language.symbols_priority_hint"),
-            Some(theme.colors.accent),
-        )?),
-        Branch::leaf(sym_toggle_row),
-        Branch::leaf(with_notice(
-            ui,
-            page,
-            SettingRow::new(tr("language.semicolon_guide_title"))
-                .detail(&detail)
-                .stacked()
-                .control(controls),
-            "semicolon-guide",
-        )?),
-    ];
-    if let Some((_, _, count)) = &page.settings.semicolon_split_shortcodes {
-        let split_btn = Button::new(&tr_args(
-            "language.semicolon_split_shortcodes",
-            &[("n", count)],
-        ))
-        .build(
-            ui,
-            theme,
-            "import-semicolon-split-shortcodes",
-            Message::ImportSemicolonShortcodesSplit,
-        )?;
-        rows.push(Branch::leaf(
-            SettingRow::new(tr("shortcodes.title"))
-                .control(split_btn)
-                .build(ui, theme)?,
-        ));
-    }
-    rows.push(Branch::leaf(super::super::shortcuts::recorder(
-        ui,
-        page,
-        Shortcut::SymbolGuideKey,
-        Some(tr("language.symbols_guide_key_info")),
-        !sym_on,
-    )?));
-    if let Some(conflict_key) = yiime_platform::gather_symbol_guide_conflict(&page.settings.config)
-    {
-        rows.push(Branch::leaf(bamboo_slip::paragraph(
-            ui,
-            theme,
-            &tr_args("input.gather_symbol_conflict", &[("key", &conflict_key)]),
-            Some(theme.colors.accent),
-        )?));
-    }
-    let check = Button::new(tr("input.symbol_check")).build(
-        ui,
-        theme,
-        "check-symbols",
-        Message::CheckSymbols,
-    )?;
-    let restore = Button::new(tr("input.symbol_restore")).build(
-        ui,
-        theme,
-        "restore-symbols",
-        Message::RestoreSymbols,
-    )?;
-    rows.push(Branch::leaf(
-        SettingRow::new(tr("input.symbol_check"))
-            .info(tr("input.symbol_check_info"))
-            .control(check)
-            .build(ui, theme)?,
-    ));
-    rows.push(Branch::leaf(
-        SettingRow::new(tr("input.symbol_restore"))
-            .info(tr("input.symbol_restore_info"))
-            .control(restore)
-            .build(ui, theme)?,
-    ));
-    let clear_global = crate::view::parts::actions::clear_button(
-        ui,
-        page,
-        crate::message::ClearTarget::SemicolonGlobal,
-    )?;
-    let clear_scheme = crate::view::parts::actions::clear_button(
-        ui,
-        page,
-        crate::message::ClearTarget::SemicolonScheme,
-    )?;
-    let clear_symbols = crate::view::parts::actions::clear_button(
-        ui,
-        page,
-        crate::message::ClearTarget::SymbolGuide,
-    )?;
-    rows.push(Branch::leaf(
-        SettingRow::new(tr("language.semicolon_clear_global"))
-            .control(clear_global)
-            .build(ui, theme)?,
-    ));
-    rows.push(Branch::leaf(
-        SettingRow::new(tr("language.semicolon_clear_scheme"))
-            .control(clear_scheme)
-            .build(ui, theme)?,
-    ));
-    rows.push(Branch::leaf(
-        SettingRow::new(tr("language.symbols_clear"))
-            .control(clear_symbols)
-            .build(ui, theme)?,
-    ));
-    Ok(rows)
 }

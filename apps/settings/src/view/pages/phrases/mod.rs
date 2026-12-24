@@ -1,6 +1,8 @@
 //! 「自定义短语」页：每条一行（开关、输入码、权重、内容的开头、编辑），列表上面是新增与导入导出；macOS 另有「也用系统的文本替换」。
 //! 新增、编辑在对话框里改，保存时整张表校验。
 
+mod symbols_shortcodes;
+
 use bamboo_slip::taffy::{
     AlignItems, Dimension, FlexDirection, JustifyContent, LengthPercentage, LengthPercentageAuto,
     NodeId, Rect, Size, Style,
@@ -134,6 +136,8 @@ pub fn phrases(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderE
         out.push(section_title(ui, theme, tr("phrases.section_system"))?);
         out.push(group(ui, theme, &[replacements])?);
     }
+
+    out.extend(symbols_shortcodes::render(ui, page)?);
 
     if page.settings.phrase.is_some() {
         editor(ui, page)?;

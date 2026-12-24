@@ -300,7 +300,7 @@ impl Feature {
                 (PageId::Input, "input.import_code_table"),
             ],
             Self::Schemes => &[(PageId::Input, "input.code")],
-            Self::SchemeShortcodes => &[(PageId::Input, "shortcodes.title")],
+            Self::SchemeShortcodes => &[(PageId::Phrases, "shortcodes.title")],
             Self::AutoPhrase => &[
                 (PageId::Input, "input.auto_phrase"),
                 (PageId::Input, "input.auto_phrase_length"),

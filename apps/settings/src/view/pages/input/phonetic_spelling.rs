@@ -199,14 +199,14 @@ pub(super) fn render(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, R
         if report.semicolon_added > 0 {
             links.push((
                 tr("input.rime_tag_semicolon"),
-                crate::page_id::PageId::Input,
+                crate::page_id::PageId::Phrases,
                 tr("language.semicolon_guide_title"),
             ));
         }
         if report.shortcodes_added > 0 {
             links.push((
                 tr("input.rime_tag_shortcodes"),
-                crate::page_id::PageId::Input,
+                crate::page_id::PageId::Phrases,
                 tr("shortcodes.title"),
             ));
         }
