@@ -237,3 +237,95 @@ fn rerank_quality_gate_records_baseline_vs_head_hits() {
     assert_eq!(gate.head_top1, 1);
     assert_eq!(gate.gain(), 1);
 }
+
+#[test]
+fn predict_next_words_respects_privacy_filters_and_falls_back_to_marks() {
+    use crate::NextWordCandidate;
+    use std::sync::Arc;
+
+    struct WithNextWords;
+    impl super::ChoiceModel for WithNextWords {
+        fn align(&self, _keys: &str, _syllables: &[String]) -> Option<Vec<u32>> {
+            None
+        }
+        fn letter_units(&self, _keys: &str) -> Vec<u32> {
+            Vec::new()
+        }
+        fn score(&self, _context: &str, _typed: &[u32], _texts: &[&str]) -> Vec<f32> {
+            Vec::new()
+        }
+        fn next_words(
+            &self,
+            _context: &str,
+            _english: bool,
+            _limit: usize,
+        ) -> Vec<NextWordCandidate> {
+            vec![
+                NextWordCandidate {
+                    text: "，".into(),
+                    prob: 0.30,
+                    is_punctuation: true,
+                },
+                NextWordCandidate {
+                    text: "。".into(),
+                    prob: 0.20,
+                    is_punctuation: true,
+                },
+                NextWordCandidate {
+                    text: "好".into(),
+                    prob: 0.02,
+                    is_punctuation: false,
+                },
+                NextWordCandidate {
+                    text: "吗".into(),
+                    prob: 0.0015,
+                    is_punctuation: false,
+                },
+                NextWordCandidate {
+                    text: "噪声".into(),
+                    prob: 0.0001,
+                    is_punctuation: false,
+                },
+            ]
+        }
+    }
+
+    struct MarksOnly;
+    impl super::ChoiceModel for MarksOnly {
+        fn align(&self, _keys: &str, _syllables: &[String]) -> Option<Vec<u32>> {
+            None
+        }
+        fn letter_units(&self, _keys: &str) -> Vec<u32> {
+            Vec::new()
+        }
+        fn score(&self, _context: &str, _typed: &[u32], _texts: &[&str]) -> Vec<f32> {
+            Vec::new()
+        }
+        fn supports_next_marks(&self) -> bool {
+            true
+        }
+        fn next_marks(&self, _context: &str, _english: bool, _limit: usize) -> Vec<String> {
+            vec!["，".into()]
+        }
+    }
+
+    let mut engine = test_engine();
+    engine.set_choice_model(Some(Arc::new(WithNextWords)));
+    engine.set_next_marks_per_page(1);
+    engine.rescoring_before = Some("今天天气真".into());
+
+    let predicted = engine.predict_next_words(5);
+    let texts: Vec<&str> = predicted.iter().map(|c| c.text.as_str()).collect();
+    assert_eq!(texts, vec!["，", "好", "吗"]);
+
+    engine.set_private(true);
+    assert!(engine.predict_next_words(5).is_empty());
+
+    engine.set_private(false);
+    engine.rescoring_before = Some("今天天气真".into());
+    engine.set_choice_model(Some(Arc::new(MarksOnly)));
+    let fallback = engine.predict_next_words(4);
+    assert_eq!(fallback.len(), 1);
+    assert_eq!(fallback[0].text, "，");
+    assert!(fallback[0].is_punctuation);
+}

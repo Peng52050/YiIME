@@ -610,6 +610,44 @@ impl Engine {
         updated
     }
 
+    /// 基于当前上文预测提交后联想候选（单字/词/上下文标点），统一经过动态相对阈值与标点限流。
+    pub fn predict_next_words(&self, page_size: usize) -> Vec<crate::NextWordCandidate> {
+        if page_size == 0 || !self.allows_neural_reranking() {
+            return Vec::new();
+        }
+        let Some(choice) = &self.choice else {
+            return Vec::new();
+        };
+        let profile = choice.model.profile();
+        let limit = self
+            .choice_tier
+            .context_chars_capped(self.english_mode, profile.max_context_chars);
+        let context = match &self.rescoring_before {
+            Some(before) => take_last_chars(before, limit),
+            None => self.history.recent(limit).to_owned(),
+        };
+        if context.trim().is_empty() {
+            return Vec::new();
+        }
+        let mut raw =
+            choice
+                .model
+                .next_words(&context, self.english_mode, page_size.saturating_mul(2));
+        if raw.is_empty() && self.next_marks_per_page > 0 && choice.model.supports_next_marks() {
+            raw = choice
+                .model
+                .next_marks(&context, self.english_mode, self.next_marks_per_page)
+                .into_iter()
+                .map(|text| crate::NextWordCandidate {
+                    text,
+                    prob: 0.25,
+                    is_punctuation: true,
+                })
+                .collect();
+        }
+        crate::filter_next_words(raw, page_size, 0.001, 0.05, self.next_marks_per_page.max(1))
+    }
+
     /// 按 `[model] next_marks_per_page` 为首选候选补充上下文标点预测候选项（`0` 关闭）。
     /// 中文模式补全角标点，英文模式补半角标点；若后台尚未缓存本次上下文的预测，则记下等停顿后请求。
     pub(super) fn insert_next_marks(&self, items: &mut Vec<Candidate>) {

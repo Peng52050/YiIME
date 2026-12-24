@@ -326,6 +326,100 @@ impl ChoiceScorer {
             .map(|(mark, _)| mark.to_owned())
             .collect())
     }
+
+    /// 提交后联想预测：复用 [`Self::score`] 的 2 槽 LRU `CachedPrefix` KV 缓存，
+    /// 对高频后续字/词与上下文标点统一打分并归一化为概率，最多返回 `limit` 条。
+    pub fn next_words(
+        &self,
+        context: &str,
+        english: bool,
+        limit: usize,
+    ) -> Result<Vec<yiime_core::NextWordCandidate>, NeuralError> {
+        const CHINESE_WORDS: &[&str] = &[
+            "的", "了", "是", "在", "我", "有", "和", "就", "不", "也", "都", "要", "会", "好",
+            "吗", "吧", "呢", "啊", "着", "过", "可以", "没有", "我们", "什么",
+        ];
+        const CHINESE_MARKS: &[&str] = &["，", "。", "？", "！", "、", "：", "；"];
+        const ENGLISH_WORDS: &[&str] = &[
+            "the", "to", "of", "and", "in", "is", "for", "on", "that", "with", "be", "it",
+        ];
+        const ENGLISH_MARKS: &[&str] = &[",", ".", "?", "!", ":", ";"];
+
+        if limit == 0 || context.trim().is_empty() {
+            return Ok(Vec::new());
+        }
+        let configured_marks: Vec<String> = self
+            .next_marks
+            .iter()
+            .filter_map(|m| {
+                let m = m.trim();
+                if m.is_empty() {
+                    return None;
+                }
+                if english {
+                    yiime_core::to_half_width_mark(m)
+                        .map(str::to_owned)
+                        .or_else(|| m.is_ascii().then(|| m.to_owned()))
+                } else {
+                    (!m.is_ascii()).then(|| m.to_owned())
+                }
+            })
+            .collect();
+        let words: &[&str] = if english {
+            ENGLISH_WORDS
+        } else {
+            CHINESE_WORDS
+        };
+        let marks: Vec<&str> = if !configured_marks.is_empty() {
+            configured_marks.iter().map(String::as_str).collect()
+        } else if english {
+            ENGLISH_MARKS.to_vec()
+        } else {
+            CHINESE_MARKS.to_vec()
+        };
+
+        let mut pool: Vec<(&str, bool)> = Vec::with_capacity(words.len() + marks.len());
+        let valid = |text: &str| {
+            if self.format.compact {
+                !self.tokenizer.encode_bare(text).is_empty()
+            } else {
+                !self.encode(&format!(" {text}")).is_empty()
+            }
+        };
+        for &m in &marks {
+            if valid(m) && !pool.iter().any(|(existing, _)| *existing == m) {
+                pool.push((m, true));
+            }
+        }
+        for &w in words {
+            if valid(w) && !pool.iter().any(|(existing, _)| *existing == w) {
+                pool.push((w, false));
+            }
+        }
+        if pool.is_empty() {
+            return Ok(Vec::new());
+        }
+        let texts: Vec<&str> = pool.iter().map(|(text, _)| *text).collect();
+        let logits = self.score(context, &[], &texts)?;
+        if logits.len() != pool.len() {
+            return Ok(Vec::new());
+        }
+        let probs: Vec<f32> = log_softmax(&logits).into_iter().map(f32::exp).collect();
+        let mut ranked: Vec<yiime_core::NextWordCandidate> = pool
+            .into_iter()
+            .zip(probs)
+            .map(
+                |((text, is_punctuation), prob)| yiime_core::NextWordCandidate {
+                    text: text.to_owned(),
+                    prob,
+                    is_punctuation,
+                },
+            )
+            .collect();
+        ranked.sort_by(|a, b| b.prob.total_cmp(&a.prob));
+        ranked.truncate(limit);
+        Ok(ranked)
+    }
 }
 
 fn is_terminal_mark(ch: char) -> bool {

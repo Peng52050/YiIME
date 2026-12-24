@@ -46,4 +46,14 @@ pub trait ChoiceModel: Send + Sync {
     fn next_marks(&self, _context: &str, _english: bool, _limit: usize) -> Vec<String> {
         Vec::new()
     }
+
+    /// 提交后联想预测（复用前缀 KV 缓存，按概率从高到低返回原始候选，由内核统一动态阈值与标点限流）。
+    fn next_words(
+        &self,
+        _context: &str,
+        _english: bool,
+        _limit: usize,
+    ) -> Vec<crate::NextWordCandidate> {
+        Vec::new()
+    }
 }

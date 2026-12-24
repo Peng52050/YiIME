@@ -55,4 +55,20 @@ impl ChoiceModel for ChoiceScorer {
             }
         }
     }
+
+    fn next_words(
+        &self,
+        context: &str,
+        english: bool,
+        limit: usize,
+    ) -> Vec<yiime_core::NextWordCandidate> {
+        match ChoiceScorer::next_words(self, context, english, limit) {
+            Ok(items) => items,
+            Err(crate::NeuralError::Cancelled) => Vec::new(),
+            Err(error) => {
+                tracing::warn!(%error, "知意提交后联想预测失败");
+                Vec::new()
+            }
+        }
+    }
 }
