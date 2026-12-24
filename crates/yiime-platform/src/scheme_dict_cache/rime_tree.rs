@@ -1041,7 +1041,8 @@ mod tests {
             "expected generational lexicon name, got {active_name}"
         );
         assert!(scheme.join("build").join(COMPILED_AUX_TSV).is_file());
-        assert!(scheme.join("build").join("pinyin_test_simp.yisc").is_file());
+        assert!(scheme.join("build").join("pinyin_test_auto.yisc").is_file());
+        assert!(!scheme.join("build").join("pinyin_test_simp.yisc").exists());
         assert!(scheme.join("build").join(COMPILED_GUIDE_BIN).is_file());
         assert!(!scheme_bundle_needs_deploy(&scheme));
 
