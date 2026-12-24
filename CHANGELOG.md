@@ -19,6 +19,8 @@
 - **模型适用方案标注与设置窗口瞬关优化（`WBB.6` / `WBB.8`）**（Windows / 全平台）：设置页模型卡片及 7 语种文案明确标注「微擎 4M / 25M：纯汉字级语言模型，适合形码方案」与「知意系列：拼音条件 + 汉字多头模型，适合音码方案」；`CloseRequested` 立即隐藏设置窗口再退出事件循环，`Settings::Drop` 取消未完成后台任务并将滑块挂起配置直接原子落盘
 - **版本升级**：`Cargo.toml`、`Cargo.lock` 与全工作区统一递增为 `1.2.7`
 
+- **双便携包校验信息**（Windows）：完整版 `YiIME-1.2.7-windows-x86_64-portable.zip`（`107,735,394` B，SHA-256 `ea35f85e2f3284b3d7572bac339afaa07afac0b0613cda571c983daef3ed60bc`）；精简版 `YiIME-1.2.7-windows-x86_64-portable-lite.zip`（`29,737,632` B，SHA-256 `ad8b3a5db155b4386f4bcf977ddd9eba035c376d235d68db5fd5a801c496d85a`）
+
 ## 1.2.6 · 2026-12-24 · stable
 
 - **6 级表驱动键位引擎、显式音形混输轮切与反查音码方案适配（Wave AX Phase 2：`WAX.1`–`WAX.4`）**（Windows / 全平台）：新增 6 级表驱动 `CompiledKeymap`（`L0`–`L5`、`[KeyAction; 128]`、`u128` 吃键位图与冲突避让记录 `KeyOverrideNotice`）；`SchemeOverlay` 扩展跟随 `page_keys`、`punct_commits`、`aux_enabled` / `aux_mode`、`pick_char_pair`、`auto_frequency`、`sentence_input`；设置页自定义方案默认单轴互斥，新增显式「开启音形混输（支持快捷键轮切）」配置并在 `cycle_scheme` 注册复合槽位 `mixed:<phonetic>+<code_id>`；`ServerMessage::KeyResult` 按需附带 `updated_input`，64 B `VisibleStateSnapshot` 内嵌 `eat_bitmap_lo/hi`（TSF 0ms 判吃键与消除 250ms 盲窗）；纯形反查/符号引导/临时拼音子态自动挂起 30 键额外符号与顶字规则，反查设置新增 `[reverse_lookup] pinyin_scheme` 下拉选全拼或常用双拼方案；双拼+形码混输默认禁用前缀顶字并自动将 `Direct` 辅码降级为 `;` 触发，混输 `CandidateKind::Code` 支持全角标点先上屏再补标点
