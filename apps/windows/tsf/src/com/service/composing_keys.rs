@@ -44,6 +44,8 @@ impl TextService_Impl {
             && !self.shared.text_box()
             && !self.mode_state.vietnamese();
         let reserved = self.always_on_preserved_combos(&input);
+        let alt_desired = desired_alt_composing_keys(active, &input);
+        self.sync_alt_composing_keys(&alt_desired);
         let desired =
             desired_composing_keys(active, &input, self.shared.syllable_jump_mask(), &reserved);
         let current = ComposingKeysPlan {
@@ -173,6 +175,9 @@ impl TextService_Impl {
                 preserved::ctrl_letter_combo(letter),
             );
         }
+        for (slot, combo) in self.alt_composing_combos.borrow_mut().drain(..).enumerate() {
+            preserved::unregister(keystroke, &preserved::alt_composing_guid(slot), combo);
+        }
     }
 
     fn always_on_preserved_combos(&self, input: &InputSettings) -> Vec<Option<KeyCombo>> {
@@ -196,6 +201,13 @@ impl TextService_Impl {
 
 /// 纯逻辑计算当前应登记的组句期保留键：常驻保留键优先于 `single_chars` / `next_word`，
 /// 显式快捷键全部优先于 `syllable_jump`；不在组句时一律为空。
+fn desired_alt_composing_keys(active: bool, input: &InputSettings) -> Vec<KeyCombo> {
+    if !active {
+        return Vec::new();
+    }
+    super::mode::collect_alt_composing_combos(input)
+}
+
 fn desired_composing_keys(
     active: bool,
     input: &InputSettings,
@@ -356,5 +368,19 @@ mod tests {
             bit('j') | bit('k') | bit('l') | bit('p') | bit('g') | bit('t') | bit('u') | bit('w');
         let plan = desired_composing_keys(true, &input, mask, &[]);
         assert_eq!(plan.syllable_jump_mask, bit('w'));
+    }
+
+    #[test]
+    fn alt_composing_keys_are_registered_only_while_composing() {
+        let alt_combo: KeyCombo = "alt+j".parse().unwrap();
+        let input = InputSettings {
+            sequence_forward: Some(alt_combo),
+            ..InputSettings::default()
+        };
+        assert!(super::desired_alt_composing_keys(false, &input).is_empty());
+        assert_eq!(
+            super::desired_alt_composing_keys(true, &input),
+            vec![alt_combo]
+        );
     }
 }

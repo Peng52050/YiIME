@@ -157,14 +157,8 @@ pub fn input(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
     )?;
 
     let mut rows = vec![Branch::leaf(filter_row), Branch::leaf(schemes_dir_row)];
-    // WAX.9：读取服务端最近一次方案装载健康账单（user/cache/scheme-health.json）并展示诊断摘要。
-    if let Some(health_path) =
-        crate::system::paths::user_dirs().map(|dirs| dirs.cache().join("scheme-health.json"))
-        && let Ok(raw) = std::fs::read_to_string(&health_path)
-        && let Ok(report) = serde_json::from_str::<
-            yiime_platform::scheme_dict_cache::rime_tree::SchemeHealthReport,
-        >(&raw)
-    {
+    // WAX.9 / WAY.8：直接读取 `Settings` 缓存的方案装载健康账单，避免 `view()` 每帧读盘。
+    if let Some(report) = &page.settings.scheme_health {
         let mask_label = if report.general_masked {
             "已屏蔽通用大词库"
         } else {

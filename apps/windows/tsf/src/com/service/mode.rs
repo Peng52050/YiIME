@@ -75,7 +75,6 @@ impl TextService_Impl {
         let ding_mode = input
             .toggle_ding_mode
             .filter(|combo| combo.modifiers.option);
-        let alt_composing = collect_alt_composing_combos(&input);
         let translate_selection = input
             .translate_selection
             .or_else(|| self.translate_combo.get());
@@ -91,8 +90,7 @@ impl TextService_Impl {
             || self.translate_combo.get() != translate_selection
             || self.translate_panel_combo.get() != translate_panel
             || self.predict_combo.get() != input.predict
-            || self.pronounce_combo.get() != pronounce
-            || *self.alt_composing_combos.borrow() != alt_composing;
+            || self.pronounce_combo.get() != pronounce;
         if always_on_changing
             && let Some(thread_mgr) = self.thread_mgr.borrow().clone()
             && let Ok(keystroke) = thread_mgr.cast::<ITfKeystrokeMgr>()
@@ -136,7 +134,6 @@ impl TextService_Impl {
                 "翻译组",
             );
         }
-        self.sync_alt_composing_keys(&alt_composing);
         if self.predict_combo.get() != input.predict
             && let Some(thread_mgr) = self.thread_mgr.borrow().clone()
             && let Ok(keystroke) = thread_mgr.cast::<ITfKeystrokeMgr>()
@@ -257,7 +254,7 @@ impl TextService_Impl {
         }
     }
 
-    fn sync_alt_composing_keys(&self, desired: &[KeyCombo]) {
+    pub(super) fn sync_alt_composing_keys(&self, desired: &[KeyCombo]) {
         if *self.alt_composing_combos.borrow() == desired {
             return;
         }
@@ -553,7 +550,7 @@ impl TextService_Impl {
     }
 }
 
-fn collect_alt_composing_combos(input: &InputSettings) -> Vec<KeyCombo> {
+pub(super) fn collect_alt_composing_combos(input: &InputSettings) -> Vec<KeyCombo> {
     let mut out = Vec::new();
     let mut push_unique = |combo: KeyCombo| {
         if combo.modifiers.option && !out.contains(&combo) {

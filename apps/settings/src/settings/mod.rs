@@ -242,6 +242,13 @@ pub struct Settings {
     pub symbol_guide_status: Option<yiime_core::SymbolGuideStatus>,
     pub semicolon_status: Option<yiime_core::SemicolonStatus>,
 
+    /// 缓存的方案健康账单（`WAY.8`：避免 `input.rs` 每帧读 `scheme-health.json`）。
+    pub scheme_health: Option<yiime_platform::scheme_dict_cache::rime_tree::SchemeHealthReport>,
+    /// 缓存是否具备 30 万基础词组包（`WAY.8`：避免 `dictionaries.rs` 每帧 `is_file()`）。
+    pub has_base_phrases: bool,
+    /// 缓存反查库安装与版本状态（`rev_stem` -> `Some(installed_ver)` 为下载版，`None` 为随包版，`WAY.8`）。
+    pub reverse_versions: HashMap<String, Option<String>>,
+
     /// 缓存的 WebDAV 密码是否已保存状态（避免高级页 `view()` 每帧读 `.env`）。
     pub has_webdav_password: bool,
 
@@ -422,6 +429,9 @@ impl Settings {
             ctrl_space: system_ctrl_space(),
             symbol_guide_status: None,
             semicolon_status: None,
+            scheme_health: None,
+            has_base_phrases: false,
+            reverse_versions: HashMap::new(),
             has_webdav_password: false,
             library_dirty: true,
             schemes_dirty: false,
@@ -455,7 +465,7 @@ impl Settings {
         self
     }
 
-    /// 刷新缓存的 `/` 与 `;` 引导符号状态，确保 `view()` 渲染热路径零磁盘 I/O。
+    /// 刷新缓存的 `/` 与 `;` 引导符号状态与 UI 文件快照，确保 `view()` 渲染热路径零磁盘 I/O（`WAY.8`）。
     pub(super) fn refresh_symbol_statuses(&mut self) {
         let scope = self.config.shortcode_scope();
         if let Some(schemes) = crate::system::paths::user_dir().map(|d| d.join("schemes")) {
@@ -465,6 +475,60 @@ impl Settings {
             self.symbol_guide_status = None;
             self.semicolon_status = None;
         }
+        self.refresh_ui_snapshot();
+    }
+
+    /// 预读取设置页展示所需的只读状态快照，彻底消除 `view()` 逐帧磁盘 I/O（`WAY.8`）。
+    pub(super) fn refresh_ui_snapshot(&mut self) {
+        self.scheme_health = crate::system::paths::user_dirs()
+            .map(|dirs| dirs.cache().join("scheme-health.json"))
+            .and_then(|path| std::fs::read_to_string(path).ok())
+            .and_then(|raw| serde_json::from_str(&raw).ok());
+
+        self.has_base_phrases =
+            crate::system::paths::bundled("data/generated/dicts/base-phrases.yi").is_some()
+                || crate::system::paths::bundled("data/generated/dict.yi").is_some()
+                || crate::jobs::download::downloads_dir()
+                    .is_some_and(|dl| dl.join("dicts/base-phrases.yi").is_file());
+
+        let mut rev = HashMap::new();
+        if let Some(bundled_rev) = crate::system::paths::bundled("data/reverse")
+            && let Ok(entries) = std::fs::read_dir(bundled_rev)
+        {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path
+                    .extension()
+                    .and_then(|ext| ext.to_str())
+                    .is_some_and(|ext| {
+                        ext.eq_ignore_ascii_case("yirev") || ext.eq_ignore_ascii_case("ymrev")
+                    })
+                    && let Some(stem) = path.file_stem().and_then(|s| s.to_str())
+                {
+                    rev.insert(stem.to_owned(), None);
+                }
+            }
+        }
+        if let Some(dl) = crate::jobs::download::downloads_dir()
+            && let Ok(entries) = std::fs::read_dir(dl.join("reverse"))
+        {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                let Some(ext) = path.extension().and_then(|e| e.to_str()) else {
+                    continue;
+                };
+                if !ext.eq_ignore_ascii_case("yirev") && !ext.eq_ignore_ascii_case("ymrev") {
+                    continue;
+                }
+                let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
+                    continue;
+                };
+                let sidecar = path.with_extension(format!("{ext}.version"));
+                let installed_ver = std::fs::read_to_string(sidecar).unwrap_or_default();
+                rev.insert(stem.to_owned(), Some(installed_ver));
+            }
+        }
+        self.reverse_versions = rev;
     }
 
     /// 刷新缓存的 WebDAV 密码存在状态，避免渲染热路径每帧读取 `.env`。

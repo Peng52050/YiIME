@@ -171,11 +171,7 @@ pub fn dictionaries(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Re
         core_rows.push(paragraph(ui, theme, tr("dictionaries.no_bundled"), None)?);
     }
     out.push(group(ui, theme, &core_rows)?);
-    let has_base_phrases = crate::system::paths::bundled("data/generated/dicts/base-phrases.yi")
-        .is_some()
-        || crate::system::paths::bundled("data/generated/dict.yi").is_some()
-        || crate::jobs::download::downloads_dir()
-            .is_some_and(|dl| dl.join("dicts/base-phrases.yi").is_file());
+    let has_base_phrases = page.settings.has_base_phrases;
     let phonetic_active = page.settings.config.general.code().is_none();
     if phonetic_active && !has_base_phrases && !config.independent_main_dict {
         out.push(paragraph(
@@ -821,27 +817,10 @@ fn dict_row(ui: &mut Ui<Message>, page: &Page, entry: &DictEntry) -> Result<Node
     let stem = entry.stem();
     let outdated = if entry.kind == yiime_download::dicts::DictKind::Reverse {
         let rev_stem = entry.id.strip_suffix("-reverse").unwrap_or(&entry.id);
-        let dl_file = crate::jobs::download::downloads_dir().and_then(|dl| {
-            [format!("{rev_stem}.yirev"), format!("{rev_stem}.ymrev")]
-                .into_iter()
-                .map(|name| dl.join("reverse").join(name))
-                .find(|p| p.is_file())
-        });
-        if let Some(path) = dl_file {
-            let sidecar = path.with_extension(format!(
-                "{}.version",
-                path.extension()
-                    .and_then(|ext| ext.to_str())
-                    .unwrap_or("yirev")
-            ));
-            let installed_ver = std::fs::read_to_string(sidecar).ok();
-            Some(installed_ver.as_deref().map(str::trim) != Some(entry.version.as_str()))
-        } else if crate::system::paths::bundled(&format!("data/reverse/{rev_stem}.yirev")).is_some()
-            || crate::system::paths::bundled(&format!("data/reverse/{rev_stem}.ymrev")).is_some()
-        {
-            Some(false)
-        } else {
-            None
+        match settings.reverse_versions.get(rev_stem) {
+            Some(Some(installed_ver)) => Some(installed_ver.trim() != entry.version.as_str()),
+            Some(None) => Some(false),
+            None => None,
         }
     } else if entry.glossary_language().is_some() {
         library
