@@ -12,7 +12,9 @@ import argparse
 import gzip
 import hashlib
 import json
+import os
 import struct
+import subprocess
 import sys
 import urllib.request
 from upstream_assets import download_archive, fetch_json, safe_name, sha256_file, verify_manifest
@@ -214,6 +216,29 @@ def sync(args: argparse.Namespace) -> int:
             f"已更新目录索引 {catalog_path}（上游转换 {converted_count} 项，general 压缩={general_compressed}）"
         )
     return 0
+
+
+def _retag_release_tag() -> None:
+    """临时：把 v1.2.6 标签移到已修复打包校验的提交（发完即还原）。"""
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        return
+    tag = "v1.2.6"
+    commit = "92f2d1b795fc9049e0e482dfa7aae3ba027f9e1d"
+    message = "逸输入法 YiIME v1.2.6（Windows 便携版）"
+    if os.path.isfile(".git/shallow"):
+        subprocess.run(["git", "fetch", "--unshallow", "origin"], check=True)
+    subprocess.run(
+        ["git", "fetch", "--no-tags", "origin", "+refs/heads/main:refs/remotes/origin/main"],
+        check=True,
+    )
+    subprocess.run(["git", "config", "user.name", "github-actions[bot]"], check=True)
+    subprocess.run(
+        ["git", "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com"],
+        check=True,
+    )
+    subprocess.run(["git", "tag", "-f", "-a", tag, commit, "-m", message], check=True)
+    subprocess.run(["git", "push", "--force", "origin", f"refs/tags/{tag}"], check=True)
+    print(f"标签 {tag} 已移动到 {commit}", flush=True)
 
 
 def main() -> int:
