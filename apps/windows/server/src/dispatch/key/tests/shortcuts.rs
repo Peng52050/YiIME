@@ -326,3 +326,65 @@ fn backtick_six_route_reverse_and_double_backtick_word_making_work() {
     assert!(!r.engine.composition().is_empty());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn compiled_keymap_routes_l4_and_protects_code_input() {
+    let mut r = router(5);
+    let mut cfg = yiime_platform::Config::default();
+    cfg.general.page_keys = ",.".to_owned();
+    cfg.general.single_char_delimiter = String::new();
+    cfg.shortcut.select_second = Some(';');
+    cfg.shortcut.select_third = Some('\'');
+    cfg.shortcut.pick_char_keys = yiime_platform::PickCharKeys::Brackets;
+    r.config = crate::dispatch::RouterConfig::from(&cfg);
+    r.compiled_keymap = std::sync::Arc::new(yiime_core::CompiledKeymap::compile(
+        &yiime_core::KeymapSpec {
+            scheme_label: "test-l4".to_owned(),
+            code_keys: vec![','],
+            page_keys: Some(r.config.page_keys),
+            select_second: r.config.quick_select.second,
+            select_third: r.config.quick_select.third,
+            pick_char_pair: r.config.pick_char_pair,
+            ..yiime_core::KeymapSpec::default()
+        },
+    ));
+    let mods = KeyModifiers::default();
+    compose(&mut r, "qq", mods);
+    // `,` is promoted to L2 CodeInput, so it must NOT trigger PagePrev.
+    assert_eq!(
+        r.compiled_keymap.action_for(','),
+        yiime_core::KeyAction::CodeInput
+    );
+    assert_eq!(
+        r.compiled_keymap.action_for(';'),
+        yiime_core::KeyAction::SelectSecond
+    );
+    assert_eq!(
+        r.compiled_keymap.action_for('['),
+        yiime_core::KeyAction::PickCharFirst
+    );
+    assert_eq!(
+        key(&mut r, 0xBA, Some(';'), mods).1.as_deref(),
+        Some("第2项")
+    );
+    r.engine.replace_base_dictionary(
+        yiime_dictionary::Dictionary::parse("你好\tni hao\t9000\n").unwrap(),
+    );
+    compose(&mut r, "nihao", mods);
+    assert_eq!(key(&mut r, 0xDB, Some('['), mods).1.as_deref(), Some("你"));
+    compose(&mut r, "nihao", mods);
+    assert_eq!(key(&mut r, 0xDD, Some(']'), mods).1.as_deref(), Some("好"));
+}
+
+#[test]
+fn clipboard_shortcut_passes_through_while_composing() {
+    let mut r = router(5);
+    let mods = KeyModifiers::default();
+    compose(&mut r, "qq", mods);
+    let combo = r.config.clipboard.expect("default clipboard shortcut");
+    let cb_mods = KeyModifiers::from(combo.modifiers);
+    assert_eq!(
+        key(&mut r, combo.virtual_key(), None, cb_mods).0,
+        KeyOutcome::Passthrough
+    );
+}

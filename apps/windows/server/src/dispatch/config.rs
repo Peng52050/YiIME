@@ -163,6 +163,9 @@ pub struct RouterConfig {
     /// 组句中按需调用 AI 的快捷键（`[shortcut] predict`）。
     pub predict: KeyCombo,
 
+    /// 呼出独立剪贴板面板的全局热键（`[shortcut] clipboard`，由 `yiime-clipboard.exe` 经 `RegisterHotKey` 监听，Server 透传不抢占）。
+    pub clipboard: Option<KeyCombo>,
+
     /// 朗读当前高亮候选的快捷键（`[shortcut] pronounce`），空串表示关闭。
     pub pronounce: Option<KeyCombo>,
 
@@ -408,6 +411,7 @@ impl From<&Config> for RouterConfig {
             translate_selection: config.shortcut.translate_selection,
             translate_panel: config.shortcut.translate_panel,
             predict: config.shortcut.predict,
+            clipboard: allowed(KeyBinding::Clipboard).then_some(config.shortcut.clipboard),
             pronounce: config
                 .shortcut
                 .pronounce

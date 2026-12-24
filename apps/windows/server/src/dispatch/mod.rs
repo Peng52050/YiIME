@@ -328,7 +328,24 @@ impl Router {
             last_activity: Instant::now(),
             idle_trimmed: false,
             pending_input_sync: false,
-            compiled_keymap: std::sync::Arc::new(yiime_core::CompiledKeymap::default()),
+            compiled_keymap: std::sync::Arc::new(yiime_core::CompiledKeymap::compile(
+                &yiime_core::KeymapSpec {
+                    page_keys: Some(config.page_keys),
+                    extra_page_keys: yiime_platform::PAGE_KEY_OPTIONS
+                        .iter()
+                        .filter(|pair| config.extra_page_keys.contains(pair))
+                        .filter_map(|pair| {
+                            let mut chars = pair.chars();
+                            Some((chars.next()?, chars.next()?))
+                        })
+                        .collect(),
+                    select_second: config.quick_select.second,
+                    select_third: config.quick_select.third,
+                    pick_char_pair: config.pick_char_pair,
+                    punct_commits: config.punct_commits,
+                    ..yiime_core::KeymapSpec::default()
+                },
+            )),
             scheme_dict_lru: std::collections::VecDeque::with_capacity(2),
             active_scheme_lexicon_path: None,
             #[cfg(windows)]

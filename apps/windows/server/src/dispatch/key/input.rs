@@ -41,6 +41,13 @@ impl Router {
         }
         if self
             .config
+            .clipboard
+            .is_some_and(|combo| combo.matches(event))
+        {
+            return Effect::Passthrough;
+        }
+        if self
+            .config
             .switch_scheme
             .is_some_and(|combo| combo.matches(event))
         {
@@ -230,21 +237,23 @@ impl Router {
             return effect;
         }
         // 以词定字（内置键对，与翻页键选项一致）：前键取首字，后键取尾字。
-        // 由 6 级 CompiledKeymap 仲裁：L2 编码键、反查与符号引导态下绝不抢占（对齐 `WAX.1` / `WAX.3`）。
+        // 由 6 级 CompiledKeymap 仲裁：L2 编码键、反查与符号引导态下绝不抢占（对齐 `WAX.1` / `WAX.3` / `WAZ.11`）。
         if self.composing()
             && !self.engine.in_custom_reverse()
             && !self.engine.in_symbol_guide()
             && event.modifiers.chord() == KeyModifiers::default()
-            && let Some((first, last)) = self.config.pick_char_pair
             && let Some(ch) = event.character
-            && (ch == first || ch == last)
-            && self.compiled_keymap.action_for(ch) != yiime_core::KeyAction::CodeInput
+            && let nav = self.compiled_nav_action(ch)
+            && matches!(
+                nav,
+                yiime_core::KeyAction::PickCharFirst | yiime_core::KeyAction::PickCharLast
+            )
             && !self.engine.code_accepts_extra_key(ch)
         {
             let Some(candidate) = self.layout_candidate(self.highlight) else {
                 return Effect::Navigated;
             };
-            let index = if ch == last {
+            let index = if nav == yiime_core::KeyAction::PickCharLast {
                 candidate.text.chars().count().saturating_sub(1)
             } else {
                 0
@@ -1317,10 +1326,12 @@ impl Router {
             && !self.engine.question_mode()
             && !self.engine.in_aux()
             && !self.engine.is_zhuyin_mode()
-            && (self.engine.in_custom_reverse()
-                || self.compiled_keymap.action_for(c) != yiime_core::KeyAction::CodeInput)
-            && self.page_step(event).is_none()
-            && let Some(slot) = self.config.quick_select.slot(c)
+            && let slot_opt = match self.compiled_nav_action(c) {
+                yiime_core::KeyAction::SelectSecond => Some(2),
+                yiime_core::KeyAction::SelectThird => Some(3),
+                _ => None,
+            }
+            && let Some(slot) = slot_opt
             && let Some(index) = self.slot_index(slot)
         {
             return Effect::Changed(self.commit_index(index));
@@ -1353,10 +1364,11 @@ impl Router {
             }
         }
         // `-` `=` 翻不动时落回原字符（与 macOS 一致）；`[` `]` `,` `.` 翻不动照旧吃键，落字会往文档里插标点
-        if (self.engine.in_custom_reverse()
-            || self.compiled_keymap.action_for(c) != yiime_core::KeyAction::CodeInput)
-            && let Some(step) = self.page_step(event)
-            && (!matches!(c, '-' | '=') || self.can_page(step))
+        if let Some(step) = match self.compiled_nav_action(c) {
+            yiime_core::KeyAction::PagePrev => Some(-1),
+            yiime_core::KeyAction::PageNext => Some(1),
+            _ => None,
+        } && (!matches!(c, '-' | '=') || self.can_page(step))
         {
             self.page(step);
             return Effect::Navigated;
@@ -1396,6 +1408,51 @@ impl Router {
         }
         self.engine.push(c);
         Effect::Changed(None)
+    }
+
+    /// 查表获取 L4 导航/选重动作（`WAZ.11`）：非反查态严守 `CompiledKeymap` L2 `CodeInput` 保护；
+    /// 反查态或未重编的测试配置按实时 `self.config` 回退，保证翻页 > 二三选 > 以词定字层级一致。
+    fn compiled_nav_action(&self, c: char) -> yiime_core::KeyAction {
+        use yiime_core::KeyAction;
+        let in_reverse = self.engine.in_custom_reverse();
+        if !in_reverse {
+            let act = self.compiled_keymap.action_for(c);
+            match act {
+                KeyAction::CodeInput
+                | KeyAction::PagePrev
+                | KeyAction::PageNext
+                | KeyAction::SelectSecond
+                | KeyAction::SelectThird
+                | KeyAction::PickCharFirst
+                | KeyAction::PickCharLast => return act,
+                _ => {}
+            }
+        }
+        if self.engine.code_accepts_extra_key(c) && !in_reverse {
+            return KeyAction::CodeInput;
+        }
+        if c == self.config.page_keys.0 || self.config.extra_page_keys.step(c) == Some(-1) {
+            return KeyAction::PagePrev;
+        }
+        if c == self.config.page_keys.1 || self.config.extra_page_keys.step(c) == Some(1) {
+            return KeyAction::PageNext;
+        }
+        if let Some(slot) = self.config.quick_select.slot(c) {
+            return if slot == 2 {
+                KeyAction::SelectSecond
+            } else {
+                KeyAction::SelectThird
+            };
+        }
+        if let Some((first, last)) = self.config.pick_char_pair {
+            if c == first {
+                return KeyAction::PickCharFirst;
+            }
+            if c == last {
+                return KeyAction::PickCharLast;
+            }
+        }
+        KeyAction::Unbound
     }
 
     /// 数字键在当前页对应的格子下标；这一页没有这一格（`gpt6` 只有三个候选）返回 `None`，数字当内容进缓冲区。
