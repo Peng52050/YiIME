@@ -82,7 +82,7 @@ impl<'a> P2c<'a> {
         self.convert_with_mode_constrained(keys, context, mode, beam, max_chars, None)
     }
 
-    /// 带可选端侧字音约束与 `head` 行剪枝的束搜索；若约束下无合法终结候选则自动回退到无约束解码。
+    /// 带可选端侧字音约束与 `head` 行剪枝的束搜索；严格约束无解或仅产出纯 ASCII 时自动尝试 `relaxed` 模糊音容错，再回退无约束解码（`WAZ.15`）。
     pub(super) fn convert_with_mode_constrained(
         &self,
         keys: &str,
@@ -91,6 +91,19 @@ impl<'a> P2c<'a> {
         beam: usize,
         max_chars: usize,
         phonetics: Option<&PhoneticIndex>,
+    ) -> Result<Vec<Candidate>, NeuralError> {
+        let cmode = phonetics.map_or(ConstraintMode::None, ConstraintMode::Strict);
+        self.convert_with_mode_impl(keys, context, mode, beam, max_chars, cmode)
+    }
+
+    fn convert_with_mode_impl(
+        &self,
+        keys: &str,
+        context: &str,
+        mode: GenerationMode,
+        beam: usize,
+        max_chars: usize,
+        constraint_mode: ConstraintMode<'_>,
     ) -> Result<Vec<Candidate>, NeuralError> {
         let beam = beam.max(1).min(self.vocab.len());
         let config = self.model.config();
@@ -104,7 +117,11 @@ impl<'a> P2c<'a> {
         let prefix = p2c_prefix_with_mode(self.vocab, config, keys, context, mode, max_chars)?;
         let forbidden: &[u32] = if strict { &self.forbidden } else { &[] };
 
-        let constraint = phonetics.and_then(|idx| InputConstraint::new(idx, keys, mode));
+        let constraint = match constraint_mode {
+            ConstraintMode::None => None,
+            ConstraintMode::Strict(idx) => InputConstraint::new(idx, keys, mode),
+            ConstraintMode::Relaxed(idx) => InputConstraint::new_relaxed(idx, keys, mode),
+        };
         let first_allowed_vec: Option<Vec<u32>> = constraint
             .as_ref()
             .map(|c| c.allowed_tokens(&BeamConstraintState::initial(), forbidden, strict));
@@ -297,9 +314,35 @@ impl<'a> P2c<'a> {
         if !strict {
             done.extend(beams);
         }
-        if done.is_empty() && active_constraint.is_some() {
-            // 极端生僻读音在严格约束下无解时，回退无约束束搜索避免候选为空
-            return self.convert_with_mode_constrained(keys, context, mode, beam, max_chars, None);
+        let has_enough_alpha = keys.bytes().filter(|b| b.is_ascii_lowercase()).count() >= 2;
+        let only_ascii = !done.is_empty()
+            && done
+                .iter()
+                .all(|(_, ids)| self.vocab.decode(ids).is_ascii());
+        if (done.is_empty() || (has_enough_alpha && only_ascii)) && active_constraint.is_some() {
+            if let ConstraintMode::Strict(idx) = constraint_mode {
+                // 严格约束无解或全为 ASCII 时，先降级到模糊音/双拼容错约束重试一次
+                let retry = self.convert_with_mode_impl(
+                    keys,
+                    context,
+                    mode,
+                    beam,
+                    max_chars,
+                    ConstraintMode::Relaxed(idx),
+                )?;
+                if !retry.is_empty() {
+                    return Ok(retry);
+                }
+            }
+            // 仍无解时回退无约束束搜索避免候选为空
+            return self.convert_with_mode_impl(
+                keys,
+                context,
+                mode,
+                beam,
+                max_chars,
+                ConstraintMode::None,
+            );
         }
         done.sort_by(|a, b| b.0.total_cmp(&a.0));
 
@@ -318,6 +361,13 @@ impl<'a> P2c<'a> {
         }
         Ok(out)
     }
+}
+
+#[derive(Clone, Copy)]
+enum ConstraintMode<'a> {
+    None,
+    Strict(&'a PhoneticIndex),
+    Relaxed(&'a PhoneticIndex),
 }
 
 /// 一行 log 概率里最大的 `k` 个，返回 `(token, log 概率)`。

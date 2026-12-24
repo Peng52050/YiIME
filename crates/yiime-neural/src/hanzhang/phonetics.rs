@@ -46,6 +46,58 @@ fn syllable_initial(syl: &str) -> &str {
     }
 }
 
+/// 模糊音声母候选（仅 `relaxed` 兜底路径调用）。
+fn fuzzy_initials(init: &str) -> &'static [&'static str] {
+    match init {
+        "z" | "zh" => &["z", "zh"],
+        "c" | "ch" => &["c", "ch"],
+        "s" | "sh" => &["s", "sh"],
+        "l" | "n" => &["l", "n"],
+        "f" | "h" => &["f", "h"],
+        _ => &[],
+    }
+}
+
+/// 生成某拼音片段的常见模糊音等价变体（含自身，用于 `WAZ.15` relaxed 兜底）。
+fn fuzzy_syllables(syl: &str) -> Vec<String> {
+    let init = syllable_initial(syl);
+    let rest = &syl[init.len()..];
+
+    let init_variants: Vec<&str> = {
+        let f = fuzzy_initials(init);
+        if f.is_empty() { vec![init] } else { f.to_vec() }
+    };
+    let mut final_variants: Vec<String> = vec![rest.to_owned()];
+    for (a, b) in [
+        ("iang", "ian"),
+        ("ian", "iang"),
+        ("uang", "uan"),
+        ("uan", "uang"),
+        ("ang", "an"),
+        ("an", "ang"),
+        ("eng", "en"),
+        ("en", "eng"),
+        ("ing", "in"),
+        ("in", "ing"),
+    ] {
+        if rest == a {
+            final_variants.push(b.to_owned());
+            break;
+        }
+    }
+
+    let mut out = Vec::with_capacity(init_variants.len() * final_variants.len());
+    for i in &init_variants {
+        for f in &final_variants {
+            let cand = format!("{i}{f}");
+            if !out.contains(&cand) {
+                out.push(cand);
+            }
+        }
+    }
+    out
+}
+
 /// 预构建的倒排字音索引（跨查询共享，只读）。
 #[derive(Debug, Clone)]
 pub(crate) struct PhoneticIndex {
@@ -178,11 +230,26 @@ pub(crate) struct InputConstraint<'a> {
     index: &'a PhoneticIndex,
     keys: String,
     mode: GenerationMode,
+    relaxed: bool,
 }
 
 impl<'a> InputConstraint<'a> {
-    /// 构造约束器；`Typo` 模式、空键或索引为空时返回 `None`（走无约束路径）。
+    /// 构造严格约束器；`Typo` 模式、空键或索引为空时返回 `None`（走无约束路径）。
     pub fn new(index: &'a PhoneticIndex, keys: &str, mode: GenerationMode) -> Option<Self> {
+        Self::build(index, keys, mode, false)
+    }
+
+    /// 构造容错约束器（启用模糊音与双拼残缺前缀容错，供严格约束无解时二次回退，`WAZ.15`）。
+    pub fn new_relaxed(index: &'a PhoneticIndex, keys: &str, mode: GenerationMode) -> Option<Self> {
+        Self::build(index, keys, mode, true)
+    }
+
+    fn build(
+        index: &'a PhoneticIndex,
+        keys: &str,
+        mode: GenerationMode,
+        relaxed: bool,
+    ) -> Option<Self> {
         if index.is_empty() || mode == GenerationMode::Typo {
             return None;
         }
@@ -198,6 +265,7 @@ impl<'a> InputConstraint<'a> {
             index,
             keys: norm,
             mode,
+            relaxed,
         })
     }
 
@@ -259,26 +327,57 @@ impl<'a> InputConstraint<'a> {
                 if let Some(toks) = self.index.syllable_tokens.get(slice) {
                     out.extend_from_slice(toks);
                 }
-            }
-            // 简拼模式：允许按首字母 / 双字母声母匹配
-            if self.mode == GenerationMode::Abbreviated {
-                let b0 = bytes[pos];
-                if b0.is_ascii_lowercase() {
-                    if let Some(toks) = self.index.initial_tokens.get(&self.keys[pos..pos + 1]) {
-                        out.extend_from_slice(toks);
-                    }
-                    if pos + 2 <= total {
-                        let two = &self.keys[pos..pos + 2];
-                        if matches!(two, "zh" | "ch" | "sh")
-                            && let Some(toks) = self.index.initial_tokens.get(two)
+                if self.relaxed {
+                    for variant in fuzzy_syllables(slice) {
+                        if variant != slice
+                            && let Some(toks) = self.index.syllable_tokens.get(&variant)
                         {
                             out.extend_from_slice(toks);
                         }
                     }
                 }
             }
+            // 简拼模式：允许按首字母 / 双字母声母匹配（relaxed 下同时放行模糊声母）
+            if self.mode == GenerationMode::Abbreviated {
+                let b0 = bytes[pos];
+                if b0.is_ascii_lowercase() {
+                    let one = &self.keys[pos..pos + 1];
+                    if let Some(toks) = self.index.initial_tokens.get(one) {
+                        out.extend_from_slice(toks);
+                    }
+                    if self.relaxed {
+                        for &alt in fuzzy_initials(one) {
+                            if alt != one
+                                && let Some(toks) = self.index.initial_tokens.get(alt)
+                            {
+                                out.extend_from_slice(toks);
+                            }
+                        }
+                    }
+                    if pos + 2 <= total {
+                        let two = &self.keys[pos..pos + 2];
+                        if matches!(two, "zh" | "ch" | "sh") {
+                            if let Some(toks) = self.index.initial_tokens.get(two) {
+                                out.extend_from_slice(toks);
+                            }
+                            if self.relaxed {
+                                for &alt in fuzzy_initials(two) {
+                                    if alt != two
+                                        && let Some(toks) = self.index.initial_tokens.get(alt)
+                                    {
+                                        out.extend_from_slice(toks);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             // 末残缺音节模式：允许以 `keys[pos..]` 为前缀的完整拼音音节消费到末尾
-            if self.mode == GenerationMode::Partial {
+            // `relaxed` 模式下也对残缺音节段做前缀容错，防止双拼展开末段导致束归零
+            if self.mode == GenerationMode::Partial
+                || (self.relaxed && self.mode == GenerationMode::Abbreviated)
+            {
                 let rem = &self.keys[pos..];
                 if rem.len() <= 6 && rem.bytes().all(|b| b.is_ascii_lowercase()) {
                     let start = self
@@ -290,6 +389,23 @@ impl<'a> InputConstraint<'a> {
                             break;
                         }
                         out.extend_from_slice(toks);
+                    }
+                    if self.relaxed {
+                        for alt in fuzzy_syllables(rem) {
+                            if alt == rem {
+                                continue;
+                            }
+                            let alt_start = self
+                                .index
+                                .all_syllables
+                                .partition_point(|(s, _)| s.as_str() < alt.as_str());
+                            for (syl, toks) in &self.index.all_syllables[alt_start..] {
+                                if !syl.starts_with(&alt) {
+                                    break;
+                                }
+                                out.extend_from_slice(toks);
+                            }
+                        }
                     }
                 }
             }
@@ -367,13 +483,39 @@ impl<'a> InputConstraint<'a> {
             for r in readings {
                 if rest.starts_with(r.as_str()) {
                     next_pos.push((pos + r.len()) as u16);
-                } else if self.mode == GenerationMode::Partial && r.starts_with(rest) {
+                } else if (self.mode == GenerationMode::Partial
+                    || (self.relaxed && self.mode == GenerationMode::Abbreviated))
+                    && r.starts_with(rest)
+                {
                     next_pos.push(total as u16);
+                }
+                if self.relaxed {
+                    for variant in fuzzy_syllables(r) {
+                        if variant == *r {
+                            continue;
+                        }
+                        if rest.starts_with(variant.as_str()) {
+                            next_pos.push((pos + variant.len()) as u16);
+                        } else if matches!(
+                            self.mode,
+                            GenerationMode::Partial | GenerationMode::Abbreviated
+                        ) && variant.starts_with(rest)
+                        {
+                            next_pos.push(total as u16);
+                        }
+                    }
                 }
                 if self.mode == GenerationMode::Abbreviated {
                     let init = syllable_initial(r);
                     if !init.is_empty() && rest.starts_with(init) {
                         next_pos.push((pos + init.len()) as u16);
+                    }
+                    if self.relaxed {
+                        for &alt in fuzzy_initials(init) {
+                            if alt != init && rest.starts_with(alt) {
+                                next_pos.push((pos + alt.len()) as u16);
+                            }
+                        }
                     }
                 }
             }
@@ -444,5 +586,67 @@ mod tests {
         let am1 = cm.allowed_tokens(&sm1, &[0, 1, 3], false);
         assert!(am1.contains(&vocab.encode_char('r')));
         assert!(am1.contains(&vocab.encode_char('R')));
+    }
+
+    #[test]
+    fn relaxed_constraint_handles_fuzzy_and_partial_shuangpin_fallback() {
+        let vocab = Vocab::from_json(
+            r#"{"tokens": ["<pad>", "<unk>", "<eos>", "<sep>", "中", "国", "人", "你", "好"]}"#,
+            Path::new("vocab.json"),
+        )
+        .unwrap();
+        let readings = vec![
+            ('中', vec!["zhong".to_owned()]),
+            ('国', vec!["guo".to_owned()]),
+            ('人', vec!["ren".to_owned()]),
+            ('你', vec!["ni".to_owned()]),
+            ('好', vec!["hao".to_owned()]),
+        ];
+        let idx = PhoneticIndex::build(&vocab, &readings);
+        let s0 = BeamConstraintState::initial();
+
+        // 严格约束拒绝 `z`/`zh`、`on`/`ong` 与 `l`/`n` 模糊音
+        let strict_zh = InputConstraint::new(&idx, "zong", GenerationMode::Full).unwrap();
+        assert!(
+            !strict_zh
+                .allowed_tokens(&s0, &[0, 1, 3], true)
+                .contains(&vocab.encode_char('中'))
+        );
+        let strict_nl = InputConstraint::new(&idx, "li", GenerationMode::Full).unwrap();
+        assert!(
+            !strict_nl
+                .allowed_tokens(&s0, &[0, 1, 3], true)
+                .contains(&vocab.encode_char('你'))
+        );
+
+        // Relaxed 兜底放行 `z/zh` + `on/ong` -> 中，`l/n` -> 你，`f/h` -> 好
+        let relaxed_zh = InputConstraint::new_relaxed(&idx, "zong", GenerationMode::Full).unwrap();
+        assert!(
+            relaxed_zh
+                .allowed_tokens(&s0, &[0, 1, 3], true)
+                .contains(&vocab.encode_char('中'))
+        );
+        let sz = relaxed_zh.advance(&s0, vocab.encode_char('中')).unwrap();
+        assert!(sz.can_finish(relaxed_zh.keys_len()));
+
+        let relaxed_nl = InputConstraint::new_relaxed(&idx, "li", GenerationMode::Full).unwrap();
+        assert!(
+            relaxed_nl
+                .allowed_tokens(&s0, &[0, 1, 3], true)
+                .contains(&vocab.encode_char('你'))
+        );
+        let sn = relaxed_nl.advance(&s0, vocab.encode_char('你')).unwrap();
+        assert!(sn.can_finish(relaxed_nl.keys_len()));
+
+        let relaxed_abbr =
+            InputConstraint::new_relaxed(&idx, "zf", GenerationMode::Abbreviated).unwrap();
+        let sa1 = relaxed_abbr.advance(&s0, vocab.encode_char('中')).unwrap();
+        assert!(
+            relaxed_abbr
+                .allowed_tokens(&sa1, &[0, 1, 3], false)
+                .contains(&vocab.encode_char('好'))
+        );
+        let sa2 = relaxed_abbr.advance(&sa1, vocab.encode_char('好')).unwrap();
+        assert!(sa2.can_finish(relaxed_abbr.keys_len()));
     }
 }
