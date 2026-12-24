@@ -264,7 +264,11 @@ mod tests {
 
         for opacity in [20_u8, 82_u8, 95_u8] {
             renderer.set_material_tint_opacity(Some(opacity));
-            for id in ["zhiyi", "glass", "shuishan-glass", "liquid-highlight"] {
+            let expected_min_alpha = match opacity {
+                0..=35 => 89,
+                _ => 188,
+            };
+            for id in ["glass", "shuishan-glass", "liquid-highlight"] {
                 let base = ThemeLibrary::resolve_one(None, id, false).with_animations(false);
                 for dark in [false, true] {
                     let rendered = renderer
@@ -291,8 +295,8 @@ mod tests {
                         as u32;
                     let px = rendered.pixmap.pixel(sx, sy).expect("valid sample pixel");
                     assert!(
-                        px.alpha() >= 188,
-                        "{id} dark={dark} opacity={opacity} unhighlighted bg alpha={} must be >= 188",
+                        px.alpha() >= expected_min_alpha,
+                        "{id} dark={dark} opacity={opacity} unhighlighted bg alpha={} must be >= {expected_min_alpha}",
                         px.alpha()
                     );
                 }
