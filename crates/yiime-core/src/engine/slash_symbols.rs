@@ -337,11 +337,14 @@ impl SymbolGuide {
                 }
             }
         } else {
-            if let Some(exact) = self.entries.get(&body).or_else(|| {
-                allow_semicolon_key
-                    .then(|| self.entries.get(&format!(";{body}")))
-                    .flatten()
-            }) {
+            let exact = if allow_semicolon_key {
+                self.entries
+                    .get(&format!(";{body}"))
+                    .or_else(|| self.entries.get(&body))
+            } else {
+                self.entries.get(&body)
+            };
+            if let Some(exact) = exact {
                 for s in exact {
                     items.push(make_candidate(s, None));
                 }

@@ -115,12 +115,13 @@ fn learned_phrases_colliding_with_static_entries_are_not_auto_committed() {
 }
 
 #[test]
-fn schemes_without_phrase_rules_never_learn_new_code_words() {
+fn schemes_without_wubi_rules_use_generic_phrase_code_derivation() {
     let mut engine = engine();
     let mut scheme = engine.code_scheme().unwrap().clone();
     scheme.wubi_phrases = false;
     engine.set_code_scheme(Some(scheme));
     commit(&mut engine, "a", "甲");
     commit(&mut engine, "efgh", "乙");
-    assert!(!has_word(&mut engine, "abef", "甲乙"));
+    // WAZ.9: 通用形码方案也通过 `derive_explicit_phrase_code` 自动学习新词组。
+    assert!(has_word(&mut engine, "abef", "甲乙"));
 }
