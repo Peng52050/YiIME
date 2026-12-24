@@ -103,12 +103,50 @@ impl MeasureCache {
     }
 }
 
+/// 有界离屏位图池（`WAZ.7`）：最多保留 2 张且单张 `<= 2 MiB`，避免重复零初始化分配。
+const PIXMAP_POOL_CAP: usize = 2;
+const PIXMAP_POOL_MAX_BYTES: usize = 2 * 1024 * 1024;
+
+#[derive(Default)]
+struct PixmapPool {
+    slots: Vec<bamboo_slip::Pixmap>,
+}
+
+impl PixmapPool {
+    fn take(&mut self, width: u32, height: u32) -> Option<bamboo_slip::Pixmap> {
+        let idx = self
+            .slots
+            .iter()
+            .position(|pm| pm.width() == width && pm.height() == height)?;
+        let mut pm = self.slots.swap_remove(idx);
+        pm.data_mut().fill(0);
+        Some(pm)
+    }
+
+    fn recycle(&mut self, pixmap: bamboo_slip::Pixmap) {
+        if pixmap.data().len() > PIXMAP_POOL_MAX_BYTES {
+            return;
+        }
+        if self.slots.len() >= PIXMAP_POOL_CAP {
+            self.slots.remove(0);
+        }
+        self.slots.push(pixmap);
+    }
+
+    fn clear(&mut self) {
+        self.slots.clear();
+    }
+}
+
 pub struct Renderer {
     /// 引擎：画位图、留上一帧做过渡与动画。
     stage: Stage,
 
     /// 字节封顶的文字宽度测量缓存。
     measure_cache: MeasureCache,
+
+    /// 有界位图复用池（`WAZ.7`）。
+    pixmap_pool: PixmapPool,
 
     /// 上一帧候选窗的点击区域，动画帧照抄（布局不变）。
     hits: Vec<HitRegion>,
@@ -136,6 +174,7 @@ impl Renderer {
         Self {
             stage,
             measure_cache: MeasureCache::new(DEFAULT_MEASURE_CACHE_MAX_BYTES),
+            pixmap_pool: PixmapPool::default(),
             hits: Vec::new(),
             preedit: None,
             material_support: false,
@@ -184,11 +223,22 @@ impl Renderer {
         self.stage.text()
     }
 
-    /// 空闲时清空底层整形与字形位图缓存。
+    /// 空闲时清空底层整形、位图池与字形位图缓存。
     pub fn clear_cache(&mut self) {
         self.stage.text().clear_cache();
         self.measure_cache.clear();
+        self.pixmap_pool.clear();
         self.preedit = None;
+    }
+
+    /// 回收一帧不再使用的离屏位图至有界池（超 2 MiB 自动丢弃，`WAZ.7`）。
+    pub fn recycle_pixmap(&mut self, pixmap: bamboo_slip::Pixmap) {
+        self.pixmap_pool.recycle(pixmap);
+    }
+
+    /// 从有界池取回精确匹配尺寸且已清零透明的离屏位图（`WAZ.7`）。
+    pub fn take_pooled_pixmap(&mut self, width: u32, height: u32) -> Option<bamboo_slip::Pixmap> {
+        self.pixmap_pool.take(width, height)
     }
 
     /// 汉字用哪个地区的字形：`zh-CN`、`zh-TW`、`zh-HK`、`ja`、`ko`…，跟着用户正在打的文字走，不跟界面语言。
@@ -484,5 +534,30 @@ mod measure_cache_tests {
         assert_eq!(cache.hot_bytes, 0);
         assert!(cache.hot.is_empty() && cache.cold.is_empty());
         assert_eq!(cache.get("ijkl", 12.0_f32.to_bits()), None);
+    }
+
+    #[test]
+    fn waz7_pixmap_pool_reuses_zeroed_evicts_at_cap_and_rejects_oversized() {
+        let mut pool = PixmapPool::default();
+        let mut pm1 = bamboo_slip::Pixmap::new(64, 32).unwrap();
+        pm1.data_mut().fill(200);
+        pool.recycle(pm1);
+        let reused = pool.take(64, 32).expect("same-size pixmap reused");
+        assert!(reused.data().iter().all(|&b| b == 0));
+
+        // 超大位图（1024x1024x4 = 4 MiB > 2 MiB）直接拒收
+        let huge = bamboo_slip::Pixmap::new(1024, 1024).unwrap();
+        pool.recycle(huge);
+        assert!(pool.slots.is_empty());
+
+        // 容量封顶 2，淘汰最旧
+        pool.recycle(bamboo_slip::Pixmap::new(16, 16).unwrap());
+        pool.recycle(bamboo_slip::Pixmap::new(32, 32).unwrap());
+        pool.recycle(bamboo_slip::Pixmap::new(48, 48).unwrap());
+        assert_eq!(pool.slots.len(), 2);
+        assert!(pool.take(16, 16).is_none());
+        assert!(pool.take(32, 32).is_some());
+        pool.clear();
+        assert!(pool.slots.is_empty());
     }
 }
