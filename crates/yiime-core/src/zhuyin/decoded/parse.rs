@@ -1,20 +1,36 @@
 //! 按既有注音规则解码，同时映射输入光标，不改变单元或尾串的顺序。
 use super::{cursor::Cursor, result::Decoded, unit::Unit};
-use crate::zhuyin::{layout::map_key, syllable::ZhuyinSyllable};
+use crate::zhuyin::{
+    layout::{ZhuyinKeyboard, map_key_for},
+    syllable::ZhuyinSyllable,
+};
 
 pub fn decode(input: &str) -> Decoded {
-    decode_at(input, input.len()).0
+    decode_with_layout(input, ZhuyinKeyboard::Daqian)
+}
+
+pub fn decode_with_layout(input: &str, layout: ZhuyinKeyboard) -> Decoded {
+    decode_at_with_layout(input, input.len(), layout).0
 }
 
 pub(crate) fn decode_at(input: &str, cursor: usize) -> (Decoded, usize) {
+    decode_at_with_layout(input, cursor, ZhuyinKeyboard::Daqian)
+}
+
+pub(crate) fn decode_at_with_layout(
+    input: &str,
+    cursor: usize,
+    layout: ZhuyinKeyboard,
+) -> (Decoded, usize) {
     let mut units = Vec::new();
     let mut current = ZhuyinSyllable::new();
     let mut tail = String::new();
     let mut mapping = Cursor::new(cursor);
     let mut start = 0;
+    let apostrophe_is_key = map_key_for(layout, '\'').is_some();
 
     for (offset, c) in input.char_indices() {
-        if c == '\'' {
+        if c == '\'' && !apostrophe_is_key {
             if !current.is_empty() {
                 push_syllable(&mut units, &mut mapping, start, &current);
                 current = ZhuyinSyllable::new();
@@ -30,7 +46,7 @@ pub(crate) fn decode_at(input: &str, cursor: usize) -> (Decoded, usize) {
             continue;
         }
 
-        if let Some(comp) = map_key(c) {
+        if let Some(comp) = map_key_for(layout, c) {
             if current.is_empty() {
                 start = offset;
             }
