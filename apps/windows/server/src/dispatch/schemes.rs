@@ -259,8 +259,15 @@ impl Router {
                         override_dir.as_deref(),
                     ));
             if needs_redeploy {
-                if active_lexicon.is_some() {
-                    // WAX.8: 已有旧代际时立即不断流沿用，并在后台单槽线程异步重编新代际。
+                let large_cold_scheme = active_lexicon.is_none()
+                    && self.reload.is_some()
+                    && scheme_source_size_exceeds(&dict_dir, 512 * 1024);
+                if active_lexicon.is_some() || large_cold_scheme {
+                    // WAX.8 / WAZ.13: 已有旧代际或首次无缓存大方案（>512 KB）时走后台单槽异步编译，避免阻塞 TSF 300ms 超时。
+                    if large_cold_scheme {
+                        health_warnings
+                            .push("大方案首次词库正在后台异步编译，完成后自动挂载".to_owned());
+                    }
                     let bg_local = local_schemes_dir.clone();
                     let bg_dict = dict_dir.clone();
                     let bg_build = build_dir.clone();
@@ -1013,6 +1020,30 @@ fn load_scheme_extra_dicts(
             }
         }
     }).collect()
+}
+
+fn scheme_source_size_exceeds(dir: &Path, limit: u64) -> bool {
+    let mut total = 0u64;
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(cur) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&cur) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if p.is_dir() {
+                if p.file_name().and_then(|n| n.to_str()) != Some("build") {
+                    stack.push(p);
+                }
+            } else if let Ok(meta) = entry.metadata() {
+                total = total.saturating_add(meta.len());
+                if total > limit {
+                    return true;
+                }
+            }
+        }
+    }
+    false
 }
 
 impl super::Router {

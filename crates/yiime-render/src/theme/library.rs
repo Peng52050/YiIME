@@ -47,25 +47,27 @@ impl ThemeIndex {
         if let Some(dir) = dir {
             let mut user_entries = Vec::new();
             for (name, path) in theme_dirs(dir) {
-                let theme = if path.join(THEME_FILE).is_file() {
-                    Theme::from_dir(&path, false)
+                let meta = if path.join(THEME_FILE).is_file() {
+                    read_theme_json_meta(&path.join(THEME_FILE), &name)
                 } else if path.join(SKIN_JSON_FILE).is_file() {
-                    Theme::from_skin_zhiyi_dir(&path, &name, false)
+                    read_skin_json_meta(&path.join(SKIN_JSON_FILE), &name)
                 } else if path.join(SKIN_FILE).is_file() {
                     Theme::from_skin_toml_dir(&path, &name, false)
+                        .ok()
+                        .map(|t| ThemeMeta {
+                            id: t.id().to_owned(),
+                            name: t.name().to_owned(),
+                            locked_dark: t.locked_dark(),
+                            is_user: true,
+                        })
                 } else {
                     continue;
                 };
-                if let Ok(t) = theme
-                    && t.id() == name
-                    && ThemeLibrary::validate_user_id(t.id()).is_ok()
+                if let Some(entry) = meta
+                    && entry.id == name
+                    && ThemeLibrary::validate_user_id(&entry.id).is_ok()
                 {
-                    user_entries.push(ThemeMeta {
-                        id: t.id().to_owned(),
-                        name: t.name().to_owned(),
-                        locked_dark: t.locked_dark(),
-                        is_user: true,
-                    });
+                    user_entries.push(entry);
                 }
             }
             user_entries
@@ -78,6 +80,48 @@ impl ThemeIndex {
     pub fn entries(&self) -> &[ThemeMeta] {
         &self.entries
     }
+}
+
+/// 仅解析 `theme.json` 头部 `meta`（与可选 `appearance` 锁定信息），绝不解码 SVG/PNG/图层资源（`WBA.5`）。
+fn read_theme_json_meta(path: &Path, expected_id: &str) -> Option<ThemeMeta> {
+    let bytes = std::fs::read(path).ok()?;
+    let value: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+    let meta = value.get("meta")?;
+    let id = meta.get("id")?.as_str()?.trim();
+    if id.is_empty() || id != expected_id {
+        return None;
+    }
+    let name = meta
+        .get("name")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(id);
+    let locked_dark = match meta.get("appearance").and_then(|v| v.as_str()) {
+        Some("dark") => Some(true),
+        Some("light") => Some(false),
+        _ => None,
+    };
+    Some(ThemeMeta {
+        id: id.to_owned(),
+        name: name.to_owned(),
+        locked_dark,
+        is_user: true,
+    })
+}
+
+/// 仅解析知意 `skin.json` 元数据头，避免列表扫描时解码背景图（`WBA.5`）。
+fn read_skin_json_meta(path: &Path, id: &str) -> Option<ThemeMeta> {
+    let bytes = std::fs::read(path).ok()?;
+    let manifest = super::skin_zhiyi::ZhiyiSkinManifest::parse_json(&bytes).ok()?;
+    let name = manifest.name.trim();
+    let name = if name.is_empty() { id } else { name };
+    Some(ThemeMeta {
+        id: id.to_owned(),
+        name: name.to_owned(),
+        locked_dark: Some(manifest.is_dark()),
+        is_user: true,
+    })
 }
 
 pub struct ThemeLibrary {
