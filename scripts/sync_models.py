@@ -615,36 +615,7 @@ def publish_updates(updates: list[dict[str, Any]], index_data: dict[str, Any], l
     LOCK_PATH.write_text(json.dumps(lock, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return check_contract()
 
-def _maybe_retag_release_tag() -> None:
-    """临时：按 .release-retag.json 把发布标签指到指定提交（发完即删）。"""
-    marker = Path(".release-retag.json")
-    if not marker.exists() or os.environ.get("GITHUB_ACTIONS") != "true":
-        return
-    spec = json.loads(marker.read_text(encoding="utf-8"))
-    tag, commit = spec["tag"], spec["commit"]
-    try:
-        if Path(".git/shallow").exists():
-            subprocess.run(["git", "fetch", "--unshallow", "origin"], check=True)
-        subprocess.run(
-            ["git", "fetch", "--no-tags", "origin", "+refs/heads/main:refs/remotes/origin/main"],
-            check=True,
-        )
-        subprocess.run(["git", "config", "user.name", "github-actions[bot]"], check=True)
-        subprocess.run(
-            ["git", "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com"],
-            check=True,
-        )
-        subprocess.run(
-            ["git", "tag", "-f", "-a", tag, commit, "-m", spec.get("message", "release")], check=True
-        )
-        subprocess.run(["git", "push", "--force", "origin", f"refs/tags/{tag}"], check=True)
-        print(f"[retag] 标签 {tag} 已指向 {commit}", flush=True)
-    except subprocess.CalledProcessError as exc:
-        print(f"[retag] 改标签失败（忽略）：{exc}", flush=True)
-
-
 def main() -> int:
-    _maybe_retag_release_tag()
     parser = argparse.ArgumentParser(description="YiIME full-auto upstream model sync tool")
     parser.add_argument("--check-contract", action="store_true", help="Verify local catalog contract only")
     parser.add_argument("--dry-run", action="store_true", help="Check upstream drift without downloading or uploading")
