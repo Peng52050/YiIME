@@ -556,6 +556,16 @@ impl Theme {
         self.corner_radius
     }
 
+    /// 主题是否开启可选 `1.5pt` 挤压高亮呼吸感预设（`WAN.4`）。
+    pub fn squeeze_highlight(&self) -> bool {
+        self.file.squeeze_highlight
+    }
+
+    /// 主题是否开启可选竹简竖列布局预设（`WAN.4`）。
+    pub fn cells_vertical(&self) -> bool {
+        self.file.cells_vertical
+    }
+
     /// 主题是否声明了系统材质（玻璃 / 毛玻璃）。
     pub fn has_material(&self) -> bool {
         self.file.material.is_some()
@@ -1148,5 +1158,21 @@ mod tests {
                 hc.content_height
             );
         }
+    }
+
+    #[test]
+    fn wan4_squeeze_highlight_and_cells_vertical_default_false_and_parse_true() {
+        let base = Theme::light();
+        assert!(!base.squeeze_highlight());
+        assert!(!base.cells_vertical());
+
+        let raw = include_str!("../../themes/zhiyi/theme.json");
+        let patched = raw.replace(
+            "\"schema\": 1,",
+            "\"schema\": 1,\n  \"squeeze_highlight\": true,\n  \"cells_vertical\": true,",
+        );
+        let custom = Theme::from_json(&patched, false).expect("parse theme with wan4 presets");
+        assert!(custom.squeeze_highlight());
+        assert!(custom.cells_vertical());
     }
 }

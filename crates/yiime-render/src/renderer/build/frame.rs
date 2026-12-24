@@ -41,7 +41,23 @@ impl Builder<'_> {
         };
         let is_root = !self.root_built;
         self.root_built = true;
-        let layout = self.compact_box(layout, is_root);
+        let mut layout = self.compact_box(layout, is_root);
+        // WAN.4: 可选 1.5pt 挤压高亮呼吸感（仅作用于高亮候选节点，未开启时零像素变化）。
+        if !is_root && self.theme.squeeze_highlight() && ctx.holds("highlighted") {
+            let squeeze = 1.5_f32;
+            let mut pad = layout.padding.unwrap_or(Edges {
+                top: Length::Points(0.0),
+                right: Length::Points(0.0),
+                bottom: Length::Points(0.0),
+                left: Length::Points(0.0),
+            });
+            for edge in [&mut pad.left, &mut pad.right] {
+                if let Length::Points(p) = edge {
+                    *p = (*p + squeeze).max(squeeze);
+                }
+            }
+            layout.padding = Some(pad);
+        }
         let layout = &layout;
         // 第一个实例化的框就是窗口根节点
         let material = self.material_root.take();
@@ -88,7 +104,11 @@ impl Builder<'_> {
                 let mut template = vec![GridTemplateComponent::AUTO; columns];
                 template.push(GridTemplateComponent::from_fr(1.0));
                 let normal_height = table.row_height * self.theme.candidate_scale();
-                let row_height = if self.theme.is_compact() {
+                let row_height = if self.theme.cells_vertical() {
+                    // WAN.4: 竹简竖列预设 —— 为竖列字符预留均衡韵律行高。
+                    let min_height = self.theme.font("candidate").line_height + 4.0;
+                    normal_height.max(min_height)
+                } else if self.theme.is_compact() {
                     let min_height = self.theme.font("candidate").line_height;
                     // 外部主题已高度紧凑时取 min(normal_height)，防止紧凑模式反而变高。
                     (normal_height * 0.85).max(min_height).min(normal_height)

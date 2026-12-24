@@ -71,4 +71,12 @@ pub(crate) struct ThemeFile {
     /// 候选右键菜单的样式；不写就用控件自己的浅色 / 深色配色。
     #[serde(default)]
     pub(crate) menu: MenuSpec,
+
+    /// 可选 `1.5pt` 挤压高亮呼吸感预设（`WAN.4`；默认关闭以保持全部现有皮肤像素不变）。
+    #[serde(default)]
+    pub(crate) squeeze_highlight: bool,
+
+    /// 可选竹简竖列排版预设（`WAN.4`；默认关闭以保持全部现有皮肤像素不变）。
+    #[serde(default)]
+    pub(crate) cells_vertical: bool,
 }
