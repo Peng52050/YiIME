@@ -11,7 +11,7 @@
       "language": "zh",
       "version": "1.0.1",
       "tag": "assets-core-v1",
-      "bytes": 67490968,
+      "bytes": 22650362,
       "qj_format": 1,
       "license": "CC-BY-SA-4.0",
       "description": "从自有语料挖掘的通用扩展词库（解压约 64 MB），独立主词库用户可按需跳过。",
@@ -20,8 +20,8 @@
         "url": "https://github.com/Peng52050/YiIME"
       },
       "official": true,
-      "file": "general-v1.0.1.yi",
-      "sha256": "0f66991cedc59d67bad70c95cadef06aa232c553b882ea108498fd376705b78b",
+      "file": "general-v1.0.1.yiz",
+      "sha256": "85ed5cab37f1778b3e64c987ec6b11bd01f6209a2dc10aa3aef2a1047acfabdd",
       "min_app": "1.0.0"
     },
     {
