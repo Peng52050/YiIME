@@ -633,7 +633,19 @@ impl Engine {
 
     /// 基于当前上文预测提交后联想候选（单字/词/上下文标点），统一经过动态相对阈值与标点限流。
     pub fn predict_next_words(&self, page_size: usize) -> Vec<crate::NextWordCandidate> {
-        if page_size == 0 || !self.allows_neural_reranking() {
+        // 提交后联想基于 `rescoring_before` / `history`，此时组字缓冲通常为空，
+        // 故不套用要求 `composition.scope()` 非空的 `allows_neural_reranking()`；
+        // 只守隐私与特殊模式门禁。
+        if page_size == 0
+            || self.private
+            || self.in_rime_choices()
+            || self.in_symbol_guide()
+            || self.in_semicolon_phrase()
+            || self.in_custom_reverse()
+            || self.expression_mode()
+            || self.question_mode()
+            || self.raw_mode()
+        {
             return Vec::new();
         }
         let Some(choice) = &self.choice else {
