@@ -546,6 +546,9 @@ cache_rebuilt = "Rebuilt cache for “{name}”."
 cache_failed = "Rebuild failed; the previous cache was left intact: {error}"
 
 [input]
+tab_phonetic = "Âm mã"
+tab_shape = "Hình mã"
+tab_aux = "Mã phụ"
 clear_code_tables = "Xóa toàn bộ bảng mã phụ tùy chỉnh"
 import_rime_config = "Nhập cấu hình Rime (.yaml)"
 import_rime_config_info = "Chọn *.schema.yaml hoặc *.custom.yaml: tự động sao lưu config.toml.bak và phân bổ quy tắc, dấu câu, ký hiệu, kích thước trang."

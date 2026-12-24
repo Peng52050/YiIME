@@ -48,7 +48,7 @@ use crate::jobs::restore::Restore;
 use crate::jobs::update_check::UpdateCheck;
 use crate::jobs::webdav::WebDavJob;
 use crate::library::Library;
-use crate::message::{ClearTarget, FieldId, Popup, SizeKind, ThemeFilter, ThemeViewMode};
+use crate::message::{ClearTarget, FieldId, InputTab, Popup, SizeKind, ThemeFilter, ThemeViewMode};
 use crate::page_id::PageId;
 use crate::phrase_editor::PhraseEditor;
 use crate::search::Search;
@@ -82,6 +82,8 @@ pub struct Settings {
     pub theme_view_mode: ThemeViewMode,
     pub theme_preview_id: Option<String>,
     pub theme_page: usize,
+
+    pub input_tab: InputTab,
 
     pub page: PageId,
 
@@ -359,6 +361,7 @@ impl Settings {
             theme_view_mode: ThemeViewMode::Cards,
             theme_preview_id: None,
             theme_page: 0,
+            input_tab: InputTab::Phonetic,
             page: PageId::Input,
             back: Vec::new(),
             forward: Vec::new(),

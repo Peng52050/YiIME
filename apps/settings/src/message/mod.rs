@@ -24,6 +24,7 @@ pub enum Message {
     /// 打开设置页，并定位指定文案的可见设置行。
     PageAtRow(PageId, &'static str),
     ThemeFilter(ThemeFilter),
+    InputTab(InputTab),
     ThemeViewMode(ThemeViewMode),
     ThemePreview(String),
     ThemePage(usize),
@@ -413,6 +414,26 @@ impl ThemeFilter {
             Self::All => crate::i18n::tr("appearance.filter_all"),
             Self::Light => crate::i18n::tr("appearance.filter_light"),
             Self::Dark => crate::i18n::tr("appearance.filter_dark"),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum InputTab {
+    #[default]
+    Phonetic,
+    Shape,
+    Aux,
+}
+
+impl InputTab {
+    pub const ALL: [Self; 3] = [Self::Phonetic, Self::Shape, Self::Aux];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Phonetic => crate::i18n::tr("input.tab_phonetic"),
+            Self::Shape => crate::i18n::tr("input.tab_shape"),
+            Self::Aux => crate::i18n::tr("input.tab_aux"),
         }
     }
 }

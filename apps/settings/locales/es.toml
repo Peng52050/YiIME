@@ -546,6 +546,9 @@ cache_rebuilt = "Rebuilt cache for “{name}”."
 cache_failed = "Rebuild failed; the previous cache was left intact: {error}"
 
 [input]
+tab_phonetic = "Fonético"
+tab_shape = "Forma"
+tab_aux = "Auxiliar"
 clear_code_tables = "Borrar todas las tablas auxiliares propias"
 import_rime_config = "Importar configuración de Rime (.yaml)"
 import_rime_config_info = "Elige *.schema.yaml o *.custom.yaml: respalda config.toml.bak y distribuye reglas, puntuación, símbolos, tamaño de página y teclas."

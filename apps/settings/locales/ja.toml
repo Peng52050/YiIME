@@ -546,6 +546,9 @@ cache_rebuilt = "Rebuilt cache for “{name}”."
 cache_failed = "Rebuild failed; the previous cache was left intact: {error}"
 
 [input]
+tab_phonetic = "音コード"
+tab_shape = "形コード"
+tab_aux = "補助コード"
 clear_code_tables = "カスタム補助テーブルをすべてクリア"
 import_rime_config = "Rime 設定を読み込む（.yaml）"
 import_rime_config_info = "*.schema.yaml / *.custom.yaml を選択すると config.toml.bak を自動作成し、曖昧音・許容・訂正・句読点・記号・ページサイズへ自動反映します。"

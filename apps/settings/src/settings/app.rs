@@ -110,6 +110,22 @@ impl App for Settings {
                 self.open_page(page);
             }
             Message::PageAtRow(page, title) => {
+                if page == crate::page_id::PageId::Input {
+                    self.input_tab = if title == "input.code"
+                        || title.starts_with("input.ding")
+                        || title.starts_with("input.single_code")
+                    {
+                        crate::message::InputTab::Shape
+                    } else if title.starts_with("input.aux")
+                        || title == "shortcut.aux_code_key"
+                        || title == "input.import_code_table"
+                        || title.starts_with("reverse")
+                    {
+                        crate::message::InputTab::Aux
+                    } else {
+                        crate::message::InputTab::Phonetic
+                    };
+                }
                 self.update(Message::Page(page));
                 self.spotlight(Some(bamboo_slip::Key::ROOT.child(("row", tr(title)))));
             }
@@ -792,6 +808,9 @@ impl App for Settings {
             Message::ThemeFilter(filter) => {
                 self.theme_filter = filter;
                 self.theme_page = 0;
+            }
+            Message::InputTab(tab) => {
+                self.input_tab = tab;
             }
             Message::ThemeViewMode(mode) => {
                 self.theme_view_mode = mode;
