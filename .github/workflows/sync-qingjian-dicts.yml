@@ -9,6 +9,10 @@ on:
         description: "仅校验上游清单，不上传 Release"
         type: boolean
         default: false
+      compress_general:
+        description: "将未压缩的 general-*.yi 自动压缩为 .yiz 并上传 assets-core-v1"
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -30,11 +34,14 @@ jobs:
           python-version: "3.12"
       - name: Stream-convert qingjian-dicts .qjz to .yiz
         run: |
-          if [ "${{ inputs.dry_run }}" = "true" ]; then
-            python3 scripts/sync_qingjian_dicts.py --dry-run
-          else
-            python3 scripts/sync_qingjian_dicts.py --out-dir dist/dicts
+          args=(--out-dir dist/dicts)
+          if [ "${{ inputs.compress_general }}" != "false" ]; then
+            args+=(--compress-general)
           fi
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            args+=(--dry-run)
+          fi
+          python3 scripts/sync_qingjian_dicts.py "${args[@]}"
       - name: 校验直存路径并增量上传词包
         if: inputs.dry_run != true
         env:
@@ -44,7 +51,11 @@ jobs:
           PYTHONPATH=scripts python3 - <<'PYTHON'
           from pathlib import Path
           from upstream_assets import upload_once
-          upload_once("qingjian-dicts-v1", Path("dist/dicts").glob("*.yiz"))
+          all_yiz = list(Path("dist/dicts").glob("*.yiz"))
+          general_yiz = [p for p in all_yiz if p.name.startswith("general-")]
+          other_yiz = [p for p in all_yiz if not p.name.startswith("general-")]
+          upload_once("qingjian-dicts-v1", other_yiz)
+          upload_once("assets-core-v1", general_yiz)
           PYTHON
       - name: 校验、签发和提交
         id: catalog

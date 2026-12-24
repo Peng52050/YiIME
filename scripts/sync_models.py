@@ -125,6 +125,10 @@ def validate_model_tree(model_dir: Path, engine: str) -> None:
     elif engine == "static_lm":
         if not model_dir.is_file() or model_dir.stat().st_size < 1024 * 1024:
             raise ValueError("invalid static_lm .yim file size")
+        with model_dir.open("rb") as fh:
+            magic = fh.read(8)
+        if not (magic.startswith(b"YIMA") or magic.startswith(b"YIM\x00") or magic == b"QINGJIAN"):
+            raise ValueError(f"invalid static_lm .yim magic: {magic!r}")
 
 
 def pack_stored_zip(src_dir: Path, zip_path: Path) -> None:
@@ -288,6 +292,62 @@ def inspect_huggingface_updates(
     return updates
 
 
+ZHIYI_NGRAM_URL_RE = re.compile(
+    r"https://github\.com/dd1000001000/zhiyi_models/releases/download/(ngram-zh-[A-Za-z0-9._-]+)/[^\"\s]+\.zip"
+)
+
+
+def _find_zhiyi_ngram_entry(node: Any) -> tuple[str, str, str] | None:
+    """Recursively locate the zhiyi ngram zip URL, tag, and optional sha256 inside deps.lock.json."""
+    if isinstance(node, dict):
+        url = node.get("url")
+        if isinstance(url, str):
+            m = ZHIYI_NGRAM_URL_RE.fullmatch(url.strip())
+            if m:
+                sha = str(node.get("sha256", "")).strip().lower()
+                return (m.group(1), url.strip(), sha if HEX64_RE.match(sha) else "")
+        for value in node.values():
+            found = _find_zhiyi_ngram_entry(value)
+            if found:
+                return found
+    elif isinstance(node, list):
+        for item in node:
+            found = _find_zhiyi_ngram_entry(item)
+            if found:
+                return found
+    elif isinstance(node, str):
+        m = ZHIYI_NGRAM_URL_RE.search(node)
+        if m:
+            return (m.group(1), m.group(0), "")
+    return None
+
+
+def ensure_dict_convert_bin() -> Path:
+    """Return path to yiime-dict-convert, building it on demand when running in CI."""
+    env_bin = os.environ.get("YIIME_DICT_CONVERT_BIN", "").strip()
+    if env_bin:
+        candidate = Path(env_bin)
+        if candidate.is_file():
+            return candidate
+    runner_temp = os.environ.get("RUNNER_TEMP", "").strip()
+    target_dir = Path(runner_temp) / "dict-convert" if runner_temp else REPO_ROOT / "target" / "ci-dict-convert"
+    exe = "yiime-dict-convert.exe" if os.name == "nt" else "yiime-dict-convert"
+    bin_path = target_dir / "release" / exe
+    if not bin_path.is_file():
+        print(f"[INFO] Building yiime-dict-convert in {target_dir} ...")
+        subprocess.run(
+            [
+                "cargo", "build", "-p", "yiime-dict-convert",
+                "--locked", "--release", "--target-dir", str(target_dir),
+            ],
+            cwd=REPO_ROOT,
+            check=True,
+        )
+    if not bin_path.is_file():
+        raise FileNotFoundError(f"yiime-dict-convert binary not found after build: {bin_path}")
+    return bin_path
+
+
 def inspect_zhiyi_static_update(
     lock: dict[str, Any], target_id: str, force: bool, failed_sources: list[str] | None = None
 ) -> list[dict[str, Any]]:
@@ -302,17 +362,32 @@ def inspect_zhiyi_static_update(
             failed_sources.append(msg)
         return []
 
-    raw_text = json.dumps(deps)
-    m = re.search(r"(ngram-zh-[A-Za-z0-9._-]+)", raw_text)
-    if not m:
+    found = _find_zhiyi_ngram_entry(deps)
+    if not found:
+        raw_text = json.dumps(deps)
+        m = re.search(r"(ngram-zh-[A-Za-z0-9._-]+)", raw_text)
+        if m:
+            upstream_tag = m.group(1)
+            locked_ver = str(lock["models"]["zhangju-full"].get("version", ""))
+            if force or upstream_tag != locked_ver:
+                print(
+                    f"::notice title=zhangju-full upstream drift::Upstream zhiyi static LM tag {upstream_tag} "
+                    f"differs from locked {locked_ver}, but no downloadable zip URL was found in deps.lock.json."
+                )
         return []
-    upstream_tag = m.group(1)
-    locked_ver = str(lock["models"]["zhangju-full"].get("version", ""))
-    if force or upstream_tag != locked_ver:
-        print(
-            f"::notice title=zhangju-full upstream drift::Upstream zhiyi static LM tag {upstream_tag} "
-            f"differs from locked {locked_ver}; alert-only until CI converter publishes assets-core-v1."
-        )
+
+    upstream_tag, download_url, remote_sha = found
+    meta = lock["models"]["zhangju-full"]
+    locked_ver = str(meta.get("version", ""))
+    locked_ngram_sha = str(meta.get("ngram_sha256", "")).strip().lower()
+    if force or (remote_sha and remote_sha != locked_ngram_sha) or upstream_tag != locked_ver:
+        return [{
+            "id": "zhangju-full",
+            "source": "zhiyi-deps",
+            "version": upstream_tag,
+            "download_url": download_url,
+            "ngram_sha256": remote_sha,
+        }]
     return []
 
 
@@ -380,6 +455,66 @@ def publish_updates(updates: list[dict[str, Any]], index_data: dict[str, Any], l
                 variant["bytes"] = asset_bytes
                 touched_tags.add(tag)
                 print(f"[PUBLISHED] {mid} (HF) -> {tag}/{asset_name} ({asset_bytes} B, {got_sha[:12]}...)")
+                continue
+            if upd["source"] == "zhiyi-deps":
+                zip_dl = work / f"{mid}-{version}.zip"
+                download_stream(upd["download_url"], zip_dl)
+                zip_sha = sha256_file(zip_dl)
+                if upd.get("ngram_sha256") and zip_sha != upd["ngram_sha256"].lower():
+                    raise ValueError(f"{mid}: upstream zip sha256 mismatch ({zip_sha} != {upd['ngram_sha256']})")
+                extract_dir = work / f"extract-{mid}"
+                extract_dir.mkdir(parents=True, exist_ok=True)
+                safe_extract_zip(zip_dl, extract_dir)
+                ngram_hits = sorted(extract_dir.rglob("*.ngram"))
+                if not ngram_hits:
+                    raise ValueError(f"{mid}: no .ngram file found in {zip_dl.name}")
+                dict_convert = ensure_dict_convert_bin()
+                asset_name = f"{mid}-{version}.yim"
+                asset_path = work / asset_name
+                subprocess.run(
+                    [
+                        str(dict_convert), "pack", "trigram",
+                        "--input", str(ngram_hits[0]),
+                        "--output", str(asset_path),
+                        "--name", "章句三元静态语言模型（完整版）",
+                        "--license", "Apache-2.0",
+                        "--attribution", "知意输入法（dd1000001000/zhiyi_models）",
+                        "--source", upd["download_url"],
+                        "--data-version", version,
+                    ],
+                    cwd=REPO_ROOT,
+                    check=True,
+                )
+                validate_model_tree(asset_path, "static_lm")
+                got_sha = sha256_file(asset_path)
+                asset_bytes = asset_path.stat().st_size
+                ensure_release(tag)
+                subprocess.run(
+                    ["gh", "release", "upload", tag, str(asset_path), "--clobber"],
+                    cwd=REPO_ROOT,
+                    check=True,
+                )
+                lock_entry = lock["models"][mid]
+                older_file = lock_entry.get("previous_file")
+                current_file = lock_entry.get("file")
+                if older_file and older_file not in (current_file, asset_name):
+                    subprocess.run(
+                        ["gh", "release", "delete-asset", tag, older_file, "--yes"],
+                        cwd=REPO_ROOT,
+                        check=False,
+                    )
+                lock_entry["previous_file"] = current_file if current_file != asset_name else older_file
+                lock_entry["version"] = version
+                lock_entry["file"] = asset_name
+                lock_entry["sha256"] = got_sha
+                lock_entry["bytes"] = asset_bytes
+                lock_entry["ngram_sha256"] = zip_sha
+                model["version"] = version
+                variant["file"] = asset_name
+                variant["sha256"] = got_sha
+                variant["bytes"] = asset_bytes
+                touched_tags.add(tag)
+                print(f"[PUBLISHED] {mid} (zhiyi-deps) -> {tag}/{asset_name} ({asset_bytes} B, {got_sha[:12]}...)")
                 continue
             entry = upd["entry"]
             variants = entry.get("variants", [])
@@ -501,7 +636,7 @@ def main() -> int:
     failed_sources: list[str] = []
     updates = inspect_qingjian_updates(lock, args.model_id, args.force, failed_sources)
     updates.extend(inspect_huggingface_updates(lock, args.model_id, args.force, failed_sources))
-    inspect_zhiyi_static_update(lock, args.model_id, args.force, failed_sources)
+    updates.extend(inspect_zhiyi_static_update(lock, args.model_id, args.force, failed_sources))
 
     if failed_sources:
         print(

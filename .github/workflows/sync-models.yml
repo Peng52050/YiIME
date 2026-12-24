@@ -65,6 +65,7 @@ jobs:
         with:
           scope: models
           signing-key: ${{ secrets.YIMA_INDEX_SIGNING_KEY }}
+      # 魔搭镜像为可选项：不配置 MODELSCOPE_TOKEN 且不设置 vars.MODELSCOPE_MIRROR=true 时安全跳过，不影响发布。
       - name: 同步已签发的资产到魔搭
         if: steps.catalog.outputs.changed == 'true' && vars.MODELSCOPE_MIRROR == 'true'
         uses: ./.github/actions/mirror

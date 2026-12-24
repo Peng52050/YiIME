@@ -14,6 +14,7 @@ import hashlib
 import json
 import struct
 import sys
+import urllib.request
 from upstream_assets import download_archive, fetch_json, safe_name, sha256_file, verify_manifest
 from pathlib import Path
 
@@ -55,6 +56,57 @@ def convert_qjz_to_yiz(src_path: Path, dst_path: Path) -> tuple[int, str]:
             sha.update(chunk)
             total += len(chunk)
     return total, sha.hexdigest()
+
+
+def compress_general_if_needed(
+    local_catalog: dict, out_dir: Path, tmp_dir: Path, dry_run: bool
+) -> tuple[bool, Path | None]:
+    """若目录中 `general` 仍指向未压缩 `.yi`，流式下载、校验并压缩为标准 `.yiz`。"""
+    entry = next((d for d in local_catalog.get("dicts", []) if d.get("id") == "general"), None)
+    if not entry:
+        return False, None
+    cur_file = str(entry.get("file", ""))
+    if cur_file.endswith(".yiz"):
+        print(f"[OK] general already compressed ({cur_file})")
+        return False, None
+    stem = Path(cur_file).stem
+    out_file = f"{stem}.yiz"
+    if dry_run:
+        print(f"[UPDATE] general: {cur_file} -> {out_file}")
+        return False, None
+    release_base = str(local_catalog.get("release_base_url", "")).rstrip("/")
+    tag = safe_name(entry["tag"])
+    url = f"{release_base}/{tag}/{safe_name(cur_file)}"
+    raw_path = tmp_dir / cur_file
+    req = urllib.request.Request(url, headers={"User-Agent": "YiIME-sync"})
+    with urllib.request.urlopen(req, timeout=180) as resp, raw_path.open("wb") as out:
+        while chunk := resp.read(1024 * 1024):
+            out.write(chunk)
+    expected_sha = str(entry.get("sha256", "")).lower()
+    if expected_sha and sha256_file(raw_path) != expected_sha:
+        raise ValueError(f"general: 下载校验失败（期望 {expected_sha}）")
+    out_path = out_dir / out_file
+    with raw_path.open("rb") as fin, out_path.open("wb") as raw_out:
+        with gzip.GzipFile(filename="", mode="wb", fileobj=raw_out, compresslevel=9, mtime=0) as gout:
+            header = fin.read(16)
+            if len(header) < 16:
+                raise ValueError(f"{cur_file}: 内容不足 16 字节")
+            magic = header[:8]
+            if magic not in (QINGJIAN_MAGIC, YIMA_MAGIC, YIM_MAGIC):
+                raise ValueError(f"{cur_file}: 未识别的容器魔数 {magic!r}")
+            fmt_ver = struct.unpack_from("<H", header, 8)[0]
+            if fmt_ver != 1:
+                raise ValueError(f"{cur_file}: 不支持的容器格式版本 {fmt_ver}")
+            gout.write(YIMA_MAGIC + header[8:])
+            while chunk := fin.read(65536):
+                gout.write(chunk)
+    size = out_path.stat().st_size
+    digest = sha256_file(out_path)
+    entry["file"] = out_file
+    entry["bytes"] = size
+    entry["sha256"] = digest
+    print(f"已压缩 general: {cur_file} -> {out_file} ({size} B, sha256={digest[:12]}…)")
+    return True, out_path
 
 
 def sync(args: argparse.Namespace) -> int:
@@ -139,7 +191,13 @@ def sync(args: argparse.Namespace) -> int:
         merged[item_id] = entry
         converted_count += 1
 
-    if converted_count:
+    general_compressed = False
+    if args.compress_general:
+        general_compressed, _ = compress_general_if_needed(
+            local_catalog, out_dir, tmp_dir, args.dry_run
+        )
+
+    if converted_count or general_compressed:
         local_catalog["dicts"] = list(merged.values())
         catalog_path.write_text(
             json.dumps(local_catalog, ensure_ascii=False, indent=2) + "\n",
@@ -152,7 +210,9 @@ def sync(args: argparse.Namespace) -> int:
                 json.dumps(builtin_data, ensure_ascii=False, indent=2) + "\n",
                 encoding="utf-8",
             )
-        print(f"已更新目录索引 {catalog_path}（共转换 {converted_count} 项）")
+        print(
+            f"已更新目录索引 {catalog_path}（上游转换 {converted_count} 项，general 压缩={general_compressed}）"
+        )
     return 0
 
 
@@ -163,6 +223,7 @@ def main() -> int:
     parser.add_argument("--catalog", default="assets/catalog/dicts/index.json")
     parser.add_argument("--out-dir", default="dist/dicts")
     parser.add_argument("--target-tag", default=YIIME_RELEASE_TAG)
+    parser.add_argument("--compress-general", action="store_true", help="将未压缩的 general-*.yi 压缩为 .yiz")
     parser.add_argument("--dry-run", action="store_true")
     return sync(parser.parse_args())
 
