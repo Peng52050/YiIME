@@ -13,7 +13,14 @@ use crate::message::{InputTab, Message};
 use crate::view::Page;
 
 pub fn input(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderError> {
-    let tab = page.settings.input_tab;
+    input_for_tab(ui, page, page.settings.input_tab)
+}
+
+pub fn input_for_tab(
+    ui: &mut Ui<Message>,
+    page: &Page,
+    tab: InputTab,
+) -> Result<Vec<NodeId>, RenderError> {
     let labels = InputTab::ALL.map(InputTab::label);
     let selected = InputTab::ALL.iter().position(|&t| t == tab).unwrap_or(0);
     let switcher =

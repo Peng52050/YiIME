@@ -218,6 +218,22 @@ pub fn index(settings: &Settings) -> Vec<Entry> {
                 keywords: item.keywords,
                 regions: item.regions,
             }));
+        } else if id == PageId::Input {
+            for tab in crate::message::InputTab::ALL {
+                if tab == settings.input_tab {
+                    continue;
+                }
+                let mut alt_ui = Ui::new(&interaction);
+                let _ = pages::input::input_for_tab(&mut alt_ui, &page, tab);
+                entries.extend(alt_ui.take_searchables().into_iter().map(|item| Entry {
+                    page: id,
+                    key: Some(item.key),
+                    title: item.title,
+                    detail: item.detail,
+                    keywords: item.keywords,
+                    regions: item.regions,
+                }));
+            }
         }
     }
     entries
