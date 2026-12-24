@@ -157,6 +157,47 @@ pub fn input(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
     )?;
 
     let mut rows = vec![Branch::leaf(filter_row), Branch::leaf(schemes_dir_row)];
+    // WAX.9：读取服务端最近一次方案装载健康账单（user/cache/scheme-health.json）并展示诊断摘要。
+    if let Some(health_path) =
+        crate::system::paths::user_dirs().map(|dirs| dirs.cache().join("scheme-health.json"))
+        && let Ok(raw) = std::fs::read_to_string(&health_path)
+        && let Ok(report) =
+            serde_json::from_str::<yiime_platform::scheme_dict_cache::rime_tree::SchemeHealthReport>(
+                &raw,
+            )
+    {
+        let mask_label = if report.general_masked {
+            "已屏蔽通用大词库"
+        } else {
+            "保留通用大词库"
+        };
+        let lexicon_label = report
+            .active_lexicon
+            .as_deref()
+            .unwrap_or("无代际编译词库");
+        let mut detail = format!(
+            "方案：{}（{}） · {} · 词库 {} 份 · {}",
+            report.scheme_name,
+            report.profile,
+            mask_label,
+            report.dict_files.len(),
+            lexicon_label
+        );
+        if !report.key_override_notices.is_empty() {
+            detail.push_str(&format!(
+                "\n键位避让：{}",
+                report.key_override_notices.join("；")
+            ));
+        }
+        if !report.warnings.is_empty() {
+            detail.push_str(&format!("\n告警：{}", report.warnings.join("；")));
+        }
+        rows.push(Branch::leaf(
+            SettingRow::new("方案加载健康诊断")
+                .info(&detail)
+                .build(ui, theme)?,
+        ));
+    }
     if crate::support::Platform::CURRENT == crate::support::Platform::Windows {
         let migrate = Button::new(tr("language.migrate_legacy_files")).build(
             ui,

@@ -432,6 +432,45 @@ impl Router {
                 yiime_core::SchemeProfile::ShapeOnly => "shape",
                 yiime_core::SchemeProfile::Mixed => "mixed",
             };
+            let mut code_keys = Vec::new();
+            if let Some(scheme) = self.engine.code_scheme() {
+                for c in [';', '\'', ',', '.', '/', '-', '=', '\\', '`'] {
+                    if scheme.uses_code_key(c) {
+                        code_keys.push(c);
+                    }
+                }
+            }
+            let mut reverse_starts = Vec::new();
+            for prefix in [
+                config.reverse_lookup.chaizi_prefix.as_str(),
+                config.reverse_lookup.pinyin_prefix.as_str(),
+                config.reverse_lookup.standalone_pinyin_prefix.as_str(),
+            ] {
+                if let Some(ch) = prefix.trim().chars().next()
+                    && ch.is_ascii()
+                    && !reverse_starts.contains(&ch)
+                {
+                    reverse_starts.push(ch);
+                }
+            }
+            let compiled_km = yiime_core::CompiledKeymap::compile(&yiime_core::KeymapSpec {
+                scheme_label: self.scheme_name(),
+                code_keys,
+                reverse_starts,
+                aux_trigger: config.aux_code.enabled.then(|| {
+                    if !config.aux_code.separator.trim().is_empty() {
+                        config.aux_code.separator_char()
+                    } else {
+                        config.general.aux_code_key()
+                    }
+                }),
+                separator: Some('\''),
+                symbol_guide: config.general.symbol_guide_key.trim().chars().next(),
+                page_keys: Some(config.general.page_keys()),
+                extra_page_keys: vec![('-', '=')],
+                punct_commits: config.general.punct_commits,
+                ..yiime_core::KeymapSpec::default()
+            });
             let report = yiime_platform::scheme_dict_cache::rime_tree::SchemeHealthReport {
                 scheme_id: active_scheme_id.clone(),
                 scheme_name: self.scheme_name(),
@@ -439,7 +478,7 @@ impl Router {
                 active_lexicon: health_active_lexicon,
                 dict_files: health_dict_files,
                 general_masked: self.engine.general_masked(),
-                key_override_notices: Vec::new(),
+                key_override_notices: compiled_km.notices().to_vec(),
                 warnings: health_warnings,
                 updated_at_secs: now_secs,
             };
