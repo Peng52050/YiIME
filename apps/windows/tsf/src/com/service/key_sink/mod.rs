@@ -92,7 +92,7 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
         {
             return Ok(eat.into());
         }
-        let eat = self.would_eat(&event);
+        let eat = self.would_eat(&event) || self.shared_eat_bitmap_hit(&event);
         // 不吃的键交给应用：用户的动作已经离开这段组句了，
         // 「刚删空」到此作废（issue #932）。不清的话它会一直留着，
         // 下一轮在组句外长按退格时第一记被吃、系统的自动重复被截断，
@@ -513,6 +513,25 @@ impl TextService_Impl {
             && window.top <= screen.top
             && window.right >= screen.right
             && window.bottom >= screen.bottom
+    }
+
+    /// WAX.2: 0ms 无锁直读服务端 64B 共享内存 `EatBitmap`，提前吃下 30 键形码扩展符号键。
+    fn shared_eat_bitmap_hit(&self, event: &KeyEvent) -> bool {
+        if self.mode_state.english()
+            || self.shared.composing()
+            || self.shared.translating()
+            || event.modifiers.has_command_key()
+        {
+            return false;
+        }
+        let Some(c) = event.character.filter(|ch| ch.is_ascii() && !ch.is_ascii_alphabetic())
+        else {
+            return false;
+        };
+        let Some(snap) = self.visible_state.borrow_mut().read() else {
+            return false;
+        };
+        !snap.has_flag(yiime_ipc::FLAG_ENGLISH) && snap.eats_ascii(c)
     }
 
     fn would_eat(&self, event: &KeyEvent) -> bool {

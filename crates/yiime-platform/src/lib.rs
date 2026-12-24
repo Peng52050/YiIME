@@ -23,6 +23,7 @@ pub mod plugin_pack;
 pub mod profile_stats;
 pub mod pronunciations;
 pub use yiime_ipc::protocol;
+pub use yiime_ipc::visible_state;
 pub mod resources;
 pub mod rime_config;
 mod scheme;

@@ -141,6 +141,16 @@ pub(crate) struct ConfigReload {
     /// 异步单槽词库重载结果接收端（组句空闲时原子切换，不阻塞按键热路径）。
     pub(super) pending_dicts_rx: Option<mpsc::Receiver<Vec<Dictionary>>>,
 
+    /// 异步单槽 Rime 方案重编接收端（旧代际不断流，编完在组句空闲时原子切换，`WAX.8`）。
+    pub(in crate::dispatch) pending_scheme_compile_rx:
+        Option<mpsc::Receiver<(String, PathBuf)>>,
+
+    /// 基础单字底座与英文/音标/emoji 热重载路径及元数据指纹（`WAX.6`）。
+    pub(super) base_dict_path: Option<PathBuf>,
+    pub(super) base_dict_stamp: Option<(Option<SystemTime>, u64)>,
+    pub(super) english_assets: (Option<PathBuf>, Option<PathBuf>, Vec<PathBuf>),
+    pub(super) english_assets_stamp: Vec<(PathBuf, Option<SystemTime>, u64)>,
+
     /// 已应用的静态三元语言模型策略与 `.gram` 目录。
     pub(super) applied_static_lm: String,
     pub(super) applied_octagram_dir: String,

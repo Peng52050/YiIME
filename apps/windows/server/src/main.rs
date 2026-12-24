@@ -374,7 +374,14 @@ fn main() -> ExitCode {
                 bundled_schemes: dispatch::find_bundled_schemes(&root),
             },
         );
+        router.set_hot_asset_paths(
+            Some(dict.clone()),
+            spec.english.clone(),
+            spec.english_ipa.clone(),
+            spec.emoji.clone(),
+        );
     }
+    router.rebuild_compiled_keymap(&config);
     tracing::info!(
         dict = %dict.display(),
         glossary = glossary.as_ref().map(|(_, p)| p.display().to_string()).unwrap_or_default(),

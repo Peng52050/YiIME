@@ -20,6 +20,8 @@ mod session;
 mod status;
 mod trace;
 mod translate;
+#[cfg(windows)]
+mod visible_state;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -243,6 +245,17 @@ pub struct Router {
 
     /// 切换方案 / 顶功模式后标记当帧需随 `KeyResult` 下发最新 `InputSettings`（消灭 TSF 250ms 盲窗，`WAX.2`）。
     pending_input_sync: bool,
+
+    /// 不可变表驱动 6 级键位映射（`WAX.1`：切方案原子替换，L2 编码键铁律不被 L4 抢占）。
+    compiled_keymap: std::sync::Arc<yiime_core::CompiledKeymap>,
+
+    /// 零拷贝 LRU-2 热方案编译词库缓存（`WAX.7`：切走移入槽位，切回 `< 0.1 ms` 零读盘）。
+    scheme_dict_lru: std::collections::VecDeque<(PathBuf, yiime_dictionary::Dictionary)>,
+    active_scheme_lexicon_path: Option<PathBuf>,
+
+    /// 64 字节跨进程共享可见状态页写入端（`WAX.2`：供 TSF `OnTestKeyDown` 0ms 查 `EatBitmap`）。
+    #[cfg(windows)]
+    visible_state: Option<visible_state::VisibleStateWriter>,
 }
 
 impl Router {
@@ -315,11 +328,104 @@ impl Router {
             last_activity: Instant::now(),
             idle_trimmed: false,
             pending_input_sync: false,
+            compiled_keymap: std::sync::Arc::new(yiime_core::CompiledKeymap::default()),
+            scheme_dict_lru: std::collections::VecDeque::with_capacity(2),
+            active_scheme_lexicon_path: None,
+            #[cfg(windows)]
+            visible_state: visible_state::VisibleStateWriter::create(),
         }
     }
 
     pub(in crate::dispatch) fn mark_input_settings_dirty(&mut self) {
         self.pending_input_sync = true;
+    }
+
+    /// 推送当前可见状态标志、短标与 `CompiledKeymap` 空缓冲 `EatBitmap` 至 64B 共享内存页（`WAX.2`）。
+    pub(in crate::dispatch) fn publish_visible_state(&mut self) {
+        #[cfg(windows)]
+        {
+            if self.visible_state.is_none() {
+                return;
+            }
+            let mut flags = 0u32;
+            if self.english {
+                flags |= yiime_platform::visible_state::FLAG_ENGLISH;
+            }
+            if self.engine.full_width_punctuation() {
+                flags |= yiime_platform::visible_state::FLAG_CHINESE_PUNCT;
+            }
+            if self.engine.traditional() != yiime_core::TraditionalVariant::Off {
+                flags |= yiime_platform::visible_state::FLAG_TRADITIONAL;
+            }
+            if self.vietnamese_mode {
+                flags |= yiime_platform::visible_state::FLAG_VIETNAMESE;
+            }
+            if self.config.log_level.enables_tsf() {
+                flags |= yiime_platform::visible_state::FLAG_TSF_LOG;
+            }
+            let badge = self.scheme_name();
+            let (eat_lo, eat_hi) = self.compiled_keymap.eat_bitmap();
+            if let Some(writer) = &mut self.visible_state {
+                writer.publish(flags, &badge, eat_lo, eat_hi);
+            }
+        }
+    }
+
+    /// 按当前引擎方案与 `Config` 重编不可变 `Arc<CompiledKeymap>` 并同步至共享内存页（`WAX.1` / `WAX.2`）。
+    pub fn rebuild_compiled_keymap(&mut self, config: &yiime_platform::Config) {
+        let mut code_keys = Vec::new();
+        if let Some(scheme) = self.engine.code_scheme() {
+            for c in [';', '\'', ',', '.', '/', '-', '=', '\\', '`'] {
+                if scheme.uses_code_key(c) {
+                    code_keys.push(c);
+                }
+            }
+        }
+        let mut reverse_starts = Vec::new();
+        for prefix in [
+            config.reverse_lookup.chaizi_prefix.as_str(),
+            config.reverse_lookup.pinyin_prefix.as_str(),
+            config.reverse_lookup.standalone_pinyin_prefix.as_str(),
+        ] {
+            if let Some(ch) = prefix.trim().chars().next()
+                && ch.is_ascii()
+                && !reverse_starts.contains(&ch)
+            {
+                reverse_starts.push(ch);
+            }
+        }
+        let mut extra_page_keys = Vec::new();
+        for pair in yiime_platform::PAGE_KEY_OPTIONS {
+            if self.config.extra_page_keys.contains(pair) {
+                let mut chars = pair.chars();
+                if let (Some(a), Some(b)) = (chars.next(), chars.next()) {
+                    extra_page_keys.push((a, b));
+                }
+            }
+        }
+        let compiled = yiime_core::CompiledKeymap::compile(&yiime_core::KeymapSpec {
+            scheme_label: self.scheme_name(),
+            code_keys,
+            reverse_starts,
+            aux_trigger: config.aux_code.enabled.then(|| {
+                if !config.aux_code.separator.trim().is_empty() {
+                    config.aux_code.separator_char()
+                } else {
+                    config.general.aux_code_key()
+                }
+            }),
+            separator: Some('\''),
+            symbol_guide: config.general.symbol_guide_key.trim().chars().next(),
+            page_keys: Some(self.config.page_keys),
+            extra_page_keys,
+            select_second: self.config.quick_select.second,
+            select_third: self.config.quick_select.third,
+            pick_char_pair: self.config.pick_char_pair,
+            punct_commits: self.config.punct_commits,
+            ..yiime_core::KeymapSpec::default()
+        });
+        self.compiled_keymap = std::sync::Arc::new(compiled);
+        self.publish_visible_state();
     }
 
     /// Hook 不提供行内宿主；保留界面设置，内嵌模式在候选窗保留首选，盲打始终不显示。

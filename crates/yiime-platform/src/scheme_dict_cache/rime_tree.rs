@@ -1044,4 +1044,55 @@ mod tests {
 
         let _ = fs::remove_dir_all(&schemes);
     }
+
+    #[test]
+    fn wax8_recompile_while_previous_generation_mmap_open_switches_atomically() {
+        let schemes = std::env::temp_dir().join(format!(
+            "yiime-wax8-mmap-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let scheme = schemes.join("rime_gen");
+        fs::create_dir_all(scheme.join("cn_dicts")).unwrap();
+        fs::write(
+            scheme.join("rime_gen.schema.yaml"),
+            "schema:\n  schema_id: rime_gen\ntranslator:\n  dictionary: rime_gen\n",
+        )
+        .unwrap();
+        fs::write(
+            scheme.join("rime_gen.dict.yaml"),
+            "---\nname: rime_gen\nimport_tables:\n  - cn_dicts/words\n...\n",
+        )
+        .unwrap();
+        fs::write(
+            scheme.join("cn_dicts/words.dict.yaml"),
+            "---\nname: words\nsort: by_weight\n...\n甲乙\tjia yi\t100\n",
+        )
+        .unwrap();
+
+        compile_scheme_rime_bundle(&schemes, &scheme, "rime_gen").unwrap();
+        let build_dir = scheme.join("build");
+        let gen1 = resolve_active_lexicon(&build_dir).expect("gen1 lexicon missing");
+        // Keep gen1 Dictionary alive so Windows mmap handle remains open during recompile!
+        let _gen1_dict = Dictionary::open_qj(&gen1).expect("open gen1 dict failed");
+
+        fs::write(
+            scheme.join("cn_dicts/words.dict.yaml"),
+            "---\nname: words\nsort: by_weight\n...\n甲乙\tjia yi\t100\n丙丁\tbing ding\t200\n",
+        )
+        .unwrap();
+        let stats = compile_scheme_rime_bundle(&schemes, &scheme, "rime_gen").unwrap();
+        assert_eq!(stats.lexicon_entries, 2);
+        let gen2 = resolve_active_lexicon(&build_dir).expect("gen2 lexicon missing");
+        assert_ne!(gen1, gen2, "generation hash filename must change on content update");
+        let gen2_dict = Dictionary::open_qj(&gen2).expect("open gen2 dict failed while gen1 open");
+        assert!(gen2_dict.len() >= 2);
+
+        drop(gen2_dict);
+        drop(_gen1_dict);
+        let _ = fs::remove_dir_all(&schemes);
+    }
 }

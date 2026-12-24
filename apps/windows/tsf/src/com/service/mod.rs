@@ -158,6 +158,9 @@ pub struct TextService {
     /// 组句外直通键最近一次已通知 Server 的消息指纹 `(vk, lparam, GetMessageTime)`：
     /// WinForms / `msctf` 可能对同一条 `WM_KEYDOWN` 调两次 `OnTestKeyDown`，去重避免退格被多扣一次。
     last_passthrough_key: Cell<Option<(u32, isize, i32)>>,
+
+    /// 64 字节跨进程共享内存可见状态读取端（`WAX.2`：0ms 查 `EatBitmap`）。
+    visible_state: RefCell<super::visible_state::VisibleStateReader>,
 }
 
 thread_local! {
@@ -286,6 +289,7 @@ impl TextService {
             launch_grace_logged: Cell::new(false),
             pending_preflight: RefCell::new(None),
             last_passthrough_key: Cell::new(None),
+            visible_state: RefCell::new(super::visible_state::VisibleStateReader::default()),
         }
     }
 }

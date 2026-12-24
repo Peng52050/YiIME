@@ -13,7 +13,7 @@ pub mod protocol;
 pub mod visible_state;
 pub use visible_state::{
     FLAG_CANTONESE, FLAG_CHINESE_PUNCT, FLAG_ENGLISH, FLAG_FULL_WIDTH, FLAG_TRADITIONAL,
-    FLAG_TSF_LOG, FLAG_VIETNAMESE, VisibleStateClock, VisibleStateSnapshot,
+    FLAG_TSF_LOG, FLAG_VIETNAMESE, VisibleStateClock, VisibleStateSnapshot, visible_state_name,
 };
 
 pub use candidate::{

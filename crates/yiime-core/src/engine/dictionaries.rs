@@ -86,6 +86,21 @@ impl Engine {
         self.replace_scheme_extra_dictionaries(dictionaries);
     }
 
+    /// 零拷贝移出当前方案词库槽（供上层 `Router` 写入 LRU-2 热缓存，`WAX.7`）。
+    pub fn take_scheme_dictionaries(&mut self) -> Vec<Dictionary> {
+        let count = self
+            .scheme_dictionary_count
+            .min(self.extra_dictionaries.len());
+        let split_at = self.extra_dictionaries.len() - count;
+        let taken = self.extra_dictionaries.split_off(split_at);
+        self.scheme_dictionary_count = 0;
+        if count > 0 {
+            self.forget_span_cache();
+            self.invalidate_choice_snapshot();
+        }
+        taken
+    }
+
     pub fn lexicon_slot_summary(&self) -> LexiconSlotSummary {
         let non_scheme_len = self
             .extra_dictionaries

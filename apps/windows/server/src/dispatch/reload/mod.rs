@@ -37,6 +37,13 @@ fn mtime(path: &Path) -> Option<SystemTime> {
         .ok()
 }
 
+fn file_stamp(path: &Path) -> (Option<SystemTime>, u64) {
+    match std::fs::metadata(path) {
+        Ok(meta) => (meta.modified().ok(), meta.len()),
+        Err(_) => (None, 0),
+    }
+}
+
 /// 按 `[predict]` 接云联想与释义兜底；关着或缺密钥就退回本地实现。启动与热加载共用。
 pub fn attach_cloud(engine: &mut Engine, predict: &PredictConfig, usage_path: Option<PathBuf>) {
     CloudServices::load(predict, usage_path).install(engine);
@@ -149,6 +156,11 @@ impl Router {
             applied_scheme_id: config.general.scheme.trim().to_owned(),
             applied_schemes_dir: config.general.schemes_dir.trim().to_owned(),
             pending_dicts_rx: None,
+            pending_scheme_compile_rx: None,
+            base_dict_path: None,
+            base_dict_stamp: None,
+            english_assets: (None, None, Vec::new()),
+            english_assets_stamp: Vec::new(),
             applied_static_lm: config.model.normalized_static_lm().to_owned(),
             applied_octagram_dir: config.model.octagram_dir.trim().to_owned(),
             dictionary_files,
@@ -195,6 +207,37 @@ impl Router {
         if let Some(dicts) = reload.poll_loaded_dicts() {
             self.engine.replace_user_and_domain_dictionaries(dicts);
         }
+        // WAX.8: 非阻塞接收后台单槽重编完成的代际方案词库，组句空闲瞬间原子切换。
+        let compiled_ready = if let Some(reload) = &mut self.reload
+            && let Some(rx) = reload.pending_scheme_compile_rx.as_ref()
+        {
+            match rx.try_recv() {
+                Ok(pair) => {
+                    reload.pending_scheme_compile_rx = None;
+                    Some(pair)
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => None,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    reload.pending_scheme_compile_rx = None;
+                    None
+                }
+            }
+        } else {
+            None
+        };
+        if let Some((scheme_id, build_dir)) = compiled_ready
+            && let Some(lex_path) =
+                yiime_platform::scheme_dict_cache::rime_tree::resolve_active_lexicon(&build_dir)
+            && let Ok(dict) = yiime_dictionary::Dictionary::open_qj(&lex_path)
+        {
+            self.scheme_dict_lru
+                .retain(|(p, _)| p != &lex_path);
+            self.engine.replace_scheme_dictionaries(vec![dict]);
+            tracing::info!(scheme = %scheme_id, lexicon = %lex_path.display(), "后台代际方案词库已原子切换");
+        }
+        let Some(reload) = &mut self.reload else {
+            return;
+        };
         if let Some(updates) = &reload.updates {
             updates.poll(&reload.update);
         }
@@ -326,9 +369,52 @@ impl Router {
         let files = reload.dirs.dict_snapshot();
         if files != reload.dictionary_files {
             self.engine
-                .replace_base_extra_dictionaries(reload.load_dictionaries());
+                .replace_user_and_domain_dictionaries(reload.load_dictionaries());
             reload.dictionary_files = files;
         }
+        // WAX.6: 单字底座与英文/音标/emoji 变更免重启热替换。
+        let next_base_stamp = reload.base_dict_path.as_deref().map(file_stamp);
+        if reload.base_dict_path.is_some() && next_base_stamp != reload.base_dict_stamp {
+            reload.base_dict_stamp = next_base_stamp;
+            if let Some(base_path) = reload.base_dict_path.as_deref()
+                && let Ok(dict) = yiime_dictionary::Dictionary::open_qj(base_path)
+            {
+                self.engine.replace_base_dictionary(dict);
+                tracing::info!(path = %base_path.display(), "基础单字底座已热替换");
+            }
+        }
+        let mut eng_stamp = Vec::new();
+        if let Some(p) = &reload.english_assets.0 {
+            let (m, l) = file_stamp(p);
+            eng_stamp.push((p.clone(), m, l));
+        }
+        if let Some(p) = &reload.english_assets.1 {
+            let (m, l) = file_stamp(p);
+            eng_stamp.push((p.clone(), m, l));
+        }
+        for p in &reload.english_assets.2 {
+            let (m, l) = file_stamp(p);
+            eng_stamp.push((p.clone(), m, l));
+        }
+        if !eng_stamp.is_empty() && eng_stamp != reload.english_assets_stamp {
+            reload.english_assets_stamp = eng_stamp;
+            let eng = reload
+                .english_assets
+                .0
+                .as_deref()
+                .map(yiime_format::upgrade_legacy_auto)
+                .and_then(|p| yiime_dictionary::WordList::from_path(&p).ok());
+            let ipa = reload
+                .english_assets
+                .1
+                .as_deref()
+                .map(yiime_format::upgrade_legacy_auto)
+                .map(|p| yiime_platform::pronunciations::load_english_pronunciations(&p));
+            let emoji = assembly::load_emoji(&reload.english_assets.2);
+            self.engine.set_english_assets(eng, ipa.flatten(), emoji);
+            tracing::info!("英文词表/音标/emoji 资源已热替换");
+        }
+        self.scheme_dict_lru.clear();
         let glossaries = reload.dirs.glossary_snapshot();
         if glossaries != reload.glossary_files {
             reload.glossary_files = glossaries;
@@ -378,7 +464,33 @@ impl Router {
         // 无论 config.toml 是否同时变更，均强制刷新反查池与 .yirev 热表
         self.apply_reverse_tables(&effective_config);
         self.reload_aux_codes(&effective_config);
+        self.rebuild_compiled_keymap(&effective_config);
         tracing::info!("已按 IPC 指令完成全部二进制资源热重载");
+    }
+
+    /// 登记单字底座与英文/音标/emoji 资产路径供 `ReloadBinaries` 热替换（`WAX.6`）。
+    pub fn set_hot_asset_paths(
+        &mut self,
+        base_dict: Option<PathBuf>,
+        english: Option<PathBuf>,
+        english_ipa: Option<PathBuf>,
+        emoji: Vec<PathBuf>,
+    ) {
+        if let Some(reload) = &mut self.reload {
+            reload.base_dict_stamp = base_dict.as_deref().map(file_stamp);
+            reload.base_dict_path = base_dict;
+            let mut stamp = Vec::new();
+            for p in english
+                .iter()
+                .chain(english_ipa.iter())
+                .chain(emoji.iter())
+            {
+                let (m, l) = file_stamp(p);
+                stamp.push((p.clone(), m, l));
+            }
+            reload.english_assets = (english, english_ipa, emoji);
+            reload.english_assets_stamp = stamp;
+        }
     }
 
     /// 按 `user/models > downloads/models > data/generated` 三级目录热重装静态语言模型与 Octagram。
@@ -619,6 +731,7 @@ impl Router {
         {
             self.reload_static_language_models(config);
         }
+        self.rebuild_compiled_keymap(config);
         if aux_changed {
             // 配置改动时按常规 `[aux_code]` 重装，防止从 Rime 辅码方案切回常规方案或无辅码双拼时残留旧表
             self.reload_aux_codes(config);

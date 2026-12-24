@@ -196,6 +196,9 @@ impl Engine {
             && !explicitly_in_ding
             && matches!(scheme.key.as_str(), "yima_easy" | "yima_easy_fixed3");
         if self.phonetic
+            || self.in_custom_reverse()
+            || self.in_symbol_guide()
+            || self.wubi_temp_pinyin(scope).is_some()
             || !scheme.ding_42_active()
             || !scheme.top
             || scope.len() != 3
@@ -487,7 +490,12 @@ impl Engine {
         let Some(scheme) = self.code_input() else {
             return false;
         };
-        if self.phonetic || !scheme.table.accepts_key(c) {
+        if self.phonetic
+            || self.in_custom_reverse()
+            || self.in_symbol_guide()
+            || self.wubi_temp_pinyin(self.composition.scope()).is_some()
+            || !scheme.table.accepts_key(c)
+        {
             return false;
         }
         let scope = self.composition.scope();

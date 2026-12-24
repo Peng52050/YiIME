@@ -1795,6 +1795,21 @@ fn reverse_lookup_section(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeI
                 .control(control)
                 .build(ui, theme)?,
         );
+        // WAX.3: z 占码方案动态冲突提示。
+        let active_code = page.settings.config.general.code().unwrap_or_default();
+        if rev.enabled
+            && rev.pinyin_enabled
+            && rev.pinyin_prefix.trim() == "z"
+            && !active_code.is_empty()
+        {
+            rows.push(
+                SettingRow::new("提示：临时拼音前缀冲突风险")
+                    .info(&format!(
+                        "当前已启用形码方案「{active_code}」，若该方案将 z 用作正常编码键，建议改用独立反查前缀 `y 或修改上方拼音反查前缀。"
+                    ))
+                    .build(ui, theme)?,
+            );
+        }
     }
 
     // WAX.1: 显式「开启音形混输」开关（开启后支持方案切换快捷键直接轮切进出）。

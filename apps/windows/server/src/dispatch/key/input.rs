@@ -230,7 +230,7 @@ impl Router {
             return effect;
         }
         // 以词定字（内置键对，与翻页键选项一致）：前键取首字，后键取尾字。
-        // 在反查、符号引导与 30+ 键形码扩展键态下自动让渡，防止抢占编码/反查（对齐 `WAX.3`）。
+        // 由 6 级 CompiledKeymap 仲裁：L2 编码键、反查与符号引导态下绝不抢占（对齐 `WAX.1` / `WAX.3`）。
         if self.composing()
             && !self.engine.in_custom_reverse()
             && !self.engine.in_symbol_guide()
@@ -238,6 +238,7 @@ impl Router {
             && let Some((first, last)) = self.config.pick_char_pair
             && let Some(ch) = event.character
             && (ch == first || ch == last)
+            && self.compiled_keymap.action_for(ch) != yiime_core::KeyAction::CodeInput
             && !self.engine.code_accepts_extra_key(ch)
         {
             let Some(candidate) = self.layout_candidate(self.highlight) else {
@@ -1311,11 +1312,13 @@ impl Router {
             }
         }
         // 组句中二三候选符号快捷键（`[shortcut] select_second` / `select_third`，缺省关）；
-        // 避开算式、问字、辅码态、注音、翻页键，以及当前页不足 2 / 3 个候选的情况（落回原语义）。
+        // 由 `CompiledKeymap` 仲裁 L2 编码键绝不被抢占，避开算式、问字、辅码态、注音与翻页键。
         if !expression
             && !self.engine.question_mode()
             && !self.engine.in_aux()
             && !self.engine.is_zhuyin_mode()
+            && (self.engine.in_custom_reverse()
+                || self.compiled_keymap.action_for(c) != yiime_core::KeyAction::CodeInput)
             && self.page_step(event).is_none()
             && let Some(slot) = self.config.quick_select.slot(c)
             && let Some(index) = self.slot_index(slot)
@@ -1350,7 +1353,9 @@ impl Router {
             }
         }
         // `-` `=` 翻不动时落回原字符（与 macOS 一致）；`[` `]` `,` `.` 翻不动照旧吃键，落字会往文档里插标点
-        if let Some(step) = self.page_step(event)
+        if (self.engine.in_custom_reverse()
+            || self.compiled_keymap.action_for(c) != yiime_core::KeyAction::CodeInput)
+            && let Some(step) = self.page_step(event)
             && (!matches!(c, '-' | '=') || self.can_page(step))
         {
             self.page(step);

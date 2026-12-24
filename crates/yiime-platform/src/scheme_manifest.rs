@@ -85,6 +85,7 @@ pub struct ManifestScheme {
 pub struct SchemeOverlay {
     pub page_size: Option<usize>,
     pub page_keys: Option<String>,
+    pub extra_page_keys: Option<Vec<String>>,
     pub punct_commits: Option<bool>,
     pub aux_enabled: Option<bool>,
     pub aux_mode: Option<String>,
@@ -137,6 +138,7 @@ impl SchemeOverlay {
         Self {
             page_size: self.page_size.or(base.page_size),
             page_keys: self.page_keys.or(base.page_keys),
+            extra_page_keys: self.extra_page_keys.or(base.extra_page_keys),
             punct_commits: self.punct_commits.or(base.punct_commits),
             aux_enabled: self.aux_enabled.or(base.aux_enabled),
             aux_mode: self.aux_mode.or(base.aux_mode),
@@ -563,6 +565,136 @@ impl SchemeManifest {
             self.find(id_of(entry), kind)
                 .map_or((1u8, i32::MAX), |m| (0u8, m.order))
         });
+    }
+}
+
+/// 服务端与设置页共用的统一方案解析器（`WAX.7`）。
+pub struct SchemeResolver;
+
+impl SchemeResolver {
+    /// 统一解析方案目录：兼容 `schemes.toml` 显式路径与无清单自动扫描的中英文子目录。
+    pub fn resolve_scheme_dir(
+        manifest: &SchemeManifest,
+        schemes_dir: &Path,
+        local_schemes_dir: Option<&Path>,
+        id: &str,
+    ) -> Option<(PathBuf, String, bool, Vec<PathBuf>)> {
+        let trimmed = id.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+        let manifest_entry = manifest
+            .find(trimmed, crate::aux_schemes::KIND)
+            .or_else(|| manifest.find(trimmed, crate::shuangpin_schemes::KIND))
+            .or_else(|| {
+                manifest.schemes.iter().find(|s| {
+                    s.id.trim() == trimmed
+                        && !s
+                            .kind
+                            .trim()
+                            .eq_ignore_ascii_case(crate::code_schemes::KIND)
+                })
+            });
+        if let Some(m) = manifest_entry {
+            let dict_dir = if crate::code_schemes::is_single_scheme_root(
+                schemes_dir,
+                local_schemes_dir,
+            ) && schemes_dir.file_name().and_then(|n| n.to_str()) == Some(trimmed)
+            {
+                crate::code_schemes::unwrap_single_scheme_dir(schemes_dir)
+            } else {
+                m.resolve_path(schemes_dir)
+                    .filter(|path| path.is_dir())
+                    .map(|p| crate::code_schemes::unwrap_single_scheme_dir(&p))
+                    .unwrap_or_else(|| schemes_dir.join(trimmed))
+            };
+            return Some((
+                dict_dir,
+                m.name.clone(),
+                m.independent_dict,
+                m.resolve_dict_paths(schemes_dir),
+            ));
+        }
+        if matches!(
+            trimmed,
+            "pinyin"
+                | "xiaohe"
+                | "ziranma"
+                | "microsoft"
+                | "sogou"
+                | "abc"
+                | "xiaolang"
+                | "shoudao"
+                | "jiajia"
+                | "ziguang"
+                | "zhuyin"
+                | "none"
+        ) {
+            return None;
+        }
+        let candidate = if crate::code_schemes::is_single_scheme_root(
+            schemes_dir,
+            local_schemes_dir,
+        ) && schemes_dir.file_name().and_then(|n| n.to_str()) == Some(trimmed)
+        {
+            crate::code_schemes::unwrap_single_scheme_dir(schemes_dir)
+        } else {
+            crate::code_schemes::unwrap_single_scheme_dir(&schemes_dir.join(trimmed))
+        };
+        let looks_like_scheme = candidate.is_dir()
+            && (candidate.join("scheme.toml").is_file()
+                || candidate.join("dicts").is_dir()
+                || candidate.join("cn_dicts").is_dir()
+                || std::fs::read_dir(&candidate).is_ok_and(|mut it| {
+                    it.any(|e| {
+                        e.ok().is_some_and(|f| {
+                            let n = f.file_name();
+                            let s = n.to_string_lossy();
+                            s.ends_with(".schema.yaml") || s.ends_with(".dict.yaml")
+                        })
+                    })
+                }));
+        looks_like_scheme.then(|| (candidate, trimmed.to_owned(), false, Vec::new()))
+    }
+
+    /// 枚举 `schemes_dir` 下所有已登记或可自动发现的方案 ID（去重保序）。
+    pub fn discover_all_ids(manifest: &SchemeManifest, schemes_dir: &Path) -> Vec<String> {
+        let mut ids: Vec<String> = Vec::new();
+        for s in &manifest.schemes {
+            let id = s.id.trim();
+            if !id.is_empty() && !ids.iter().any(|x| x == id) {
+                ids.push(id.to_owned());
+            }
+        }
+        if let Ok(entries) = std::fs::read_dir(schemes_dir) {
+            for entry in entries.filter_map(Result::ok) {
+                let path = entry.path();
+                if !path.is_dir() {
+                    continue;
+                }
+                let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+                    continue;
+                };
+                if name.starts_with('.') || name == PUBLIC_DIR {
+                    continue;
+                }
+                let is_scheme = path.join("scheme.toml").is_file()
+                    || path.join("dicts").is_dir()
+                    || path.join("cn_dicts").is_dir()
+                    || std::fs::read_dir(&path).is_ok_and(|mut it| {
+                        it.any(|e| {
+                            e.ok().is_some_and(|f| {
+                                let s = f.file_name().to_string_lossy().into_owned();
+                                s.ends_with(".schema.yaml") || s.ends_with(".dict.yaml")
+                            })
+                        })
+                    });
+                if is_scheme && !ids.iter().any(|x| x == name) {
+                    ids.push(name.to_owned());
+                }
+            }
+        }
+        ids
     }
 }
 

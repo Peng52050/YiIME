@@ -417,7 +417,7 @@ pub(crate) fn load_glossary(
 }
 
 /// 几张 emoji 表合成一张；坏的跳过。
-fn load_emoji(paths: &[std::path::PathBuf]) -> Option<EmojiTable> {
+pub fn load_emoji(paths: &[std::path::PathBuf]) -> Option<EmojiTable> {
     let mut merged: Option<EmojiTable> = None;
     for path in paths {
         match EmojiTable::from_path(path) {
