@@ -58,6 +58,7 @@ impl Engine {
     }
 
     /// 当前形码方案是否把非字母符号键 `c`（如 `;`、`'`、`,`、`.`、`/`、`-`、`=`、`\`、`` ` ``）当作编码/顶屏键使用。
+    /// 在反查、符号引导、辅码、算式、问字、直输等瞬态子模式下自动让渡（对齐 `WAX.3`）。
     pub fn code_accepts_extra_key(&self, c: char) -> bool {
         !self.english_mode
             && !self.phonetic
@@ -65,6 +66,9 @@ impl Engine {
             && !self.expression_mode()
             && !self.question_mode()
             && !self.raw_mode()
+            && !self.in_custom_reverse()
+            && !self.in_symbol_guide()
+            && self.wubi_temp_pinyin(self.composition.text()).is_none()
             && self.code.as_ref().is_some_and(|scheme| {
                 let explicitly_in_ding = scheme.ding_rule.major_keys.contains(c)
                     || scheme.ding_rule.minor_keys.contains(c);
@@ -87,6 +91,9 @@ impl Engine {
             || self.raw_mode()
             || self.expression_mode()
             || self.question_mode()
+            || self.in_custom_reverse()
+            || self.in_symbol_guide()
+            || self.wubi_temp_pinyin(self.composition.text()).is_some()
         {
             return false;
         }
@@ -259,6 +266,8 @@ impl Engine {
             || self.raw_mode()
             || self.expression_mode()
             || self.question_mode()
+            || self.in_custom_reverse()
+            || self.in_symbol_guide()
         {
             return None;
         }
@@ -361,7 +370,7 @@ impl Engine {
             return false;
         }
         if self.phonetic {
-            if self.is_valid_pinyin_prefix(scope) {
+            if self.shuangpin.is_some() || self.is_valid_pinyin_prefix(scope) {
                 return false;
             }
             return scheme.mixed_top && scope.len() >= scheme.effective_code_length();
@@ -413,7 +422,7 @@ impl Engine {
             }
         }
         let enabled = if self.phonetic {
-            if self.is_valid_pinyin_prefix(scope) {
+            if self.shuangpin.is_some() || self.is_valid_pinyin_prefix(scope) {
                 return None;
             }
             scheme.mixed_auto_commit
@@ -501,6 +510,8 @@ impl Engine {
             || self.expression_mode()
             || self.question_mode()
             || self.raw_mode()
+            || self.in_custom_reverse()
+            || self.in_symbol_guide()
             || scheme.empty_action != EmptyCodeAction::Block
             || !scheme.table.accepts_key(c)
         {
@@ -681,5 +692,80 @@ mod no_pattern_tests {
         eng.aux_code = Some("e".to_owned());
         eng.set_code_scheme(None);
         assert!(!eng.in_aux());
+    }
+
+    #[test]
+    fn wax3_reverse_lookup_suspends_30_key_extra_keys_and_standard_yima_passthrough() {
+        let table = CodeTable::parse("甲\ta\t500\n乙\t;\t500\n丙\t'\t500\n").unwrap();
+        let mut scheme = CodeScheme::new("yima_30_test", table);
+        scheme.ding_rule.major_keys = "abcdefghijklmnopqrstuvwxyz;,".into();
+        let dict = yiime_dictionary::Dictionary::parse("西安\txi an\t1000\n").unwrap();
+        let mut eng = Engine::new(dict);
+        eng.set_code_scheme(Some(scheme));
+        eng.set_phonetic(false);
+
+        // 正常纯形码态接受 30 键扩展符号 ';'
+        assert!(eng.code_accepts_extra_key(';'));
+
+        // 进入 `y 独立拼音反查后，必须立即让渡扩展键与小码透传，避免吞掉 ' 隔音与 - = 翻页
+        eng.push('`');
+        eng.push('y');
+        eng.push('x');
+        assert!(!eng.code_accepts_extra_key(';'));
+        assert!(!eng.code_accepts_extra_key('\''));
+        assert!(!eng.standard_yima_passes_key('i'));
+    }
+
+    #[test]
+    fn wax4_shuangpin_mixed_disables_prefix_top_and_direct_aux() {
+        let table = CodeTable::parse("简\tjm\t500\n码\tma\t500\n").unwrap();
+        let mut scheme = CodeScheme::new("mixed_sp_test", table);
+        scheme.code_length = 4;
+        scheme.mixed_top = true;
+        scheme.mixed_auto_commit = true;
+        let dict = yiime_dictionary::Dictionary::parse("简码\tjian ma\t1000\n").unwrap();
+        let mut eng = Engine::new(dict);
+        eng.set_code_scheme(Some(scheme));
+        eng.set_phonetic(true);
+        eng.set_shuangpin(Some(crate::shuangpin::Scheme::Xiaohe));
+        eng.set_aux_enabled(true);
+        eng.set_aux_mode(crate::AuxCodeMode::Direct);
+        // 双拼 + 形码混输禁用无前缀直辅，避免第 3/4 键抢键
+        assert!(!eng.direct_aux_active());
+
+        for ch in "jmma".chars() {
+            assert!(!eng.code_tops(ch));
+            eng.push(ch);
+            assert!(eng.commit_unique_code().is_none());
+        }
+        assert_eq!(eng.composition().scope(), "jmma");
+    }
+
+    #[test]
+    fn wax6_five_slot_lexicon_masks_general_without_dropping_personal_and_hot_swaps_base() {
+        let base = yiime_dictionary::Dictionary::parse("你\tni\t1000\n").unwrap();
+        let mut personal = yiime_dictionary::Dictionary::parse("专词\tzhuan ci\t500\n").unwrap();
+        personal.set_tier(yiime_dictionary::DictTier::Personal);
+        let mut general = yiime_dictionary::Dictionary::parse("泛词\tfan ci\t500\n").unwrap();
+        general.set_tier(yiime_dictionary::DictTier::General);
+        let scheme_dict = yiime_dictionary::Dictionary::parse("方词\tfang ci\t500\n").unwrap();
+
+        let mut eng = Engine::new(base);
+        eng.set_extra_dictionaries_with_scheme_tail(vec![personal, general, scheme_dict], 1);
+        eng.set_general_masked(true);
+        let summary = eng.lexicon_slot_summary();
+        assert!(summary.general_masked);
+        assert_eq!(summary.user_and_domain_dicts, 1);
+        assert_eq!(summary.scheme_dicts, 1);
+        assert_eq!(summary.general_dicts, 1);
+
+        // 0ms 热切回非独立方案：无需重新 set_extra_dictionaries
+        eng.set_general_masked(false);
+        assert!(!eng.lexicon_slot_summary().general_masked);
+
+        // 运行期热替换主单字底座
+        let new_base = yiime_dictionary::Dictionary::parse("好\thao\t1000\n我\two\t1000\n").unwrap();
+        eng.replace_base_dictionary(new_base);
+        assert_eq!(eng.lexicon_slot_summary().base_chars_entries, 2);
     }
 }

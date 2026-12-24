@@ -105,9 +105,12 @@ jobs:
 
       - name: 转正草稿
         run: |
+          tag="${{ inputs.tag }}"
+          version="${tag#v}"
+          title="逸输入法 YiIME v${version}（Windows 便携版）"
           latest=(--latest=false)
-          if [[ "${{ inputs.tag }}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then latest=(--latest); fi
-          gh release edit "${{ inputs.tag }}" --draft=false "${latest[@]}" --repo "$GITHUB_REPOSITORY"
+          if [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then latest=(--latest); fi
+          gh release edit "$tag" --title "$title" --draft=false "${latest[@]}" --repo "$GITHUB_REPOSITORY"
 
       - name: 生成并签发版本索引
         run: tools/release/publish-releases-json.sh "${{ inputs.tag }}" "$RUNNER_TEMP/release"

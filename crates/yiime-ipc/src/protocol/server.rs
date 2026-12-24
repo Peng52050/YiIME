@@ -146,6 +146,9 @@ pub enum ServerMessage {
         english: Option<bool>,
         #[serde(default)]
         caret: Option<CaretEdit>,
+        /// 仅在切换方案 / 顶功模式等改变按键契约的帧内填充，供 TSF 0ms 当帧刷新键位。
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        updated_input: Option<Box<InputSettings>>,
     },
     Committed {
         session: SessionId,

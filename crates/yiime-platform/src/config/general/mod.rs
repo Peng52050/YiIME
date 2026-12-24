@@ -360,6 +360,18 @@ pub struct GeneralConfig {
     #[serde(default)]
     pub favorite_schemes: Vec<String>,
 
+    /// 显式开启「音形混输」槽位（`WAX.1`）：启用后可在方案切换快捷键中轮切 `mixed:<phonetic>+<code_id>`。
+    #[serde(default)]
+    pub mixed_enabled: bool,
+
+    /// 显式混输绑定的音码方案 ID（留空默认 `"pinyin"`）。
+    #[serde(default)]
+    pub mixed_phonetic: String,
+
+    /// 显式混输绑定的形码方案 ID（留空则不注册混输槽位）。
+    #[serde(default)]
+    pub mixed_code: String,
+
     /// 多语言有序轮换队列（`zh-Hans` / `en` / `zh-Hant` / `yue` / `vi`，支持 per-language 方案记忆）。
     #[serde(default)]
     pub language_queue: crate::language_queue::LanguageQueue,
@@ -497,6 +509,9 @@ impl Default for GeneralConfig {
             schemes_dir: String::new(),
             enabled_schemes: Vec::new(),
             favorite_schemes: Vec::new(),
+            mixed_enabled: false,
+            mixed_phonetic: String::new(),
+            mixed_code: String::new(),
             language_queue: crate::language_queue::LanguageQueue::default(),
             stats_enabled: true,
             log_level: LogLevel::default(),
@@ -518,6 +533,24 @@ impl GeneralConfig {
     /// `id` 是否已加入常用方案目录（进入状态栏右键快切菜单）。
     pub fn is_scheme_favorite(&self, id: &str) -> bool {
         self.favorite_schemes.iter().any(|s| s == id)
+    }
+
+    /// 若显式开启音形混输且形码 ID 非空，返回 `(phonetic_id, code_id)`（对齐 `WAX.1`）。
+    pub fn explicit_mixed_pair(&self) -> Option<(&str, &str)> {
+        if !self.mixed_enabled {
+            return None;
+        }
+        let code = self.mixed_code.trim();
+        if code.is_empty() || code == "off" {
+            return None;
+        }
+        let phonetic = self.mixed_phonetic.trim();
+        let phonetic = if phonetic.is_empty() || phonetic == "none" {
+            "pinyin"
+        } else {
+            phonetic
+        };
+        Some((phonetic, code))
     }
 
     /// 符号引导键（`[general] symbol_guide_key`）：单个 ASCII 标点时生效，空串或非法字符返回 `None`。

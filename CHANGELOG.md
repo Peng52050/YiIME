@@ -13,6 +13,13 @@
 
 `python3 tools/release/releases_json.py --check` 按这些写法检查全部版本。
 
+## 1.2.6 · 2026-12-24 · stable
+
+- **6 级表驱动键位引擎、显式音形混输轮切与反查音码方案适配（Wave AX Phase 2：`WAX.1`–`WAX.4`）**（Windows / 全平台）：新增 6 级表驱动 `CompiledKeymap`（`L0`–`L5`、`[KeyAction; 128]`、`u128` 吃键位图与冲突避让记录 `KeyOverrideNotice`）；`SchemeOverlay` 扩展跟随 `page_keys`、`punct_commits`、`aux_enabled` / `aux_mode`、`pick_char_pair`、`auto_frequency`、`sentence_input`；设置页自定义方案默认单轴互斥，新增显式「开启音形混输（支持快捷键轮切）」配置并在 `cycle_scheme` 注册复合槽位 `mixed:<phonetic>+<code_id>`；`ServerMessage::KeyResult` 按需附带 `updated_input`，64 B `VisibleStateSnapshot` 内嵌 `eat_bitmap_lo/hi`（TSF 0ms 判吃键与消除 250ms 盲窗）；纯形反查/符号引导/临时拼音子态自动挂起 30 键额外符号与顶字规则，反查设置新增 `[reverse_lookup] pinyin_scheme` 下拉选全拼或常用双拼方案；双拼+形码混输默认禁用前缀顶字并自动将 `Direct` 辅码降级为 `;` 触发，混输 `CandidateKind::Code` 支持全角标点先上屏再补标点
+- **5 槽分层词库、代际版本化 `mmap` 与热加载可靠性（Wave AX Phase 1：`WAX.6`–`WAX.9`）**（Windows / 全平台）：`Engine` 升级 5 槽正交词库并新增 `replace_base_dictionary()`、`set_english_assets()`、`set_general_masked()`、`set_base_phrases_enabled()`、`replace_user_and_domain_dictionaries()`、`replace_scheme_dictionaries()`，实现全品类免重启热替换；`cycle_scheme_in` 移除同步 `load_base_dictionaries()` 读盘并同步 `reload.last_mtime` 与域指纹消除二次重载，缺失清单时自动回退扫描中英文自定义方案；Rime 自定义方案编译器升级代际 `build/lexicon-<hash16>.yi` 与原子 `active.manifest.json`（避开 Windows `mmap` 原地覆盖锁冲突），并落盘 `user/cache/scheme-health.json` 健康账单
+- **统一升级命名格式与双通道验签更新链路（`WAX.10`）**（Windows / CI）：Release 标题统一为 `逸输入法 YiIME v{version}（Windows 便携版）`；`yiime-update` 在 `raw.githubusercontent.com` 主源与 `releases.atom` 之间新增 GitHub Release 固定验签备源 `releases/latest/download/releases.json`（含 `.sig`）；`update_catalog.py` 与 `check_catalogs.py` 强校验 `date`、`cpu`、精确下载 URL、`sha256`、`bytes` 与标题
+- **版本升级**：`Cargo.toml`、`Cargo.lock` 与全工作区统一递增为 `1.2.6`
+
 ## 1.2.5 · 2026-12-23 · stable
 
 - **Wave AT–AW 全仓审计闭环与真缺陷根治**（Windows / 全平台）：根治 `DirectFile` ZIP 神经模型（知意三档 / 含章通变）下载安装时 `Install::run` 与 `import_zip → replace_dir` 递归加锁导致必败的缺陷；抽取统一 `dispatch::apply_engine_settings` 与 `Config::effective_aux_code_key()` 消除启动与热加载参数漂移；TSF 未组字首键按 `250ms` 节流同步模式确保悬浮状态条切中英在当前宿主窗口即时生效；补齐 `PauseLearning` / `ReloadLearning` IPC 与防并发覆盖；`sync_models.py` 必需源不可达时显式非零退出；`remote_index/job.rs` 刷新在线目录时拦截回退/缺失清单覆盖本地；修正 `hanzhang-tongbian` 与 `zhangju-full` 上游作者/许可署名；自动造词与删除日志改为 `chars` 长度脱敏并新增 `Config::apply_deterministic_shape_preset()`；便携版 `portable-default.toml` 默认开启 `[update] check = true` 且 `releases.json` 优先拉取；纠正 `tools/release/test_windows_migration_layout.py` 中旧名 `yima.iss` → `yiime.iss`

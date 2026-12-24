@@ -441,8 +441,8 @@ impl Engine {
         }
     }
 
-    /// 带上 emoji 表：表里的普通符号（`≈` `¥`）筛掉、改由符号表出，并上内置的口语叫法；内置的颜文字、符号表与它们的词一起启用。
-    pub fn with_emoji(mut self, mut table: EmojiTable) -> Self {
+    /// 运行期热替换 emoji 表及内置颜文字/符号伴生词库（`WAX.6`）。
+    pub fn set_emoji(&mut self, mut table: EmojiTable) {
         table.retain(is_emoji);
         table.merge(builtin::emoji_supplement());
         self.emoji = Some(table);
@@ -450,6 +450,11 @@ impl Engine {
         self.symbols = Some(&builtin::SYMBOLS);
         self.companion_words = Some(&builtin::WORDS);
         self.forget_span_cache();
+    }
+
+    /// 带上 emoji 表：表里的普通符号（`≈` `¥`）筛掉、改由符号表出，并上内置的口语叫法；内置的颜文字、符号表与它们的词一起启用。
+    pub fn with_emoji(mut self, table: EmojiTable) -> Self {
+        self.set_emoji(table);
         self
     }
 

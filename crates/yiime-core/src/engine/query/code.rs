@@ -88,7 +88,7 @@ impl Engine {
         query
     }
 
-    /// 纯五笔/形码 `z` 临时拼音反查：去掉前导前缀走拼音查询，并给候选标出当前形码全码与带调拼音。
+    /// 纯五笔/形码 `z` 临时拼音反查：去掉前导前缀走拼音（或 `[reverse_lookup] pinyin_scheme` 双拼）查询，并给候选标出当前形码全码与带调拼音。
     fn query_wubi_temp_pinyin(
         &self,
         pinyin: &str,
@@ -97,7 +97,22 @@ impl Engine {
         start: Instant,
     ) -> Query {
         let scheme = self.code.as_ref().expect("只在形码方案下调用");
-        let Ok(mut query) = self.query_phonetic(pinyin, rest.clone(), start) else {
+        let decoded_buf;
+        let query_input = if !self.reverse_cfg.pinyin_scheme.is_empty()
+            && self.reverse_cfg.pinyin_scheme != "pinyin"
+            && let Ok(sp) = self.reverse_cfg.pinyin_scheme.parse::<crate::shuangpin::Scheme>()
+        {
+            let dec = sp.decode(pinyin);
+            decoded_buf = dec.pinyin().to_owned();
+            if decoded_buf.is_empty() {
+                pinyin
+            } else {
+                decoded_buf.as_str()
+            }
+        } else {
+            pinyin
+        };
+        let Ok(mut query) = self.query_phonetic(query_input, rest.clone(), start) else {
             return self.query_raw(keys, rest, start);
         };
         if self.reverse_cfg.show_main_code {
@@ -541,7 +556,10 @@ impl Engine {
             }
         };
         let mut prefixed = code.candidates.items;
-        let priority = if self.code.as_ref().is_some_and(|scheme| scheme.mixed_top) {
+        // 双拼 + 形码混输禁用无前缀抢占：仅精确满码排前列，其余并列合并（对齐 `WAX.4`）。
+        let priority = if self.shuangpin.is_none()
+            && self.code.as_ref().is_some_and(|scheme| scheme.mixed_top)
+        {
             prefixed.len()
         } else {
             exact.min(prefixed.len())

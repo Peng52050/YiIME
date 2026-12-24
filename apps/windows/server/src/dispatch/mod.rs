@@ -240,6 +240,9 @@ pub struct Router {
         yiime_platform::profile_stats::ProfileStatsStore,
         bool,
     )>,
+
+    /// 切换方案 / 顶功模式后标记当帧需随 `KeyResult` 下发最新 `InputSettings`（消灭 TSF 250ms 盲窗，`WAX.2`）。
+    pending_input_sync: bool,
 }
 
 impl Router {
@@ -311,7 +314,12 @@ impl Router {
             profile_stats: None,
             last_activity: Instant::now(),
             idle_trimmed: false,
+            pending_input_sync: false,
         }
+    }
+
+    pub(in crate::dispatch) fn mark_input_settings_dirty(&mut self) {
+        self.pending_input_sync = true;
     }
 
     /// Hook 不提供行内宿主；保留界面设置，内嵌模式在候选窗保留首选，盲打始终不显示。

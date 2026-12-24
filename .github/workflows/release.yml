@@ -94,11 +94,11 @@ jobs:
             printf '\n> Android：预览版，功能比桌面版少；APK 只支持 arm64、Android 8.0 及以上，下载后在手机上安装，系统可能要你允许「安装未知应用」。\n' >> "$NOTES"
           fi
           case "$GITHUB_REF_NAME" in
-            macos-v*) TITLE="逸码 macOS $VERSION" ;;
-            windows-v*) TITLE="逸码 Windows $VERSION" ;;
-            linux-v*) TITLE="逸码 Linux $VERSION" ;;
-            android-v*) TITLE="逸码 Android $VERSION" ;;
-            *) TITLE="逸码 $VERSION" ;;
+            macos-v*) TITLE="逸输入法 YiIME v$VERSION（macOS 版）" ;;
+            windows-v*) TITLE="逸输入法 YiIME v$VERSION（Windows 便携版）" ;;
+            linux-v*) TITLE="逸输入法 YiIME v$VERSION（Linux 版）" ;;
+            android-v*) TITLE="逸输入法 YiIME v$VERSION（Android 版）" ;;
+            *) TITLE="逸输入法 YiIME v$VERSION（Windows 便携版）" ;;
           esac
           # 带预发布后缀的版本（0.1.4-beta.1）是测试渠道的：标成预发布，不抢 GitHub 的 latest
           PRERELEASE=(); [[ "$VERSION" == *-* ]] && PRERELEASE=(--prerelease --latest=false)

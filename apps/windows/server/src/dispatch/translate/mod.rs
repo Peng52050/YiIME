@@ -44,6 +44,7 @@ impl Router {
             frame: Frame::default(),
             english: None,
             caret: None,
+            updated_input: None,
         };
         if self.is_private()
             || self.focused != Some(session)
@@ -93,6 +94,7 @@ impl Router {
             frame: Frame::default(),
             english: None,
             caret: None,
+            updated_input: None,
         }
     }
 

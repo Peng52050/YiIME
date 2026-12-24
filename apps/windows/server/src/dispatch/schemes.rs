@@ -198,8 +198,13 @@ impl Router {
         };
         let mut attached_scheme_dicts = false;
         let mut independent_scheme = false;
-        if !active_scheme_id.is_empty()
-            && let Some(m) = manifest
+        let mut health_active_lexicon: Option<String> = None;
+        let mut health_dict_files: Vec<String> = Vec::new();
+        let mut health_warnings: Vec<String> = Vec::new();
+
+        // WAX.7: 统一方案解析 —— 优先匹配 schemes.toml 显式登记项，其次回退自动扫描目录（含无 schemes.toml 的中英文目录与形码方案）。
+        let manifest_entry = if !active_scheme_id.is_empty() {
+            manifest
                 .find(&active_scheme_id, yiime_platform::aux_schemes::KIND)
                 .or_else(|| {
                     manifest.find(&active_scheme_id, yiime_platform::shuangpin_schemes::KIND)
@@ -213,35 +218,82 @@ impl Router {
                                 .eq_ignore_ascii_case(yiime_platform::code_schemes::KIND)
                     })
                 })
-        {
-            let dict_dir = if yiime_platform::code_schemes::is_single_scheme_root(
-                &schemes_dir,
-                Some(&local_schemes_dir),
-            ) && schemes_dir.file_name().and_then(|n| n.to_str())
-                == Some(active_scheme_id.as_str())
+        } else {
+            None
+        };
+        let resolved_dir_and_name: Option<(PathBuf, String, bool, Vec<PathBuf>)> =
+            if let Some(m) = manifest_entry {
+                let dict_dir = if yiime_platform::code_schemes::is_single_scheme_root(
+                    &schemes_dir,
+                    Some(&local_schemes_dir),
+                ) && schemes_dir.file_name().and_then(|n| n.to_str())
+                    == Some(active_scheme_id.as_str())
+                {
+                    yiime_platform::code_schemes::unwrap_single_scheme_dir(&schemes_dir)
+                } else {
+                    m.resolve_path(&schemes_dir)
+                        .filter(|path| path.is_dir())
+                        .map(|p| yiime_platform::code_schemes::unwrap_single_scheme_dir(&p))
+                        .unwrap_or_else(|| schemes_dir.join(&active_scheme_id))
+                };
+                Some((
+                    dict_dir,
+                    m.name.clone(),
+                    m.independent_dict,
+                    m.resolve_dict_paths(&schemes_dir),
+                ))
+            } else if !active_scheme_id.is_empty()
+                && !matches!(
+                    active_scheme_id.as_str(),
+                    "pinyin" | "xiaohe" | "ziranma" | "microsoft" | "sogou" | "abc"
+                        | "xiaolang" | "shoudao" | "jiajia" | "ziguang" | "zhuyin" | "none"
+                )
             {
-                yiime_platform::code_schemes::unwrap_single_scheme_dir(&schemes_dir)
+                let candidate = if yiime_platform::code_schemes::is_single_scheme_root(
+                    &schemes_dir,
+                    Some(&local_schemes_dir),
+                ) && schemes_dir.file_name().and_then(|n| n.to_str())
+                    == Some(active_scheme_id.as_str())
+                {
+                    yiime_platform::code_schemes::unwrap_single_scheme_dir(&schemes_dir)
+                } else {
+                    yiime_platform::code_schemes::unwrap_single_scheme_dir(
+                        &schemes_dir.join(&active_scheme_id),
+                    )
+                };
+                let looks_like_scheme = candidate.is_dir()
+                    && (candidate.join("scheme.toml").is_file()
+                        || candidate.join("dicts").is_dir()
+                        || candidate.join("cn_dicts").is_dir()
+                        || std::fs::read_dir(&candidate).is_ok_and(|mut it| {
+                            it.any(|e| {
+                                e.ok().is_some_and(|f| {
+                                    let n = f.file_name();
+                                    let s = n.to_string_lossy();
+                                    s.ends_with(".schema.yaml") || s.ends_with(".dict.yaml")
+                                })
+                            })
+                        }));
+                looks_like_scheme.then(|| (candidate, active_scheme_id.clone(), false, Vec::new()))
             } else {
-                m.resolve_path(&schemes_dir)
-                    .filter(|path| path.is_dir())
-                    .map(|p| yiime_platform::code_schemes::unwrap_single_scheme_dir(&p))
-                    .unwrap_or_else(|| schemes_dir.join(&active_scheme_id))
+                None
             };
+
+        if let Some((dict_dir, scheme_display_name, manifest_independent, manifest_paths)) =
+            resolved_dir_and_name
+        {
             let build_dir = user_dirs.scheme_build_dir(&active_scheme_id, &dict_dir);
             let override_dir = user_dirs
                 .is_external_scheme_dir(&dict_dir)
                 .then(|| user_dirs.scheme_override_toml_dir(&active_scheme_id, &dict_dir));
-            let compiled_lexicon =
-                build_dir.join(yiime_platform::scheme_dict_cache::rime_tree::COMPILED_LEXICON_FILE);
             let plan =
                 yiime_platform::scheme_dict_cache::rime_tree::discover_scheme_dict_plan_with_override(
                     &dict_dir,
                     override_dir.as_deref(),
                 );
-            let independent = m.independent_dict || plan.independent_dict;
+            let independent = manifest_independent || plan.independent_dict;
             independent_scheme = independent;
 
-            let manifest_paths = m.resolve_dict_paths(&schemes_dir);
             let precompiled_paths =
                 collect_precompiled_scheme_dict_paths(&dict_dir, &plan, &manifest_paths);
             let has_text_plan_items = plan.items.iter().any(|it| {
@@ -263,59 +315,105 @@ impl Router {
                 .cloned()
                 .collect();
 
-            let mut scheme_dicts = if compiled_lexicon.is_file() {
-                match yiime_dictionary::Dictionary::open_qj(&compiled_lexicon) {
-                    Ok(dict) => vec![dict],
-                    Err(error) => {
-                        tracing::warn!(path = %compiled_lexicon.display(), %error, "Could not open compiled scheme lexicon");
-                        Vec::new()
-                    }
-                }
-            } else if has_text_plan_items {
-                if yiime_platform::scheme_dict_cache::rime_tree::compile_scheme_rime_bundle_in(
+            // WAX.8: 优先读取代际 active.manifest.json 指向的 lexicon-<hash16>.yi；
+            // 指纹漂移或文件损坏时自动重编新代际（Windows 下旧 mmap 文件不会被原地覆盖锁死）。
+            let mut active_lexicon =
+                yiime_platform::scheme_dict_cache::rime_tree::resolve_active_lexicon(&build_dir);
+            let needs_redeploy = has_text_plan_items
+                && (active_lexicon.is_none()
+                    || yiime_platform::scheme_dict_cache::rime_tree::scheme_bundle_needs_deploy_in(
+                        &dict_dir,
+                        &build_dir,
+                        override_dir.as_deref(),
+                    ));
+            if needs_redeploy {
+                match yiime_platform::scheme_dict_cache::rime_tree::compile_scheme_rime_bundle_in(
                     &local_schemes_dir,
                     &dict_dir,
                     &build_dir,
                     override_dir.as_deref(),
                     &active_scheme_id,
-                )
-                .is_ok()
-                    && compiled_lexicon.is_file()
-                    && let Ok(dict) = yiime_dictionary::Dictionary::open_qj(&compiled_lexicon)
-                {
-                    config.apply_shortcodes(&mut self.engine, &custom_root);
-                    vec![dict]
-                } else {
-                    load_scheme_extra_dicts(&dict_dir, &build_dir, &m.name, &text_manifest_paths)
+                ) {
+                    Ok(_) => {
+                        config.apply_shortcodes(&mut self.engine, &custom_root);
+                        active_lexicon =
+                            yiime_platform::scheme_dict_cache::rime_tree::resolve_active_lexicon(
+                                &build_dir,
+                            );
+                    }
+                    Err(err) => {
+                        health_warnings.push(format!("方案词库重编失败（继续沿用旧缓存）: {err}"));
+                        tracing::warn!(%err, scheme = %active_scheme_id, "Scheme bundle recompile failed; keeping previous generation");
+                    }
+                }
+            }
+
+            let mut scheme_dicts = if let Some(lex_path) = active_lexicon {
+                match yiime_dictionary::Dictionary::open_qj(&lex_path) {
+                    Ok(dict) => {
+                        health_active_lexicon = lex_path
+                            .file_name()
+                            .map(|n| n.to_string_lossy().into_owned());
+                        health_dict_files.push(lex_path.display().to_string());
+                        vec![dict]
+                    }
+                    Err(error) => {
+                        health_warnings.push(format!(
+                            "打开编译词库失败（尝试自愈重编）: {} ({error})",
+                            lex_path.display()
+                        ));
+                        tracing::warn!(path = %lex_path.display(), %error, "Could not open compiled scheme lexicon");
+                        if has_text_plan_items
+                            && yiime_platform::scheme_dict_cache::rime_tree::compile_scheme_rime_bundle_in(
+                                &local_schemes_dir,
+                                &dict_dir,
+                                &build_dir,
+                                override_dir.as_deref(),
+                                &active_scheme_id,
+                            )
+                            .is_ok()
+                            && let Some(healed) =
+                                yiime_platform::scheme_dict_cache::rime_tree::resolve_active_lexicon(
+                                    &build_dir,
+                                )
+                            && let Ok(dict) = yiime_dictionary::Dictionary::open_qj(&healed)
+                        {
+                            health_active_lexicon = healed
+                                .file_name()
+                                .map(|n| n.to_string_lossy().into_owned());
+                            health_dict_files.push(healed.display().to_string());
+                            vec![dict]
+                        } else {
+                            Vec::new()
+                        }
+                    }
                 }
             } else if !text_manifest_paths.is_empty() {
-                load_scheme_extra_dicts(&dict_dir, &build_dir, &m.name, &text_manifest_paths)
+                load_scheme_extra_dicts(&dict_dir, &build_dir, &scheme_display_name, &text_manifest_paths)
             } else {
                 Vec::new()
             };
 
             if !precompiled_paths.is_empty() {
+                for p in &precompiled_paths {
+                    health_dict_files.push(p.display().to_string());
+                }
                 scheme_dicts.extend(load_scheme_extra_dicts(
                     &dict_dir,
                     &build_dir,
-                    &m.name,
+                    &scheme_display_name,
                     &precompiled_paths,
                 ));
             }
 
+            // WAX.6: 非破坏性 O(1) 掩码 —— 屏蔽/恢复 general.yi 无需清空个人词库或重读磁盘。
+            self.engine.set_general_masked(independent);
             if !scheme_dicts.is_empty() {
-                let mut all = if independent {
-                    self.engine.set_base_words(false);
-                    Vec::new()
-                } else {
-                    self.load_base_dictionaries(config, &user_dirs)
-                };
-                let scheme_count = scheme_dicts.len();
-                all.extend(scheme_dicts);
-                self.engine
-                    .set_extra_dictionaries_with_scheme_tail(all, scheme_count);
+                self.engine.replace_scheme_dictionaries(scheme_dicts);
                 attached_scheme_dicts = true;
             }
+        } else {
+            self.engine.set_general_masked(false);
         }
         if let Some(reload) = &mut self.reload {
             if !attached_scheme_dicts && reload.scheme_dicts_active {
@@ -323,6 +421,29 @@ impl Router {
             }
             reload.scheme_dicts_active = attached_scheme_dicts;
             reload.independent_scheme_dict = attached_scheme_dicts && independent_scheme;
+        }
+        // WAX.9: 写入轻量化方案加载健康账单（user/cache/scheme-health.json）。
+        if !active_scheme_id.is_empty() {
+            let now_secs = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs());
+            let profile = match self.engine.scheme_profile() {
+                yiime_core::SchemeProfile::PhoneticOnly => "phonetic",
+                yiime_core::SchemeProfile::ShapeOnly => "shape",
+                yiime_core::SchemeProfile::Mixed => "mixed",
+            };
+            let report = yiime_platform::scheme_dict_cache::rime_tree::SchemeHealthReport {
+                scheme_id: active_scheme_id.clone(),
+                scheme_name: self.scheme_name(),
+                profile: profile.to_owned(),
+                active_lexicon: health_active_lexicon,
+                dict_files: health_dict_files,
+                general_masked: self.engine.general_masked(),
+                key_override_notices: Vec::new(),
+                warnings: health_warnings,
+                updated_at_secs: now_secs,
+            };
+            let _ = report.save_in(&user_dirs.cache());
         }
         if !active_scheme_id.is_empty()
             && let Some(overlay) = manifest.overlay_for(&active_scheme_id)
@@ -394,6 +515,32 @@ impl Router {
         if let Some(size) = overlay.page_size {
             self.config.page_size = size.clamp(2, yiime_platform::MAX_PAGE_SIZE);
         }
+        if let Some(raw) = &overlay.page_keys {
+            let mut chars = raw.trim().chars();
+            if let (Some(prev), Some(next), None) = (chars.next(), chars.next(), chars.next()) {
+                self.config.page_keys = (prev, next);
+            }
+        }
+        if let Some(pc) = overlay.punct_commits {
+            self.config.punct_commits = pc;
+        }
+        if let Some(aux_on) = overlay.aux_enabled {
+            self.engine.set_aux_enabled(aux_on);
+        }
+        if let Some(af) = overlay.auto_frequency {
+            self.engine.set_auto_frequency(af);
+        }
+        if let Some(si) = overlay.sentence_input {
+            self.engine.set_sentence_input(si);
+        }
+        if let Some(raw) = &overlay.pick_char_pair {
+            let mut chars = raw.trim().chars();
+            match (chars.next(), chars.next(), chars.next()) {
+                (Some(a), Some(b), None) => self.config.pick_char_pair = Some((a, b)),
+                (None, None, None) => self.config.pick_char_pair = None,
+                _ => {}
+            }
+        }
         if let Some(key) = overlay
             .aux_code_key
             .as_deref()
@@ -449,19 +596,6 @@ impl Router {
         }
     }
 
-    fn load_base_dictionaries(
-        &self,
-        config: &Config,
-        user_dirs: &yiime_platform::UserDirs,
-    ) -> Vec<yiime_dictionary::Dictionary> {
-        if let Some(reload) = &self.reload {
-            return reload.load_dictionaries();
-        }
-        let user_dict_dirs = user_dirs.extra_dict_dirs();
-        let user_dict_paths: Vec<&Path> = user_dict_dirs.iter().map(PathBuf::as_path).collect();
-        yiime_platform::extra_dictionaries::load(None, &user_dict_paths, &config.dictionaries)
-    }
-
     fn restore_scheme_baseline(&mut self, config: &Config, user_dirs: &yiime_platform::UserDirs) {
         let themes_stamp = self.config.themes_stamp;
         self.config = super::RouterConfig::from(config);
@@ -497,8 +631,9 @@ impl Router {
         };
         self.engine.set_aux_codes(tables);
 
-        let base_dicts = self.load_base_dictionaries(config, user_dirs);
-        self.engine.set_extra_dictionaries(base_dicts);
+        // WAX.2: 不再在按键热路径同步重读全部基础大词库；改走 O(1) 掩码恢复与方案槽清空。
+        self.engine.set_general_masked(false);
+        self.engine.replace_scheme_dictionaries(Vec::new());
         if let Some(reload) = &mut self.reload {
             reload.scheme_dicts_active = false;
             reload.independent_scheme_dict = false;
@@ -525,6 +660,7 @@ impl Router {
             id: String,
             label: String,
             is_code: bool,
+            mixed_phonetic: Option<String>,
         }
 
         let current_cfg = Config::load(cfg_path).ok()?;
@@ -546,6 +682,7 @@ impl Router {
             id: "pinyin".to_owned(),
             label: "全拼".to_owned(),
             is_code: false,
+            mixed_phonetic: None,
         }];
         let mut visible: Vec<_> = manifest
             .schemes
@@ -565,6 +702,7 @@ impl Router {
                     id: code.id.clone(),
                     label: code.label.clone(),
                     is_code: true,
+                    mixed_phonetic: None,
                 });
                 continue;
             }
@@ -585,6 +723,7 @@ impl Router {
                 id: id.to_owned(),
                 label: label.to_owned(),
                 is_code: false,
+                mixed_phonetic: None,
             });
         }
         for code in code_schemes {
@@ -593,6 +732,7 @@ impl Router {
                     id: code.id,
                     label: code.label,
                     is_code: true,
+                    mixed_phonetic: None,
                 });
             }
         }
@@ -622,6 +762,7 @@ impl Router {
                     id: item.id,
                     label: item.label,
                     is_code: false,
+                    mixed_phonetic: None,
                 });
             }
         }
@@ -655,6 +796,25 @@ impl Router {
                 ring = fav_ring;
             }
         }
+        // WAX.1: 显式「开启音形混输」复合轮切槽位 `mixed:<phonetic>+<code_id>`。
+        if let Some((ph, cd)) = current_cfg.general.explicit_mixed_pair() {
+            let ph_label = ring
+                .iter()
+                .find(|e| e.mixed_phonetic.is_none() && !e.is_code && e.id == ph)
+                .map(|e| e.label.clone())
+                .unwrap_or_else(|| ph.to_owned());
+            let cd_label = ring
+                .iter()
+                .find(|e| e.mixed_phonetic.is_none() && e.is_code && e.id == cd)
+                .map(|e| e.label.clone())
+                .unwrap_or_else(|| cd.to_owned());
+            ring.push(RingEntry {
+                id: cd.to_owned(),
+                label: format!("{ph_label}+{cd_label} (音+形)"),
+                is_code: true,
+                mixed_phonetic: Some(ph.to_owned()),
+            });
+        }
         if ring.len() <= 1 {
             return None;
         }
@@ -665,21 +825,29 @@ impl Router {
         } else {
             current_scheme
         };
-        let next_idx = if !current_code.is_empty() {
+        let next_idx = if !current_code.is_empty() && current_scheme != "none" {
             ring.iter()
-                .position(|e| e.is_code && e.id == current_code)
+                .position(|e| {
+                    e.mixed_phonetic.as_deref() == Some(current_scheme) && e.id == current_code
+                })
+                .map_or(0, |pos| (pos + 1) % ring.len())
+        } else if !current_code.is_empty() {
+            ring.iter()
+                .position(|e| e.mixed_phonetic.is_none() && e.is_code && e.id == current_code)
                 .or_else(|| {
                     ring.iter()
-                        .position(|e| !e.is_code && e.id == current_scheme)
+                        .position(|e| e.mixed_phonetic.is_none() && !e.is_code && e.id == current_scheme)
                 })
                 .map_or(0, |pos| (pos + 1) % ring.len())
         } else {
             ring.iter()
-                .position(|e| !e.is_code && e.id == current_scheme)
+                .position(|e| e.mixed_phonetic.is_none() && !e.is_code && e.id == current_scheme)
                 .map_or(0, |pos| (pos + 1) % ring.len())
         };
         let next = &ring[next_idx];
-        let (scheme, code) = if next.is_code {
+        let (scheme, code) = if let Some(ref ph) = next.mixed_phonetic {
+            (ph.as_str(), next.id.as_str())
+        } else if next.is_code {
             ("none", next.id.as_str())
         } else {
             (next.id.as_str(), "off")
@@ -725,12 +893,20 @@ impl Router {
         if let Some(reload) = &mut self.reload {
             reload.scheme_sources.clear_state();
             reload.applied_scheme_config = new_cfg.clone();
+            // WAX.2: 同步 mtime 与方案域指纹，彻底消除 3s 后 poll_config_reload 二次重装。
+            reload.last_mtime = std::fs::metadata(cfg_path)
+                .and_then(|m| m.modified())
+                .ok();
+            reload.applied_scheme_id = new_cfg.general.scheme.trim().to_owned();
+            reload.applied_schemes_dir = new_cfg.general.schemes_dir.trim().to_owned();
         }
         self.reset_composition();
         self.restore_scheme_baseline(&new_cfg, user_dirs);
         self.apply_prepared_scheme(&new_cfg, Some(&custom), prepared);
         self.apply_custom_rime_aux_in(&new_cfg, Some(user_dirs));
         self.apply_reverse_tables_in(&new_cfg, Some(user_dirs));
+        // WAX.2: 标记当帧随 KeyResult 立即回传 updated_input，消灭 TSF 250ms 旧键位盲窗。
+        self.mark_input_settings_dirty();
         Some(next.label.clone())
     }
 }

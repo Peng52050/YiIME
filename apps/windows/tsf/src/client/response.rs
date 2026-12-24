@@ -29,4 +29,7 @@ pub struct KeyResponse {
 
     /// 成对符号要对文档做的光标编辑（#928）。
     pub caret: Option<CaretEdit>,
+
+    /// 切换方案 / 顶功模式等改变按键契约时随帧下发的最新键位设置（0ms 同步，`WAX.2`）。
+    pub updated_input: Option<Box<InputSettings>>,
 }

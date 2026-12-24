@@ -78,12 +78,14 @@ impl<S: Read + Write> EngineClient<S> {
                 commit,
                 frame,
                 caret,
+                updated_input,
                 ..
             } => Ok(KeyReply::Result(Box::new(KeyResponse {
                 outcome,
                 commit,
                 frame,
                 caret,
+                updated_input,
             }))),
             ServerMessage::RequestSelection { request, .. } => {
                 Ok(KeyReply::NeedSelection { request })
@@ -111,12 +113,14 @@ impl<S: Read + Write> EngineClient<S> {
                 commit,
                 frame,
                 caret,
+                updated_input,
                 ..
             } => Ok(KeyResponse {
                 outcome,
                 commit,
                 frame,
                 caret,
+                updated_input,
             }),
             _ => Err(ClientError::Unexpected("expected key result for selection")),
         }

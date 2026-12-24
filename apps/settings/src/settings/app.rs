@@ -1534,9 +1534,12 @@ impl App for Settings {
                 self.notice = Some(("schemes_dir", tr("input.schemes_dir_reset_done").to_owned()));
             }
             Message::ActivateCustomScheme { id, is_code } => {
+                // 单轴互斥切换：切音码自动关形码，切形码自动关音码，杜绝隐式误入混输（WAX.1）。
                 if is_code {
+                    self.write("general", "scheme", "none");
                     self.write("general", "code", id.as_str());
                 } else {
+                    self.write("general", "code", "off");
                     self.write("general", "scheme", id.as_str());
                 }
                 self.refresh_scheme_dict_plan();

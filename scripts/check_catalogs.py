@@ -15,9 +15,17 @@ def release(tag):
 
 
 def verify_github(assets, software):
-    latest = release("latest")["tag_name"]
+    latest_rel = release("latest")
+    latest = latest_rel["tag_name"]
     if not re.fullmatch(r"v\d+\.\d+\.\d+", latest) or latest != "v" + software["version"]:
         raise ValueError(f"latest release and software index differ: {latest}")
+    expected_title = f"逸输入法 YiIME v{software['version']}（Windows 便携版）"
+    if latest_rel.get("name") != expected_title:
+        raise ValueError(f"latest release title mismatch: {latest_rel.get('name')!r} != {expected_title!r}")
+    latest_assets = {a["name"] for a in latest_rel.get("assets", [])}
+    for required_index in ("releases.json", "releases.json.sig"):
+        if required_index not in latest_assets:
+            raise ValueError(f"latest release {latest} missing {required_index}")
     files = {}
     for entry in [*assets, *software["assets"]]:
         tag = entry["tag"]
@@ -30,6 +38,8 @@ def verify_github(assets, software):
         remote = files[tag][filename]
         if remote["size"] != entry["bytes"] or remote["digest"] != "sha256:" + entry["sha256"]:
             raise ValueError(f"GitHub size/digest mismatch: {tag}/{filename}")
+        if entry.get("url") and remote.get("browser_download_url") != entry["url"]:
+            raise ValueError(f"GitHub download URL mismatch: {entry['url']} != {remote.get('browser_download_url')}")
         print(f"[OK] {tag}/{filename}")
 
 
@@ -62,10 +72,31 @@ def main():
                         or path.stat().st_size != entry["bytes"] or sha256_file(path) != entry["sha256"]):
                     raise ValueError(f"invalid raw_path: {raw}")
     software = json.loads((root / "releases.json").read_bytes())
-    if software["schema_version"] != 1:
+    if software["schema_version"] != 1 or not software.get("releases"):
         raise ValueError("invalid releases.json")
+    if not (root / "releases.json.sig").is_file():
+        raise ValueError("missing releases.json.sig")
+    latest_sw = software["releases"][0]
+    ver = latest_sw.get("version", "")
+    if not re.fullmatch(r"\d+\.\d+\.\d+", ver) or latest_sw.get("channel") != "stable":
+        raise ValueError(f"invalid latest software entry: {ver!r}")
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", latest_sw.get("date", "")):
+        raise ValueError(f"missing or invalid date in latest software entry: {ver}")
+    for sw_asset in latest_sw.get("assets", []):
+        filename = sw_asset.get("file") or sw_asset.get("name", "")
+        expected_url = f"https://github.com/Peng52050/YiIME/releases/download/v{ver}/{filename}"
+        if sw_asset.get("url") != expected_url:
+            raise ValueError(f"software asset url mismatch: {sw_asset.get('url')!r} != {expected_url!r}")
+        if not sw_asset.get("cpu"):
+            raise ValueError(f"software asset missing cpu: {filename}")
+        if sw_asset.get("platform") == "windows" and sw_asset.get("cpu") != "x86_64":
+            raise ValueError(f"unexpected Windows cpu: {sw_asset.get('cpu')!r}")
+        if not re.fullmatch(r"[0-9a-f]{64}", sw_asset.get("sha256", "")):
+            raise ValueError(f"software asset missing sha256: {filename}")
+        if (sw_asset.get("bytes") or sw_asset.get("size") or 0) <= 0:
+            raise ValueError(f"software asset missing byte size: {filename}")
     if args.github:
-        verify_github(assets, software["releases"][0])
+        verify_github(assets, latest_sw)
 
 
 if __name__ == "__main__":

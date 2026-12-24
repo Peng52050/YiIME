@@ -44,6 +44,10 @@ pub struct ReverseLookupConfig {
     /// 形码主方案下的临时拼音反查前缀（默认 `"z"`）。
     pub pinyin_prefix: String,
 
+    /// 反查（`z` / `` `y ``）所采用的常用音码方案键（默认 `"pinyin"`，可从用户常用/已启用音码方案中选择，对齐 `WAX.3`）。
+    #[serde(default = "default_pinyin_scheme")]
+    pub pinyin_scheme: String,
+
     /// 指定额外加载的 `user/reverse/<name>.ymrev` 共享反查库列表；为空时自动加载。
     pub tables: Vec<String>,
 
@@ -62,6 +66,10 @@ fn default_standalone_pinyin_prefix() -> String {
     "`y".to_owned()
 }
 
+fn default_pinyin_scheme() -> String {
+    "pinyin".to_owned()
+}
+
 impl Default for ReverseLookupConfig {
     fn default() -> Self {
         Self {
@@ -76,6 +84,7 @@ impl Default for ReverseLookupConfig {
             standalone_pinyin_prefix: default_standalone_pinyin_prefix(),
             pinyin_enabled: true,
             pinyin_prefix: "z".to_owned(),
+            pinyin_scheme: default_pinyin_scheme(),
             tables: Vec::new(),
             show_main_code: true,
             show_toned_pinyin: true,
@@ -111,6 +120,10 @@ impl ReverseLookupConfig {
                 normalize_prefix(&self.pinyin_prefix)
             } else {
                 String::new()
+            },
+            pinyin_scheme: {
+                let s = self.pinyin_scheme.trim().to_ascii_lowercase();
+                if s.is_empty() { "pinyin".to_owned() } else { s }
             },
             show_main_code: self.show_main_code,
             show_toned_pinyin: self.show_toned_pinyin,

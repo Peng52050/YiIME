@@ -80,15 +80,22 @@ pub struct ManifestScheme {
     pub overlay: Option<SchemeOverlay>,
 }
 
-/// 方案级局部参数覆盖（`[scheme.overlay]`）。
+/// 方案级局部参数覆盖（`[scheme.overlay]`，对齐 `WAX.1` 6 组可扩展键盘画像字段）。
 #[derive(Debug, Clone, Default, Deserialize, PartialEq, Eq)]
 pub struct SchemeOverlay {
     pub page_size: Option<usize>,
+    pub page_keys: Option<String>,
+    pub punct_commits: Option<bool>,
+    pub aux_enabled: Option<bool>,
+    pub aux_mode: Option<String>,
     pub aux_code_key: Option<String>,
     pub aux_code_gather_key: Option<String>,
     pub aux_alphabet: Option<String>,
     pub select_second: Option<String>,
     pub select_third: Option<String>,
+    pub pick_char_pair: Option<String>,
+    pub auto_frequency: Option<bool>,
+    pub sentence_input: Option<bool>,
     pub auto_commit: Option<bool>,
     pub top: Option<bool>,
 }
@@ -129,11 +136,18 @@ impl SchemeOverlay {
     fn over(self, base: Self) -> Self {
         Self {
             page_size: self.page_size.or(base.page_size),
+            page_keys: self.page_keys.or(base.page_keys),
+            punct_commits: self.punct_commits.or(base.punct_commits),
+            aux_enabled: self.aux_enabled.or(base.aux_enabled),
+            aux_mode: self.aux_mode.or(base.aux_mode),
             aux_code_key: self.aux_code_key.or(base.aux_code_key),
             aux_code_gather_key: self.aux_code_gather_key.or(base.aux_code_gather_key),
             aux_alphabet: self.aux_alphabet.or(base.aux_alphabet),
             select_second: self.select_second.or(base.select_second),
             select_third: self.select_third.or(base.select_third),
+            pick_char_pair: self.pick_char_pair.or(base.pick_char_pair),
+            auto_frequency: self.auto_frequency.or(base.auto_frequency),
+            sentence_input: self.sentence_input.or(base.sentence_input),
             auto_commit: self.auto_commit.or(base.auto_commit),
             top: self.top.or(base.top),
         }

@@ -816,6 +816,10 @@ impl TextService_Impl {
                     .show(&response.frame, pic.ok().ok());
                 // 翻译评审的任何键都结束评审（Server 侧已同步结束）。
                 self.shared.set_translating(false);
+                if let Some(updated) = response.updated_input {
+                    self.last_mode_sync.set(Some(Instant::now()));
+                    self.apply_input_settings(*updated);
+                }
                 let consumed = matches!(response.outcome, KeyOutcome::Consumed);
                 if !self.shared.is_private() {
                     let m = event.modifiers;

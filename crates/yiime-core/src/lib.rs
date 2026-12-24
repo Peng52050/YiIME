@@ -67,10 +67,11 @@ pub use engine::CodeWordUndo;
 pub use engine::{
     AnnotationReport, AppProfile, AutoWordMode, AuxCodeMode, AuxSegment, BOOKS, Backspace, Book,
     CandidateOrigin, CharTable, ChoiceModel, ChoiceNote, ChoiceProfile, ChoiceScore, ChoiceTier,
-    CloudWord, CommitEntry, ComposeSubMode, DEFAULT_AUX_CODE_KEY, DEFAULT_AUX_GATHER_KEY,
+    CloudWord, CommitEntry, ComposeSubMode, CompiledKeymap, DEFAULT_AUX_CODE_KEY, DEFAULT_AUX_GATHER_KEY,
     DelimiterSingleCharMode, ENGLISH_CANDIDATES_MAX, Encounter, Engine, EngineSession,
     ExplicitWordError, FRESH_UNTIL, FilledGloss, Forgotten, GlossFiller, INPUT_LOG_VERSION,
-    ImportPreview, InputLogEntry, InputLogger, InputPrivacy, InputSource, Learner, LevelCount,
+    ImportPreview, InputLogEntry, InputLogger, InputPrivacy, InputSource, KeyAction, KeyLayer,
+    KeymapSpec, Learner, LevelCount, LexiconSlotSummary,
     MadeWord, MarkedKind, MarkedSegment, ModeKeys, NEURAL_MARGIN, NEURAL_WEIGHT, NoGlossFiller,
     NoInputLogger, NoLearner, NoPredictor, NoTranslator, NoUsageMeter, NoVocabularyTracker,
     Prediction, PredictionKind, PredictionPolicy, PredictionRequest, Predictor,

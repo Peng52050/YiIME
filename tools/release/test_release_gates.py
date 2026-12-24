@@ -50,13 +50,21 @@ class ReleaseGates(unittest.TestCase):
         for suffix in ("portable", "portable-lite"):
             name = f"YiIME-1.2.3-windows-x86_64-{suffix}.zip"
             self.assertEqual(releases_json.classify(name)[0], "windows")
-            files.append(dict(platform="windows", file=name, size=123, sha256=DIGEST,
+            files.append(dict(platform="windows", cpu="x86_64", file=name, size=123, sha256=DIGEST,
                               url=f"https://github.com/example/repo/releases/download/{TAG}/{name}"))
         result = update_catalog.merge(catalog, draft, TAG)
         self.assertEqual(result["releases"][1:], catalog["releases"])
         self.assertEqual(result["releases"][0]["assets"][1]["variant"], "portable-lite")
         with self.assertRaises(ValueError):
             update_catalog.merge(result, draft, TAG)
+        bad_url = json.loads(json.dumps(draft))
+        bad_url["releases"][0]["assets"][0]["url"] = "https://example.invalid/wrong.zip"
+        with self.assertRaisesRegex(ValueError, "expected one stable draft matching the tag"):
+            update_catalog.merge(catalog, bad_url, TAG)
+        missing_cpu = json.loads(json.dumps(draft))
+        missing_cpu["releases"][0]["assets"][0].pop("cpu")
+        with self.assertRaisesRegex(ValueError, "missing asset cpu"):
+            update_catalog.merge(catalog, missing_cpu, TAG)
         files.pop()
         with self.assertRaises(ValueError):
             update_catalog.merge(catalog, draft, TAG)

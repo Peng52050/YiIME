@@ -1691,6 +1691,82 @@ fn reverse_lookup_section(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeI
         !rev.enabled,
     )?);
 
+    // WAX.3: 反查音码方案下拉（全拼 + 用户设定的常用/已启用音码方案）。
+    {
+        let mut options: Vec<(String, String)> = vec![("pinyin".to_owned(), "全拼".to_owned())];
+        let builtin_sp = [
+            ("xiaohe", "小鹤双拼"),
+            ("ziranma", "自然码双拼"),
+            ("microsoft", "微软双拼"),
+            ("sogou", "搜狗双拼"),
+            ("abc", "智能ABC双拼"),
+            ("xiaolang", "小浪双拼"),
+            ("shoudao", "首道双拼"),
+            ("jiajia", "拼音加加双拼"),
+            ("ziguang", "紫光双拼"),
+        ];
+        let general = &page.settings.config.general;
+        for (id, label) in builtin_sp {
+            if general.is_scheme_favorite(id)
+                || general.is_scheme_enabled(id)
+                || rev.pinyin_scheme == id
+            {
+                options.push((id.to_owned(), label.to_owned()));
+            }
+        }
+        let labels: Vec<&str> = options.iter().map(|(_, l)| l.as_str()).collect();
+        let selected = options
+            .iter()
+            .position(|(id, _)| id == rev.pinyin_scheme.trim())
+            .unwrap_or(0);
+        let ids: Vec<&'static str> = options
+            .iter()
+            .map(|(id, _)| match id.as_str() {
+                "xiaohe" => "xiaohe",
+                "ziranma" => "ziranma",
+                "microsoft" => "microsoft",
+                "sogou" => "sogou",
+                "abc" => "abc",
+                "xiaolang" => "xiaolang",
+                "shoudao" => "shoudao",
+                "jiajia" => "jiajia",
+                "ziguang" => "ziguang",
+                _ => "pinyin",
+            })
+            .collect();
+        let control = pick(
+            ui,
+            page,
+            "reverse-pinyin-scheme",
+            (&labels, selected),
+            !rev.enabled,
+            move |idx| {
+                Message::Set(
+                    "reverse_lookup",
+                    "pinyin_scheme",
+                    ids.get(idx).copied().unwrap_or("pinyin").into(),
+                )
+            },
+        )?;
+        rows.push(
+            SettingRow::new("反查音码方案")
+                .info("纯形码下使用 `y / z 临时反查拼音时采用的方案（默认全拼，可选常用双拼）")
+                .control(control)
+                .build(ui, theme)?,
+        );
+    }
+
+    // WAX.1: 显式「开启音形混输」开关（开启后支持方案切换快捷键直接轮切进出）。
+    rows.push(toggle_info(
+        ui,
+        page,
+        "开启音形混输（支持快捷键轮切）",
+        Some("开启后在方案轮切快捷键中新增「音+形」复合槽位；单轴切换默认互斥避免误入混输"),
+        ("general", "mixed_enabled"),
+        page.settings.config.general.mixed_enabled,
+        false,
+    )?);
+
     for (id, toggle_key, route_on, title, info, placeholder) in [
         (
             FieldId::ReverseChaiziPrefix,

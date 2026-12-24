@@ -21,9 +21,92 @@ use yiime_dictionary::Dictionary;
 use yiime_format::Metadata;
 
 pub const DEPLOY_MANIFEST_FILE: &str = "deploy.manifest.json";
+pub const ACTIVE_MANIFEST_FILE: &str = "active.manifest.json";
 pub const COMPILED_LEXICON_FILE: &str = "lexicon.yi";
 pub const COMPILED_AUX_TSV: &str = "aux.tsv";
 pub const COMPILED_GUIDE_BIN: &str = yiime_core::USE_SYMBOLS_BIN_FILE;
+
+/// FNV-1a 64 位内容摘要（零额外依赖），用于代际词库命名 `lexicon-<hash16>.yi`（`WAX.8`）。
+fn fnv1a_hex16(scheme_id: &str, bytes: &[u8]) -> String {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for &b in scheme_id.as_bytes().iter().chain(std::iter::once(&0)).chain(bytes) {
+        h ^= u64::from(b);
+        h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+    format!("{h:016x}")
+}
+
+/// 原子代际清单（`build/active.manifest.json`）：解决 Windows `mmap` 文件句柄占用无法原地覆盖 `lexicon.yi`（`WAX.8`）。
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ActiveBuildManifest {
+    pub version: u32,
+    pub scheme_id: String,
+    pub lexicon_file: Option<String>,
+    pub sources: Vec<DeploySourceStamp>,
+    pub lexicon_entries: usize,
+    pub aux_entries: usize,
+    pub shortcodes_entries: usize,
+    pub semicolon_entries: usize,
+}
+
+/// 方案加载健康账单（`user/cache/scheme-health.json`，对齐 `WAX.9`）。
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SchemeHealthReport {
+    pub scheme_id: String,
+    pub scheme_name: String,
+    pub profile: String,
+    pub active_lexicon: Option<String>,
+    pub dict_files: Vec<String>,
+    pub general_masked: bool,
+    pub key_override_notices: Vec<String>,
+    pub warnings: Vec<String>,
+    pub updated_at_secs: u64,
+}
+
+impl SchemeHealthReport {
+    pub fn save_in(&self, cache_dir: &Path) -> io::Result<()> {
+        fs::create_dir_all(cache_dir)?;
+        let bytes = serde_json::to_vec_pretty(self).map_err(io::Error::other)?;
+        write_atomic_file(&cache_dir.join("scheme-health.json"), &bytes)
+    }
+}
+
+/// 解析当前生效的代际编译词库路径：优先读 `active.manifest.json`，回退兼容旧 `lexicon.yi`。
+pub fn resolve_active_lexicon(build_dir: &Path) -> Option<PathBuf> {
+    let active_path = build_dir.join(ACTIVE_MANIFEST_FILE);
+    if let Ok(raw) = fs::read_to_string(&active_path)
+        && let Ok(manifest) = serde_json::from_str::<ActiveBuildManifest>(&raw)
+        && let Some(file) = manifest.lexicon_file.as_deref()
+        && !file.is_empty()
+        && !file.contains(['/', '\\'])
+    {
+        let candidate = build_dir.join(file);
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    let legacy = build_dir.join(COMPILED_LEXICON_FILE);
+    legacy.is_file().then_some(legacy)
+}
+
+/// 尽力清理已不再被 `active.manifest.json` 引用的旧代际 `lexicon-*.yi`（Windows 下若仍被 `mmap` 占用则跳过待下次 GC）。
+fn gc_old_lexicons(build_dir: &Path, keep_name: Option<&str>) {
+    let Ok(entries) = fs::read_dir(build_dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(name_str) = name.to_str() else {
+            continue;
+        };
+        if name_str.starts_with("lexicon-")
+            && name_str.ends_with(".yi")
+            && keep_name != Some(name_str)
+        {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
+}
 
 /// 参考 `yima-scheme/yong.ini` 规范的自定义方案配置范例模板。
 pub const YONG_SCHEME_TOML_TEMPLATE: &str = r#"# ==============================================================================
@@ -696,8 +779,9 @@ pub fn compile_scheme_rime_bundle_in(
         ..Default::default()
     };
 
-    // 1) 标准词库 -> 单镜像 `<scheme>/build/lexicon.ym`
-    let lexicon_dst = build_dir.join(COMPILED_LEXICON_FILE);
+    // 1) 标准词库 -> 代际版本化 `<scheme>/build/lexicon-<hash16>.yi`（Windows 零锁死，`WAX.8`）
+    let mut active_lexicon_name: Option<String> = None;
+    let legacy_lexicon_dst = build_dir.join(COMPILED_LEXICON_FILE);
     if !lexicon_map.is_empty() {
         let mut tsv = String::with_capacity(lexicon_map.len() * 24);
         for ((pinyin, word), weight) in &lexicon_map {
@@ -708,23 +792,31 @@ pub fn compile_scheme_rime_bundle_in(
             tsv.push_str(&weight.to_string());
             tsv.push('\n');
         }
-        let dict = Dictionary::parse(&tsv).map_err(|e| format!("编译 lexicon.ym 失败: {e}"))?;
-        let tmp = lexicon_dst.with_extension("ym.tmp");
-        let meta = Metadata {
-            name: scheme_id.to_owned(),
-            entries: lexicon_map.len() as u64,
-            generator: "yiime-platform".to_owned(),
-            ..Metadata::default()
-        };
-        dict.write_qj(&tmp, &meta)
-            .map_err(|e| format!("写出 lexicon.ym 失败: {e}"))?;
-        if lexicon_dst.exists() {
-            let _ = fs::remove_file(&lexicon_dst);
+        let gen_hash = fnv1a_hex16(scheme_id, tsv.as_bytes());
+        let gen_name = format!("lexicon-{gen_hash}.yi");
+        let gen_dst = build_dir.join(&gen_name);
+        if !gen_dst.is_file() {
+            let dict = Dictionary::parse(&tsv).map_err(|e| format!("编译 {gen_name} 失败: {e}"))?;
+            let tmp = build_dir.join(format!("{gen_name}.tmp"));
+            let meta = Metadata {
+                name: scheme_id.to_owned(),
+                entries: lexicon_map.len() as u64,
+                generator: "yiime-platform".to_owned(),
+                ..Metadata::default()
+            };
+            dict.write_qj(&tmp, &meta)
+                .map_err(|e| format!("写出 {gen_name} 失败: {e}"))?;
+            fs::rename(&tmp, &gen_dst).map_err(|e| {
+                let _ = fs::remove_file(&tmp);
+                e.to_string()
+            })?;
         }
-        fs::rename(&tmp, &lexicon_dst).map_err(|e| e.to_string())?;
+        // 同步维护兼容旧路径 `lexicon.yi`（若 Windows 映射占用则忽略失败，以 `active.manifest.json` 为权威）。
+        if !legacy_lexicon_dst.exists() {
+            let _ = fs::copy(&gen_dst, &legacy_lexicon_dst);
+        }
+        active_lexicon_name = Some(gen_name);
         stats.lexicon_entries = lexicon_map.len();
-    } else if lexicon_dst.exists() {
-        let _ = fs::remove_file(&lexicon_dst);
     }
 
     // 2) `;辅码` -> `<scheme>/build/aux.tsv`
@@ -776,7 +868,7 @@ pub fn compile_scheme_rime_bundle_in(
     let manifest = DeployManifest {
         version: 1,
         scheme_id: scheme_id.to_owned(),
-        sources: stamps,
+        sources: stamps.clone(),
         lexicon_entries: stats.lexicon_entries,
         aux_entries: stats.aux_entries,
         shortcodes_entries: stats.shortcodes_entries,
@@ -785,6 +877,20 @@ pub fn compile_scheme_rime_bundle_in(
     let manifest_json = serde_json::to_vec_pretty(&manifest).map_err(|e| e.to_string())?;
     write_atomic_file(&build_dir.join(DEPLOY_MANIFEST_FILE), &manifest_json)
         .map_err(|e| e.to_string())?;
+    let active_manifest = ActiveBuildManifest {
+        version: 1,
+        scheme_id: scheme_id.to_owned(),
+        lexicon_file: active_lexicon_name.clone(),
+        sources: stamps,
+        lexicon_entries: stats.lexicon_entries,
+        aux_entries: stats.aux_entries,
+        shortcodes_entries: stats.shortcodes_entries,
+        semicolon_entries: stats.semicolon_entries,
+    };
+    let active_json = serde_json::to_vec_pretty(&active_manifest).map_err(|e| e.to_string())?;
+    write_atomic_file(&build_dir.join(ACTIVE_MANIFEST_FILE), &active_json)
+        .map_err(|e| e.to_string())?;
+    gc_old_lexicons(build_dir, active_lexicon_name.as_deref());
     Ok(stats)
 }
 
@@ -918,6 +1024,14 @@ mod tests {
         assert!(stats.shortcodes_entries >= 2);
         assert_eq!(stats.semicolon_entries, 1);
         assert!(scheme.join("build").join(COMPILED_LEXICON_FILE).is_file());
+        // WAX.8: 验证代际版本化 lexicon-<hash16>.yi 与 active.manifest.json 原子指针。
+        assert!(scheme.join("build").join(ACTIVE_MANIFEST_FILE).is_file());
+        let active_lex = resolve_active_lexicon(&scheme.join("build")).unwrap();
+        let active_name = active_lex.file_name().unwrap().to_string_lossy();
+        assert!(
+            active_name.starts_with("lexicon-") && active_name.ends_with(".yi"),
+            "expected generational lexicon name, got {active_name}"
+        );
         assert!(scheme.join("build").join(COMPILED_AUX_TSV).is_file());
         assert!(scheme.join("build").join("pinyin_test_simp.yisc").is_file());
         assert!(scheme.join("build").join(COMPILED_GUIDE_BIN).is_file());

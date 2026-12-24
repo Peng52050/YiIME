@@ -67,12 +67,13 @@ pub(in crate::engine) fn can_lock_gather_prefix(
 
 impl Engine {
     /// 双拼直接辅码当前是否生效：辅码开着、模式为直接辅码、有可用码表、当前在双拼方案下，
-    /// 且不在英文 / 九宫格 / 注音模式。切到全拼时自动回退为 `false`（走引导键模式）。
+    /// 且不在形码混输、英文 / 九宫格 / 注音模式（混输下自动降级为 `;` 触发辅码避免第 3/4 键抢键，对齐 `WAX.4`）。
     pub fn direct_aux_active(&self) -> bool {
         self.aux_enabled
             && self.aux_mode == AuxCodeMode::Direct
             && !self.aux_codes.is_empty()
             && self.shuangpin.is_some()
+            && self.code.is_none()
             && !self.english_mode
             && !self.nine_key
             && !self.zhuyin

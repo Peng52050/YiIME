@@ -261,6 +261,7 @@ impl Router {
                 frame: self.current_frame(),
                 english: None,
                 caret: None,
+                updated_input: None,
             };
         }
         if self.engine.composition().is_empty()
@@ -278,6 +279,7 @@ impl Router {
                 frame,
                 english: None,
                 caret: None,
+                updated_input: None,
             };
         }
         if !self.is_private()
@@ -328,6 +330,12 @@ impl Router {
         // 自绘窗吃未降级的帧；发给 DLL 的那份按老协议降级，共算一帧避免重复 annotate/构建。
         let (shown, frame) = self.frame_pair();
         self.reconcile_candidates(&shown);
+        let updated_input = if self.pending_input_sync {
+            self.pending_input_sync = false;
+            Some(Box::new(self.input_settings(session)))
+        } else {
+            None
+        };
         ServerMessage::KeyResult {
             session,
             outcome,
@@ -335,6 +343,7 @@ impl Router {
             frame,
             english: None,
             caret: self.pending_caret.take(),
+            updated_input,
         }
     }
 

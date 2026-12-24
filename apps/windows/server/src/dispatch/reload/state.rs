@@ -135,8 +135,8 @@ pub(crate) struct ConfigReload {
 
     /// 已应用的 `[reverse_lookup]` 与方案域指纹（避免仅改顶功参数时重读词库/反查/辅码）。
     pub(super) applied_reverse_lookup: ReverseLookupConfig,
-    pub(super) applied_scheme_id: String,
-    pub(super) applied_schemes_dir: String,
+    pub(in crate::dispatch) applied_scheme_id: String,
+    pub(in crate::dispatch) applied_schemes_dir: String,
 
     /// 异步单槽词库重载结果接收端（组句空闲时原子切换，不阻塞按键热路径）。
     pub(super) pending_dicts_rx: Option<mpsc::Receiver<Vec<Dictionary>>>,

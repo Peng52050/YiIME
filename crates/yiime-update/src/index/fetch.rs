@@ -8,9 +8,11 @@ use super::{Index, signature};
 use crate::UpdateError;
 
 /// 软件更新索引主源（仓库规范 5.1）：`main` 分支的 `assets/catalog/releases.json`，配套同路径 `.sig` 验签。
-/// 优先读 Releases Atom 订阅源作弱提示；需验签的完整索引从下列主源拉取。
+/// 主源不可达时先回退同公钥验签的 GitHub Release 固定附件入口，再退回 Releases Atom 弱提示。
 const INDEX_URL: &str =
     "https://raw.githubusercontent.com/Peng52050/YiIME/main/assets/catalog/releases.json";
+const RELEASES_LATEST_INDEX_URL: &str =
+    "https://github.com/Peng52050/YiIME/releases/latest/download/releases.json";
 const RELEASES_ATOM_URL: &str = "https://github.com/Peng52050/YiIME/releases.atom";
 pub(super) const MAX_INDEX_BYTES: usize = 2 * 1024 * 1024;
 pub(super) const MAX_SIGNATURE_BYTES: usize = 1024;
@@ -37,10 +39,15 @@ pub(crate) fn fetch_index(current_version: &str) -> Result<(Index, Vec<u8>), Upd
         if custom_url.is_some() {
             return fetch_from(&client, &url, signature::verify).await;
         }
-        // 优先拉取并验签完整版本索引 releases.json（含各平台 assets）；主源不可达时再回退 releases.atom 弱提示。
+        // 优先拉取并验签完整版本索引 releases.json（主源 raw → GitHub Release 固定入口双通道验签）；
+        // 两者均不可达时再回退 releases.atom 弱提示。
         match fetch_from(&client, &url, signature::verify).await {
             Ok(signed) => Ok(signed),
-            Err(_) => fetch_github_releases_atom(&client, RELEASES_ATOM_URL).await,
+            Err(_) => match fetch_from(&client, RELEASES_LATEST_INDEX_URL, signature::verify).await
+            {
+                Ok(signed) => Ok(signed),
+                Err(_) => fetch_github_releases_atom(&client, RELEASES_ATOM_URL).await,
+            },
         }
     })
 }

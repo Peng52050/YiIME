@@ -76,7 +76,11 @@ impl Engine {
             .saturating_sub(self.scheme_dictionary_count);
         let has_domain_extra = self.extra_dictionaries[..non_scheme_len]
             .iter()
-            .any(|dict| dict.tier() == yiime_dictionary::DictTier::Domain);
+            .any(|dict| match dict.tier() {
+                yiime_dictionary::DictTier::General => !self.general_masked,
+                yiime_dictionary::DictTier::Domain => true,
+                _ => false,
+            });
         if exact_codes.is_empty()
             && scheme_freqs.is_empty()
             && !has_domain_extra
@@ -145,6 +149,12 @@ impl Engine {
             }
             let mut best = None;
             for dict in &self.extra_dictionaries[..non_scheme_len] {
+                if (self.general_masked && dict.tier() == yiime_dictionary::DictTier::General)
+                    || (self.base_phrases_masked
+                        && dict.tier() == yiime_dictionary::DictTier::Base)
+                {
+                    continue;
+                }
                 if dict
                     .lookup_exact(&patterns)
                     .iter()

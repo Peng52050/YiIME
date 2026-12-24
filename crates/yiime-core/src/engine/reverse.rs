@@ -53,6 +53,8 @@ pub struct ReverseSettings {
     pub shape_prefix: String,
     pub standalone_pinyin_prefix: String,
     pub pinyin_prefix: String,
+    /// 临时/独立拼音反查所采用的音码方案（`"pinyin"` 或双拼方案键，如 `"xiaohe"`，对齐 `WAX.3`）。
+    pub pinyin_scheme: String,
     pub show_main_code: bool,
     pub show_toned_pinyin: bool,
 }
@@ -66,6 +68,7 @@ impl Default for ReverseSettings {
             shape_prefix: "`x".to_owned(),
             standalone_pinyin_prefix: "`y".to_owned(),
             pinyin_prefix: "z".to_owned(),
+            pinyin_scheme: "pinyin".to_owned(),
             show_main_code: true,
             show_toned_pinyin: true,
         }

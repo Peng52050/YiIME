@@ -174,6 +174,7 @@ impl Router {
                 return Effect::Navigated;
             }
             if let Some((_mode_key, tip)) = self.engine.toggle_ding_42_fixed3() {
+                self.mark_input_settings_dirty();
                 self.notice = Some(tip.to_owned());
                 return Effect::Changed(None);
             }
@@ -229,11 +230,15 @@ impl Router {
             return effect;
         }
         // 以词定字（内置键对，与翻页键选项一致）：前键取首字，后键取尾字。
+        // 在反查、符号引导与 30+ 键形码扩展键态下自动让渡，防止抢占编码/反查（对齐 `WAX.3`）。
         if self.composing()
+            && !self.engine.in_custom_reverse()
+            && !self.engine.in_symbol_guide()
             && event.modifiers.chord() == KeyModifiers::default()
             && let Some((first, last)) = self.config.pick_char_pair
             && let Some(ch) = event.character
             && (ch == first || ch == last)
+            && !self.engine.code_accepts_extra_key(ch)
         {
             let Some(candidate) = self.layout_candidate(self.highlight) else {
                 return Effect::Navigated;
@@ -1363,10 +1368,15 @@ impl Router {
         //（`nihao,` 一气打完「你好，」），翻页键已在前面上方拦走，数字后的 `.` 是否保持半角由 Core 判断；
         // 这条上屏行为由 `[general] punct_commits` 控制（缺省关：标点进英文直输段），单用形码时总是上屏（五笔的习惯）。
         // 不会转的符号（`-` `/` `@`）仍进英文直输段；`'` 是隔音符，任何模式都进缓冲区。
+        let code_highlighted = self
+            .layout_candidate(self.highlight)
+            .is_some_and(|cand| cand.kind == CandidateKind::Code);
         if (c != '\''
             && (expression
                 || self.engine.question_mode()
-                || ((self.config.punct_commits || self.engine.composing_code())
+                || ((self.config.punct_commits
+                    || self.engine.composing_code()
+                    || (code_highlighted && !self.engine.raw_mode()))
                     && !self.engine.offers_custom_spelling()
                     && (punctuation::converts(c)
                         || self

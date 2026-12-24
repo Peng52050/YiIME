@@ -21,7 +21,8 @@
    - 默认快捷键 Ctrl + Shift + L 可显隐悬浮状态条（可在设置中自定义）；悬浮状态条首格直显「逸 / 当前方案短标 ↔ EN」，右键可快速切换常用方案
    - 系统任务栏方案短标与通知区「逸」字主控图标均默认关闭（零额外句柄/内存/CPU 开销），可在「设置 → 语言与输入」按需开启
    - 轻量便携版如需扩展词库或远程方案，可从官方仓库 https://github.com/Peng52050/YiIME 的 Releases 与 assets/catalog 获取
-   - 正式版 v1.2.5 配套全量主题包 YiIME-themes-pack.zip（148 套外部主题，180° 纵深微渐变高亮胶囊 + 1pt 锐利轮廓 + WCAG AA 双色标全量达标）
+   - 正式版 v1.2.6 配套全量主题包 YiIME-themes-pack.zip（148 套外部主题，180° 纵深微渐变高亮胶囊 + 1pt 锐利轮廓 + WCAG AA 双色标全量达标）
+   - v1.2.6 核心改进：落地 Wave AX（6 级表驱动 CompiledKeymap 与冲突避让记录、单轴互斥、显式音形混输快捷键轮切、SchemeOverlay 全参数跟随；64 B VisibleStateSnapshot 内嵌吃键位图与 KeyResult 0ms 同步 updated_input；纯形反查挂起 30 键额外符号并新增 pinyin_scheme 下拉选双拼；双拼+形码混输禁前缀顶字并自动降级 Direct 辅码；5 槽分层词库与单字底座/英文资源热替换接口；消除切方案同步读盘与 3s 二次重载；代际 lexicon-<hash16>.yi + active.manifest.json 避开 Windows mmap 锁死并落盘 scheme-health.json；统一 Release 标题命名与双通道 Ed25519 验签更新索引）
    - v1.2.5 核心改进：根治知意三档/含章通变 DirectFile ZIP 递归加锁安装必败 bug；统一 apply_engine_settings 与 effective_aux_code_key；状态条切中英未组字首键 250ms 节流同步；补齐 PauseLearning/ReloadLearning IPC 与防覆盖；远程清单防回退、日志脱敏、上游模型署名修正与 CI 门禁加固；补齐整句前缀切分上屏、形码整句 span 缓存与微模型重排、MeasureCache、plugin.toml 导入入口、msime_cloud 协议层、TSF 60s 空闲管道休眠及评测/基线脚本
    - v1.2.4 核心改进：148 套外置主题与 15 套内置主题高亮视觉及 OKLCH 对比度同步升级（默认「知意」强调蓝对比度提升至 5.54/5.07；全量 148 套外置主题双色标 >= 4.55:1、轮廓 >= 3.80:1）；bamboo-slip 与 HUD 增加边框避让防止双层重影；2026-12-22 / 12-23 全仓审计汇总为第 41 章（Wave AT–AW）
    - v1.2.3 核心改进：词库五级优先级全链路闭环（independent_main_dict 仅屏蔽 general.yi 并对齐文案；extra_dictionaries 按 DictTier 升序加载去重；phrase_order 无方案命中时也区分 General ≥ Domain 并保留 GB2312 单字保底；apply_ttl_pin 后置保护短期锁定；ranking 与 Viterbi/Lattice 全链路接通 DictTier 并激活 DOMAIN_EXTRA_PENALTY = -1.2）；智能模型与全自动 Workflow 核对整改（消除 sync-zhiyi-assets 冲突、修正 scripts/deps.lock.json 路径、assets.yml 自动补签 .sig、补齐 SHA256SUMS 与 N-1 回滚窗口、支持日期版本号解析及 7 模型单测对齐）

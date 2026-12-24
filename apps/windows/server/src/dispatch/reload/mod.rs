@@ -191,11 +191,9 @@ impl Router {
             return;
         }
         // 非阻塞接收后台异步预载完成的附加词库（CoW 切换，不阻塞按键热路径）。
-        // 保留已挂载的自定义方案词库尾部；独立词库方案不回填基础附加词库。
-        if let Some(dicts) = reload.poll_loaded_dicts()
-            && !reload.independent_scheme_dict
-        {
-            self.engine.replace_base_extra_dictionaries(dicts);
+        // 5 槽分层词库物理隔离方案尾部，`general.yi` 由 O(1) `general_masked` 控制。
+        if let Some(dicts) = reload.poll_loaded_dicts() {
+            self.engine.replace_user_and_domain_dictionaries(dicts);
         }
         if let Some(updates) = &reload.updates {
             updates.poll(&reload.update);

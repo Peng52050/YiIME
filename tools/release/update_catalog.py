@@ -21,13 +21,30 @@ def merge(catalog, draft, tag):
     if len(matches) != 1:
         raise ValueError("expected one stable draft matching the tag")
     release = matches[0]
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", release.get("date", "")):
+        raise ValueError(f"missing or invalid release date for {version}")
+    repo = draft.get("repository") or catalog.get("repository")
     windows = set()
     for asset in release["assets"]:
         filename = asset["file"]
+        expected_url = (
+            f"https://github.com/{repo}/releases/download/{tag}/{filename}"
+            if repo
+            else None
+        )
+        url = asset.get("url", "")
+        if not url.startswith("https://github.com/") or not url.endswith(f"/releases/download/{tag}/{filename}"):
+            raise ValueError(f"invalid asset download url: {filename} -> {url}")
+        if expected_url and url != expected_url:
+            raise ValueError(f"asset url does not match repository {repo}: {url}")
+        if not asset.get("cpu"):
+            raise ValueError(f"missing asset cpu field (required by yiime-update): {filename}")
         if not re.fullmatch("[0-9a-f]{64}", asset["sha256"]) or asset["size"] <= 0:
             raise ValueError(f"missing integrity metadata: {filename}")
         asset.update(name=filename, bytes=asset["size"], tag=tag)
         if asset["platform"] == "windows":
+            if asset["cpu"] != "x86_64":
+                raise ValueError(f"unexpected Windows asset cpu: {asset['cpu']}")
             if "UNSIGNED" in filename:
                 raise ValueError("QA files cannot enter a stable catalog")
             if filename.endswith("-portable-lite.zip"):

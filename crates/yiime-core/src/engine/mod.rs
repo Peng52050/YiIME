@@ -26,6 +26,9 @@ mod gloss;
 mod held;
 mod input_log;
 mod key_hint;
+mod keymap;
+pub use dictionaries::LexiconSlotSummary;
+pub use keymap::{CompiledKeymap, KeyAction, KeyLayer, KeymapSpec};
 mod keys;
 mod learning;
 mod marked;
@@ -197,6 +200,12 @@ pub struct Engine {
 
     /// 附加词库末尾有多少项只属于当前输入方案。
     scheme_dictionary_count: usize,
+
+    /// O(1) 非破坏性屏蔽开关：屏蔽 `DictTier::General`（`independent_main_dict` 或方案 `independent_dict`），切回全拼 0ms 恢复。
+    general_masked: bool,
+
+    /// O(1) 非破坏性开关：屏蔽 `DictTier::Base`（基础词组包）。
+    base_phrases_masked: bool,
 
     /// 内置的符号、emoji 名字（尖括号、笑死），带上 emoji 表时启用：词库里没有它们，不收就打不出这个词、也就配不上符号。
     companion_words: Option<&'static Dictionary>,
@@ -817,6 +826,8 @@ impl Engine {
             u_stroke_hint: true,
             extra_dictionaries: Vec::new(),
             scheme_dictionary_count: 0,
+            general_masked: false,
+            base_phrases_masked: false,
             companion_words: None,
             translator: Box::new(NoTranslator),
             english_translator: Box::new(NoTranslator),

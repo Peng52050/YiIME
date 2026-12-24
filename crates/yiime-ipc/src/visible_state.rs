@@ -28,8 +28,11 @@ pub struct VisibleStateSnapshot {
     pub reserved: [u8; 3],
     /// 当前方案/语言自定义短标（UTF-8，最多 16 字节）。
     pub badge: [u8; 16],
+    /// 空缓冲 ASCII 吃键位图（0..64 与 64..128，供 TSF `OnTestKeyDown` 0ms 判吃键，对齐 `WAX.2`）。
+    pub eat_bitmap_lo: u64,
+    pub eat_bitmap_hi: u64,
     /// 预留扩展槽（凑满 64 字节）。
-    pub _pad: [u8; 32],
+    pub _pad: [u8; 16],
 }
 
 const _: () = assert!(core::mem::size_of::<VisibleStateSnapshot>() == 64);
@@ -53,7 +56,27 @@ impl VisibleStateSnapshot {
             badge_len: len as u8,
             reserved: [0; 3],
             badge: buf,
-            _pad: [0; 32],
+            eat_bitmap_lo: 0,
+            eat_bitmap_hi: 0,
+            _pad: [0; 16],
+        }
+    }
+
+    pub fn set_eat_bitmap(&mut self, lo: u64, hi: u64) {
+        self.eat_bitmap_lo = lo;
+        self.eat_bitmap_hi = hi;
+    }
+
+    #[inline]
+    pub fn eats_ascii(&self, c: char) -> bool {
+        if !c.is_ascii() {
+            return false;
+        }
+        let b = c as u32;
+        if b < 64 {
+            (self.eat_bitmap_lo & (1u64 << b)) != 0
+        } else {
+            (self.eat_bitmap_hi & (1u64 << (b - 64))) != 0
         }
     }
 
@@ -81,7 +104,9 @@ impl VisibleStateSnapshot {
         out[12] = self.badge_len;
         out[13..16].copy_from_slice(&self.reserved);
         out[16..32].copy_from_slice(&self.badge);
-        out[32..64].copy_from_slice(&self._pad);
+        out[32..40].copy_from_slice(&self.eat_bitmap_lo.to_le_bytes());
+        out[40..48].copy_from_slice(&self.eat_bitmap_hi.to_le_bytes());
+        out[48..64].copy_from_slice(&self._pad);
         out
     }
 
@@ -101,14 +126,18 @@ impl VisibleStateSnapshot {
         let _ = core::str::from_utf8(&badge[..usize::from(badge_len)]).ok()?;
         let mut reserved = [0u8; 3];
         reserved.copy_from_slice(&bytes[13..16]);
-        let mut _pad = [0u8; 32];
-        _pad.copy_from_slice(&bytes[32..64]);
+        let eat_bitmap_lo = u64::from_le_bytes(bytes[32..40].try_into().ok()?);
+        let eat_bitmap_hi = u64::from_le_bytes(bytes[40..48].try_into().ok()?);
+        let mut _pad = [0u8; 16];
+        _pad.copy_from_slice(&bytes[48..64]);
         Some(Self {
             revision,
             flags,
             badge_len,
             reserved,
             badge,
+            eat_bitmap_lo,
+            eat_bitmap_hi,
             _pad,
         })
     }
@@ -174,5 +203,17 @@ mod tests {
             visible_state_name("S-1-5-21-1000"),
             r"Local\YiIMEVisibleState_S-1-5-21-1000"
         );
+    }
+
+    #[test]
+    fn wax2_visible_state_snapshot_roundtrips_eat_bitmap_in_64_bytes() {
+        let mut snap = VisibleStateSnapshot::new(42, FLAG_CHINESE_PUNCT, "逸");
+        snap.set_eat_bitmap(1u64 << (b';' as u32), 1u64 << ((b'a' as u32) - 64));
+        assert!(snap.eats_ascii(';'));
+        assert!(snap.eats_ascii('a'));
+        assert!(!snap.eats_ascii('?'));
+        let decoded = VisibleStateSnapshot::from_bytes(&snap.to_bytes()).unwrap();
+        assert_eq!(decoded, snap);
+        assert_eq!(core::mem::size_of::<VisibleStateSnapshot>(), 64);
     }
 }
