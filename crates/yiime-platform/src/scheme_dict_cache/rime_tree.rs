@@ -840,7 +840,7 @@ pub fn compile_scheme_rime_bundle_in(
         let _ = fs::remove_file(&aux_dst);
     }
 
-    // 3) 无空格简码 & 中英混词 -> `<scheme>/build/shortcodes.{source,ymsc}`
+    // 3) 无空格简码 & 中英混词 -> 独立的 `<scheme>/build/<id>_auto.{source,yisc}`（`WAY.9`，不碰用户手导 `<id>_simp.*`）
     if !shortcodes_map.is_empty() {
         let mut sc_buf = String::with_capacity(shortcodes_map.len() * 20);
         let mut sc_count = 0usize;
@@ -855,11 +855,14 @@ pub fn compile_scheme_rime_bundle_in(
         }
         let table = ShortcodeTable::parse_text(&sc_buf);
         if !table.is_empty() {
-            // 使用 merge = true 保留用户已手工导入的方案简码，避免 Rime 方案编译时覆盖清空。
-            let _ = ShortcodeTable::import_previewed(local_schemes_root, scheme_id, table, true)
-                .map_err(|e| format!("保存简码表失败: {e}"))?;
+            let _ = ShortcodeTable::save_auto_compiled(local_schemes_root, scheme_id, &table)
+                .map_err(|e| format!("保存自动简码表失败: {e}"))?;
             stats.shortcodes_entries = sc_count;
+        } else {
+            let _ = ShortcodeTable::clear_auto_compiled(local_schemes_root, scheme_id);
         }
+    } else {
+        let _ = ShortcodeTable::clear_auto_compiled(local_schemes_root, scheme_id);
     }
 
     // 4) `;` 引导符号 -> `<local_schemes_root>/<scheme_id>/build/use_symbols.ymsym`

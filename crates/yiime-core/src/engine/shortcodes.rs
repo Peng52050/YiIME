@@ -383,4 +383,58 @@ mod tests {
         let table = ShortcodeTable::parse_text("jm 简 简码 简称\n");
         assert_eq!(table.lookup("jm"), &["简", "简码", "简称"]);
     }
+
+    #[test]
+    fn way9_auto_and_user_shortcodes_are_physically_split_and_user_wins() {
+        let root = std::env::temp_dir().join(format!(
+            "yima-sc-split-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+
+        let auto1 = ShortcodeTable::parse_text("ab\t自动旧词\nac\t自动专属\n");
+        assert_eq!(
+            ShortcodeTable::save_auto_compiled(&root, "demo", &auto1).unwrap(),
+            2
+        );
+        let stamp_auto1 = ShortcodeTable::source_stamp(&root, "demo")
+            .unwrap()
+            .unwrap();
+        assert!(root.join("demo/build/demo_auto.source").is_file());
+        assert!(root.join("demo/build/demo_auto.yisc").is_file());
+        assert!(!root.join("demo/build/demo_simp.source").exists());
+
+        // 用户导入同码 `ab`，必须物理分仓且用户词优先于自动词。
+        ShortcodeTable::import_for_scheme(&root, "demo", "ab\t用户词\n").unwrap();
+        assert!(root.join("demo/build/demo_simp.source").is_file());
+        assert_eq!(ShortcodeTable::existing_count(&root, "demo"), 1);
+        assert_eq!(ShortcodeTable::auto_count(&root, "demo"), 2);
+        let merged = ShortcodeTable::for_scheme(&root, "demo");
+        assert_eq!(merged.lookup("ab"), &["用户词", "自动旧词"]);
+        assert_eq!(merged.lookup("ac"), &["自动专属"]);
+
+        // 二次覆盖用户层再撤销，不得破坏自动层。
+        ShortcodeTable::import_for_scheme(&root, "demo", "ab\t用户新词\n").unwrap();
+        ShortcodeTable::undo_import(&root, "demo").unwrap();
+        assert_eq!(
+            ShortcodeTable::for_scheme(&root, "demo").lookup("ab"),
+            &["用户词", "自动旧词"]
+        );
+
+        // 重编自动层清理旧词 `ac`，不触碰用户层，且 source_stamp 变化。
+        let auto2 = ShortcodeTable::parse_text("ad\t自动新词\n");
+        ShortcodeTable::save_auto_compiled(&root, "demo", &auto2).unwrap();
+        let merged2 = ShortcodeTable::for_scheme(&root, "demo");
+        assert_eq!(merged2.lookup("ab"), &["用户词"]);
+        assert!(merged2.lookup("ac").is_empty());
+        assert_eq!(merged2.lookup("ad"), &["自动新词"]);
+        let stamp_auto2 = ShortcodeTable::source_stamp(&root, "demo")
+            .unwrap()
+            .unwrap();
+        assert_ne!(stamp_auto1.2, stamp_auto2.2);
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }
