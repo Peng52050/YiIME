@@ -110,6 +110,10 @@ impl Removal {
         }
         let name = self.path.file_name().ok_or(tr("library.bad_name"))?;
         fs::create_dir_all(&self.backup_root).map_err(fail)?;
+        prune_expired_backups(
+            &self.backup_root,
+            std::time::Duration::from_secs(7 * 24 * 3600),
+        );
         if !self.backup_root.symlink_metadata().map_err(fail)?.is_dir() {
             return Err(tr("library.remove_changed").to_owned());
         }
@@ -128,6 +132,28 @@ impl Removal {
             expected: self.expected,
         };
         Ok(removed)
+    }
+}
+
+/// 清理 `removed/` 下超过保留期的历史删除备份目录，防止大词库（如 67.5MB `general.yi`）长期泄漏磁盘（`WAZ.2`）。
+fn prune_expired_backups(root: &Path, max_age: std::time::Duration) {
+    let Ok(entries) = fs::read_dir(root) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_dir() {
+            continue;
+        }
+        let expired = entry
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.elapsed().ok())
+            .is_some_and(|age| age >= max_age);
+        if expired {
+            let _ = fs::remove_dir_all(&path);
+        }
     }
 }
 

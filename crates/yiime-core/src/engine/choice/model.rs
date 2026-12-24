@@ -31,6 +31,16 @@ pub trait ChoiceModel: Send + Sync {
         false
     }
 
+    /// 是否支持纯文本无音节对齐的重排（如水杉 `chinese-ime-lm` 4M/25M 字级模型为 `true`，知意拼音对齐模型为 `false`）。
+    fn supports_code_candidates(&self) -> bool {
+        false
+    }
+
+    /// 是否支持免空闲超时卸载的超轻量常驻模型（如 `msime-reranker-4m`）。
+    fn is_resident_micro(&self) -> bool {
+        false
+    }
+
     /// 根据当前上文（含首选候选）预测最可能紧跟的标点符号（按置信度从高到低，最多 `limit` 个）。
     /// `english` 为真时返回半角标点，为假时返回全角中文标点；不支持或无合适预测时返回空。
     fn next_marks(&self, _context: &str, _english: bool, _limit: usize) -> Vec<String> {

@@ -25,10 +25,14 @@ pub fn backdrop(look: Look) -> Option<Backdrop> {
         Look::Mac if cfg!(target_os = "macos") => {
             Backdrop::Window.available().then_some(Backdrop::Window)
         }
-        Look::Fluent if cfg!(windows) => Backdrop::Transient
+        Look::Fluent if cfg!(windows) => Backdrop::Window
             .available()
-            .then_some(Backdrop::Transient)
-            .or_else(|| Backdrop::Window.available().then_some(Backdrop::Window)),
+            .then_some(Backdrop::Window)
+            .or_else(|| {
+                Backdrop::Transient
+                    .available()
+                    .then_some(Backdrop::Transient)
+            }),
         _ => None,
     }
 }

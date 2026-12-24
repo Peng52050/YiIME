@@ -80,7 +80,7 @@ Name: "{commonappdata}\Yima"; Permissions: users-modify
 ; DLL 按版本起名并排装；卸载时若仍被占用，登记成重启后删。
 Source: "{#Repo}\target\release\yiime_tsf.dll";      DestDir: "{app}"; DestName: "{#TsfDll}"; Flags: ignoreversion uninsrestartdelete
 Source: "{#Repo}\target\i686-pc-windows-msvc\release\yiime_tsf.dll"; DestDir: "{app}"; DestName: "{#TsfDll32}"; Flags: ignoreversion uninsrestartdelete
-Source: "{#Repo}\target\release\yiime-settings.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Repo}\target\release\YiIMEConfig.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Repo}\target\release\yiime-clipboard.exe"; DestDir: "{app}"; Flags: ignoreversion
 ; 旧版设置程序（WinUI）留一个版本作回退，下个版本删掉它与下面的运行时
 Source: "{#Repo}\target\release\yiime-settings-legacy.exe"; DestDir: "{app}"; Flags: ignoreversion
@@ -104,18 +104,18 @@ Source: "{#ReviewMigratedRoot}\data\generated\dicts\general.ym";       DestDir: 
 Source: "{#ReviewMigratedRoot}\data\generated\schemes\wubi86.ym";      DestDir: "{app}\data\generated\schemes"; Flags: ignoreversion
 Source: "{#ReviewMigratedRoot}\data\generated\codes\stroke.ym"; DestDir: "{app}\data\generated\codes"; Flags: ignoreversion
 #else
-Source: "{#Repo}\data\generated\dict.qj";               DestDir: "{app}\data\generated"; Flags: ignoreversion
-Source: "{#Repo}\data\generated\zhangju-full.qjm";      DestDir: "{app}\data\generated"; Flags: ignoreversion
-Source: "{#Repo}\data\generated\glossary-en.qj";        DestDir: "{app}\data\generated"; Flags: ignoreversion
-Source: "{#Repo}\data\generated\glossary-zh.qj";        DestDir: "{app}\data\generated"; Flags: ignoreversion
-Source: "{#Repo}\data\generated\english.qj";            DestDir: "{app}\data\generated"; Flags: ignoreversion
-Source: "{#Repo}\data\generated\english-ipa.qj";        DestDir: "{app}\data\generated"; Flags: ignoreversion
-Source: "{#Repo}\data\generated\vietnamese.qj";         DestDir: "{app}\data\generated"; Flags: ignoreversion
-Source: "{#Repo}\data\generated\vietnamese-chinese.qj"; DestDir: "{app}\data\generated"; Flags: ignoreversion
-Source: "{#Repo}\data\generated\dicts\idioms.qj";        DestDir: "{app}\data\generated\dicts"; Flags: ignoreversion
-Source: "{#Repo}\data\generated\dicts\general.qj";       DestDir: "{app}\data\generated\dicts"; Flags: ignoreversion
+Source: "{#Repo}\data\generated\dict.yi";               DestDir: "{app}\data\generated"; Flags: ignoreversion
+Source: "{#Repo}\data\generated\zhangju-full.yim";      DestDir: "{app}\data\generated"; Flags: ignoreversion
+Source: "{#Repo}\data\generated\glossary-en.yi";        DestDir: "{app}\data\generated"; Flags: ignoreversion
+Source: "{#Repo}\data\generated\glossary-zh.yi";        DestDir: "{app}\data\generated"; Flags: ignoreversion
+Source: "{#Repo}\data\generated\english.yi";            DestDir: "{app}\data\generated"; Flags: ignoreversion
+Source: "{#Repo}\data\generated\english-ipa.yi";        DestDir: "{app}\data\generated"; Flags: ignoreversion
+Source: "{#Repo}\data\generated\vietnamese.yi";         DestDir: "{app}\data\generated"; Flags: ignoreversion
+Source: "{#Repo}\data\generated\vietnamese-chinese.yi"; DestDir: "{app}\data\generated"; Flags: ignoreversion
+Source: "{#Repo}\data\generated\dicts\idioms.yi";        DestDir: "{app}\data\generated\dicts"; Flags: ignoreversion
+Source: "{#Repo}\data\generated\dicts\general.yi";       DestDir: "{app}\data\generated\dicts"; Flags: ignoreversion
 ; 随包形码方案（五笔），Server 的 `dispatch::find_bundled_schemes` 在 data\generated\schemes 找
-Source: "{#Repo}\data\generated\schemes\wubi86.qj";      DestDir: "{app}\data\generated\schemes"; Flags: ignoreversion
+Source: "{#Repo}\data\generated\schemes\wubi86.yi";      DestDir: "{app}\data\generated\schemes"; Flags: ignoreversion
 #endif
 Source: "{#Repo}\data\schemes\schemes.toml"; DestDir: "{app}\data\generated\schemes"; Flags: ignoreversion
 Source: "{#Repo}\data\schemes\yima\scheme.toml"; DestDir: "{app}\data\generated\schemes\yima"; Flags: ignoreversion
@@ -130,7 +130,7 @@ Source: "{#Repo}\data\schemes\yima_yi\table-fixed3.tsv"; DestDir: "{app}\data\ge
 ; —— 随包辅码码表（笔画，开箱可用）：Server 扫 data\generated\codes\；CNS11643 筆順資料派生，署名见「关于」页 ——
 ;    产品数据一律不加 skipifsourcedoesntexist：缺了就编不过，不悄悄打出少数据的包（build.ps1 编译前先查一遍）
 #ifndef ReviewMigratedRoot
-Source: "{#Repo}\data\generated\codes\*.qj";   DestDir: "{app}\data\generated\codes"; Flags: ignoreversion
+Source: "{#Repo}\data\generated\codes\*.yi";   DestDir: "{app}\data\generated\codes"; Flags: ignoreversion
 #endif
 Source: "{#Repo}\assets\stroke\LICENSE-CNS11643.txt"; DestDir: "{app}\data\generated\codes"; Flags: ignoreversion
 ; 本地整句模型不随包：含章·通变与知意都在设置的「实验功能」里下载到用户目录 %APPDATA%\Yima\models
@@ -140,15 +140,11 @@ Source: "{#Repo}\assets\emoji\emoji-en.tsv";     DestDir: "{app}\assets\emoji"; 
 Source: "{#Repo}\assets\levels\levels-en.tsv";   DestDir: "{app}\assets\levels"; Flags: ignoreversion
 Source: "{#Repo}\assets\levels\levels-ja.tsv";   DestDir: "{app}\assets\levels"; Flags: ignoreversion
 Source: "{#Repo}\assets\sample\dict.tsv";        DestDir: "{app}\assets\sample"; Flags: ignoreversion
-; —— 知意（ONNX）的运行库：Server 按路径加载 exe 旁边的 onnxruntime.dll；
-;    由 build.ps1 调 fetch-onnxruntime.ps1 取到 target\installer\onnxruntime（含许可）——
-Source: "{#Repo}\target\installer\onnxruntime\onnxruntime.dll"; DestDir: "{app}"; Flags: ignoreversion uninsrestartdelete
-Source: "{#Repo}\target\installer\onnxruntime\*.txt"; DestDir: "{app}\licenses"; Flags: ignoreversion
 ; —— Server 放最后：它一落地，旧版 DLL 就能把它拉起来并占住数据文件（见文件头）——
-Source: "{#Repo}\target\release\yima-server.exe";   DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Repo}\target\release\YiIMEServer.exe";   DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\逸码设置"; Filename: "{app}\yiime-settings.exe"; IconFilename: "{app}\yima.ico"
+Name: "{group}\逸码设置"; Filename: "{app}\YiIMEConfig.exe"; IconFilename: "{app}\yima.ico"
 Name: "{group}\逸码旧版设置"; Filename: "{app}\yiime-settings-legacy.exe"; IconFilename: "{app}\yima.ico"
 Name: "{group}\卸载逸码"; Filename: "{uninstallexe}"
 ; 登录自启：登录时 Explorer 走 ShellExecute 拉起本快捷方式 → AppInfo 授予 uiAccess，候选窗才能盖过商店 / 任务栏搜索。
@@ -156,7 +152,7 @@ Name: "{group}\卸载逸码"; Filename: "{uninstallexe}"
 ; admin 模式下写每用户区会落到「谁提权就写谁」的 profile（Inno 会告警且可能不是目标用户）；
 ; 机器级「启动」项对每个登录用户都在其会话里由该用户的 Explorer 拉起，仍是 per-user 运行、仍授予 uiAccess。
 ; （计划任务直接拉起拿不到 uiAccess，故不用 schtasks。）
-Name: "{commonstartup}\逸码 Server"; Filename: "{app}\yima-server.exe"; WorkingDir: "{app}"; IconFilename: "{app}\yima.ico"
+Name: "{commonstartup}\逸码 Server"; Filename: "{app}\YiIMEServer.exe"; WorkingDir: "{app}"; IconFilename: "{app}\yima.ico"
 
 [Run]
 ; ① UWP/AppContainer 应用要能读安装目录才能加载 DLL（*S-1-15-2-1 = ALL APPLICATION PACKAGES，按 SID 与语言无关）。
@@ -176,9 +172,9 @@ Filename: "{syswow64}\regsvr32.exe"; Parameters: "/s ""{app}\{#TsfDll32}"""; \
 ; 反向：先删登录任务、杀 Server / 设置程序、反注册 DLL，Inno 再删文件（DLL 若仍被占用，重启后删）。
 Filename: "{sys}\schtasks.exe"; Parameters: "/delete /tn ""Yima Server"" /f"; \
   Flags: runhidden; RunOnceId: "DelLogonTask"
-Filename: "{sys}\taskkill.exe"; Parameters: "/im yima-server.exe /f"; \
+Filename: "{sys}\taskkill.exe"; Parameters: "/im YiIMEServer.exe /f"; \
   Flags: runhidden; RunOnceId: "KillServer"
-Filename: "{sys}\taskkill.exe"; Parameters: "/im yiime-settings.exe /f"; \
+Filename: "{sys}\taskkill.exe"; Parameters: "/im YiIMEConfig.exe /f"; \
   Flags: runhidden; RunOnceId: "KillSettings"
 Filename: "{sys}\taskkill.exe"; Parameters: "/im yiime-clipboard.exe /f"; \
   Flags: runhidden; RunOnceId: "KillClipboard"

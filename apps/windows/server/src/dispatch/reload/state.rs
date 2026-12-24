@@ -141,9 +141,10 @@ pub(crate) struct ConfigReload {
     /// 异步单槽词库重载结果接收端（组句空闲时原子切换，不阻塞按键热路径）。
     pub(super) pending_dicts_rx: Option<mpsc::Receiver<Vec<Dictionary>>>,
 
-    /// 异步单槽 Rime 方案重编接收端（旧代际不断流，编完在组句空闲时原子切换，`WAX.8`）。
+    /// 异步单槽 Rime 方案重编代际序号与接收端（校验 `(gen, scheme_id)` 防旧方案词库错灌，`WAY.9`）。
+    pub(in crate::dispatch) pending_scheme_compile_gen: u64,
     pub(in crate::dispatch) pending_scheme_compile_rx:
-        Option<mpsc::Receiver<(String, PathBuf)>>,
+        Option<mpsc::Receiver<(u64, String, PathBuf)>>,
 
     /// 基础单字底座与英文/音标/emoji 热重载路径及元数据指纹（`WAX.6`）。
     pub(super) base_dict_path: Option<PathBuf>,

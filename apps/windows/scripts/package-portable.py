@@ -423,6 +423,8 @@ def main() -> int:
     cli.add_argument("release_dir", type=Path)
     cli.add_argument("output", type=Path)
     cli.add_argument("--unsigned-qa", action="store_true", help="只生成单独标记、关闭更新检查的验收 ZIP")
+    cli.add_argument("--profile", choices=("qa", "release", "signed"), default=None,
+                     help="构建档案：qa=带 QA-ONLY.txt 的测试包；release=无 QA 标记且保留默认更新检查的正式便携包；signed=校验 Authenticode 签名")
     profiles = cli.add_mutually_exclusive_group()
     profiles.add_argument("--without-schemes", action="store_true", help="只对未签名验收包生效：不带方案模板和形码表")
     profiles.add_argument("--minimal-qa", action="store_true", help="只对未签名验收包生效：只带基础全拼词库，无需旧包")
@@ -431,9 +433,11 @@ def main() -> int:
     cli.add_argument("--split-base-dir", type=Path, help="使用拆分后的 dict-chars.yi / base-phrases.yi 替代 dict.yi")
     cli.add_argument("--without-base-phrases", action="store_true", help="配合 --split-base-dir 仅随包 dict-chars.yi 单字底座")
     args = cli.parse_args()
+    unsigned_qa = args.unsigned_qa or args.profile == "qa"
+    unsigned_release = args.profile == "release"
     try:
-        validate_profile(args.unsigned_qa, args.without_schemes, args.minimal_qa, lite=args.lite)
-        validate_migrated_base(args.migrated_base, args.unsigned_qa, args.minimal_qa)
+        validate_profile(unsigned_qa, args.without_schemes, args.minimal_qa, lite=args.lite)
+        validate_migrated_base(args.migrated_base, unsigned_qa, args.minimal_qa)
     except ValueError as exc:
         cli.error(str(exc))
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?", args.version):
@@ -443,9 +447,9 @@ def main() -> int:
             subprocess.run([sys.executable, str(RELEASE / "dicts-fetch.py"), "--verify"], check=True)
             subprocess.run([sys.executable, str(RELEASE / "models-fetch.py"), "--platform", "windows",
                             "--verify"], check=True)
-        if not args.unsigned_qa:
+        if not unsigned_qa and not unsigned_release:
             verify_windows_signatures(args.release_dir)
-        package(args.version, args.release_dir, args.output, unsigned_qa=args.unsigned_qa,
+        package(args.version, args.release_dir, args.output, unsigned_qa=unsigned_qa,
                 without_schemes=args.without_schemes, minimal_qa=args.minimal_qa,
                 migrated_base=args.migrated_base, lite=args.lite,
                 split_base_dir=args.split_base_dir,

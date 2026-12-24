@@ -14,29 +14,52 @@ use crate::NeuralError;
 /// 水杉单文件字级重排器：内部复用 `Reranker` 前缀 KV 缓存与暂存缓冲。
 pub struct MsimeReranker {
     reranker: Mutex<Reranker>,
+    resident_micro: bool,
 }
 
 impl MsimeReranker {
-    /// 从磁盘 `sentence-model.safetensors` 加载模型。
+    /// 从磁盘 `sentence-model.safetensors` 加载模型（使用只读 mmap 降低加载期私有堆峰值，`WAZ.6`）。
     pub fn open(path: &Path) -> Result<Self, NeuralError> {
-        let bytes = std::fs::read(path).map_err(|source| NeuralError::Io {
+        let file = std::fs::File::open(path).map_err(|source| NeuralError::Io {
             path: path.to_path_buf(),
             source,
         })?;
-        Self::from_bytes(&bytes)
+        let is_micro = file
+            .metadata()
+            .map(|m| m.len() <= 10 * 1024 * 1024)
+            .unwrap_or(false);
+        // SAFETY: Read-only mapping of a local immutable safetensors file; model parses/owns its weights.
+        let mmap = unsafe {
+            memmap2::Mmap::map(&file).map_err(|source| NeuralError::Io {
+                path: path.to_path_buf(),
+                source,
+            })?
+        };
+        let mut this = Self::from_bytes(&mmap)?;
+        this.resident_micro = is_micro;
+        Ok(this)
     }
 
     /// 从内存字节切片加载模型。
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, NeuralError> {
+        let resident_micro = bytes.len() <= 10 * 1024 * 1024;
         let model = SentenceModel::load(bytes)
             .map_err(|error| NeuralError::Onnx(format!("chinese-ime-lm: {error}")))?;
         Ok(Self {
             reranker: Mutex::new(Reranker::new(Arc::new(model))),
+            resident_micro,
         })
     }
 }
 
 impl ChoiceModel for MsimeReranker {
+    fn supports_code_candidates(&self) -> bool {
+        true
+    }
+
+    fn is_resident_micro(&self) -> bool {
+        self.resident_micro
+    }
     /// 字级模型不依赖拼音 token 对齐；只要当前候选覆盖有效输入即可进入重排比较。
     fn align(&self, keys: &str, syllables: &[String]) -> Option<Vec<u32>> {
         (!keys.is_empty() && !syllables.is_empty()).then(|| vec![0])

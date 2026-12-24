@@ -480,8 +480,9 @@ impl Router {
         }
     }
 
-    /// 开着且逸码在前台就显示，否则收起。热加载后也调一次。
+    /// 开着且逸码在前台就显示，否则收起。热加载与模式/语言/标点/繁简切换后统一同步 64B 共享状态页（`WAY.5`）。
     pub(super) fn reconcile_status(&mut self) {
+        self.publish_visible_state();
         let english = self.english;
         let lang_key = if english {
             "en"

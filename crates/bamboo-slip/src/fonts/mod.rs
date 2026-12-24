@@ -120,6 +120,13 @@ impl FontLibrary {
                 tracing::debug!(path = %path.display(), "font file missing, skipped");
             }
         }
+        #[cfg(target_os = "windows")]
+        for path in platform::deferred_script_fonts(locale) {
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if matches!(name, "simsunb.ttf" | "SimsunExtG.ttf" | "msjh.ttc") {
+                let _ = load_drawable(&mut db, &path);
+            }
+        }
         tracing::debug!(faces = db.len(), ui_family, "font library ready");
         Ok(Self {
             db,

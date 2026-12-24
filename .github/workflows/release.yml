@@ -245,6 +245,9 @@ jobs:
 
       - name: Build installer
         shell: pwsh
+        env:
+          YIIME_WINDOWS_PFX_BASE64: ${{ secrets.YIIME_WINDOWS_PFX_BASE64 }}
+          YIIME_WINDOWS_PFX_PASSWORD: ${{ secrets.YIIME_WINDOWS_PFX_PASSWORD }}
         run: powershell -NoProfile -ExecutionPolicy Bypass -File apps\windows\installer\build.ps1
 
       - name: 准备 GNU 工具链

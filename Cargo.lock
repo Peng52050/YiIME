@@ -7194,6 +7194,7 @@ dependencies = [
  "candle-core",
  "candle-nn",
  "chinese-ime-lm",
+ "memmap2",
  "objc2 0.6.5",
  "ort",
  "rayon",

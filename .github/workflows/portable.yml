@@ -36,8 +36,8 @@ jobs:
       YIMA_UIACCESS: '0'
       CARGO_TARGET_DIR: ${{ github.workspace }}/target
       YIMA_RELEASE_DATA_DIR: ${{ github.workspace }}/target/release-data
-      YIMA_DICTS_RELEASE_BASE: https://github.com/qingjian-team/qingjian-dicts/releases/download
-      YIMA_MODELS_RELEASE_BASE: https://github.com/qingjian-team/qingjian-models/releases/download
+      YIMA_DICTS_RELEASE_BASE: https://github.com/Peng52050/YiIME/releases/download
+      YIMA_MODELS_RELEASE_BASE: https://github.com/Peng52050/YiIME/releases/download
     defaults:
       run:
         shell: bash

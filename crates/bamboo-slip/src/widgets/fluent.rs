@@ -84,6 +84,7 @@ impl WidgetTheme {
             hover: Duration::from_millis(83),
             flip: Duration::from_millis(167),
             flip_easing: Easing::Bezier([0.0, 0.0, 0.0, 1.0]),
+            gamma: if colors.text.r > 128 { 0.78 } else { 0.85 },
             ..Self::new(colors, scale)
         }
     }

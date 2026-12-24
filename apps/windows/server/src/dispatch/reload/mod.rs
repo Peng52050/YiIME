@@ -156,6 +156,7 @@ impl Router {
             applied_scheme_id: config.general.scheme.trim().to_owned(),
             applied_schemes_dir: config.general.schemes_dir.trim().to_owned(),
             pending_dicts_rx: None,
+            pending_scheme_compile_gen: 0,
             pending_scheme_compile_rx: None,
             base_dict_path: None,
             base_dict_stamp: None,
@@ -207,14 +208,27 @@ impl Router {
         if let Some(dicts) = reload.poll_loaded_dicts() {
             self.engine.replace_user_and_domain_dictionaries(dicts);
         }
-        // WAX.8: 非阻塞接收后台单槽重编完成的代际方案词库，组句空闲瞬间原子切换。
+        // WAY.9 / WAX.8: 非阻塞接收后台单槽重编完成的代际方案词库，严格校验 `(req_gen, scheme_id)` 防旧方案错灌。
         let compiled_ready = if let Some(reload) = &mut self.reload
             && let Some(rx) = reload.pending_scheme_compile_rx.as_ref()
         {
             match rx.try_recv() {
-                Ok(pair) => {
+                Ok(triple) => {
                     reload.pending_scheme_compile_rx = None;
-                    Some(pair)
+                    let expected_gen = reload.pending_scheme_compile_gen;
+                    let expected_id = reload.applied_scheme_id.as_str();
+                    if triple.0 == expected_gen && triple.1 == expected_id {
+                        Some(triple)
+                    } else {
+                        tracing::info!(
+                            got_gen = triple.0,
+                            expected_gen,
+                            got_scheme = %triple.1,
+                            expected_scheme = %expected_id,
+                            "丢弃已过期的后台方案重编产物"
+                        );
+                        None
+                    }
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => None,
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
@@ -225,14 +239,14 @@ impl Router {
         } else {
             None
         };
-        if let Some((scheme_id, build_dir)) = compiled_ready
+        if let Some((_, scheme_id, build_dir)) = compiled_ready
             && let Some(lex_path) =
                 yiime_platform::scheme_dict_cache::rime_tree::resolve_active_lexicon(&build_dir)
             && let Ok(dict) = yiime_dictionary::Dictionary::open_qj(&lex_path)
         {
-            self.scheme_dict_lru
-                .retain(|(p, _)| p != &lex_path);
+            self.scheme_dict_lru.retain(|(p, _)| p != &lex_path);
             self.engine.replace_scheme_dictionaries(vec![dict]);
+            self.active_scheme_lexicon_path = Some(lex_path.clone());
             tracing::info!(scheme = %scheme_id, lexicon = %lex_path.display(), "后台代际方案词库已原子切换");
         }
         let Some(reload) = &mut self.reload else {
@@ -480,11 +494,7 @@ impl Router {
             reload.base_dict_stamp = base_dict.as_deref().map(file_stamp);
             reload.base_dict_path = base_dict;
             let mut stamp = Vec::new();
-            for p in english
-                .iter()
-                .chain(english_ipa.iter())
-                .chain(emoji.iter())
-            {
+            for p in english.iter().chain(english_ipa.iter()).chain(emoji.iter()) {
                 let (m, l) = file_stamp(p);
                 stamp.push((p.clone(), m, l));
             }
@@ -707,6 +717,8 @@ impl Router {
             self.engine
                 .set_blocked_words(config.dictionaries.blocked.clone());
             self.engine.set_base_words(config.dictionaries.base);
+            self.engine
+                .set_base_phrases_enabled(config.dictionaries.base);
             reload.spawn_dict_reload();
         } else if scheme_domain_changed && reload.scheme_dicts_active {
             reload.spawn_dict_reload();

@@ -702,6 +702,7 @@ impl App for Settings {
                             }
                             self.removed_dictionary = Some(removed);
                             self.library = Library::scan_for(&self.config);
+                            self.notify_server_reload();
                         }
                         Err(error) => self.notice = Some(("dict-removal", error)),
                     }

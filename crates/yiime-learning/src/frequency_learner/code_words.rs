@@ -200,5 +200,11 @@ fn valid(scheme: &str, text: &str, code: &str) -> bool {
         && !text.chars().any(char::is_control)
         && !code.is_empty()
         && code.len() <= 10
-        && code.chars().all(|character| character.is_ascii_lowercase())
+        && code.chars().all(|character| {
+            character.is_ascii_lowercase()
+                || matches!(
+                    character,
+                    ';' | '\'' | ',' | '.' | '/' | '[' | ']' | '-' | '=' | '\\' | '`'
+                )
+        })
 }

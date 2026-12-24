@@ -167,9 +167,6 @@
         "name": "知意输入法（逸输入法格式转换）",
         "url": "https://github.com/dd1000001000/zhiyi_models"
       },
-      "external_urls": [
-        "https://github.com/dd1000001000/zhiyi_models/releases/download/ngram-zh-1017/zhiyi-ngram-zh-1017.zip"
-      ],
       "variants": [
         {
           "runtime": "static",

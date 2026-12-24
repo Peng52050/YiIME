@@ -4,10 +4,7 @@ use crate::{Engine, Learner};
 
 impl Engine {
     pub(super) fn learn_code_phrase(&mut self, text: &str) {
-        if !self.auto_phrase
-            || self.is_contact(text)
-            || !self.code.as_ref().is_some_and(|scheme| scheme.wubi_phrases)
-        {
+        if !self.auto_phrase || self.is_contact(text) || self.code.is_none() {
             self.chain.clear_code_words();
             return;
         }
@@ -21,7 +18,7 @@ impl Engine {
         let words = self.chain.push_code_word(text, self.auto_phrase_max_chars);
         let scheme = self.code.as_ref().expect("已检查形码方案");
         for word in words {
-            let Some(code) = scheme.phrase_code(&word) else {
+            let Some(code) = scheme.derive_explicit_phrase_code(&word) else {
                 continue;
             };
             if scheme

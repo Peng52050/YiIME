@@ -1,22 +1,43 @@
-//! 64 字节跨进程只读可见状态共享内存写入端（对齐 `WAX.2`）：
-//! 服务端通过 `Local\YiIMEVisibleState_<USER>` 发布模式标志、短标与空缓冲 ASCII 吃键位图 `EatBitmap`，
-//! 供 TSF DLL `OnTestKeyDown` 0ms 无锁读取判吃键，彻底消除跨进程 IPC 盲窗。
+//! 64 字节跨进程只读可见状态共享内存写入端（对齐 `WAY.5`）：
+//! 服务端通过 `Local\YiIMEVisibleState_<UserSid>_<SessionId>`（含 AppContainer/Low-IL 只读 SDDL
+//! 与奇偶 Seqlock `revision`）发布模式标志、短标与空缓冲 ASCII 吃键位图 `EatBitmap`。
 
-use windows::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use windows::Win32::Foundation::{CloseHandle, HANDLE, HLOCAL, INVALID_HANDLE_VALUE, LocalFree};
+use windows::Win32::Security::Authorization::{
+    ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
+};
+use windows::Win32::Security::{PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES};
 use windows::Win32::System::Memory::{
     CreateFileMappingW, FILE_MAP_WRITE, MEMORY_MAPPED_VIEW_ADDRESS, MapViewOfFile, PAGE_READWRITE,
     UnmapViewOfFile,
 };
-use windows::core::HSTRING;
+use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
+use windows::Win32::System::Threading::GetCurrentProcessId;
+use windows::core::{HSTRING, PCWSTR};
+use yiime_platform::pipe::UserSid;
 use yiime_platform::visible_state::{
-    VisibleStateClock, VisibleStateSnapshot, visible_state_name,
+    VisibleStateClock, VisibleStateSnapshot, visible_state_name_for_session,
 };
 
 const MAPPING_SIZE: usize = 64;
 
 fn mapping_key() -> String {
-    let user = std::env::var("USERNAME").unwrap_or_else(|_| "default".to_owned());
-    visible_state_name(&user)
+    let mut session = 0u32;
+    let _ = unsafe { ProcessIdToSessionId(GetCurrentProcessId(), &mut session) };
+    let sid = UserSid::current()
+        .and_then(|u| u.to_sddl())
+        .unwrap_or_else(|_| "default".to_owned());
+    visible_state_name_for_session(&sid, session)
+}
+
+fn mapping_sddl() -> Option<String> {
+    let user = UserSid::current().ok()?.to_sddl().ok()?;
+    // FILE_MAP_READ = 0x4；授权本用户完全控制，授权 AppContainer / Restricted AC / Low-IL 只读。
+    Some(format!(
+        "O:{user}D:(A;;GA;;;{user})(A;;FR;;;AC)(A;;FR;;;S-1-15-2-2)S:(ML;;NW;;;LW)"
+    ))
 }
 
 pub(crate) struct VisibleStateWriter {
@@ -35,16 +56,37 @@ impl VisibleStateWriter {
 
     pub(crate) fn create_named(name: &str) -> Option<Self> {
         let wide = HSTRING::from(name);
+        let mut sd = PSECURITY_DESCRIPTOR::default();
+        let has_sd = mapping_sddl().is_some_and(|sddl| {
+            let ws = HSTRING::from(sddl.as_str());
+            unsafe {
+                ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                    PCWSTR(ws.as_ptr()),
+                    SDDL_REVISION_1,
+                    &mut sd,
+                    None,
+                )
+                .is_ok()
+            }
+        });
+        let sa = SECURITY_ATTRIBUTES {
+            nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
+            lpSecurityDescriptor: sd.0,
+            bInheritHandle: false.into(),
+        };
         let handle = unsafe {
-            CreateFileMappingW(
+            let res = CreateFileMappingW(
                 INVALID_HANDLE_VALUE,
-                None,
+                has_sd.then_some(&sa),
                 PAGE_READWRITE,
                 0,
                 MAPPING_SIZE as u32,
                 &wide,
-            )
-            .ok()?
+            );
+            if has_sd && !sd.0.is_null() {
+                let _ = LocalFree(Some(HLOCAL(sd.0)));
+            }
+            res.ok()?
         };
         let view = unsafe { MapViewOfFile(handle, FILE_MAP_WRITE, 0, 0, MAPPING_SIZE) };
         if view.Value.is_null() {
@@ -59,13 +101,20 @@ impl VisibleStateWriter {
     }
 
     pub(crate) fn publish(&mut self, flags: u32, badge: &str, eat_lo: u64, eat_hi: u64) {
-        let rev = self.clock.bump();
-        let mut snap = VisibleStateSnapshot::new(rev, flags, badge);
+        // 奇偶 Seqlock：写入前先置奇数，写完其余 56 字节后再 Release 置偶数，彻底杜绝跨核撕裂读。
+        let _ = self.clock.bump();
+        let odd_seq = self.clock.bump() | 1;
+        let even_seq = odd_seq.wrapping_add(1);
+        let mut snap = VisibleStateSnapshot::new(even_seq, flags, badge);
         snap.set_eat_bitmap(eat_lo, eat_hi);
         let bytes = snap.to_bytes();
-        // SAFETY: `self.view.Value` points to a valid writable 64-byte mapped view.
+        // SAFETY: `self.view.Value` points to a valid 64-byte aligned writable mapped view.
         unsafe {
-            std::ptr::copy_nonoverlapping(bytes.as_ptr(), self.view.Value.cast::<u8>(), MAPPING_SIZE);
+            let base = self.view.Value.cast::<u8>();
+            let seq = &*base.cast::<AtomicU64>();
+            seq.store(odd_seq, Ordering::Release);
+            std::ptr::copy_nonoverlapping(bytes[8..].as_ptr(), base.add(8), MAPPING_SIZE - 8);
+            seq.store(even_seq, Ordering::Release);
         }
     }
 }
@@ -112,7 +161,8 @@ mod tests {
             let _ = CloseHandle(handle);
         }
         let snap = VisibleStateSnapshot::from_bytes(&buf).expect("decode snapshot failed");
-        assert_eq!(snap.revision, 1);
+        assert_eq!(snap.revision % 2, 0);
+        assert!(snap.revision >= 2);
         assert_eq!(snap.badge_str(), "逸");
         assert!(snap.has_flag(FLAG_CHINESE_PUNCT));
         assert!(snap.eats_ascii(';'));

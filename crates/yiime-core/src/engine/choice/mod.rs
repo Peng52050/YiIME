@@ -183,6 +183,23 @@ impl Engine {
         self.choice.is_some()
     }
 
+    /// 当前挂载的选词模型是否支持纯形码无格式整句重排（`TextOnlyAgnostic` 能力，`WAY.7`）。
+    pub fn no_pattern_code_rerank_active(&self) -> bool {
+        self.sentence_input
+            && !self.phonetic
+            && self
+                .choice
+                .as_ref()
+                .is_some_and(|c| c.model.supports_code_candidates())
+    }
+
+    /// 当前挂载的选词模型是否豁免空闲超时卸载（如 4M 超轻量常驻模型，`WAZ.6`）。
+    pub fn choice_model_is_resident_micro(&self) -> bool {
+        self.choice
+            .as_ref()
+            .is_some_and(|c| c.model.is_resident_micro())
+    }
+
     /// 查询的最后一步：这页有分就按模型重排，没分记下等壳来取（返回刚记下的待打分请求，供上层按需留存快照）。
     pub(super) fn rerank_choices(&self, items: &mut [Candidate]) -> Option<ChoiceRequest> {
         if !self.allows_neural_reranking() {
@@ -239,12 +256,19 @@ impl Engine {
             return None;
         }
         let profile = choice.model.profile();
-        let limit = self
-            .choice_tier
-            .context_chars_capped(english, profile.max_context_chars);
-        let context = match &self.rescoring_before {
-            Some(before) => take_last_chars(before, limit),
-            None => self.history.recent(limit).to_owned(),
+        let limit = if self.neural_context == 0 {
+            0
+        } else {
+            self.choice_tier
+                .context_chars_capped(english, profile.max_context_chars.min(self.neural_context))
+        };
+        let context = if limit == 0 {
+            String::new()
+        } else {
+            match &self.rescoring_before {
+                Some(before) => take_last_chars(before, limit),
+                None => self.history.recent(limit).to_owned(),
+            }
         };
         if !english && self.choice_confidence_gate > 0.0 && whole.len() >= 2 {
             let top1_text = items[whole[0].0].text.as_str();

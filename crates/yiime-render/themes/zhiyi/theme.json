@@ -39,8 +39,6 @@
     "hl_diff": { "light": "#fde047", "dark": "#ffe76e" }
   },
 
-  "material": { "kind": "glass" },
-
   "text": {
     "styles": {
       "candidate": { "size": 18.7, "line_height": 24.0 },

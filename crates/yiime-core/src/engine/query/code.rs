@@ -100,7 +100,10 @@ impl Engine {
         let decoded_buf;
         let query_input = if !self.reverse_cfg.pinyin_scheme.is_empty()
             && self.reverse_cfg.pinyin_scheme != "pinyin"
-            && let Ok(sp) = self.reverse_cfg.pinyin_scheme.parse::<crate::shuangpin::Scheme>()
+            && let Ok(sp) = self
+                .reverse_cfg
+                .pinyin_scheme
+                .parse::<crate::shuangpin::Scheme>()
         {
             let dec = sp.decode(pinyin);
             decoded_buf = dec.pinyin().to_owned();

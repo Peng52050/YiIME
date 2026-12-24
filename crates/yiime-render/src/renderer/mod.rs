@@ -44,48 +44,62 @@ const OPTICAL_SIZE: f32 = 17.0;
 /// 候选词的文字样式名：状态条之外只有核对字体回退时直接用到。
 const CANDIDATE_FONT: &str = "candidate";
 
-/// 带字节上限的轻量布局测量缓存，避免热路径重复调用底层文本测量且严格封顶内存占用。
+/// 带字节上限的双代布局测量缓存：零 `String` 分配 `u64` 哈希键 + `hot`/`cold` 平滑淘汰（`WAZ.7`）。
 const DEFAULT_MEASURE_CACHE_MAX_BYTES: usize = 256 * 1024;
 
+fn measure_key(text: &str, size_bits: u32) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    text.hash(&mut h);
+    size_bits.hash(&mut h);
+    h.finish()
+}
+
 struct MeasureCache {
-    entries: HashMap<(String, u32), f32>,
-    approx_bytes: usize,
+    hot: HashMap<u64, f32>,
+    cold: HashMap<u64, f32>,
+    hot_bytes: usize,
     max_bytes: usize,
 }
 
 impl MeasureCache {
     fn new(max_bytes: usize) -> Self {
         Self {
-            entries: HashMap::new(),
-            approx_bytes: 0,
+            hot: HashMap::new(),
+            cold: HashMap::new(),
+            hot_bytes: 0,
             max_bytes,
         }
     }
 
     fn get(&self, text: &str, size_bits: u32) -> Option<f32> {
-        self.entries.get(&(text.to_owned(), size_bits)).copied()
+        let key = measure_key(text, size_bits);
+        self.hot
+            .get(&key)
+            .copied()
+            .or_else(|| self.cold.get(&key).copied())
     }
 
     fn insert(&mut self, text: &str, size_bits: u32, width: f32) {
-        let entry_bytes = text.len() + 32;
+        let entry_bytes = 24usize;
         if self.max_bytes == 0 || entry_bytes > self.max_bytes {
             return;
         }
-        if self.approx_bytes + entry_bytes > self.max_bytes {
-            self.clear();
+        let half = (self.max_bytes / 2).max(entry_bytes);
+        if self.hot_bytes + entry_bytes > half {
+            self.cold = std::mem::take(&mut self.hot);
+            self.hot_bytes = 0;
         }
-        if self
-            .entries
-            .insert((text.to_owned(), size_bits), width)
-            .is_none()
-        {
-            self.approx_bytes += entry_bytes;
+        let key = measure_key(text, size_bits);
+        if self.hot.insert(key, width).is_none() {
+            self.hot_bytes += entry_bytes;
         }
     }
 
     fn clear(&mut self) {
-        self.entries.clear();
-        self.approx_bytes = 0;
+        self.hot.clear();
+        self.cold.clear();
+        self.hot_bytes = 0;
     }
 }
 

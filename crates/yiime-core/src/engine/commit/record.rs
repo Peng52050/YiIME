@@ -193,6 +193,11 @@ impl Engine {
             return true;
         }
         let full_code = syllables.concat();
+        if self.shortcodes.contains(&full_code, &candidate.text)
+            || self.global_shortcodes.contains(&full_code, &candidate.text)
+        {
+            return true;
+        }
         self.custom_phrases.iter().any(|phrase| {
             if !phrase.enabled || phrase.text != candidate.text {
                 return false;

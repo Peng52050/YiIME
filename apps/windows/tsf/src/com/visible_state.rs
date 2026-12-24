@@ -1,18 +1,27 @@
-//! 64 字节跨进程只读可见状态共享内存读取端（对齐 `WAX.2`）：
-//! 供 TSF `OnTestKeyDown` 0ms 无锁直读服务端发布的 `EatBitmap` 与模式标志。
+//! 64 字节跨进程只读可见状态共享内存读取端（对齐 `WAY.5`）：
+//! 供 TSF `OnTestKeyDown` 0ms 无锁直读服务端发布的 `EatBitmap` 与模式标志（Seqlock 防止跨核撕裂读）。
+
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
 use windows::Win32::System::Memory::{
     FILE_MAP_READ, MEMORY_MAPPED_VIEW_ADDRESS, MapViewOfFile, OpenFileMappingW, UnmapViewOfFile,
 };
+use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
+use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::core::HSTRING;
-use yiime_ipc::{VisibleStateSnapshot, visible_state_name};
+use yiime_ipc::pipe::UserSid;
+use yiime_ipc::{VisibleStateSnapshot, visible_state_name_for_session};
 
 const MAPPING_SIZE: usize = 64;
 
 fn mapping_key() -> String {
-    let user = std::env::var("USERNAME").unwrap_or_else(|_| "default".to_owned());
-    visible_state_name(&user)
+    let mut session = 0u32;
+    let _ = unsafe { ProcessIdToSessionId(GetCurrentProcessId(), &mut session) };
+    let sid = UserSid::current()
+        .and_then(|u| u.to_sddl())
+        .unwrap_or_else(|_| "default".to_owned());
+    visible_state_name_for_session(&sid, session)
 }
 
 pub(crate) struct VisibleStateReader {
@@ -50,11 +59,27 @@ impl VisibleStateReader {
     pub(crate) fn read(&mut self) -> Option<VisibleStateSnapshot> {
         let view = self.ensure_open()?;
         let mut buf = [0u8; 64];
-        // SAFETY: `view.Value` points to a valid read-only 64-byte mapped view.
-        unsafe {
-            std::ptr::copy_nonoverlapping(view.Value.cast::<u8>(), buf.as_mut_ptr(), MAPPING_SIZE);
+        // SAFETY: `view.Value` points to a valid read-only 64-byte aligned mapped view.
+        // Seqlock retry guarantees tear-free snapshot reads without blocking.
+        for _ in 0..4 {
+            let (s1, s2) = unsafe {
+                let base = view.Value.cast::<u8>();
+                let seq = &*base.cast::<AtomicU64>();
+                let s1 = seq.load(Ordering::Acquire);
+                if (s1 & 1) != 0 {
+                    std::hint::spin_loop();
+                    continue;
+                }
+                std::ptr::copy_nonoverlapping(base.add(8), buf[8..].as_mut_ptr(), MAPPING_SIZE - 8);
+                let s2 = seq.load(Ordering::Acquire);
+                (s1, s2)
+            };
+            if s1 == s2 {
+                buf[0..8].copy_from_slice(&s1.to_le_bytes());
+                return VisibleStateSnapshot::from_bytes(&buf);
+            }
         }
-        VisibleStateSnapshot::from_bytes(&buf)
+        None
     }
 }
 

@@ -55,8 +55,7 @@ pub(super) fn script_fonts_for_locale(locale: &str) -> Vec<PathBuf> {
     fonts
 }
 
-/// 其余语种与超大生僻字扩展库：切换 locale 或显式请求回退时按需加载。
-#[allow(dead_code)]
+/// 其余语种与超大生僻字扩展库：切换 locale 或显式请求回退时按需加载（`WBA.4`）。
 pub(super) fn deferred_script_fonts(locale: &str) -> Vec<PathBuf> {
     let dir = fonts_dir();
     let primary = script_fonts_for_locale(locale);

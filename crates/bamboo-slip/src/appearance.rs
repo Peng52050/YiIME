@@ -17,11 +17,25 @@ impl Accent {
         on_dark: Color::rgb(0x4C, 0xC2, 0xFF),
     };
 
-    /// 用户在系统里选的强调色；每次调用都重新读，用户可能刚改过。
+    /// 用户在系统里选的强调色；Windows 下短缓存（1s TTL）避免 `view()` 逐帧调用 `RegGetValueW`（`WAY.8`）。
     pub fn system() -> Option<Self> {
         #[cfg(target_os = "windows")]
         {
-            read_palette().and_then(|palette| Self::from_palette(&palette))
+            use std::sync::{Mutex, OnceLock};
+            use std::time::{Duration, Instant};
+            static CACHE: OnceLock<Mutex<Option<(Instant, Option<Accent>)>>> = OnceLock::new();
+            let cell = CACHE.get_or_init(|| Mutex::new(None));
+            if let Ok(guard) = cell.lock()
+                && let Some((at, val)) = *guard
+                && at.elapsed() < Duration::from_secs(1)
+            {
+                return val;
+            }
+            let val = read_palette().and_then(|palette| Self::from_palette(&palette));
+            if let Ok(mut guard) = cell.lock() {
+                *guard = Some((Instant::now(), val));
+            }
+            val
         }
         #[cfg(target_os = "macos")]
         {
@@ -67,6 +81,25 @@ fn read_control_accent() -> Option<Color> {
 
 #[cfg(target_os = "windows")]
 pub(crate) fn read_transparency() -> Option<u32> {
+    use std::sync::{Mutex, OnceLock};
+    use std::time::{Duration, Instant};
+    static CACHE: OnceLock<Mutex<Option<(Instant, Option<u32>)>>> = OnceLock::new();
+    let cell = CACHE.get_or_init(|| Mutex::new(None));
+    if let Ok(guard) = cell.lock()
+        && let Some((at, val)) = *guard
+        && at.elapsed() < Duration::from_secs(2)
+    {
+        return val;
+    }
+    let val = read_transparency_uncached();
+    if let Ok(mut guard) = cell.lock() {
+        *guard = Some((Instant::now(), val));
+    }
+    val
+}
+
+#[cfg(target_os = "windows")]
+fn read_transparency_uncached() -> Option<u32> {
     use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
     use windows::core::w;
 
@@ -89,6 +122,13 @@ pub(crate) fn read_transparency() -> Option<u32> {
 
 #[cfg(target_os = "windows")]
 pub(crate) fn read_build() -> Option<u32> {
+    use std::sync::OnceLock;
+    static BUILD: OnceLock<Option<u32>> = OnceLock::new();
+    *BUILD.get_or_init(read_build_uncached)
+}
+
+#[cfg(target_os = "windows")]
+fn read_build_uncached() -> Option<u32> {
     use windows::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW};
     use windows::core::w;
 

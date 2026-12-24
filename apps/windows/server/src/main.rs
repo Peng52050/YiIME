@@ -308,6 +308,11 @@ fn main() -> ExitCode {
             &scope,
         ));
         engine.reload_semicolon_phrases_dir(&schemes_dir, &scope);
+        // WAY.4: 冷启动同步加载 public/punctuation.yaml，避免首段输入缺失自定义标点映射。
+        let mut punct_watcher = yiime_core::SharedPunctuationWatcher::default();
+        if let Ok(Some(punct)) = punct_watcher.refresh(&schemes_dir) {
+            engine.apply_rime_punctuation_file(punct);
+        }
     }
     engine.log_session(env!("CARGO_PKG_VERSION"), "windows");
     let usage_path = user
@@ -428,7 +433,7 @@ fn working_set_mb() -> Option<u64> {
 }
 
 /// 日志目录 `%LOCALAPPDATA%\Yima\logs` 给 AppContainer 应用（任务栏搜索 / 设置）写权限：
-/// 那些进程里的 DLL 默认写不了用户目录，出了问题连日志都没有。失败只记警告。
+/// 使用 `.acl-v1` 标记跳过重复的同步 `icacls.exe` 子进程阻塞（冷启动省 40–500ms，`WAZ.5`）。
 #[cfg(windows)]
 fn grant_appcontainer_log_access() {
     use std::os::windows::process::CommandExt;
@@ -436,6 +441,10 @@ fn grant_appcontainer_log_access() {
     let Some(dir) = yiime_platform::dirs::log_dir().filter(|d| d.is_dir()) else {
         return;
     };
+    let marker = dir.join(".acl-v1");
+    if marker.is_file() {
+        return;
+    }
     // S-1-15-2-1 = ALL APPLICATION PACKAGES，S-1-15-2-2 = ALL RESTRICTED APPLICATION PACKAGES。
     let status = std::process::Command::new("icacls")
         .arg(&dir)
@@ -444,7 +453,9 @@ fn grant_appcontainer_log_access() {
         .creation_flags(CREATE_NO_WINDOW)
         .status();
     match status {
-        Ok(status) if status.success() => {}
+        Ok(status) if status.success() => {
+            let _ = std::fs::write(&marker, b"ok\n");
+        }
         Ok(status) => tracing::warn!(%status, "给 AppContainer 授权日志目录失败"),
         Err(error) => tracing::warn!(%error, "跑 icacls 失败"),
     }

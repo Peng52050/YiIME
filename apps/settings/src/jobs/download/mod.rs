@@ -41,8 +41,8 @@ impl OfflineModelJob {
         let mut dialog = rfd::FileDialog::new()
             .set_title("选择本地模型包")
             .add_filter(
-                "模型包 (.zip / .tar.gz / .ymm / .qjm)",
-                &["zip", "gz", "tgz", "ymm", "qjm"],
+                "模型包 (.zip / .tar.gz / .yim / .safetensors / .ymm / .qjm)",
+                &["zip", "gz", "tgz", "yim", "safetensors", "ymm", "qjm"],
             )
             .add_filter(tr("import.all_files"), &["*"]);
         if let Some(parent) = parent {

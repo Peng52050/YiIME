@@ -170,6 +170,34 @@ impl ModelRelease {
     }
 }
 
+/// 校验远程目录清单 `index.json` 的伴生 Ed25519 签名（`<url>.sig`，base64 或原始 64 字节签名文本）。
+pub(crate) fn verify_catalog_signature(payload: &[u8], sig: &[u8]) -> Result<(), DownloadError> {
+    verify_catalog_signature_with(payload, sig, PUBLIC_KEY)
+}
+
+pub(crate) fn verify_catalog_signature_with(
+    payload: &[u8],
+    sig: &[u8],
+    public_key: &str,
+) -> Result<(), DownloadError> {
+    let key: [u8; 32] = STANDARD
+        .decode(public_key.trim())
+        .ok()
+        .and_then(|v| v.try_into().ok())
+        .ok_or_else(|| bad("invalid trusted catalog public key"))?;
+    let sig_text = std::str::from_utf8(sig)
+        .map_err(|_| bad("invalid catalog signature encoding"))?
+        .trim();
+    let signature = STANDARD
+        .decode(sig_text)
+        .ok()
+        .and_then(|bytes| Signature::from_slice(&bytes).ok())
+        .ok_or_else(|| bad("malformed catalog signature"))?;
+    let key = VerifyingKey::from_bytes(&key).map_err(|_| bad("invalid catalog public key"))?;
+    key.verify_strict(payload, &signature)
+        .map_err(|_| bad("untrusted catalog signature"))
+}
+
 pub(crate) fn installed(path: &Path) -> Result<Option<ModelRelease>, DownloadError> {
     let record = path.join(PROOF_FILE);
     match std::fs::symlink_metadata(&record) {
@@ -252,5 +280,18 @@ mod tests {
         let tampered =
             Proof::parse(format!("{payload} ").as_bytes(), signature.as_bytes()).unwrap();
         assert!(tampered.verify_with(&public).is_err());
+    }
+
+    #[test]
+    fn catalog_signature_verification_rejects_tampered_payload_or_sig() {
+        let signer = SigningKey::from_bytes(&[7; 32]);
+        let public = STANDARD.encode(signer.verifying_key().to_bytes());
+        let payload = br#"{"items":[]}"#;
+        let sig = STANDARD.encode(signer.sign(payload).to_bytes());
+        assert!(verify_catalog_signature_with(payload, sig.as_bytes(), &public).is_ok());
+        assert!(
+            verify_catalog_signature_with(br#"{"items":[1]}"#, sig.as_bytes(), &public).is_err()
+        );
+        assert!(verify_catalog_signature_with(payload, b"bad-sig", &public).is_err());
     }
 }

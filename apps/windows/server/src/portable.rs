@@ -320,6 +320,20 @@ mod imp {
             .is_ok_and(|status| status.success())
             && registered_dll()
                 .is_ok_and(|actual| actual.is_some_and(|path| same_path(&path, &dll)));
+        // 若随包附带 32 位 `yiime_tsf_x86.dll`，通过 `SysWOW64\regsvr32.exe` 配对注册以兼容 32 位 WPS / 企微等应用（`WAZ.1`）。
+        if ok {
+            let dll32 = dir.join("yiime_tsf_x86.dll");
+            if dll32.is_file() {
+                let syswow = std::env::var_os("WINDIR")
+                    .map(|w| PathBuf::from(w).join("SysWOW64").join("regsvr32.exe"));
+                if let Some(reg32) = syswow.filter(|p| p.is_file()) {
+                    let _ = std::process::Command::new(reg32)
+                        .args(["/s"])
+                        .arg(&dll32)
+                        .status();
+                }
+            }
+        }
         if !ok {
             tracing::error!(dll = %dll.display(), "新 DLL regsvr32 注册失败，尝试回滚旧注册");
             if let Some(ref prev) = existing

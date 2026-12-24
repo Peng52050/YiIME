@@ -124,9 +124,12 @@ impl Router {
             .set_choice_tier(self.applied_model.zhiyi_tier.resolve(on_battery, low_power));
     }
 
-    /// 纯形码不加载模型；切换回支持模型的方案时按设置恢复。
+    /// 纯形码仅在启用 `msime` 字级模型（`TextOnlyAgnostic`）+ `sentence_input` 时保留重排；其余情形卸载释放内存。
     pub(super) fn sync_scheme_local_model(&mut self) {
-        if self.engine.uses_shape_only() {
+        let allow_shape_msime = self.applied_model.enabled
+            && self.config.sentence_input
+            && self.applied_model.zhiyi_model.starts_with("msime-");
+        if self.engine.uses_shape_only() && !allow_shape_msime {
             self.unload_local_model();
         } else if self.applied_model.enabled {
             self.load_local_model();
@@ -135,7 +138,9 @@ impl Router {
 
     /// 在后台线程加载选的模型；没有模型文件就什么都不做。
     pub(super) fn load_local_model(&mut self) {
-        if self.engine.uses_shape_only()
+        let allow_shape_msime =
+            self.config.sentence_input && self.applied_model.zhiyi_model.starts_with("msime-");
+        if (self.engine.uses_shape_only() && !allow_shape_msime)
             || self.model_loader.is_some()
             || self.engine.has_sentence_scorer()
             || self.engine.has_choice_model()
@@ -316,10 +321,12 @@ impl Router {
             self.engine.clear_page_cache();
             self.candidates.trim_idle();
         }
-        // WAM.3：空闲达到 `[model] idle_unload_minutes` 后自动卸载大型神经模型，释放 60–220 MB 内存；下次击键后台异步热唤醒。
+        // WAM.3：空闲达到 `[model] idle_unload_minutes` 后自动卸载大型神经模型，释放 60–220 MB 内存；
+        // 4M 超轻量常驻模型（`is_resident_micro`）豁免休眠卸载。
         let idle_unload_mins = self.applied_model.idle_unload_minutes;
         if idle_unload_mins > 0
             && self.engine.composition().is_empty()
+            && !self.engine.choice_model_is_resident_micro()
             && (self.engine.has_choice_model()
                 || self.engine.has_sentence_scorer()
                 || self.model_loader.is_some())
@@ -338,7 +345,7 @@ impl Router {
         if self.engine.composition().is_empty()
             || self.translation.is_some()
             || self.engine.is_private()
-            || self.engine.uses_shape_only()
+            || (self.engine.uses_shape_only() && !self.engine.no_pattern_code_rerank_active())
             || self.navigated
             || self.highlight >= self.config.page_size
         {

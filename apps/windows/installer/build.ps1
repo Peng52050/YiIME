@@ -30,7 +30,7 @@ $ErrorActionPreference = 'Stop'
 
 # 仓库根：本脚本在 apps\windows\installer 下，往上三层是 ime\。
 $Repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
-$Iss  = Join-Path $PSScriptRoot 'yima.iss'
+$Iss  = Join-Path $PSScriptRoot 'yiime.iss'
 if ($ReviewCache -and -not $ReviewMigratedRoot) {
     throw '-ReviewCache 只用于迁移预演'
 }
@@ -90,18 +90,18 @@ $data = @(
 )
 if (-not $ReviewMigratedRoot) {
     $data += @(
-        'data\generated\dict.qj',
-        'data\generated\zhangju-full.qjm',
-        'data\generated\glossary-en.qj',
-        'data\generated\glossary-zh.qj',
-        'data\generated\english.qj',
-        'data\generated\english-ipa.qj',
-        'data\generated\vietnamese.qj',
-        'data\generated\vietnamese-chinese.qj',
-        'data\generated\dicts\idioms.qj',
-        'data\generated\dicts\general.qj',
-        'data\generated\schemes\wubi86.qj',
-        'data\generated\codes\*.qj'
+        'data\generated\dict.yi',
+        'data\generated\zhangju-full.yim',
+        'data\generated\glossary-en.yi',
+        'data\generated\glossary-zh.yi',
+        'data\generated\english.yi',
+        'data\generated\english-ipa.yi',
+        'data\generated\vietnamese.yi',
+        'data\generated\vietnamese-chinese.yi',
+        'data\generated\dicts\idioms.yi',
+        'data\generated\dicts\general.yi',
+        'data\generated\schemes\wubi86.yi',
+        'data\generated\codes\*.yi'
     )
 }
 $absent = @($data | Where-Object { -not (Test-Path (Join-Path $Repo $_)) })
@@ -131,8 +131,8 @@ if (-not $SkipBuild) {
 $targets = @(
     'release\yiime_tsf.dll',
     'i686-pc-windows-msvc\release\yiime_tsf.dll',
-    'release\yima-server.exe',
-    'release\yiime-settings.exe',
+    'release\YiIMEServer.exe',
+    'release\YiIMEConfig.exe',
     'release\yiime-clipboard.exe',
     'release\yiime-settings-legacy.exe'
 )
@@ -163,14 +163,25 @@ foreach ($name in $wanted) {
 if ($missing.Count -gt 0) { throw "自包含 Windows App Runtime 缺 $($missing.Count) 项：$($missing -join ', ')" }
 Write-Host "自包含运行时 $($wanted.Count) 项 → target\installer\settings-runtime" -ForegroundColor Cyan
 
-# 1.3) 知意（ONNX）的运行库 ONNX Runtime，装到 Server 旁边。
-& (Join-Path $PSScriptRoot 'fetch-onnxruntime.ps1')
-
-# 1.5) 签名（必须在 iscc 打包前：Inno 把已签的文件原样拷进安装包）。
+# 1.5) 签名（必须在 iscc 打包前：Inno 把已签的文件原样拷进安装包；CI 提供 PFX 时自动签内层二进制）。
 if ($Sign) {
     Write-Host '自签产物（uiAccess 要求 Server 代码签名）…' -ForegroundColor Cyan
     $binaries = $targets | ForEach-Object { Join-Path $Repo "target\$_" }
     & (Join-Path $PSScriptRoot 'sign-local.ps1') -Path $binaries
+} elseif ($env:YIIME_WINDOWS_PFX_BASE64) {
+    Write-Host 'CI 正式证书签署内层 MSVC 二进制…' -ForegroundColor Cyan
+    $cert = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new(
+        [Convert]::FromBase64String($env:YIIME_WINDOWS_PFX_BASE64), $env:YIIME_WINDOWS_PFX_PASSWORD,
+        [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::UserKeySet)
+    try {
+        foreach ($t in $targets) {
+            $p = Join-Path $Repo "target\$t"
+            $signed = Set-AuthenticodeSignature -FilePath $p -Certificate $cert -HashAlgorithm SHA256 -TimestampServer 'http://timestamp.digicert.com'
+            if ($signed.Status -ne 'Valid' -or -not $signed.TimeStamperCertificate) {
+                throw "内层二进制签名或时间戳校验失败：$t ($($signed.Status))"
+            }
+        }
+    } finally { $cert.Dispose() }
 }
 
 # 2) 优先读 server\Cargo.toml，若使用 version.workspace = true 则回退读根 Cargo.toml。

@@ -132,7 +132,7 @@ impl Engine {
             .saturating_sub(self.scheme_dictionary_count);
         let non_scheme_bucket = |candidate: &Candidate| -> u8 {
             if non_scheme_len == 0 || candidate.syllables.is_empty() {
-                return 5;
+                return 6;
             }
             let patterns: Vec<_> = candidate
                 .syllables
@@ -145,13 +145,12 @@ impl Engine {
                 .iter()
                 .any(|m| m.text == candidate.text)
             {
-                return 5;
+                return 6;
             }
             let mut best = None;
             for dict in &self.extra_dictionaries[..non_scheme_len] {
                 if (self.general_masked && dict.tier() == yiime_dictionary::DictTier::General)
-                    || (self.base_phrases_masked
-                        && dict.tier() == yiime_dictionary::DictTier::Base)
+                    || (self.base_phrases_masked && dict.tier() == yiime_dictionary::DictTier::Base)
                 {
                     continue;
                 }
@@ -166,68 +165,93 @@ impl Engine {
                 }
             }
             match best {
-                Some(yiime_dictionary::DictTier::General) => 6,
-                Some(yiime_dictionary::DictTier::Domain) => 7,
-                _ => 5,
+                Some(yiime_dictionary::DictTier::Personal) => 5,
+                Some(yiime_dictionary::DictTier::Base) => 6,
+                Some(yiime_dictionary::DictTier::General) => 7,
+                Some(yiime_dictionary::DictTier::Domain) => 8,
+                Some(yiime_dictionary::DictTier::Scheme) | None => 6,
             }
         };
         let mut tagged: Vec<_> = std::mem::take(items)
             .into_iter()
             .map(|candidate| {
-                let key = match candidate.kind {
-                    // 第 3 级：自定义短语（置前/加权档下全局简码=0、方案简码单字/带符号=1、同编码 GB2312 单字=2、方案简码词组=3）
-                    CandidateKind::Custom(n) if n > 0 => (0u8, n as u32, 0usize),
-                    CandidateKind::Custom(_)
-                        if self.shortcode_priority == crate::ShortcodePriority::Normal =>
-                    {
-                        (5u8, 0u32, 0usize)
-                    }
-                    CandidateKind::Custom(_) => {
-                        if self.global_shortcodes.contains(scope, &candidate.text) {
-                            (0u8, 0u32, 0usize)
-                        } else if self.shortcodes.contains(scope, &candidate.text)
-                            && !crate::engine::extras::is_single_or_single_with_symbols(
-                                &candidate.text,
-                            )
+                // `user_word_priority_top` 启用时，显式自造词 / 自定义短语稳居方案词库之上，不被 restore_phrase_source_order 逆转。
+                let origin = self.user_word_priority_top.then(|| self.candidate_origin(&candidate));
+                let key = if origin == Some(super::CandidateOrigin::CustomPhrase) {
+                    (0u8, 0u32, 0usize)
+                } else if origin == Some(super::CandidateOrigin::UserPhrase) {
+                    (2u8, 0u32, 0usize)
+                } else {
+                    match candidate.kind {
+                        // 第 3 级：自定义短语（Top 档硬置顶；Boost 档仅赋予有界权重，不抢占用户自造词与 TtlPin）
+                        CandidateKind::Custom(n) if n > 0 => (0u8, n as u32, 0usize),
+                        CandidateKind::Custom(_)
+                            if self.shortcode_priority == crate::ShortcodePriority::Normal =>
                         {
-                            (3u8, 0u32, 0usize)
-                        } else {
-                            (1u8, 0u32, 0usize)
+                            (6u8, 0u32, 0usize)
                         }
-                    }
-                    // 第 4 级：自定义方案词库（有词频时严格按方案词频降序，同频按声明词库顺序）
-                    // 非方案词库细分为：5=Personal/Base、6=General、7=Domain（确保 Scheme ≥ General ≥ Domain）
-                    CandidateKind::Chinese if !scheme_freqs.is_empty() => {
-                        let syls: Vec<&str> = candidate.syllables.iter().map(String::as_str).collect();
-                        let is_same_code_gb2312_single = {
-                            let mut chars = candidate.text.chars();
-                            matches!((chars.next(), chars.next()), (Some(ch), None) if crate::engine::gb2312::is_gb2312_han(ch))
-                                && (scope_len <= 1 || self.consumed_by(&candidate).0 >= scope_len)
-                        };
-                        if let Some(&(freq, dict_idx)) =
-                            scheme_freqs.get(&(candidate.text.as_str(), syls))
+                        CandidateKind::Custom(_)
+                            if self.shortcode_priority == crate::ShortcodePriority::Boost =>
                         {
-                            if is_same_code_gb2312_single {
-                                (2u8, u32::MAX.saturating_sub(freq), dict_idx)
+                            if self.global_shortcodes.contains(scope, &candidate.text) {
+                                (1u8, 0u32, 0usize)
+                            } else if self.shortcodes.contains(scope, &candidate.text)
+                                && !crate::engine::extras::is_single_or_single_with_symbols(
+                                    &candidate.text,
+                                )
+                            {
+                                (4u8, 0u32, 0usize)
                             } else {
-                                (3u8, u32::MAX.saturating_sub(freq), dict_idx)
-                            }
-                        } else {
-                            let bucket = non_scheme_bucket(&candidate);
-                            if is_same_code_gb2312_single && bucket <= 5 {
-                                (2u8, u32::MAX, usize::MAX)
-                            } else {
-                                (bucket, 0u32, 0usize)
+                                (3u8, 0u32, 0usize)
                             }
                         }
+                        CandidateKind::Custom(_) => {
+                            if self.global_shortcodes.contains(scope, &candidate.text) {
+                                (0u8, 0u32, 0usize)
+                            } else if self.shortcodes.contains(scope, &candidate.text)
+                                && !crate::engine::extras::is_single_or_single_with_symbols(
+                                    &candidate.text,
+                                )
+                            {
+                                (3u8, 0u32, 0usize)
+                            } else {
+                                (1u8, 0u32, 0usize)
+                            }
+                        }
+                        // 第 4 级：自定义方案词库（Personal=5 / Base=6 / General=7 / Domain=8）
+                        CandidateKind::Chinese if !scheme_freqs.is_empty() => {
+                            let syls: Vec<&str> =
+                                candidate.syllables.iter().map(String::as_str).collect();
+                            let is_same_code_gb2312_single = {
+                                let mut chars = candidate.text.chars();
+                                matches!((chars.next(), chars.next()), (Some(ch), None) if crate::engine::gb2312::is_gb2312_han(ch))
+                                    && (scope_len <= 1 || self.consumed_by(&candidate).0 >= scope_len)
+                            };
+                            if let Some(&(freq, dict_idx)) =
+                                scheme_freqs.get(&(candidate.text.as_str(), syls))
+                            {
+                                if is_same_code_gb2312_single {
+                                    (3u8, u32::MAX.saturating_sub(freq), dict_idx)
+                                } else {
+                                    (4u8, u32::MAX.saturating_sub(freq), dict_idx)
+                                }
+                            } else {
+                                let bucket = non_scheme_bucket(&candidate);
+                                if is_same_code_gb2312_single && bucket <= 6 {
+                                    (3u8, u32::MAX, usize::MAX)
+                                } else {
+                                    (bucket, 0u32, 0usize)
+                                }
+                            }
+                        }
+                        // 精确形码置于方案词库之后、系统自动词库之前（避免混输下稳压所有高频方案词）
+                        CandidateKind::Code if exact_codes.contains(candidate.text.as_str()) => {
+                            (5u8, 0u32, 0usize)
+                        }
+                        // 第 5–8 级：Personal=5、Base=6、General=7、Domain=8
+                        CandidateKind::Chinese => (non_scheme_bucket(&candidate), 0u32, 0usize),
+                        _ => (6u8, 0u32, 0usize),
                     }
-                    // 精确形码置于方案词库之后、系统自动词库之前（避免混输下稳压所有高频方案词）
-                    CandidateKind::Code if exact_codes.contains(candidate.text.as_str()) => {
-                        (4u8, 0u32, 0usize)
-                    }
-                    // 第 5–7 级：Personal/Base=5、General=6、Domain=7
-                    CandidateKind::Chinese => (non_scheme_bucket(&candidate), 0u32, 0usize),
-                    _ => (5u8, 0u32, 0usize),
                 };
                 (key, candidate)
             })

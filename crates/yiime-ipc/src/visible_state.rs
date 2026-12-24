@@ -143,13 +143,19 @@ impl VisibleStateSnapshot {
     }
 }
 
-/// 构造按当前用户 SID 隔离的共享内存页名：`Local\YimaVisibleState_<UserSID>`。
+/// 构造按当前用户 SID + 会话 ID 隔离的共享内存页名：`Local\YiIMEVisibleState_<SID>_<Session>`。
 pub fn visible_state_name(user_sid: &str) -> String {
     let clean: String = user_sid
         .chars()
         .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
         .collect();
-    format!(r"Local\YiIMEVisibleState_{clean}")
+    let suffix = if clean.is_empty() { "default" } else { &clean };
+    format!(r"Local\YiIMEVisibleState_{suffix}")
+}
+
+/// 生成按当前用户 SID 与 Windows 会话隔离的共享内存页名（杜绝中文用户名空串碰撞，`WAY.5`）。
+pub fn visible_state_name_for_session(user_sid: &str, session_id: u32) -> String {
+    format!("{}_{}", visible_state_name(user_sid), session_id)
 }
 
 /// 进程内无锁版本计数器（服务端与单测共用）。

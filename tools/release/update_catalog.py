@@ -56,7 +56,13 @@ def merge(catalog, draft, tag):
             windows.add(asset["variant"])
     if not {"portable", "portable-lite"} <= windows:
         raise ValueError("both Windows portable variants are required")
-    return {**catalog, "releases": [release, *catalog["releases"]]}
+    from datetime import datetime, timezone
+    return {
+        **catalog,
+        "latest": tag.lstrip("v"),
+        "generated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "releases": [release, *catalog["releases"]],
+    }
 
 
 if __name__ == "__main__":

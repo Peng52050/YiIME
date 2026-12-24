@@ -4,6 +4,7 @@ set -euo pipefail
 args=("$VERSION" target/x86_64-pc-windows-gnu/release target/dist --split-base-dir target/split)
 case "$1" in
   qa) args+=(--unsigned-qa) ;;
+  release) args+=(--profile release) ;;
   signed) [[ "$GITHUB_REF_TYPE" == tag ]] || exit 1 ;;
   *) exit 1 ;;
 esac

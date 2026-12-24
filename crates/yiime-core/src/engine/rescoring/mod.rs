@@ -41,10 +41,11 @@ const GENERATE_MAX_CHARS: usize = 32;
 const GENERATED_CANDIDATES: usize = 2;
 
 impl Engine {
-    /// 私密输入和纯形码不发送请求；辅码筛选的明确候选也由查表决定。
+    /// 私密输入禁止外发；纯形码仅当挂载 `supports_code_candidates()`（如微擎字级模型）且开启 `sentence_input` 时放行；
+    /// 辅码筛选的明确候选由查表决定。
     pub(super) fn allows_neural_reranking(&self) -> bool {
         !self.private
-            && !self.uses_shape_only()
+            && (!self.uses_shape_only() || self.no_pattern_code_rerank_active())
             && self.aux_filter().is_none()
             && self.phrase_aux_focus().is_none()
             && !(self.direct_aux_active() && self.composition.scope().len() >= 3)

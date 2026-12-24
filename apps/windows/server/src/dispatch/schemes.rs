@@ -267,9 +267,14 @@ impl Router {
                     let bg_ovr = override_dir.clone();
                     let bg_id = active_scheme_id.clone();
                     let (tx, rx) = std::sync::mpsc::channel();
-                    if let Some(reload) = &mut self.reload {
+                    let req_gen = if let Some(reload) = &mut self.reload {
+                        reload.pending_scheme_compile_gen =
+                            reload.pending_scheme_compile_gen.wrapping_add(1);
                         reload.pending_scheme_compile_rx = Some(rx);
-                    }
+                        reload.pending_scheme_compile_gen
+                    } else {
+                        0
+                    };
                     let _ = std::thread::Builder::new()
                         .name("yiime-scheme-recompile".to_owned())
                         .spawn(move || {
@@ -281,7 +286,7 @@ impl Router {
                                 &bg_id,
                             ) {
                                 Ok(_) => {
-                                    let _ = tx.send((bg_id, bg_build));
+                                    let _ = tx.send((req_gen, bg_id, bg_build));
                                 }
                                 Err(err) => {
                                     tracing::warn!(%err, scheme = %bg_id, "Background scheme recompile failed; keeping previous generation");
@@ -366,7 +371,12 @@ impl Router {
                     }
                 }
             } else if !text_manifest_paths.is_empty() {
-                load_scheme_extra_dicts(&dict_dir, &build_dir, &scheme_display_name, &text_manifest_paths)
+                load_scheme_extra_dicts(
+                    &dict_dir,
+                    &build_dir,
+                    &scheme_display_name,
+                    &text_manifest_paths,
+                )
             } else {
                 Vec::new()
             };
@@ -854,8 +864,9 @@ impl Router {
             ring.iter()
                 .position(|e| e.mixed_phonetic.is_none() && e.is_code && e.id == current_code)
                 .or_else(|| {
-                    ring.iter()
-                        .position(|e| e.mixed_phonetic.is_none() && !e.is_code && e.id == current_scheme)
+                    ring.iter().position(|e| {
+                        e.mixed_phonetic.is_none() && !e.is_code && e.id == current_scheme
+                    })
                 })
                 .map_or(0, |pos| (pos + 1) % ring.len())
         } else {
@@ -913,9 +924,7 @@ impl Router {
             reload.scheme_sources.clear_state();
             reload.applied_scheme_config = new_cfg.clone();
             // WAX.2: 同步 mtime 与方案域指纹，彻底消除 3s 后 poll_config_reload 二次重装。
-            reload.last_mtime = std::fs::metadata(cfg_path)
-                .and_then(|m| m.modified())
-                .ok();
+            reload.last_mtime = std::fs::metadata(cfg_path).and_then(|m| m.modified()).ok();
             reload.applied_scheme_id = new_cfg.general.scheme.trim().to_owned();
             reload.applied_schemes_dir = new_cfg.general.schemes_dir.trim().to_owned();
         }
@@ -1684,7 +1693,10 @@ favorite_schemes = ["xiaohe"]
         assert!(router.pending_input_sync);
         // 同步 mtime 与域指纹，杜绝 3s 后二次重载
         let expected_mtime = std::fs::metadata(&cfg_path).unwrap().modified().unwrap();
-        assert_eq!(router.reload.as_ref().unwrap().last_mtime, Some(expected_mtime));
+        assert_eq!(
+            router.reload.as_ref().unwrap().last_mtime,
+            Some(expected_mtime)
+        );
         assert_eq!(router.reload.as_ref().unwrap().applied_scheme_id, "xiaohe");
         // 切到双拼后 `;` 不再是 L2 编码键
         assert_ne!(

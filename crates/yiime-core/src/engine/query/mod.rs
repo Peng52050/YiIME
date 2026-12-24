@@ -458,14 +458,13 @@ impl Engine {
                 query.tail.is_empty(),
             );
         }
-        // TTL 短期锁定在词库层级恢复之后、`Top` 简码置顶之前应用，避免手动调频后的锁定词被方案词库重新压下去；
-        // 且 `apply_ttl_pin` 仅把候选往前挪，不会破坏 `english_min_position`。
-        self.apply_ttl_pin(&mut query.candidates.items);
         // 用户明确关闭「词库置顶」时保留其正常排序，否则简码（全局 ≥ 方案）在重排之后最高；
         // 直接辅码（syllable_aux）场景下仍优先保留精确简码命中，仅显式辅码过滤态（aux_filter）让路。
         if self.shortcode_priority == super::ShortcodePriority::Top && self.aux_filter().is_none() {
             self.insert_shortcodes(&mut query.candidates.items);
         }
+        // TTL 短期锁定在 `Top` 简码插入之后应用，保证手动调频后短期锁定词绝不被同码简码重新顶回首位后面。
+        self.apply_ttl_pin(&mut query.candidates.items);
         self.insert_next_marks(&mut query.candidates.items);
         if let Some(code) = self.aux_filter() {
             if self.phrase_aux_focus().is_some() {

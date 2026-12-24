@@ -335,7 +335,11 @@ pub fn symbol_file_issues(dir: &Path) -> Vec<SymbolFileIssue> {
 }
 
 pub(super) fn load_dir(dir: &Path) -> SymbolGuide {
-    load_custom(dir).unwrap_or_else(SymbolGuide::builtin)
+    let mut base = SymbolGuide::builtin();
+    if let Some(custom) = load_custom(dir) {
+        base.merge(custom);
+    }
+    base
 }
 
 fn load_scoped_table(dir: &Path) -> Option<SymbolGuide> {

@@ -90,11 +90,11 @@ pub(in crate::ui) struct Backdrop {
 }
 
 impl Backdrop {
-    /// 探测系统能不能垫：支持 `SetWindowCompositionAttribute` 即可（Win10 1803+ 与 Win11 均支持纯模糊）；
-    /// DWM 圆角属性仅在 Win11 上存在，失败时不阻断纯模糊能力。
+    /// 探测系统当前是否适合垫圆角模糊：Win11（DWM 支持原生圆角）+ `SetWindowCompositionAttribute` 可用；
+    /// Win10 无原生圆角时禁用系统模糊，防止直角模糊溢出圆角卡片（`WBA.2`）。
     pub(in crate::ui) fn new(hwnd: HWND) -> Self {
         let corner = set_corner(hwnd, DWMWCP_DEFAULT);
-        let capable = accent::available();
+        let capable = corner.is_ok() && accent::available();
         tracing::info!(
             capable,
             dwm_round = corner.is_ok(),
@@ -146,7 +146,7 @@ impl Backdrop {
         // 边框交给主题的描边，DWM 自己的那道灰边与之重叠会显得发虚
         let _ = set_border(self.hwnd, DWMWA_COLOR_NONE);
         let default_tint = if dark { DARK_TINT } else { LIGHT_TINT };
-        let alpha = (u32::from(opacity_pct) * 255 / 100).clamp(0xB3, 0xF5);
+        let alpha = (u32::from(opacity_pct) * 255 / 100).clamp(0x59, 0xF5);
         let tint = if opacity_pct == 0 {
             default_tint
         } else {

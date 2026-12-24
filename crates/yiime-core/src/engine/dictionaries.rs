@@ -185,14 +185,21 @@ impl Engine {
 
     /// 重读通用附加词库，保留仍在使用的方案词库。
     pub fn replace_base_extra_dictionaries(&mut self, mut dictionaries: Vec<Dictionary>) {
-        let start = self.extra_dictionaries.len() - self.scheme_dictionary_count;
+        let start = self
+            .extra_dictionaries
+            .len()
+            .saturating_sub(self.scheme_dictionary_count);
+        let tail_len = self.extra_dictionaries.len().saturating_sub(start);
         dictionaries.extend(self.extra_dictionaries.drain(start..));
-        self.set_extra_dictionaries_with_scheme_tail(dictionaries, self.scheme_dictionary_count);
+        self.set_extra_dictionaries_with_scheme_tail(dictionaries, tail_len);
     }
 
     /// 只替换方案词库尾部，保留后台构建期间可能已经更新的通用词库。
     pub fn replace_scheme_extra_dictionaries(&mut self, dictionaries: Vec<Dictionary>) {
-        let base_len = self.extra_dictionaries.len() - self.scheme_dictionary_count;
+        let base_len = self
+            .extra_dictionaries
+            .len()
+            .saturating_sub(self.scheme_dictionary_count);
         let count = dictionaries.len();
         let mut all = std::mem::take(&mut self.extra_dictionaries);
         all.truncate(base_len);

@@ -827,7 +827,10 @@ fn validate_qjm(path: &Path) -> Result<(), DownloadError> {
 
 /// 校验一个已整理好的模型目录里包含可加载的模型文件（`.safetensors` / `.onnx` / 合法 `.qjm`）。
 fn validate_staged_model_dir(dir: &Path) -> Result<(), DownloadError> {
-    if dir.join("model.safetensors").is_file() || dir.join("laya.int8g.onnx").is_file() {
+    if dir.join("model.safetensors").is_file()
+        || dir.join("sentence-model.safetensors").is_file()
+        || dir.join("laya.int8g.onnx").is_file()
+    {
         return Ok(());
     }
     let mut qjms = Vec::new();
@@ -861,6 +864,8 @@ fn infer_model_id_from_hint(hint: &str) -> Option<String> {
         "zhiyi/pumpkin" | "pumpkin" => Some("zhiyi-pumpkin"),
         "hanzhang/tongbian" | "tongbian" => Some("hanzhang-tongbian"),
         "zhiyi-onnx" | "zhiyi" => Some("zhiyi"),
+        _ if lower.starts_with("msime-reranker-4m") => Some("msime-reranker-4m"),
+        _ if lower.starts_with("msime-reranker-25m") => Some("msime-reranker-25m"),
         _ if lower.starts_with("zhiyi-feather") => Some("zhiyi-feather"),
         _ if lower.starts_with("zhiyi-flash") => Some("zhiyi-flash"),
         _ if lower.starts_with("zhiyi-pumpkin") => Some("zhiyi-pumpkin"),

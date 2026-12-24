@@ -354,6 +354,9 @@ impl Router {
             if self.engine.full_width_punctuation() {
                 flags |= yiime_platform::visible_state::FLAG_CHINESE_PUNCT;
             }
+            if self.full_width_for(self.english) {
+                flags |= yiime_platform::visible_state::FLAG_FULL_WIDTH;
+            }
             if self.engine.traditional() != yiime_core::TraditionalVariant::Off {
                 flags |= yiime_platform::visible_state::FLAG_TRADITIONAL;
             }
@@ -375,7 +378,7 @@ impl Router {
     pub fn rebuild_compiled_keymap(&mut self, config: &yiime_platform::Config) {
         let mut code_keys = Vec::new();
         if let Some(scheme) = self.engine.code_scheme() {
-            for c in [';', '\'', ',', '.', '/', '-', '=', '\\', '`'] {
+            for c in [';', '\'', ',', '.', '/', '-', '=', '\\', '`', '[', ']'] {
                 if scheme.uses_code_key(c) {
                     code_keys.push(c);
                 }

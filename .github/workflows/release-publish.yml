@@ -51,20 +51,21 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
-          # gh release create --draft 建出来的是没挂标签的草稿（tag_name 是 untagged-*），
-          # 按标签上传会报 release not found；这里把标签补上。
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]] || { echo "非法标签格式: $TAG" >&2; exit 1; }
           id="$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq ".[] | select(.tag_name == \"$TAG\") | .id" | head -n 1)"
           if [[ -z "$id" ]]; then
-            id="$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq '.[] | select(.draft) | .id' | head -n 1)"
+            # 仅匹配同标签草稿或标题含本次版本号的未挂标签草稿，严禁盲抓任意其他草稿。
+            ver="${TAG#v}"
+            id="$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq ".[] | select(.draft and ((.tag_name // \"\") == \"\" or (.tag_name | startswith(\"untagged-\"))) and (.name // \"\" | contains(\"$ver\"))) | .id" | head -n 1)"
           fi
-          [[ -n "$id" ]] || { echo "找不到本次发布的 Release" >&2; exit 1; }
+          [[ -n "$id" ]] || { echo "找不到匹配标签 $TAG 的 Release 草稿" >&2; exit 1; }
           current="$(gh api "repos/$GITHUB_REPOSITORY/releases/$id" --jq .tag_name)"
           if [[ "$current" != "$TAG" ]]; then
             gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -f tag_name="$TAG" >/dev/null
             echo "草稿已挂上标签 $TAG"
           fi
 
-      - name: 取远端构建好的便携包并传上草稿
+      - name: 取远端构建好的便携包并校验发布门禁
         env:
           TAG: ${{ inputs.tag }}
           ARTIFACT_RUN: ${{ inputs.artifact_run }}
@@ -76,18 +77,30 @@ jobs:
           built="$(find "$pkg" -name "*.zip" | head -n 1)"
           dir="$(dirname "$built")"
           version="${TAG#v}"
-          # 产物是 QA 变体（文件名带 UNSIGNED-QA）；正式名按已发布版本的既有形态，
-          # 字节与摘要不变（update_catalog.py 也据此把两档放进正式更新索引）。
+          commit="$(tr -d '[:space:]' < "$dir/commit.txt")"
+          expected_commit="$(git rev-parse "${TAG}^{commit}")"
+          [[ "$commit" == "$expected_commit" ]] || { echo "产物 commit ($commit) 与标签 $TAG ($expected_commit) 不一致" >&2; exit 1; }
           full="$dir/YiIME-${version}-windows-x86_64-portable.zip"
           lite="$dir/YiIME-${version}-windows-x86_64-portable-lite.zip"
-          src_full="$(find "$dir" -name '*-portable-UNSIGNED-QA.zip' | head -n 1)"
-          src_lite="$(find "$dir" -name '*-portable-UNSIGNED-QA-lite.zip' | head -n 1)"
-          [[ -n "$src_full" && -n "$src_lite" ]] || { echo "产物里找不到两档便携包" >&2; exit 1; }
-          mv "$src_full" "$full"
-          mv "$src_lite" "$lite"
-          [[ -f "$full" && -f "$lite" ]] || { echo "改名后的便携包不在" >&2; exit 1; }
+          if [[ ! -f "$full" || ! -f "$lite" ]]; then
+            src_full="$(find "$dir" -name '*-portable-UNSIGNED-RELEASE.zip' | head -n 1)"
+            src_lite="$(find "$dir" -name '*-portable-UNSIGNED-RELEASE-lite.zip' | head -n 1)"
+            [[ -n "$src_full" && -n "$src_lite" ]] || { echo "找不到正式发布档案便携包（拒绝晋升 UNSIGNED-QA 测试包）" >&2; exit 1; }
+            mv "$src_full" "$full"
+            mv "$src_lite" "$lite"
+          fi
+          python3 - "$full" "$lite" <<'PY'
+          import sys, tomllib, zipfile
+          for p in sys.argv[1:]:
+              with zipfile.ZipFile(p) as z:
+                  names = set(z.namelist())
+                  if "QA-ONLY.txt" in names:
+                      raise SystemExit(f"拒绝发布含 QA-ONLY.txt 的测试包: {p}")
+                  cfg = tomllib.loads(z.read("user/config.toml").decode("utf-8"))
+                  if not cfg.get("update", {}).get("check", True):
+                      raise SystemExit(f"拒绝发布默认关闭更新检查的包: {p}")
+          PY
           (cd "$dir" && sha256sum "$(basename "$full")" "$(basename "$lite")") > "$dir/SHA256SUMS-windows"
-          commit="$(cat "$dir/commit.txt")"
           built_at="$(gh run view "$ARTIFACT_RUN" --repo "$GITHUB_REPOSITORY" --json createdAt --jq .createdAt)"
           jq -n --arg platform windows --arg version "$version" --arg tag "$TAG" --arg commit "$commit" \
             --arg built_at "$built_at" --arg toolchain "rustc 1.100.0 (x86_64-pc-windows-gnu)" --arg runner windows-latest \
@@ -96,24 +109,21 @@ jobs:
           guide="$(git ls-files "docs/archive/YiIME-${version}-portable-guide.md")"
           [[ -n "$guide" ]] || { echo "仓库里没有 $version 的便携手册" >&2; exit 1; }
           gh release upload "$TAG" "$full" "$lite" "$guide" "$dir/SHA256SUMS-windows" "$dir/build-info-windows.json" --clobber --repo "$GITHUB_REPOSITORY"
-          echo "已把远端产物传上草稿 $TAG"
+          echo "已把已校验产物传上草稿 $TAG"
 
       - name: 合并摘要与构建信息
+        env:
+          TAG: ${{ inputs.tag }}
         run: |
-          tag="${{ inputs.tag }}"
-          tools/release/finish-release.sh "$tag" "${tag#v}" "$RUNNER_TEMP/release"
+          set -euo pipefail
+          tools/release/finish-release.sh "$TAG" "${TAG#v}" "$RUNNER_TEMP/release"
 
-      - name: 转正草稿
+      - name: 草稿态生成并签发版本索引（先签后转正，消除 404 竞态）
+        env:
+          TAG: ${{ inputs.tag }}
         run: |
-          tag="${{ inputs.tag }}"
-          version="${tag#v}"
-          title="逸输入法 YiIME v${version}（Windows 便携版）"
-          latest=(--latest=false)
-          if [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then latest=(--latest); fi
-          gh release edit "$tag" --title "$title" --draft=false "${latest[@]}" --repo "$GITHUB_REPOSITORY"
-
-      - name: 生成并签发版本索引
-        run: tools/release/publish-releases-json.sh "${{ inputs.tag }}" "$RUNNER_TEMP/release"
+          set -euo pipefail
+          tools/release/publish-releases-json.sh "$TAG" "$RUNNER_TEMP/release"
 
       - name: 读取当前主线的已签名更新目录
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -124,19 +134,31 @@ jobs:
           persist-credentials: true
 
       - name: 验证原索引并签发本次正式版的更新目录
+        env:
+          TAG: ${{ inputs.tag }}
         run: |
+          set -euo pipefail
           index=catalog-main/assets/catalog/releases.json
           signer="$CARGO_TARGET_DIR/release/yiime-release-sign"
           "$signer" verify "$index"
-          python3 tools/release/update_catalog.py "$index" "$RUNNER_TEMP/release/releases.json" "${{ inputs.tag }}"
+          python3 tools/release/update_catalog.py "$index" "$RUNNER_TEMP/release/releases.json" "$TAG"
           "$signer" sign "$index"
           "$signer" verify "$index"
+          gh release upload "$TAG" "$index" "${index}.sig" --clobber --repo "$GITHUB_REPOSITORY"
 
-      - name: 正式版公开后更新客户端索引
-        working-directory: catalog-main
+      - name: 原子转正草稿并同步客户端索引
+        env:
+          TAG: ${{ inputs.tag }}
         run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          title="逸输入法 YiIME v${version}（Windows 便携版）"
+          latest=(--latest=false)
+          if [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then latest=(--latest); fi
+          gh release edit "$TAG" --title "$title" --draft=false "${latest[@]}" --repo "$GITHUB_REPOSITORY"
+          cd catalog-main
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add assets/catalog/releases.json assets/catalog/releases.json.sig
-          git commit -m "chore(catalog): sync ${{ inputs.tag }} release index"
+          git commit -m "chore(catalog): sync ${TAG} release index"
           git push origin HEAD:refs/heads/main

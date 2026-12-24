@@ -122,6 +122,10 @@ def sync(args: argparse.Namespace) -> int:
         raw_rel = f"assets/{sub}/{out_file}"
         raw_dst = Path(raw_rel)
         raw_dst.parent.mkdir(parents=True, exist_ok=True)
+        # 清理同词库旧版本 .yiz 产物，防止仓库持续堆积过期二进制包（WAZ.14）。
+        for old_file in raw_dst.parent.glob(f"{item_id}-*.yiz"):
+            if old_file.name != out_file:
+                old_file.unlink(missing_ok=True)
         raw_dst.write_bytes(out_path.read_bytes())
 
         entry = dict(item)

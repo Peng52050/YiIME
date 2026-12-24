@@ -144,6 +144,16 @@ impl Default for SymbolGuide {
 }
 
 impl SymbolGuide {
+    /// 将自定义符号表叠加在内置底座之上（仅同键覆盖，避免部分自定义清空内置分类，`WBA.8`）。
+    pub(super) fn merge(&mut self, other: Self) {
+        for (k, v) in other.entries {
+            self.entries.insert(k, v);
+        }
+        if other.trigger.is_some() {
+            self.trigger = other.trigger;
+        }
+    }
+
     pub(super) fn load_dir(schemes_dir: &Path) -> Self {
         super::symbol_files::load_dir(schemes_dir)
     }
