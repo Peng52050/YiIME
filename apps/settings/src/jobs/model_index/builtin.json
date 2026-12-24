@@ -160,7 +160,7 @@
       "name": "含章 章句（离线静态模型）",
       "engine": "static_lm",
       "engine_format": 1,
-      "version": "1.0.0",
+      "version": "ngram-zh-1017",
       "description": "离线整句 n-gram 语言模型，无需神经推理运行库即可显著提升长句准确率",
       "license": "CC-BY-SA-4.0",
       "author": {
@@ -172,9 +172,9 @@
           "runtime": "static",
           "tag": "assets-core-v1",
           "archive_dir": "zhangju-full",
-          "bytes": 80242000,
-          "file": "zhangju-full-v1.0.0.yim",
-          "sha256": "474ef61507d30a670a48cf38e0689f233991614c03b6d51df3496c99b587180a"
+          "bytes": 79047168,
+          "file": "zhangju-full-ngram-zh-1017.yim",
+          "sha256": "a6789980fa6230e442480e8688e0f935455c0c9032fe6f42fe0c4259572744e0"
         }
       ],
       "min_app": "1.0.0"

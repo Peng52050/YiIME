@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "updated_at": "2026-12-22",
+  "updated_at": "2026-12-24",
   "target_repo": "Peng52050/YiIME",
   "models": {
     "msime-reranker-4m": {
@@ -79,12 +79,12 @@
       "upstream_repo": "https://github.com/dd1000001000/zhiyi_ime",
       "deps_url": "https://raw.githubusercontent.com/dd1000001000/zhiyi_ime/main/scripts/deps.lock.json",
       "release_tag": "assets-core-v1",
-      "version": "1.0.0",
-      "file": "zhangju-full-v1.0.0.yim",
-      "sha256": "474ef61507d30a670a48cf38e0689f233991614c03b6d51df3496c99b587180a",
-      "bytes": 80242000,
-      "previous_file": null,
-      "ngram_sha256": "0a9e5c151d7dc90665358b3f6ab10436520457a26e9cfe1fa2054d6c046f72cd"
+      "version": "ngram-zh-1017",
+      "file": "zhangju-full-ngram-zh-1017.yim",
+      "sha256": "a6789980fa6230e442480e8688e0f935455c0c9032fe6f42fe0c4259572744e0",
+      "bytes": 79047168,
+      "previous_file": "zhangju-full-v1.0.0.yim",
+      "ngram_sha256": "addba56e17dc7c1786ab786c47c5039f1c67cd03c94f5510201c70b7b1bb32da"
     }
   }
 }
