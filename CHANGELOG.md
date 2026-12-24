@@ -13,6 +13,12 @@
 
 `python3 tools/release/releases_json.py --check` 按这些写法检查全部版本。
 
+## 1.2.7 · 2026-12-24 · stable
+
+- **智能模型重排防误改与全模式内联隔离（Wave BB：`WBB.1`–`WBB.5`）**（Windows / 全平台）：新增 `allows_neural_reranking()` 硬旁路（Rime / 符号引导 / 分号短语 / 自定义反查 / 算式 / 生僻字 / 原样输入），并将拼写纠错与中英混输跨读音对比切回静态打分，`Inline` / `Both` 纠错态保留原始键入回显，根治开启智能模型后字母被误改或卡死（如全拼 `shuru` 误拆卡在 `shu'ru`）；引入 `ChoiceModel::is_single_stage()` 与 `syllables_cover_keys()` 全长覆盖硬门禁，单阶段模型（微擎 4M / 25M）解耦 L1 64 槽页缓存并跳过双阶段 `hybrid` 升级，同档切换保留 `tables` / `marks_scored` 缓存且 `set_surrounding` 无变化短路；IPC `Frame` 新增 `async_pending` 标记，`Window` / `Inline` / `Both` 后台重排回流冻结内联 `preedit` / `cursor` / `typed_keys`，`Embedded` / `Blind` 通过 `follow_inline_preedit` 同步内联首选项；TSF 轮询超时放宽至 `120 ms`、支持 `< 3` 次瞬时超时容错不断连，非异步等待态空闲轮询降至 `160 ms`
+- **模型适用方案标注与设置窗口瞬关优化（`WBB.6` / `WBB.8`）**（Windows / 全平台）：设置页模型卡片及 7 语种文案明确标注「微擎 4M / 25M：纯汉字级语言模型，适合形码方案」与「知意系列：拼音条件 + 汉字多头模型，适合音码方案」；`CloseRequested` 立即隐藏设置窗口再退出事件循环，`Settings::Drop` 取消未完成后台任务并将滑块挂起配置直接原子落盘
+- **版本升级**：`Cargo.toml`、`Cargo.lock` 与全工作区统一递增为 `1.2.7`
+
 ## 1.2.6 · 2026-12-24 · stable
 
 - **6 级表驱动键位引擎、显式音形混输轮切与反查音码方案适配（Wave AX Phase 2：`WAX.1`–`WAX.4`）**（Windows / 全平台）：新增 6 级表驱动 `CompiledKeymap`（`L0`–`L5`、`[KeyAction; 128]`、`u128` 吃键位图与冲突避让记录 `KeyOverrideNotice`）；`SchemeOverlay` 扩展跟随 `page_keys`、`punct_commits`、`aux_enabled` / `aux_mode`、`pick_char_pair`、`auto_frequency`、`sentence_input`；设置页自定义方案默认单轴互斥，新增显式「开启音形混输（支持快捷键轮切）」配置并在 `cycle_scheme` 注册复合槽位 `mixed:<phonetic>+<code_id>`；`ServerMessage::KeyResult` 按需附带 `updated_input`，64 B `VisibleStateSnapshot` 内嵌 `eat_bitmap_lo/hi`（TSF 0ms 判吃键与消除 250ms 盲窗）；纯形反查/符号引导/临时拼音子态自动挂起 30 键额外符号与顶字规则，反查设置新增 `[reverse_lookup] pinyin_scheme` 下拉选全拼或常用双拼方案；双拼+形码混输默认禁用前缀顶字并自动将 `Direct` 辅码降级为 `;` 触发，混输 `CandidateKind::Code` 支持全角标点先上屏再补标点
