@@ -33,10 +33,19 @@ fn modified_at(path: &Path, seconds: u64) {
         .unwrap();
 }
 
+fn cleanup_temp_dir(dir: &Path) {
+    for _ in 0..5 {
+        match std::fs::remove_dir_all(dir) {
+            Ok(()) => return,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return,
+            Err(_) => std::thread::sleep(Duration::from_millis(20)),
+        }
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 #[test]
 fn manual_punctuation_file_reloads_via_ipc_without_polling() {
-    use std::io;
-
     fn text(router: &mut Router, key: char) -> Option<String> {
         let (vkey, shift) = match key {
             '!' => (0x31, true),
@@ -109,11 +118,7 @@ fn manual_punctuation_file_reloads_via_ipc_without_polling() {
     );
 
     drop(router);
-    match std::fs::remove_dir_all(dir) {
-        Ok(()) => {}
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        Err(error) => panic!("{error}"),
-    }
+    cleanup_temp_dir(&dir);
 }
 
 #[test]
@@ -142,7 +147,7 @@ fn numpad_setting_reloads_and_invalid_value_preserves_previous_config() {
     poll(&mut router);
     assert_eq!(router.config.numpad_digit, NumpadDigit::Select);
     drop(router);
-    std::fs::remove_dir_all(&dir).unwrap();
+    cleanup_temp_dir(&dir);
 }
 
 #[test]
@@ -222,7 +227,7 @@ fn import_replace_and_remove_without_config_changes() {
     assert!(router.engine.extra_dictionaries().is_empty());
     assert_eq!(std::fs::read(&config_path).unwrap(), original_config);
     drop(router);
-    std::fs::remove_dir_all(&dir).unwrap();
+    cleanup_temp_dir(&dir);
 }
 
 #[test]
@@ -273,7 +278,7 @@ fn dictionary_changes_do_not_retry_broken_config() {
     poll(&mut router);
     assert_eq!(router.config.page_size, 9);
     drop(router);
-    std::fs::remove_dir_all(&dir).unwrap();
+    cleanup_temp_dir(&dir);
 }
 
 #[test]
@@ -382,7 +387,7 @@ fn learning_language_off_reloads_and_disables_all_translation_directions() {
     assert_state(&mut router, true, false, true);
 
     drop(router);
-    std::fs::remove_dir_all(&dir).unwrap();
+    cleanup_temp_dir(&dir);
 }
 
 #[test]
@@ -444,7 +449,7 @@ fn was2_changing_code_ding_rules_triggers_zero_dict_reloads_and_accepts_jianma()
     assert_eq!(router.engine.composition().scope(), "jianma");
 
     drop(router);
-    std::fs::remove_dir_all(&dir).unwrap();
+    cleanup_temp_dir(&dir);
 }
 
 #[test]
@@ -525,5 +530,5 @@ fn async_dict_reload_preserves_scheme_tail_and_collects_precompiled_binary_dicts
     assert_eq!(opened.len(), 1);
 
     drop(router);
-    std::fs::remove_dir_all(&dir).unwrap();
+    cleanup_temp_dir(&dir);
 }
