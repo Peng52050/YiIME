@@ -586,8 +586,10 @@ mod tests {
             let dict =
                 yiime_dictionary::Dictionary::parse("输入\tshu ru\t500\n数入\tshu ru\t400\n")
                     .unwrap();
-            let mut cfg = crate::dispatch::RouterConfig::default();
-            cfg.preedit = mode;
+            let cfg = crate::dispatch::RouterConfig {
+                preedit: mode,
+                ..Default::default()
+            };
             let mut router = Router::new(yiime_core::Engine::new(dict), cfg);
             router.engine.set_input("shuru");
             router.recompose();
