@@ -118,8 +118,13 @@ jobs:
           if Path('commit.txt').read_text().strip() != os.environ['GITHUB_SHA']:
               raise ValueError('wrong source revision')
           is_release = os.environ.get('PROFILE') == 'release'
-          glob_pat = '*-UNSIGNED-RELEASE.zip' if is_release else '*-UNSIGNED-QA.zip'
-          full, = Path('.').glob(glob_pat)
+          if is_release:
+              matches = list(Path('.').glob('*-portable.zip')) or list(Path('.').glob('*-UNSIGNED-RELEASE.zip'))
+              if len(matches) != 1:
+                  raise ValueError(f'expected 1 full release zip, got: {matches}')
+              full = matches[0]
+          else:
+              full, = Path('.').glob('*-UNSIGNED-QA.zip')
           lite = full.with_name(full.stem + '-lite.zip')
           required = {'YiIME.exe', 'bin/YiIMEServer.exe', 'bin/yiime_tsf.dll', 'bin/yiime_tsf_x86.dll',
                       'bin/YiIMEConfig.exe', 'data/generated/dict-chars.yi', 'SHA256SUMS'}
