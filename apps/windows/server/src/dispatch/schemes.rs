@@ -49,8 +49,39 @@ impl Router {
     ) {
         self.bundled_schemes = bundled_schemes;
         self.reload_schemes_in(config, user_dirs);
-        self.apply_custom_rime_aux_in(config, user_dirs);
-        self.apply_reverse_tables_in(config, user_dirs);
+        let scope = config.shortcode_scope();
+        self.activate_scheme_pipeline(config, user_dirs, Some(scope.as_str()), true, true);
+    }
+
+    /// 三路切方案（冷启动 / 配置热加载 / 快捷键轮切）共用的统一事务收口（`WAY.4`）：
+    /// 按固定顺序完成 Rime 辅码、反查表、方案符号表与 6 级键位编译 + 共享状态页发布。
+    pub(super) fn activate_scheme_pipeline(
+        &mut self,
+        config: &Config,
+        user_dirs: Option<&yiime_platform::UserDirs>,
+        symbol_scope: Option<&str>,
+        reload_aux: bool,
+        reload_reverse: bool,
+    ) {
+        if reload_aux {
+            self.apply_custom_rime_aux_in(config, user_dirs);
+        }
+        if reload_reverse {
+            self.apply_reverse_tables_in(config, user_dirs);
+        }
+        if let Some(scope) = symbol_scope
+            && let Some(dirs) = user_dirs.cloned().or_else(|| self.resolve_user_dirs())
+        {
+            let local_schemes = dirs.custom().join("schemes");
+            let trimmed = scope.trim();
+            let guide = if trimmed.is_empty() {
+                yiime_core::PreparedSymbolGuide::load(&local_schemes)
+            } else {
+                yiime_core::PreparedSymbolGuide::load_for_scheme(&local_schemes, trimmed)
+            };
+            self.engine.apply_prepared_symbol_guide(guide);
+        }
+        self.rebuild_compiled_keymap(config);
     }
 
     /// 主题与启动日志显示的方案名（单开全拼也写「全拼」）。
@@ -103,11 +134,7 @@ impl Router {
     }
 
     /// 若当前方案选了 `user/schemes/<id>` 下的 Rime `;` 辅码方案（如 `pinyin_simp`），
-    /// 自动编译缓存并挂载辅码表，同时应用 `schemes.toml` 中的 `dicts` 与 `[scheme.overlay]`（启动与热加载共用）。
-    pub(super) fn apply_custom_rime_aux(&mut self, config: &Config) {
-        self.apply_custom_rime_aux_in(config, None);
-    }
-
+    /// 自动编译缓存并挂载辅码表，同时应用 `schemes.toml` 中的 `dicts` 与 `[scheme.overlay]`（统一由 `activate_scheme_pipeline` 调用）。
     fn apply_custom_rime_aux_in(
         &mut self,
         config: &Config,
@@ -938,17 +965,7 @@ impl Router {
         self.reset_composition();
         self.restore_scheme_baseline(&new_cfg, user_dirs);
         self.apply_prepared_scheme(&new_cfg, Some(&custom), prepared);
-        self.apply_custom_rime_aux_in(&new_cfg, Some(user_dirs));
-        self.apply_reverse_tables_in(&new_cfg, Some(user_dirs));
-        let local_schemes = custom.join("schemes");
-        let active_id = next.id.trim();
-        let guide = if active_id.is_empty() {
-            yiime_core::PreparedSymbolGuide::load(&local_schemes)
-        } else {
-            yiime_core::PreparedSymbolGuide::load_for_scheme(&local_schemes, active_id)
-        };
-        self.engine.apply_prepared_symbol_guide(guide);
-        self.rebuild_compiled_keymap(&new_cfg);
+        self.activate_scheme_pipeline(&new_cfg, Some(user_dirs), Some(next.id.trim()), true, true);
         // WAX.2: 标记当帧随 KeyResult 立即回传 updated_input，消灭 TSF 250ms 旧键位盲窗。
         self.mark_input_settings_dirty();
         Some(next.label.clone())
@@ -1056,11 +1073,7 @@ fn scheme_source_size_exceeds(dir: &Path, limit: u64) -> bool {
 }
 
 impl super::Router {
-    /// 加载/增量编译 `user/reverse/` 公共多路反查池并同步 `[reverse_lookup]` 配置。
-    pub(super) fn apply_reverse_tables(&mut self, config: &Config) {
-        self.apply_reverse_tables_in(config, None);
-    }
-
+    /// 加载/增量编译 `user/reverse/` 公共多路反查池并同步 `[reverse_lookup]` 配置（统一由 `activate_scheme_pipeline` 调用）。
     fn apply_reverse_tables_in(
         &mut self,
         config: &Config,

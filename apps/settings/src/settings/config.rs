@@ -12,12 +12,90 @@ impl Settings {
         self.write_many([(section, key, value.into())]);
     }
 
+    /// 滑块拖动期间节流写盘的 4 个连续百分比配置项（`WAZ.13`）。
+    pub(super) fn is_debounced_slider_key(section: &str, key: &str) -> bool {
+        matches!(
+            (section, key),
+            (
+                "general",
+                "glass_opacity" | "key_hint_opacity" | "key_hint_size"
+            ) | ("status_bar", "size")
+        )
+    }
+
+    /// 先即时更新内存预览值，150ms 无新拖动后再合并落盘（无 `waker` 的测试态直接写盘）。
+    pub(super) fn queue_slider_write(
+        &mut self,
+        section: &'static str,
+        key: &'static str,
+        value: toml_edit::Value,
+    ) {
+        if let Some(raw) = value.as_integer() {
+            let clamped = raw.clamp(0, 255) as u8;
+            match (section, key) {
+                ("general", "glass_opacity") => self.config.general.glass_opacity = clamped,
+                ("general", "key_hint_opacity") => self.config.general.key_hint_opacity = clamped,
+                ("general", "key_hint_size") => self.config.general.key_hint_size = clamped,
+                ("status_bar", "size") => self.config.status_bar.size = clamped,
+                _ => {}
+            }
+        }
+        if let Some(slot) = self
+            .pending_slider_writes
+            .iter_mut()
+            .find(|(s, k, _)| *s == section && *k == key)
+        {
+            slot.2 = value;
+        } else {
+            self.pending_slider_writes.push((section, key, value));
+        }
+        if self.waker.is_none() {
+            let _ = self.flush_pending_slider_writes();
+            return;
+        }
+        let delay = std::time::Duration::from_millis(150);
+        self.pending_slider_deadline = Some(std::time::Instant::now() + delay);
+        self.arm_slider_debounce(delay);
+    }
+
+    pub(super) fn arm_slider_debounce(&mut self, delay: std::time::Duration) {
+        if self.slider_debounce_armed {
+            return;
+        }
+        if let Some(waker) = self.waker.clone() {
+            self.slider_debounce_armed = true;
+            let _ = std::thread::Builder::new()
+                .name("yiime-slider-debounce".to_owned())
+                .spawn(move || {
+                    std::thread::sleep(delay);
+                    waker.wake();
+                });
+        }
+    }
+
+    pub(super) fn flush_pending_slider_writes(&mut self) -> bool {
+        self.slider_debounce_armed = false;
+        self.pending_slider_deadline = None;
+        if self.pending_slider_writes.is_empty() {
+            return false;
+        }
+        let edits = std::mem::take(&mut self.pending_slider_writes);
+        self.write_many(edits)
+    }
+
     /// 相关参数一次持久化，避免输入法看到半套变更，或每改一项就同步重刷设置。
     pub(super) fn write_many<'a>(
         &mut self,
         edits: impl IntoIterator<Item = (&'a str, &'a str, toml_edit::Value)>,
     ) -> bool {
-        match Config::edit_and_load(&self.path, edits) {
+        self.slider_debounce_armed = false;
+        self.pending_slider_deadline = None;
+        let mut combined: Vec<(&'a str, &'a str, toml_edit::Value)> =
+            std::mem::take(&mut self.pending_slider_writes)
+                .into_iter()
+                .collect();
+        combined.extend(edits);
+        match Config::edit_and_load(&self.path, combined) {
             Ok(config) => {
                 self.apply_loaded_config(config);
                 true

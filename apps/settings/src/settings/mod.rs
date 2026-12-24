@@ -260,6 +260,17 @@ pub struct Settings {
 
     /// 仅记录实际被用户编辑过的输入框，切页时按需提交而非空转遍历全量 `FieldId::ALL`。
     pub(super) dirty_fields: std::collections::HashSet<FieldId>,
+
+    /// 滑块拖动 150ms 防抖待写队列（`WAZ.13`）。
+    pending_slider_writes: Vec<(&'static str, &'static str, toml_edit::Value)>,
+    pending_slider_deadline: Option<std::time::Instant>,
+    slider_debounce_armed: bool,
+}
+
+impl Drop for Settings {
+    fn drop(&mut self) {
+        let _ = self.flush_pending_slider_writes();
+    }
 }
 
 #[cfg(windows)]
@@ -424,6 +435,9 @@ impl Settings {
             library_rx: None,
             action_rx: None,
             dirty_fields: std::collections::HashSet::new(),
+            pending_slider_writes: Vec::new(),
+            pending_slider_deadline: None,
+            slider_debounce_armed: false,
         }
         .with_fields()
         .with_cached_statuses()

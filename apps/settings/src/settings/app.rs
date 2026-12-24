@@ -1293,7 +1293,11 @@ impl App for Settings {
                     self.theme_preview_id = None;
                     self.migrate_legacy_font();
                 }
-                self.write(section, key, value.clone());
+                if Self::is_debounced_slider_key(section, key) {
+                    self.queue_slider_write(section, key, value.clone());
+                } else {
+                    self.write(section, key, value.clone());
+                }
                 if section == "reverse_lookup" && value.as_bool() == Some(true) {
                     let default_prefix = match key {
                         "chaizi_enabled"
@@ -1692,6 +1696,15 @@ impl App for Settings {
 
     fn wake(&mut self) -> bool {
         let mut changed = self.search.expire(Instant::now());
+        if let Some(deadline) = self.pending_slider_deadline {
+            let now = Instant::now();
+            if now >= deadline {
+                changed |= self.flush_pending_slider_writes();
+            } else {
+                self.slider_debounce_armed = false;
+                self.arm_slider_debounce(deadline.saturating_duration_since(now));
+            }
+        }
         changed |= self.finish_shortcode_job();
         if let Some(text) = self.cloud_test.finish() {
             self.notice = Some(("cloud", text));

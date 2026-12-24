@@ -477,15 +477,13 @@ impl Router {
             );
             self.engine.reload_tips_dir(&schemes_dir);
         }
+        // 无论 config.toml 是否同时变更，均强制刷新反查池与 .yirev 热表
+        let reload_aux = loaded_config.is_none();
         if let Some(config) = &loaded_config {
             self.apply_config(config);
-        } else {
-            self.apply_custom_rime_aux(&effective_config);
         }
-        // 无论 config.toml 是否同时变更，均强制刷新反查池与 .yirev 热表
-        self.apply_reverse_tables(&effective_config);
         self.reload_aux_codes(&effective_config);
-        self.rebuild_compiled_keymap(&effective_config);
+        self.activate_scheme_pipeline(&effective_config, None, None, reload_aux, true);
         tracing::info!("已按 IPC 指令完成全部二进制资源热重载");
     }
 
@@ -750,7 +748,6 @@ impl Router {
         {
             self.reload_static_language_models(config);
         }
-        self.rebuild_compiled_keymap(config);
         if aux_changed {
             // 配置改动时按常规 `[aux_code]` 重装，防止从 Rime 辅码方案切回常规方案或无辅码双拼时残留旧表
             self.reload_aux_codes(config);
@@ -764,13 +761,15 @@ impl Router {
         {
             self.engine.clear_aux();
         }
-        // 仅在对应域发生变更时才重装 Rime 辅码方案与反查词表，消除热规则变更引发的 I/O 尖刺。
-        if aux_changed || scheme_domain_changed {
-            self.apply_custom_rime_aux(config);
-        }
-        if reverse_changed || scheme_domain_changed {
-            self.apply_reverse_tables(config);
-        }
+        // 统一走 `activate_scheme_pipeline` 按域收口 Rime 辅码、反查表、符号表与键位表重编（`WAY.4`）。
+        let symbol_scope = scheme_domain_changed.then(|| config.shortcode_scope());
+        self.activate_scheme_pipeline(
+            config,
+            None,
+            symbol_scope.as_deref(),
+            aux_changed || scheme_domain_changed,
+            reverse_changed || scheme_domain_changed,
+        );
     }
 
     /// 按当前配置重装辅码码表：`codes/` 目录变了或 `[aux_code]` 变了都走这里。
