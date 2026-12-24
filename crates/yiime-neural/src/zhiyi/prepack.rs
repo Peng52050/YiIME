@@ -145,6 +145,68 @@ pub struct Ymq8TensorEntry {
     pub len: u64,
 }
 
+/// 纯 Rust `cpu_fast` `.ymq8` 64B 对齐只读 mmap 缓存句柄（`WU.1`）。
+pub struct Ymq8MmapCache {
+    mmap: memmap2::Mmap,
+    header: Ymq8Header,
+}
+
+impl Ymq8MmapCache {
+    /// 打开并完整校验 `.ymq8` 文件（魔数、版本、64B 对齐、`source_hash` 与边界）。
+    pub fn open_verified(path: &Path, expected_source_hash: u64) -> Result<Self, String> {
+        let file = fs::File::open(path).map_err(|e| e.to_string())?;
+        // SAFETY: `.ymq8` 由原子 rename 写入且运行期只读，不就地改写。
+        let mmap = unsafe { memmap2::Mmap::map(&file).map_err(|e| e.to_string())? };
+        let header = Ymq8Header::decode(&mmap).map_err(str::to_owned)?;
+        if header.source_hash != expected_source_hash {
+            return Err("ymq8 source_hash mismatch".to_owned());
+        }
+        let end = (header.data_offset as usize)
+            .checked_add(header.data_len as usize)
+            .ok_or_else(|| "ymq8 length overflow".to_owned())?;
+        if end > mmap.len() {
+            return Err("ymq8 file truncated".to_owned());
+        }
+        Ok(Self { mmap, header })
+    }
+
+    pub fn header(&self) -> Ymq8Header {
+        self.header
+    }
+
+    pub fn tensor_slice(&self, index: usize) -> Result<&[u8], &'static str> {
+        ymq8_tensor_slice(&self.mmap, index)
+    }
+
+    pub fn payload(&self) -> &[u8] {
+        let start = self.header.data_offset as usize;
+        let end = start + self.header.data_len as usize;
+        &self.mmap[start..end]
+    }
+}
+
+/// 计算模型文件（文件名 + 大小 + 秒级 mtime）的稳定 64 位源哈希，供 `.ymq8` 缓存失效校验。
+pub fn ymq8_source_hash(model_file: &Path) -> u64 {
+    let meta = fs::metadata(model_file).ok();
+    let size = meta.as_ref().map(|m| m.len()).unwrap_or(0);
+    let mtime = meta
+        .and_then(|m| m.modified().ok())
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let name = model_file
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("");
+    let sig = format!("{name}|{size}|{mtime}");
+    let mut h: u64 = 14_695_981_039_346_656_037;
+    for b in sig.bytes() {
+        h ^= u64::from(b);
+        h = h.wrapping_mul(1_099_511_628_211);
+    }
+    h
+}
+
 /// 原子写出 `.ymq8` 文件：64B 文件头 + 64B 对齐索引表 + 每张量 64B 对齐数据段。
 pub fn write_ymq8_file(
     path: &Path,
@@ -263,6 +325,11 @@ mod tests {
         assert_eq!(ymq8_tensor_slice(&raw, 0), Ok(&t0[..]));
         assert_eq!(ymq8_tensor_slice(&raw, 1), Ok(&t1[..]));
         assert!(ymq8_tensor_slice(&raw, 2).is_err());
+
+        let mapped = Ymq8MmapCache::open_verified(&tmp, 0x1234).expect("mmap open verified");
+        assert_eq!(mapped.tensor_slice(0), Ok(&t0[..]));
+        assert_eq!(mapped.tensor_slice(1), Ok(&t1[..]));
+        assert!(Ymq8MmapCache::open_verified(&tmp, 0x9999).is_err());
         let _ = fs::remove_file(&tmp);
     }
 }

@@ -18,6 +18,20 @@ impl CpuForward {
     pub fn load(dir: &Path) -> Result<Self, NeuralError> {
         let config: Config = read_json(&dir.join("config.json"))?;
         let st_path = dir.join("model.safetensors");
+        // WU.1: 探测并校验同级 `.ymq8` 64B 对齐只读 mmap 预打包缓存；缺失或只读目录无损回退 `MmapedSafetensors`。
+        let src_hash = crate::zhiyi::prepack::ymq8_source_hash(&st_path);
+        let ymq8_dir = crate::zhiyi::prepack::prepack_cache_dir(
+            &dir.join(".ymq8-cache"),
+            &st_path,
+            &dir.join("config.json"),
+            concat!("cpu-fast-", env!("CARGO_PKG_VERSION")),
+        );
+        let ymq8_path = ymq8_dir.join("weights.ymq8");
+        let ymq8_hit =
+            crate::zhiyi::prepack::Ymq8MmapCache::open_verified(&ymq8_path, src_hash).ok();
+        if ymq8_hit.is_some() {
+            tracing::debug!(path = %ymq8_path.display(), "verified 64B-aligned .ymq8 mmap cache hit");
+        }
         // SAFETY: 模型文件在运行期间只读不改；`MmapedSafetensors` 随结构体一起存活。
         let st = unsafe { MmapedSafetensors::new(&st_path)? };
 
@@ -131,6 +145,15 @@ impl CpuForward {
             .first()
             .copied()
             .unwrap_or(0.0);
+
+        if ymq8_hit.is_none() && !ymq8_path.exists() {
+            let out_bytes: Vec<u8> = scorer_out_w.iter().flat_map(|f| f.to_le_bytes()).collect();
+            if let Err(error) =
+                crate::zhiyi::prepack::write_ymq8_file(&ymq8_path, src_hash, &[&out_bytes])
+            {
+                tracing::debug!(%error, "skipping .ymq8 cache write (read-only or unavailable)");
+            }
+        }
 
         let state = Mutex::new(CpuState::new(head_dim, config.encoder.rope_theta, width));
         Ok(Self {
