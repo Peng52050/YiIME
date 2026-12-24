@@ -128,7 +128,7 @@ fn aux_code(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErro
                     .build(ui, theme)?,
             );
             if gather_enabled {
-                children.push(shortcuts::recorder(
+                children.push(super::super::shortcuts::recorder(
                     ui,
                     page,
                     Shortcut::AuxCodeGatherKey,
@@ -148,7 +148,7 @@ fn aux_code(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErro
                 )?);
             }
         } else {
-            children.push(shortcuts::recorder(
+            children.push(super::super::shortcuts::recorder(
                 ui,
                 page,
                 Shortcut::AuxCodeKey,
