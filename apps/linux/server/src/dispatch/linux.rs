@@ -96,6 +96,7 @@ impl Router {
                         frame: Default::default(),
                         english: None,
                         caret: None,
+                        updated_input: None,
                     });
                 }
                 self.ensure_focus(session);
@@ -109,6 +110,7 @@ impl Router {
                         frame: self.current_frame(),
                         english: None,
                         caret: None,
+                        updated_input: None,
                     });
                 }
                 if !release
@@ -129,6 +131,7 @@ impl Router {
                         frame: self.current_frame(),
                         english: None,
                         caret: None,
+                        updated_input: None,
                     });
                 }
                 let surrounding = (!self.sessions[&session].private)
@@ -227,6 +230,7 @@ impl Router {
             frame,
             english: switched,
             caret: None,
+            updated_input: None,
         })
     }
 

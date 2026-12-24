@@ -43,6 +43,7 @@ impl Router {
                     frame,
                     english: None,
                     caret: None,
+                    updated_input: None,
                 })
             }
             ClientMessage::Poll { session } if self.sessions.contains_key(&session) => {
