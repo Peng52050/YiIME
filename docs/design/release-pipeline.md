@@ -16,7 +16,7 @@
 2. 在 main 上手动触发 `portable.yml`，拿到两档便携包的产物（artifact 名带版本与提交）。
 3. 把两档的精确字节数与 SHA-256 写进 `CHANGELOG.md` 的本版条目（与最终发布的那个构建一致）。
 4. 推 `v<版本>` 标签。标签指向的提交必须在 main 上，且版本号与 tag 一致、不带 `-dev`。
-5. 手动触发 `release-publish.yml`，填：标签（如 `v1.2.3`）+ `portable.yml` 那次运行的编号。
+5. 手动触发 `release-publish.yml`，填：标签（如 `v1.2.3`）+ `portable.yml` 那次**运行 ID**。
 6. 流水线依次做完：补草稿标签 → 传远端产物 → 合并摘要与构建信息 → 转正草稿 → 生成并签发索引 → 验签 → 更新主线的 `assets/catalog/releases.json` 与 `.sig` → 触发官网构建。
 7. 验收：Release 附件齐全、索引里该版本的下载地址是 `/releases/download/v<版本>/`、`SHA256SUMS` 与 `CHANGELOG.md` 一致。
 
@@ -30,7 +30,8 @@
 ## 踩过的坑
 
 - `gh release create --draft` 建出来的是**没挂标签的草稿**（`tag_name` 是 `untagged-*`），按标签上传会报 `release not found`；先把标签补上再传。
-- 草稿里资产的 `browser_download_url` 是 `untagged-*`，**只有转正之后**才是正式标签的地址 → 索引必须在转正之后生成。
+- 草稿里资产的 `browser_download_url` 是 `untagged-*`；`releases_json.py` 现在按标签拼正式地址，索引在草稿态就能生成，转正前后内容一致，合并目录也不会再对不上。
+- `release-publish.yml` 的 `artifact_run` 填**运行 ID**（Actions 页面 URL 里那串数字），不是运行编号：填编号会被 `gh run download` 当成运行 ID 去查，直接 404。
 - `releases_json.py --draft-tag` 只认仍是草稿的发布；已经转正的发布要按正式发布收，否则报「expected exactly one draft release」。
 - CI 里必须覆盖 `CARGO_TARGET_DIR`：仓库 `.cargo/config.toml` 的 target-dir 是本机 Windows 绝对路径，Linux 上会算出 `/.../D:/ProgramData/...` 这种非法路径。
 - `update_catalog.py` 明确拒绝把文件名带 `UNSIGNED` 的包写进正式更新索引（QA 文件不能进正式目录）。
