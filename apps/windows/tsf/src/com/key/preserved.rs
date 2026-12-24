@@ -227,7 +227,7 @@ pub(crate) fn key_event(combo: KeyCombo, english_mode: bool) -> KeyEvent {
     let m = combo.modifiers;
     KeyEvent::new(
         virtual_key(combo),
-        Some(combo.key),
+        combo.character(),
         KeyModifiers {
             ctrl: m.control,
             shift: m.shift,

@@ -593,6 +593,13 @@ impl Shortcut {
             | Self::ToggleTraditional => {
                 let key = match &press.key {
                     KeyCode::Space => Some(' '),
+                    KeyCode::Tab => Some(KeyCombo::KEY_TAB),
+                    KeyCode::Home => Some(KeyCombo::KEY_HOME),
+                    KeyCode::End => Some(KeyCombo::KEY_END),
+                    KeyCode::ArrowUp => Some(KeyCombo::KEY_UP),
+                    KeyCode::ArrowDown => Some(KeyCombo::KEY_DOWN),
+                    KeyCode::ArrowLeft => Some(KeyCombo::KEY_LEFT),
+                    KeyCode::ArrowRight => Some(KeyCombo::KEY_RIGHT),
                     KeyCode::Character(text) => {
                         single(text).filter(|key| KeyCombo::is_supported_key(*key))
                     }
@@ -784,11 +791,7 @@ fn digits(modifiers: Modifiers) -> String {
 }
 
 fn combo_label(combo: KeyCombo) -> String {
-    let key = if combo.key == ' ' {
-        "Space".to_owned()
-    } else {
-        combo.key.to_ascii_uppercase().to_string()
-    };
+    let key = combo.key_label();
     if cfg!(target_os = "macos") {
         format!("{}{key}", modifiers_label(combo.modifiers))
     } else {

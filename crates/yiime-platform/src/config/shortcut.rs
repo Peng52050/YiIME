@@ -1183,4 +1183,24 @@ mod tests {
         };
         assert!(validate_key_bindings(&config, Some(&clear_overlay)).is_empty());
     }
+
+    #[test]
+    fn validate_key_bindings_detects_special_key_conflicts() {
+        let mut config = Config::default();
+        config.shortcut.single_chars = Some("ctrl+f5".parse().unwrap());
+        config.shortcut.next_word = Some("control+f5".parse().unwrap());
+        let conflicts = validate_key_bindings(&config, None);
+        assert!(conflicts.iter().any(|c| {
+            c.primary == KeyBinding::SingleChars
+                && c.secondary == KeyBinding::NextWord
+                && c.key_label == "control+f5"
+        }));
+
+        config.shortcut.next_word = Some("alt+home".parse().unwrap());
+        assert!(
+            validate_key_bindings(&config, None)
+                .iter()
+                .all(|c| c.secondary != KeyBinding::NextWord)
+        );
+    }
 }

@@ -17,15 +17,17 @@ impl Router {
     /// 修饰键比物理组合（去掉 Caps / 中英模式两个状态位）。
     pub(super) fn matches_translate_combo(&self, event: &KeyEvent) -> bool {
         let combo = self.config.translate_selection;
-        event.character == Some(combo.key)
-            && event.modifiers.chord() == KeyModifiers::from(combo.modifiers)
+        event.modifiers.chord() == KeyModifiers::from(combo.modifiers)
+            && (event.virtual_key == combo.virtual_key()
+                || (combo.character().is_some() && event.character == combo.character()))
     }
 
-    /// 翻译组快捷键：同上，比字符与物理修饰键。
+    /// 翻译组快捷键：同上，优先比虚拟键与物理修饰键。
     pub(super) fn matches_translate_panel_combo(&self, event: &KeyEvent) -> bool {
         let combo = self.config.translate_panel;
-        event.character == Some(combo.key)
-            && event.modifiers.chord() == KeyModifiers::from(combo.modifiers)
+        event.modifiers.chord() == KeyModifiers::from(combo.modifiers)
+            && (event.virtual_key == combo.virtual_key()
+                || (combo.character().is_some() && event.character == combo.character()))
     }
 
     /// DLL 回来的选区：非空且云服务开着就进入评审；否则回空帧让 DLL 清掉本地翻译态。
