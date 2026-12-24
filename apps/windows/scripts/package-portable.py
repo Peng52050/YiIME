@@ -65,6 +65,24 @@ def check_pe(file: Path, dll: bool) -> None:
         raise ValueError(f"{file.name}: EXE/DLL 类型不符")
 
 
+def check_pe32(file: Path, dll: bool) -> None:
+    with file.open("rb") as stream:
+        header = stream.read(64)
+        if len(header) != 64 or not header.startswith(b"MZ"):
+            raise ValueError(f"{file.name}: 缺少 DOS 头")
+        pe_offset = struct.unpack_from("<I", header, 60)[0]
+        if not 64 <= pe_offset < file.stat().st_size - 26:
+            raise ValueError(f"{file.name}: 无效 PE 偏移")
+        stream.seek(pe_offset)
+        pe = stream.read(26)
+    if (not pe.startswith(b"PE\0\0") or struct.unpack_from("<H", pe, 4)[0] != 0x014C
+            or struct.unpack_from("<H", pe, 24)[0] != 0x010B):
+        raise ValueError(f"{file.name}: 不是 Windows x86 PE32")
+    characteristics = struct.unpack_from("<H", pe, 22)[0]
+    if bool(characteristics & 0x2000) != dll or not characteristics & 0x0002:
+        raise ValueError(f"{file.name}: EXE/DLL 类型不符")
+
+
 def locked_paths(lock: Path, platform: str | None = None) -> list[Path]:
     paths = []
     for line in lock.read_text(encoding="utf-8").splitlines():
@@ -231,7 +249,8 @@ def bundled_scheme_files(root: Path) -> list[Path]:
 def assemble(release_dir: Path, stage: Path, version: str, unsigned_qa: bool = False,
              without_schemes: bool = False, minimal_qa: bool = False,
              migrated_base: Path | None = None, lite: bool = False,
-             split_base_dir: Path | None = None, without_base_phrases: bool = False) -> None:
+             split_base_dir: Path | None = None, without_base_phrases: bool = False,
+             tsf_x86: Path | None = None) -> None:
     validate_profile(unsigned_qa, without_schemes, minimal_qa, lite=lite)
     validate_migrated_base(migrated_base, unsigned_qa, minimal_qa)
     if minimal_qa:
@@ -267,6 +286,9 @@ def assemble(release_dir: Path, stage: Path, version: str, unsigned_qa: bool = F
         source = release_dir / binary
         check_pe(source, binary.endswith(".dll"))
         copy_verified(source, stage / relative)
+    if tsf_x86 is not None:
+        check_pe32(tsf_x86, True)
+        copy_verified(tsf_x86, stage / "bin/yiime_tsf_x86.dll")
     if not (without_schemes or minimal_qa):
         src, dest = ROOT / "data/schemes", stage / "data/generated/schemes"
         for relative in bundled_scheme_files(src):
@@ -345,7 +367,7 @@ def verify_archive(archive: ZipFile, expected: list[str]) -> None:
         raise ValueError("ZIP 摘要清单未覆盖全部文件")
 
 
-def verify_windows_signatures(release_dir: Path) -> None:
+def verify_windows_signatures(release_dir: Path, tsf_x86: Path | None = None) -> None:
     if os.name != "nt":
         raise ValueError("正式包需要 Windows Authenticode 校验；交叉编译仅可用 --unsigned-qa")
     script = (
@@ -358,12 +380,17 @@ def verify_windows_signatures(release_dir: Path) -> None:
         check_pe(binary, filename.endswith(".dll"))
         subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
                        env={**os.environ, "YIMA_VERIFY_FILE": str(binary.resolve())}, check=True)
+    if tsf_x86 is not None:
+        check_pe32(tsf_x86, True)
+        subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
+                       env={**os.environ, "YIMA_VERIFY_FILE": str(tsf_x86.resolve())}, check=True)
 
 
 def package(version: str, release_dir: Path, output: Path, *, unsigned_qa: bool = False,
             without_schemes: bool = False, minimal_qa: bool = False,
             migrated_base: Path | None = None, lite: bool = False,
-            split_base_dir: Path | None = None, without_base_phrases: bool = False) -> Path:
+            split_base_dir: Path | None = None, without_base_phrases: bool = False,
+            tsf_x86: Path | None = None) -> Path:
     validate_profile(unsigned_qa, without_schemes, minimal_qa, lite=lite)
     validate_migrated_base(migrated_base, unsigned_qa, minimal_qa)
     suffix = "-UNSIGNED-QA" if unsigned_qa else ""
@@ -391,7 +418,7 @@ def package(version: str, release_dir: Path, output: Path, *, unsigned_qa: bool 
         stage.mkdir()
         assemble(release_dir, stage, version, unsigned_qa, without_schemes, minimal_qa,
                  migrated_base, lite=lite, split_base_dir=split_base_dir,
-                 without_base_phrases=without_base_phrases)
+                 without_base_phrases=without_base_phrases, tsf_x86=tsf_x86)
         partial = scratch / filename
         paths = sorted(stage.rglob("*"))
         with ZipFile(partial, "w", compression=ZIP_DEFLATED) as archive:
@@ -432,6 +459,7 @@ def main() -> int:
     cli.add_argument("--migrated-base", type=Path, help="只用于未签名最小包：经锁定基础词库复核的 dict.yi")
     cli.add_argument("--split-base-dir", type=Path, help="使用拆分后的 dict-chars.yi / base-phrases.yi 替代 dict.yi")
     cli.add_argument("--without-base-phrases", action="store_true", help="配合 --split-base-dir 仅随包 dict-chars.yi 单字底座")
+    cli.add_argument("--tsf-x86", type=Path, help="可选 32 位 x86 TSF DLL，随包写入 bin/yiime_tsf_x86.dll")
     args = cli.parse_args()
     unsigned_qa = args.unsigned_qa or args.profile == "qa"
     unsigned_release = args.profile == "release"
@@ -448,12 +476,16 @@ def main() -> int:
             subprocess.run([sys.executable, str(RELEASE / "models-fetch.py"), "--platform", "windows",
                             "--verify"], check=True)
         if not unsigned_qa and not unsigned_release:
-            verify_windows_signatures(args.release_dir)
+            if args.tsf_x86 is not None:
+                verify_windows_signatures(args.release_dir, tsf_x86=args.tsf_x86)
+            else:
+                verify_windows_signatures(args.release_dir)
         package(args.version, args.release_dir, args.output, unsigned_qa=unsigned_qa,
                 without_schemes=args.without_schemes, minimal_qa=args.minimal_qa,
                 migrated_base=args.migrated_base, lite=args.lite,
                 split_base_dir=args.split_base_dir,
-                without_base_phrases=args.without_base_phrases)
+                without_base_phrases=args.without_base_phrases,
+                tsf_x86=args.tsf_x86)
     except (OSError, EOFError, ValueError, CompressionError, subprocess.CalledProcessError) as exc:
         print(f"打包中止: {exc}", file=sys.stderr)
         return 1

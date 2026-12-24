@@ -59,6 +59,7 @@ jobs:
         run: |
           toolchain=1.100.0-x86_64-pc-windows-gnu
           rustup toolchain install "$toolchain" --profile minimal --no-self-update
+          rustup toolchain install 1.100.0-x86_64-pc-windows-msvc --profile minimal --target i686-pc-windows-msvc --no-self-update
           echo "RUSTUP_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
           echo 'C:\msys64\mingw64\bin' >> "$GITHUB_PATH"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -92,8 +93,8 @@ jobs:
               raise ValueError('wrong source revision')
           full, = Path('.').glob('*-UNSIGNED-QA.zip')
           lite = full.with_name(full.stem + '-lite.zip')
-          required = {'YiIME.exe', 'bin/YiIMEServer.exe', 'bin/yiime_tsf.dll', 'bin/YiIMEConfig.exe',
-                      'data/generated/dict-chars.yi', 'QA-ONLY.txt', 'SHA256SUMS'}
+          required = {'YiIME.exe', 'bin/YiIMEServer.exe', 'bin/yiime_tsf.dll', 'bin/yiime_tsf_x86.dll',
+                      'bin/YiIMEConfig.exe', 'data/generated/dict-chars.yi', 'QA-ONLY.txt', 'SHA256SUMS'}
           extras = {'data/generated/dicts/base-phrases.yi', 'data/reverse/component.yirev'}
           for path in (full, lite):
               with zipfile.ZipFile(path) as package:

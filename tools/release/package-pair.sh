@@ -2,6 +2,12 @@
 # 用同一份二进制和拆分词库打两个包；正式模式由 Python 逐一校验 Authenticode。
 set -euo pipefail
 args=("$VERSION" target/x86_64-pc-windows-gnu/release target/dist --split-base-dir target/split)
+for tsf32 in target/i686-pc-windows-msvc/release/yiime_tsf.dll target/i686-pc-windows-gnu/release/yiime_tsf.dll; do
+  if [[ -f "$tsf32" ]]; then
+    args+=(--tsf-x86 "$tsf32")
+    break
+  fi
+done
 case "$1" in
   qa) args+=(--unsigned-qa) ;;
   release) args+=(--profile release) ;;

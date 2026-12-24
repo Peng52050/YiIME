@@ -28,3 +28,9 @@ runs:
       run: |
         cargo build --release --locked --target x86_64-pc-windows-gnu \
           -p yiime-windows-launcher -p yiime-windows-server -p yiime-windows-tsf -p yiime-settings
+    - name: 编译 32 位 TSF DLL（兼容 32 位宿主，静态 CRT）
+      shell: bash
+      env:
+        RUSTFLAGS: '-C target-feature=+crt-static'
+      run: |
+        cargo +1.100.0-x86_64-pc-windows-msvc build --release --locked --target i686-pc-windows-msvc -p yiime-windows-tsf

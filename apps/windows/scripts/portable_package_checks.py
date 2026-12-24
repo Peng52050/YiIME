@@ -288,6 +288,25 @@ class PortablePackageChecks(unittest.TestCase):
             portable.package("0.2.1", self.bins, self.output)
         self.assertFalse(list(self.output.iterdir()))
 
+    def test_tsf_x86_pe32_validation_and_packaging(self):
+        x86_dll = self.root / "x86/yiime_tsf.dll"
+        header = bytearray(128)
+        header[:2] = b"MZ"
+        struct.pack_into("<I", header, 60, 64)
+        header[64:68] = b"PE\0\0"
+        struct.pack_into("<H", header, 68, 0x014C)
+        struct.pack_into("<H", header, 86, 0x2002)
+        struct.pack_into("<H", header, 88, 0x010B)
+        self.write("x86/yiime_tsf.dll", bytes(header))
+        portable.check_pe32(x86_dll, True)
+        with self.assertRaisesRegex(ValueError, "PE32"):
+            portable.check_pe32(self.bins / "yiime_tsf.dll", True)
+        candidate = portable.package("0.2.1", self.bins, self.output, unsigned_qa=True, tsf_x86=x86_dll)
+        with ZipFile(candidate) as archive:
+            self.assertIn("bin/yiime_tsf_x86.dll", archive.namelist())
+            self.assertEqual(archive.read("bin/yiime_tsf_x86.dll"), bytes(header))
+            portable.verify_archive(archive, sorted(archive.namelist()))
+
 
 if __name__ == "__main__":
     unittest.main()
