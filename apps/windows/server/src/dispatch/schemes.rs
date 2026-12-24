@@ -1061,31 +1061,50 @@ impl super::Router {
                 }
             }
         }
+        let manifest = yiime_platform::scheme_manifest::SchemeManifest::load_with_local_overrides(
+            &schemes_dir,
+            Some(&local_schemes_dir),
+        );
         let mut scan_roots = vec![local_schemes_dir.clone()];
         if !yiime_platform::UserDirs::same_path(&schemes_dir, &local_schemes_dir) {
             scan_roots.push(schemes_dir.clone());
         }
+        let mut scheme_dirs_to_scan: Vec<(String, PathBuf)> = Vec::new();
         for scan_root in scan_roots {
             if let Ok(scheme_dirs) = std::fs::read_dir(&scan_root) {
                 for entry in scheme_dirs.flatten() {
                     let scheme_root = entry.path();
-                    let Some(id) = scheme_root.file_name().and_then(|n| n.to_str()) else {
+                    let Some(name) = scheme_root.file_name().and_then(|n| n.to_str()) else {
                         continue;
                     };
-                    let dicts_dir = scheme_root.join("dicts");
-                    if !dicts_dir.is_dir() {
-                        continue;
+                    if scheme_root.is_dir() {
+                        scheme_dirs_to_scan.push((name.to_owned(), scheme_root));
                     }
-                    let build_dir = local_schemes_dir.join(id).join("build");
-                    if let Ok(dict_files) = std::fs::read_dir(&dicts_dir) {
-                        for df in dict_files.flatten() {
-                            let p = df.path();
-                            if p.is_file() && is_reverse_source_file(&p, true) {
-                                let dst =
-                                    build_dir.join(format!("{}.yirev", strip_reverse_ext(&p)));
-                                sources.push((p, dst));
-                            }
-                        }
+                }
+            }
+        }
+        for m in &manifest.schemes {
+            if let Some(dir) = m.resolve_path(&schemes_dir)
+                && dir.is_dir()
+                && !scheme_dirs_to_scan
+                    .iter()
+                    .any(|(id, p)| id == &m.id && p == &dir)
+            {
+                scheme_dirs_to_scan.push((m.id.trim().to_owned(), dir));
+            }
+        }
+        for (id, scheme_root) in scheme_dirs_to_scan {
+            let dicts_dir = scheme_root.join("dicts");
+            if !dicts_dir.is_dir() {
+                continue;
+            }
+            let build_dir = local_schemes_dir.join(&id).join("build");
+            if let Ok(dict_files) = std::fs::read_dir(&dicts_dir) {
+                for df in dict_files.flatten() {
+                    let p = df.path();
+                    if p.is_file() && is_reverse_source_file(&p, true) {
+                        let dst = build_dir.join(format!("{}.yirev", strip_reverse_ext(&p)));
+                        sources.push((p, dst));
                     }
                 }
             }
@@ -1119,7 +1138,15 @@ impl super::Router {
         }
 
         // 3) 按「当前方案 <active>/build/*.ymrev > 全局 public/*.ymrev + user/reverse/*.ymrev > 内置 data/reverse/*.ymrev」顺序装配
-        let manifest = yiime_platform::scheme_manifest::SchemeManifest::load(&schemes_dir);
+        let resolved_active_dir =
+            yiime_platform::scheme_manifest::SchemeResolver::resolve_scheme_dir(
+                &manifest,
+                &schemes_dir,
+                Some(&local_schemes_dir),
+                active_id,
+            )
+            .map(|(dir, _, _, _)| dir)
+            .unwrap_or_else(|| schemes_dir.join(active_id));
         let mut requested: Vec<String> = Vec::new();
         if let Some(m) = manifest.schemes.iter().find(|s| s.id.trim() == active_id) {
             requested.extend(m.reverse.iter().cloned());
@@ -1182,7 +1209,7 @@ impl super::Router {
                 {
                     found
                 } else {
-                    schemes_dir.join(active_id).join(&filename)
+                    resolved_active_dir.join(&filename)
                 };
                 if resolved.is_file() && !target_paths.contains(&resolved) {
                     target_paths.push(resolved);

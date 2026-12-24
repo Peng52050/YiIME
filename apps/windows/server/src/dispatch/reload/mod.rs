@@ -131,6 +131,13 @@ impl Router {
         let tips_stamp = dirs.user.as_ref().map_or(0, |u| {
             yiime_core::TipsTable::dir_stamp(&u.root().join("schemes"))
         });
+        if self.profile_stats.is_none()
+            && let Some(user) = &dirs.user
+        {
+            let path = user.root().join("profile_stats.json");
+            let store = yiime_platform::profile_stats::ProfileStatsStore::load(&path);
+            self.profile_stats = Some((path, store, false));
+        }
         if let Some(user) = &dirs.user {
             let report = yiime_platform::deploy::check_dirty_for(user, config);
             if report.is_dirty() {

@@ -216,6 +216,23 @@ async fn download(
             .collect();
         let allow_mirrors = config.mirror == yiime_platform::DownloadMirror::Auto
             && std::env::var_os("YIMA_DOWNLOAD_MIRROR").is_none_or(|v| v.is_empty());
+        if allow_mirrors
+            && primary_urls.iter().any(|u| {
+                u.starts_with("https://github.com/")
+                    || u.starts_with("https://raw.githubusercontent.com/")
+            })
+        {
+            let dl_dir = downloads_dir.to_path_buf();
+            let user_dir = downloads_dir.parent().map(Path::to_path_buf);
+            let _ = tokio::task::spawn_blocking(move || {
+                crate::mirror::ensure_sticky_mirror(
+                    &dl_dir,
+                    user_dir.as_deref(),
+                    std::time::Duration::from_millis(crate::mirror::SNIFF_TIMEOUT_MS),
+                )
+            })
+            .await;
+        }
         let candidates = crate::mirror::expand_direct_candidates(
             &primary_urls,
             &external_urls,

@@ -209,6 +209,23 @@ fn load_scheme_table_mode(
         Some(local_schemes) => local_schemes.join(&scheme.id).join("build"),
         None => scheme_dir.join("build"),
     };
+    let compiled_aux = build.join(crate::scheme_dict_cache::rime_tree::COMPILED_AUX_TSV);
+    if compiled_aux.is_file()
+        && !std::fs::symlink_metadata(&compiled_aux).is_ok_and(|m| m.file_type().is_symlink())
+    {
+        let fresh = (|| {
+            let src_mtime = std::fs::metadata(&scheme.table).ok()?.modified().ok()?;
+            let aux_mtime = std::fs::metadata(&compiled_aux).ok()?.modified().ok()?;
+            Some(aux_mtime >= src_mtime)
+        })()
+        .unwrap_or(false);
+        if fresh
+            && let Ok(table) = AuxCodeTable::from_path(&compiled_aux)
+            && !table.is_empty()
+        {
+            return Ok(table);
+        }
+    }
     let cache = ManagedCache::with_build_dir(
         build.clone(),
         scheme_dir,

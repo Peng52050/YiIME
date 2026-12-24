@@ -219,6 +219,25 @@ pub fn remember_mirror(downloads_dir: &Path, id: &str) {
     let _ = std::fs::write(sticky_mirror_path(downloads_dir), format!("{id}\n"));
 }
 
+/// 冷启动粘性镜像测速：若 `<downloads>/mirror.txt` 尚不存在，则并发 TCP 443 嗅探并持久化最快可达源。
+pub fn ensure_sticky_mirror(
+    downloads_dir: &Path,
+    user_dir: Option<&Path>,
+    timeout: Duration,
+) -> Option<String> {
+    if let Ok(existing) = std::fs::read_to_string(sticky_mirror_path(downloads_dir)) {
+        let id = existing.trim();
+        if !id.is_empty() {
+            return Some(id.to_owned());
+        }
+    }
+    let ranked = sniff_ranked(load_mirrors(user_dir), timeout);
+    let (best, rtt) = ranked.into_iter().next()?;
+    rtt?;
+    remember_mirror(downloads_dir, &best.id);
+    Some(best.id)
+}
+
 /// 单文件直下候选：保留主源镜像改写时的 SHA-256 校验标记，防止镜像投毒。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DirectCandidate {
