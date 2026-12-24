@@ -203,10 +203,64 @@ fn short_badge(raw: &str) -> String {
 }
 
 fn taskbar_is_light() -> bool {
-    windows_registry::CURRENT_USER
-        .open(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")
-        .and_then(|key| key.get_u32("SystemUsesLightTheme"))
-        .is_ok_and(|value| value == 1)
+    use std::sync::Once;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static STARTED: Once = Once::new();
+    static DIRTY: AtomicBool = AtomicBool::new(true);
+    static CACHED_LIGHT: AtomicBool = AtomicBool::new(false);
+
+    // WR.4: 通过 RegNotifyChangeKeyValue 后台监听任务栏深浅色变化，消除每次 sync() 轮询注册表。
+    STARTED.call_once(|| {
+        let _ = std::thread::Builder::new()
+            .name("yiime-tray-theme".into())
+            .stack_size(128 * 1024)
+            .spawn(|| {
+                use windows::Win32::System::Registry::{
+                    HKEY, HKEY_CURRENT_USER, KEY_NOTIFY, REG_NOTIFY_CHANGE_LAST_SET, RegCloseKey,
+                    RegNotifyChangeKeyValue, RegOpenKeyExW,
+                };
+                let mut hkey = HKEY::default();
+                let open = unsafe {
+                    RegOpenKeyExW(
+                        HKEY_CURRENT_USER,
+                        w!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"),
+                        Some(0),
+                        KEY_NOTIFY,
+                        &mut hkey,
+                    )
+                };
+                if open.is_err() {
+                    return;
+                }
+                loop {
+                    let wait = unsafe {
+                        RegNotifyChangeKeyValue(
+                            hkey,
+                            false,
+                            REG_NOTIFY_CHANGE_LAST_SET,
+                            None,
+                            false,
+                        )
+                    };
+                    if wait.is_err() {
+                        break;
+                    }
+                    DIRTY.store(true, Ordering::Release);
+                }
+                let _ = unsafe { RegCloseKey(hkey) };
+            });
+    });
+
+    if DIRTY.swap(false, Ordering::AcqRel) {
+        let light = windows_registry::CURRENT_USER
+            .open(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")
+            .and_then(|key| key.get_u32("SystemUsesLightTheme"))
+            .is_ok_and(|value| value == 1);
+        CACHED_LIGHT.store(light, Ordering::Release);
+        light
+    } else {
+        CACHED_LIGHT.load(Ordering::Acquire)
+    }
 }
 
 /// 以 2× 超采样在内存 DC 上绘制抗锯齿徽章并缩采样为 32bpp 预乘 alpha `HICON`。

@@ -2,7 +2,8 @@ use std::io::{Read, Write};
 
 use yiime_ipc::protocol::{
     CaretEdit, ClientMessage, Frame, IndicatorCommand, InputPrivacy, InputSettings, KeyEvent,
-    PROTOCOL_VERSION, ScreenRect, ServerMessage, SessionId, read_message, write_message,
+    PROTOCOL_VERSION, ScreenRect, ServerMessage, SessionId, read_message, read_server_message,
+    write_client_message, write_message,
 };
 
 use super::{KeyReply, KeyResponse, ModeSyncReply};
@@ -253,13 +254,13 @@ impl<S: Read + Write> EngineClient<S> {
     }
 
     fn send(&mut self, message: &ClientMessage) -> Result<(), ClientError> {
-        write_message(&mut self.stream, message)?;
+        write_client_message(&mut self.stream, message)?;
         Ok(())
     }
 
     /// 一问一答；对端在帧边界关闭算 [`ClientError::Closed`]。
     fn call(&mut self, message: &ClientMessage) -> Result<ServerMessage, ClientError> {
         self.send(message)?;
-        read_message(&mut self.stream)?.ok_or(ClientError::Closed)
+        read_server_message(&mut self.stream)?.ok_or(ClientError::Closed)
     }
 }

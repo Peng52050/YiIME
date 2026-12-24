@@ -15,7 +15,10 @@ pub mod key;
 pub mod linux;
 
 pub use client::{CandidateHit, ClientMessage};
-pub use codec::{CodecError, read_message, write_message};
+pub use codec::{
+    CodecError, read_client_message, read_message, read_server_message, write_client_message,
+    write_message, write_server_message,
+};
 pub use frame::{Frame, PreeditKind, PreeditSegment};
 pub use indicator::{IndicatorCommand, IndicatorState};
 pub use key::{CaretEdit, KeyEvent, KeyModifiers, KeyOutcome};
