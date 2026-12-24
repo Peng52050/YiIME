@@ -227,12 +227,17 @@ def build(changelog: dict[str, dict], api: list[dict], repo: str, meta_dir: Path
             kind = classify(asset["name"])
             if kind is None:
                 continue
+            url = asset["browser_download_url"]
+            if target:
+                # 草稿态资产的 browser_download_url 是 untagged-*，转正后才成立；
+                # 索引里统一写正式标签地址，转正前后生成的内容一致。
+                url = f"https://github.com/{repo}/releases/download/{tag}/{asset['name']}"
             assets.append({
                 "platform": kind[0],
                 "arch": kind[1],
                 "cpu": kind[2],
                 "file": asset["name"],
-                "url": asset["browser_download_url"],
+                "url": url,
                 "size": asset.get("size", 0),
                 "sha256": sums.get(asset["name"], ""),
             })
