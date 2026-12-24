@@ -2,6 +2,49 @@
   "schema_version": 1,
   "releases": [
     {
+      "version": "1.2.7",
+      "date": "2026-12-24",
+      "channel": "stable",
+      "notes": [
+        "**智能模型重排防误改与全模式内联隔离（Wave BB：`WBB.1`–`WBB.5`）**（Windows / 全平台）：新增 `allows_neural_reranking()` 硬旁路（Rime / 符号引导 / 分号短语 / 自定义反查 / 算式 / 生僻字 / 原样输入），并将拼写纠错与中英混输跨读音对比切回静态打分，`Inline` / `Both` 纠错态保留原始键入回显，根治开启智能模型后字母被误改或卡死（如全拼 `shuru` 误拆卡在 `shu'ru`）；引入 `ChoiceModel::is_single_stage()` 与 `syllables_cover_keys()` 全长覆盖硬门禁，单阶段模型（微擎 4M / 25M）解耦 L1 64 槽页缓存并跳过双阶段 `hybrid` 升级，同档切换保留 `tables` / `marks_scored` 缓存且 `set_surrounding` 无变化短路；IPC `Frame` 新增 `async_pending` 标记，`Window` / `Inline` / `Both` 后台重排回流冻结内联 `preedit` / `cursor` / `typed_keys`，`Embedded` / `Blind` 通过 `follow_inline_preedit` 同步内联首选项；TSF 轮询超时放宽至 `120 ms`、支持 `< 3` 次瞬时超时容错不断连，非异步等待态空闲轮询降至 `160 ms`",
+        "**模型适用方案标注与设置窗口瞬关优化（`WBB.6` / `WBB.8`）**（Windows / 全平台）：设置页模型卡片及 7 语种文案明确标注「微擎 4M / 25M：纯汉字级语言模型，适合形码方案」与「知意系列：拼音条件 + 汉字多头模型，适合音码方案」；`CloseRequested` 立即隐藏设置窗口再退出事件循环，`Settings::Drop` 取消未完成后台任务并将滑块挂起配置直接原子落盘",
+        "**版本升级**：`Cargo.toml`、`Cargo.lock` 与全工作区统一递增为 `1.2.7`",
+        "**双便携包校验信息**（Windows）：完整版 `YiIME-1.2.7-windows-x86_64-portable.zip`（`107,735,394` B，SHA-256 `ea35f85e2f3284b3d7572bac339afaa07afac0b0613cda571c983daef3ed60bc`）；精简版 `YiIME-1.2.7-windows-x86_64-portable-lite.zip`（`29,737,632` B，SHA-256 `ad8b3a5db155b4386f4bcf977ddd9eba035c376d235d68db5fd5a801c496d85a`）"
+      ],
+      "mirrors": [],
+      "commit": "a2ac6d608ace8e09f06cf8e6e62cb06323207588",
+      "built_at": "2026-12-24T15:55:35Z",
+      "toolchain": "rustc 1.100.0 (x86_64-pc-windows-gnu)",
+      "assets": [
+        {
+          "platform": "windows",
+          "arch": "x64 portable",
+          "cpu": "x86_64",
+          "file": "YiIME-1.2.7-windows-x86_64-portable.zip",
+          "url": "https://github.com/Peng52050/YiIME/releases/download/v1.2.7/YiIME-1.2.7-windows-x86_64-portable.zip",
+          "size": 107735394,
+          "sha256": "ea35f85e2f3284b3d7572bac339afaa07afac0b0613cda571c983daef3ed60bc",
+          "name": "YiIME-1.2.7-windows-x86_64-portable.zip",
+          "bytes": 107735394,
+          "tag": "v1.2.7",
+          "variant": "portable"
+        },
+        {
+          "platform": "windows",
+          "arch": "x64 portable lite",
+          "cpu": "x86_64",
+          "file": "YiIME-1.2.7-windows-x86_64-portable-lite.zip",
+          "url": "https://github.com/Peng52050/YiIME/releases/download/v1.2.7/YiIME-1.2.7-windows-x86_64-portable-lite.zip",
+          "size": 29737632,
+          "sha256": "ad8b3a5db155b4386f4bcf977ddd9eba035c376d235d68db5fd5a801c496d85a",
+          "name": "YiIME-1.2.7-windows-x86_64-portable-lite.zip",
+          "bytes": 29737632,
+          "tag": "v1.2.7",
+          "variant": "portable-lite"
+        }
+      ]
+    },
+    {
       "version": "1.2.6",
       "date": "2026-12-24",
       "channel": "stable",
@@ -419,6 +462,6 @@
       ]
     }
   ],
-  "latest": "1.2.6",
-  "generated": "2026-12-24T10:03:09Z"
+  "latest": "1.2.7",
+  "generated": "2026-12-24T16:16:27Z"
 }
