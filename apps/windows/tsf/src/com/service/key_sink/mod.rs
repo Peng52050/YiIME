@@ -524,7 +524,9 @@ impl TextService_Impl {
         {
             return false;
         }
-        let Some(c) = event.character.filter(|ch| ch.is_ascii() && !ch.is_ascii_alphabetic())
+        let Some(c) = event
+            .character
+            .filter(|ch| ch.is_ascii() && !ch.is_ascii_alphabetic())
         else {
             return false;
         };

@@ -161,20 +161,16 @@ pub fn input(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
     if let Some(health_path) =
         crate::system::paths::user_dirs().map(|dirs| dirs.cache().join("scheme-health.json"))
         && let Ok(raw) = std::fs::read_to_string(&health_path)
-        && let Ok(report) =
-            serde_json::from_str::<yiime_platform::scheme_dict_cache::rime_tree::SchemeHealthReport>(
-                &raw,
-            )
+        && let Ok(report) = serde_json::from_str::<
+            yiime_platform::scheme_dict_cache::rime_tree::SchemeHealthReport,
+        >(&raw)
     {
         let mask_label = if report.general_masked {
             "已屏蔽通用大词库"
         } else {
             "保留通用大词库"
         };
-        let lexicon_label = report
-            .active_lexicon
-            .as_deref()
-            .unwrap_or("无代际编译词库");
+        let lexicon_label = report.active_lexicon.as_deref().unwrap_or("无代际编译词库");
         let mut detail = format!(
             "方案：{}（{}） · {} · 词库 {} 份 · {}",
             report.scheme_name,

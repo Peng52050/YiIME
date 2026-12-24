@@ -24,18 +24,10 @@ fn mapping_key() -> String {
     visible_state_name_for_session(&sid, session)
 }
 
+#[derive(Default)]
 pub(crate) struct VisibleStateReader {
     handle: Option<HANDLE>,
     view: Option<MEMORY_MAPPED_VIEW_ADDRESS>,
-}
-
-impl Default for VisibleStateReader {
-    fn default() -> Self {
-        Self {
-            handle: None,
-            view: None,
-        }
-    }
 }
 
 impl VisibleStateReader {

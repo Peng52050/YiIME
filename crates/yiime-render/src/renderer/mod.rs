@@ -475,12 +475,14 @@ mod measure_cache_tests {
         assert_eq!(cache.get("abcd", 12.0_f32.to_bits()), Some(40.0));
         cache.insert("efgh", 12.0_f32.to_bits(), 42.0);
         assert_eq!(cache.get("efgh", 12.0_f32.to_bits()), Some(42.0));
-        // Third entry pushes past 80-byte cap and clears prior entries cleanly.
+        // Third entry rotates the hot generation into cold and evicts the oldest entry.
         cache.insert("ijkl", 12.0_f32.to_bits(), 44.0);
         assert_eq!(cache.get("abcd", 12.0_f32.to_bits()), None);
+        assert_eq!(cache.get("efgh", 12.0_f32.to_bits()), Some(42.0));
         assert_eq!(cache.get("ijkl", 12.0_f32.to_bits()), Some(44.0));
         cache.clear();
-        assert_eq!(cache.approx_bytes, 0);
+        assert_eq!(cache.hot_bytes, 0);
+        assert!(cache.hot.is_empty() && cache.cold.is_empty());
         assert_eq!(cache.get("ijkl", 12.0_f32.to_bits()), None);
     }
 }

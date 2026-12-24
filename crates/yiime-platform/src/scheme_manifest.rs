@@ -596,18 +596,17 @@ impl SchemeResolver {
                 })
             });
         if let Some(m) = manifest_entry {
-            let dict_dir = if crate::code_schemes::is_single_scheme_root(
-                schemes_dir,
-                local_schemes_dir,
-            ) && schemes_dir.file_name().and_then(|n| n.to_str()) == Some(trimmed)
-            {
-                crate::code_schemes::unwrap_single_scheme_dir(schemes_dir)
-            } else {
-                m.resolve_path(schemes_dir)
-                    .filter(|path| path.is_dir())
-                    .map(|p| crate::code_schemes::unwrap_single_scheme_dir(&p))
-                    .unwrap_or_else(|| schemes_dir.join(trimmed))
-            };
+            let dict_dir =
+                if crate::code_schemes::is_single_scheme_root(schemes_dir, local_schemes_dir)
+                    && schemes_dir.file_name().and_then(|n| n.to_str()) == Some(trimmed)
+                {
+                    crate::code_schemes::unwrap_single_scheme_dir(schemes_dir)
+                } else {
+                    m.resolve_path(schemes_dir)
+                        .filter(|path| path.is_dir())
+                        .map(|p| crate::code_schemes::unwrap_single_scheme_dir(&p))
+                        .unwrap_or_else(|| schemes_dir.join(trimmed))
+                };
             return Some((
                 dict_dir,
                 m.name.clone(),
@@ -632,15 +631,14 @@ impl SchemeResolver {
         ) {
             return None;
         }
-        let candidate = if crate::code_schemes::is_single_scheme_root(
-            schemes_dir,
-            local_schemes_dir,
-        ) && schemes_dir.file_name().and_then(|n| n.to_str()) == Some(trimmed)
-        {
-            crate::code_schemes::unwrap_single_scheme_dir(schemes_dir)
-        } else {
-            crate::code_schemes::unwrap_single_scheme_dir(&schemes_dir.join(trimmed))
-        };
+        let candidate =
+            if crate::code_schemes::is_single_scheme_root(schemes_dir, local_schemes_dir)
+                && schemes_dir.file_name().and_then(|n| n.to_str()) == Some(trimmed)
+            {
+                crate::code_schemes::unwrap_single_scheme_dir(schemes_dir)
+            } else {
+                crate::code_schemes::unwrap_single_scheme_dir(&schemes_dir.join(trimmed))
+            };
         let looks_like_scheme = candidate.is_dir()
             && (candidate.join("scheme.toml").is_file()
                 || candidate.join("dicts").is_dir()

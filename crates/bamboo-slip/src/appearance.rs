@@ -2,6 +2,9 @@
 
 use crate::color::Color;
 
+#[cfg(target_os = "windows")]
+type TimedCache<T> = std::sync::OnceLock<std::sync::Mutex<Option<(std::time::Instant, Option<T>)>>>;
+
 /// 一个强调色在两种外观下的取值：同一个颜色在浅底、深底上要用不同明度才看得清。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Accent {
@@ -21,9 +24,9 @@ impl Accent {
     pub fn system() -> Option<Self> {
         #[cfg(target_os = "windows")]
         {
-            use std::sync::{Mutex, OnceLock};
+            use std::sync::Mutex;
             use std::time::{Duration, Instant};
-            static CACHE: OnceLock<Mutex<Option<(Instant, Option<Accent>)>>> = OnceLock::new();
+            static CACHE: TimedCache<Accent> = std::sync::OnceLock::new();
             let cell = CACHE.get_or_init(|| Mutex::new(None));
             if let Ok(guard) = cell.lock()
                 && let Some((at, val)) = *guard
@@ -81,9 +84,9 @@ fn read_control_accent() -> Option<Color> {
 
 #[cfg(target_os = "windows")]
 pub(crate) fn read_transparency() -> Option<u32> {
-    use std::sync::{Mutex, OnceLock};
+    use std::sync::Mutex;
     use std::time::{Duration, Instant};
-    static CACHE: OnceLock<Mutex<Option<(Instant, Option<u32>)>>> = OnceLock::new();
+    static CACHE: TimedCache<u32> = std::sync::OnceLock::new();
     let cell = CACHE.get_or_init(|| Mutex::new(None));
     if let Ok(guard) = cell.lock()
         && let Some((at, val)) = *guard

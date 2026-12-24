@@ -772,7 +772,8 @@ mod no_pattern_tests {
         assert!(!eng.lexicon_slot_summary().general_masked);
 
         // 运行期热替换主单字底座
-        let new_base = yiime_dictionary::Dictionary::parse("好\thao\t1000\n我\two\t1000\n").unwrap();
+        let new_base =
+            yiime_dictionary::Dictionary::parse("好\thao\t1000\n我\two\t1000\n").unwrap();
         eng.replace_base_dictionary(new_base);
         assert_eq!(eng.lexicon_slot_summary().base_chars_entries, 2);
     }

@@ -29,7 +29,12 @@ pub const COMPILED_GUIDE_BIN: &str = yiime_core::USE_SYMBOLS_BIN_FILE;
 /// FNV-1a 64 位内容摘要（零额外依赖），用于代际词库命名 `lexicon-<hash16>.yi`（`WAX.8`）。
 fn fnv1a_hex16(scheme_id: &str, bytes: &[u8]) -> String {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for &b in scheme_id.as_bytes().iter().chain(std::iter::once(&0)).chain(bytes) {
+    for &b in scheme_id
+        .as_bytes()
+        .iter()
+        .chain(std::iter::once(&0))
+        .chain(bytes)
+    {
         h ^= u64::from(b);
         h = h.wrapping_mul(0x0100_0000_01b3);
     }
@@ -1087,7 +1092,10 @@ mod tests {
         let stats = compile_scheme_rime_bundle(&schemes, &scheme, "rime_gen").unwrap();
         assert_eq!(stats.lexicon_entries, 2);
         let gen2 = resolve_active_lexicon(&build_dir).expect("gen2 lexicon missing");
-        assert_ne!(gen1, gen2, "generation hash filename must change on content update");
+        assert_ne!(
+            gen1, gen2,
+            "generation hash filename must change on content update"
+        );
         let gen2_dict = Dictionary::open_qj(&gen2).expect("open gen2 dict failed while gen1 open");
         assert!(gen2_dict.len() >= 2);
 
