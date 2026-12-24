@@ -194,7 +194,7 @@ impl Engine {
         let mut best_seg = first;
         let mut best_conversion: Option<Conversion> = None;
         let mut consider = |segmentation: &'s Segmentation| {
-            let conversion = self.convert_sentence(&segmentation.patterns(), typos);
+            let conversion = self.convert_sentence_static(&segmentation.patterns(), typos);
             let score = conversion
                 .as_ref()
                 .filter(|conversion| !conversion.has_placeholder())
@@ -626,6 +626,57 @@ impl Engine {
         if aligned { decoded.tones() } else { Vec::new() }
     }
 
+    /// 跑一次纯静态整句转换（不查 `char_table`、不入队 `compose_wanted`、不叠加 `char_emission`、不走神经重排）。
+    /// 供拼写纠错、中英混输与多切分比分等跨读法比较共用，确保比较双方永远处于同一静态尺度。
+    pub(in crate::engine) fn convert_sentence_static(
+        &self,
+        patterns: &[yiime_dictionary::SyllablePattern<'_>],
+        typos: bool,
+    ) -> Option<Conversion> {
+        self.convert_sentence_static_with(patterns, typos, false)
+    }
+
+    pub(in crate::engine) fn convert_sentence_static_with(
+        &self,
+        patterns: &[yiime_dictionary::SyllablePattern<'_>],
+        typos: bool,
+        whole: bool,
+    ) -> Option<Conversion> {
+        self.sentence_paths_inner(patterns, typos, whole, 1, false)
+            .into_iter()
+            .next()
+    }
+
+    /// 同 [`Self::convert_sentence_guarded`]，但全程使用纯静态口径（不查神经字分布、不污染 `compose_wanted`）。
+    pub(in crate::engine) fn convert_sentence_guarded_static(
+        &self,
+        segmentation: &Segmentation,
+        typos: bool,
+        whole: bool,
+    ) -> Option<Conversion> {
+        let patterns = segmentation.patterns();
+        let raw = self.convert_sentence_static_with(&patterns, typos, whole)?;
+        if !typos || !raw.altered() || !reads_as_typed(segmentation) {
+            return Some(raw);
+        }
+        let Some(as_typed) = self.convert_sentence_static_with(&patterns, false, whole) else {
+            return Some(raw);
+        };
+        let ok = if patterns.len() >= 2 {
+            self.credible(&as_typed, Some(&raw))
+        } else {
+            !as_typed.has_placeholder()
+                && as_typed.words.iter().all(|word| {
+                    if self.language_model.is_empty() {
+                        self.in_primary_dictionary(&word.text, &word.syllables)
+                    } else {
+                        self.language_model.log_prob(None, &word.text).is_some()
+                    }
+                })
+        };
+        Some(if ok { as_typed } else { raw })
+    }
+
     /// 重排后的整句路径，最好的在前。`want` 是调用方要几条：只要一条时没接模型就只算一条
     /// （拼写纠错对每个候选都要转一次，多算几条纯是浪费）；要备选时至少算这么多条。
     pub(in crate::engine) fn sentence_paths(
@@ -635,17 +686,28 @@ impl Engine {
         whole: bool,
         want: usize,
     ) -> Vec<Conversion> {
+        self.sentence_paths_inner(patterns, typos, whole, want, true)
+    }
+
+    fn sentence_paths_inner(
+        &self,
+        patterns: &[yiime_dictionary::SyllablePattern<'_>],
+        typos: bool,
+        whole: bool,
+        want: usize,
+        use_neural: bool,
+    ) -> Vec<Conversion> {
         if !self.sentence_input {
             return Vec::new();
         }
         let dictionaries = self.all_dictionaries();
         let expanded = self.expand_positions(patterns, typos);
-        let k = if self.reranks_paths() {
+        let k = if use_neural && self.reranks_paths() {
             RESCORE_PATHS.max(want)
         } else {
             want
         };
-        let table = self.char_table(patterns);
+        let table = use_neural.then(|| self.char_table(patterns)).flatten();
         let emission = |start: usize, text: &str, syllables: &[String]| {
             table.as_deref().map_or(0.0, |table| {
                 char_emission(table, patterns, start, text, syllables)
@@ -670,7 +732,7 @@ impl Engine {
             &mut self.span_cache.borrow_mut(),
         );
         // 与最优路径差得太远的不参与：那种差距多半是个人 n-gram 拉开的
-        if paths.len() > 1 {
+        if use_neural && paths.len() > 1 {
             let floor = paths[0].score - self.neural_margin;
             paths.retain(|p| p.score >= floor);
             // 条件是这批路径共同解释的那段按键，不是整个作用域：英文尾巴那条只转换了 head，

@@ -409,6 +409,7 @@ impl<A: App> ApplicationHandler<HostEvent> for Handler<A> {
         };
         let input = match event {
             WindowEvent::CloseRequested => {
+                window.set_visible(false);
                 event_loop.exit();
                 return;
             }

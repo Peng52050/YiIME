@@ -278,7 +278,12 @@ pub struct Settings {
 
 impl Drop for Settings {
     fn drop(&mut self) {
-        let _ = self.flush_pending_slider_writes();
+        self.cloud_test.cancel();
+        self.ollama.cancel();
+        if !self.pending_slider_writes.is_empty() {
+            let edits = std::mem::take(&mut self.pending_slider_writes);
+            let _ = Config::edit_and_load(&self.path, edits);
+        }
     }
 }
 

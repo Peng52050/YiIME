@@ -146,6 +146,7 @@ impl Router {
             marker_opacity: 0.75,
             phrase_aux_index: None,
             tip: None,
+            async_pending: translation.result.is_none(),
         }
     }
 }

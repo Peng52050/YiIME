@@ -90,6 +90,7 @@ impl PollTimer {
                     shared,
                     ticks: Cell::new(0),
                     client_id,
+                    consecutive_timeouts: Cell::new(0),
                 }),
             )
         });
@@ -137,18 +138,48 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
     unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
 }
 
-/// 组句中或翻译评审中拉云结果；否则前台时隔几拍问一次切模式（顺路取回按键行为设置）。引擎正被按键处理借用时跳过这一拍；连接坏了断开。
+/// 组句期轮询错误处置策略：偶发 I/O 超时只跳过本拍，连续超时达到上限或真实断管才断开重连并收口组句。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PollErrorAction {
+    SkipTick,
+    DisconnectAndReset,
+}
+
+const MAX_CONSECUTIVE_POLL_TIMEOUTS: u32 = 3;
+
+fn classify_poll_error(is_timeout: bool, consecutive_timeouts: u32) -> PollErrorAction {
+    if is_timeout && consecutive_timeouts < MAX_CONSECUTIVE_POLL_TIMEOUTS {
+        PollErrorAction::SkipTick
+    } else {
+        PollErrorAction::DisconnectAndReset
+    }
+}
+
+fn is_poll_timeout(error: &crate::error::ClientError) -> bool {
+    matches!(
+        error,
+        crate::error::ClientError::Codec(yiime_ipc::protocol::CodecError::Io(io_err))
+            if io_err.kind() == std::io::ErrorKind::TimedOut
+    )
+}
+
+/// 组句中或翻译评审中拉云结果；否则前台时隔几拍问一次切模式（顺路取回按键行为设置）。引擎正被按键处理借用时跳过这一拍；偶发超时不断管。
 fn poll_once(context: &PollContext) {
     super::service::on_shift_tick();
     let tick = context.ticks.get().wrapping_add(1);
     context.ticks.set(tick);
     let translating = context.shared.translating();
     if !context.shared.composing() && !translating {
+        context.consecutive_timeouts.set(0);
         if tick.is_multiple_of(MODE_SYNC_EVERY) && in_foreground(context) {
             super::service::on_theme_tick();
             sync_mode(context);
         }
         super::service::on_composing_keys_changed();
+        return;
+    }
+    // 无在飞异步重排/云联想时放宽组句期轮询至 160ms（兼顾鼠标点选上屏），有在飞任务时保持 80ms。
+    if !translating && !context.shared.async_pending() && !tick.is_multiple_of(2) {
         return;
     }
     let Ok(mut guard) = context.engine.try_borrow_mut() else {
@@ -157,15 +188,17 @@ fn poll_once(context: &PollContext) {
     let Some(client) = guard.as_mut() else {
         return;
     };
-    let prev_timeout = client.stream().set_io_timeout_ms(30);
+    let prev_timeout = client.stream().set_io_timeout_ms(120);
     let reply = client.poll();
     client.stream().set_io_timeout_ms(prev_timeout);
     match reply {
         Ok((frame, Some(commit), caret)) => {
+            context.consecutive_timeouts.set(0);
             drop(guard);
             commit_clicked(context, &frame, commit, caret);
         }
         Ok((frame, None, _)) => {
+            context.consecutive_timeouts.set(0);
             context
                 .shared
                 .candidate_list()
@@ -176,7 +209,13 @@ fn poll_once(context: &PollContext) {
             if frame.symbol_panel {
                 drop(guard);
                 context.shared.follow_frame(&frame);
-                follow_panel_preedit(context, &frame);
+                follow_inline_preedit(context, &frame);
+                return;
+            }
+            if frame.preedit_mode.shows_lead_inline() && !frame.is_empty() {
+                drop(guard);
+                context.shared.follow_frame(&frame);
+                follow_inline_preedit(context, &frame);
                 return;
             }
             // 翻译评审时回空帧 = 翻译已在 Server 侧结束（云端没给译文）。
@@ -190,15 +229,46 @@ fn poll_once(context: &PollContext) {
             }
         }
         Err(error) => {
-            log(&format!("云联想轮询失败，断开，下一键重连: {error}"));
-            *guard = None;
-            context.shared.end_composing();
+            let timeout = is_poll_timeout(&error);
+            let next_timeouts = if timeout {
+                context.consecutive_timeouts.get().saturating_add(1)
+            } else {
+                MAX_CONSECUTIVE_POLL_TIMEOUTS
+            };
+            match classify_poll_error(timeout, next_timeouts) {
+                PollErrorAction::SkipTick => {
+                    context.consecutive_timeouts.set(next_timeouts);
+                    log(&format!(
+                        "轮询瞬时超时（第 {next_timeouts}/{MAX_CONSECUTIVE_POLL_TIMEOUTS} 次），保留连接与当前组句: {error}"
+                    ));
+                }
+                PollErrorAction::DisconnectAndReset => {
+                    context.consecutive_timeouts.set(0);
+                    log(&format!("轮询失败，断开并在下一键重连: {error}"));
+                    *guard = None;
+                    drop(guard);
+                    if context.shared.has_composition()
+                        && let Some(document) = context.shared.last_context()
+                    {
+                        let _ = request_update(
+                            &document,
+                            context.client_id,
+                            context.engine.clone(),
+                            context.shared.clone(),
+                            None,
+                            String::new(),
+                            None,
+                        );
+                    }
+                    context.shared.end_composing();
+                }
+            }
         }
     }
 }
 
-/// 符号面板翻译组的译文是轮询送来的：帧里的组句文字与文档里的不同就补写一次（没有按键来顺手写）。
-fn follow_panel_preedit(context: &PollContext, frame: &Frame) {
+/// 符号面板翻译组译文或内嵌/盲打模式异步重排换首选后，同步刷新宿主文档行内文本（避免所见非所上）。
+fn follow_inline_preedit(context: &PollContext, frame: &Frame) {
     let preedit = if frame.preedit_mode.inline() {
         preedit_string(frame)
     } else {
@@ -219,7 +289,7 @@ fn follow_panel_preedit(context: &PollContext, frame: &Frame) {
         preedit,
         None,
     ) {
-        log(&format!("panel preedit update rejected: {error}"));
+        log(&format!("inline preedit sync update rejected: {error}"));
     }
 }
 
@@ -321,5 +391,27 @@ fn sync_mode(context: &PollContext) {
     super::service::on_indicator_state(reply.indicator);
     if let Some(english) = reply.english {
         super::service::on_mode_sync(english, reply.vietnamese);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MAX_CONSECUTIVE_POLL_TIMEOUTS, PollErrorAction, classify_poll_error};
+
+    #[test]
+    fn transient_poll_timeouts_skip_tick_without_disconnect() {
+        assert_eq!(classify_poll_error(true, 1), PollErrorAction::SkipTick);
+        assert_eq!(
+            classify_poll_error(true, MAX_CONSECUTIVE_POLL_TIMEOUTS - 1),
+            PollErrorAction::SkipTick
+        );
+        assert_eq!(
+            classify_poll_error(true, MAX_CONSECUTIVE_POLL_TIMEOUTS),
+            PollErrorAction::DisconnectAndReset
+        );
+        assert_eq!(
+            classify_poll_error(false, 1),
+            PollErrorAction::DisconnectAndReset
+        );
     }
 }

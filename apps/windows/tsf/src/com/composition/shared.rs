@@ -94,6 +94,9 @@ pub(crate) struct Shared {
     /// Server 上次回的帧说面板停在翻译框（[`Frame::panel_text_box`]）：Ctrl+A 交给 Server 全选框里的字。
     text_box: Cell<bool>,
 
+    /// Server 上次回的帧说仍有异步任务在飞（本地模型重排 / 云联想 / 翻译评审）：驱动 TSF 按需轮询节奏。
+    async_pending: Cell<bool>,
+
     /// 当前组句中可被 `Ctrl + 字母` 命中的音节首字母位图（bit 0 = `'a'` .. bit 25 = `'z'`）。
     syllable_jump_mask: Cell<u32>,
 
@@ -167,6 +170,7 @@ impl Shared {
             privacy: Cell::new(InputPrivacy::Incognito),
             focus_epoch: Cell::new(0),
             text_box: Cell::new(false),
+            async_pending: Cell::new(false),
             syllable_jump_mask: Cell::new(0),
             translating: Cell::new(false),
             last_context: RefCell::new(None),
@@ -308,6 +312,7 @@ impl Shared {
         // 组句结束：下一段重新报输入框状态、重新定锚点；进程内候选窗与组句期保留键一并收起。
         if !value {
             self.text_box.set(false);
+            self.async_pending.set(false);
             self.syllable_jump_mask.set(0);
             self.context_reported.set(false);
             self.anchor.set(None);
@@ -373,9 +378,14 @@ impl Shared {
     pub(crate) fn follow_frame(&self, frame: &Frame) {
         self.set_last_frame(frame);
         self.syllable_jump_mask.set(frame.syllable_jump_mask);
+        self.async_pending.set(frame.async_pending);
         self.set_composing(!frame.is_empty());
         self.text_box.set(frame.panel_text_box);
         crate::com::service::on_composing_keys_changed();
+    }
+
+    pub(crate) fn async_pending(&self) -> bool {
+        self.async_pending.get()
     }
 
     pub(crate) fn syllable_jump_mask(&self) -> u32 {

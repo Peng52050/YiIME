@@ -261,7 +261,7 @@ impl Engine {
                     segmentations[index].syllables.len(),
                 );
                 let score = self
-                    .convert_sentence(&segmentations[index].patterns(), correction.is_none())
+                    .convert_sentence_static(&segmentations[index].patterns(), correction.is_none())
                     .map_or(f64::NEG_INFINITY, |conversion| conversion.score);
                 if keys > best_keys || (keys == best_keys && score > best_score) {
                     best = index;

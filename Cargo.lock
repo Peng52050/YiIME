@@ -268,7 +268,7 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
 name = "bamboo-slip"
-version = "1.2.6"
+version = "1.2.7"
 dependencies = [
  "arboard",
  "cosmic-text",
@@ -295,7 +295,7 @@ dependencies = [
 
 [[package]]
 name = "bamboo-slip-i18n"
-version = "1.2.6"
+version = "1.2.7"
 dependencies = [
  "sys-locale",
  "toml",
@@ -6862,7 +6862,7 @@ checksum = "e01738255b5a16e78bbb83e7fbba0a1e7dd506905cfc53f4622d89015a03fbb5"
 
 [[package]]
 name = "yiime-android"
-version = "1.2.6"
+version = "1.2.7"
 dependencies = [
  "bamboo-slip-i18n",
  "jiff",
@@ -6889,7 +6889,7 @@ dependencies = [
 
 [[package]]
 name = "yiime-cli"
-version = "1.2.6"
+version = "1.2.7"
 dependencies = [
  "clap",
  "dotenvy",
@@ -6912,7 +6912,7 @@ dependencies = [
 
 [[package]]
 name = "yiime-clipboard"
-version = "1.2.6"
+version = "1.2.7"
 dependencies = [
  "rusqlite",
  "serde",
@@ -6926,7 +6926,7 @@ dependencies = [
 
 [[package]]
 name = "yiime-clipboard-app"
-version = "1.2.6"
+version = "1.2.7"
 dependencies = [
  "arboard",
  "bamboo-slip",
@@ -6950,7 +6950,7 @@ dependencies = [
 
 [[package]]
 name = "yiime-clipboard-sync"
-version = "1.2.6"
+version = "1.2.7"
 dependencies = [
  "if-addrs",
  "mdns-sd",
@@ -6965,14 +6965,14 @@ dependencies = [
 
 [[package]]
 name = "yiime-code"
-version = "1.2.6"
+version = "1.2.7"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "yiime-core"
-version = "1.2.6"
+version = "1.2.7"
 dependencies = [
  "bamboo-slip-i18n",
  "csscolorparser",
@@ -6997,7 +6997,7 @@ dependencies = [
 
 [[package]]
 name = "yiime-dict-convert"
-version = "1.2.6"
+version = "1.2.7"
 dependencies = [
  "clap",
  "jiff",
@@ -7018,7 +7018,7 @@ dependencies = [
 
 [[package]]
 name = "yiime-dictionary"
-version = "1.2.6"
+version = "1.2.7"
 dependencies = [
  "thiserror 2.0.21",
  "tracing",
@@ -7028,7 +7028,7 @@ dependencies = [
 
 [[package]]
 name = "yiime-download"
-version = "1.2.6"
+version = "1.2.7"
 dependencies = [
  "base64 0.23.1",
  "ed25519-dalek",
@@ -7053,7 +7053,7 @@ dependencies = [
 
 [[package]]
 name = "yiime-format"
-version = "1.2.6"
+version = "1.2.7"
 dependencies = [
  "flate2",
  "memmap2",
@@ -7066,7 +7066,7 @@ dependencies = [
 
 [[package]]
 name = "yiime-gloss-gen"
-version = "1.2.6"
+version = "1.2.7"
 dependencies = [
  "async-openai",
  "clap",
@@ -7082,7 +7082,7 @@ dependencies = [
 
 [[package]]
 name = "yiime-ipc"
-version = "1.2.6"
+version = "1.2.7"
 dependencies = [
  "libc",
  "serde",
@@ -7094,7 +7094,7 @@ dependencies = [
 
 [[package]]
 name = "yiime-learning"
-version = "1.2.6"
+version = "1.2.7"
 dependencies = [
  "foldhash 0.2.0",
  "jiff",
@@ -7109,7 +7109,7 @@ dependencies = [
 
 [[package]]
 name = "yiime-linux-ibus"
-version = "1.2.6"
+version = "1.2.7"
 dependencies = [
  "futures-util",
  "libc",
@@ -7126,7 +7126,7 @@ dependencies = [
 
 [[package]]
 name = "yiime-linux-server"
-version = "1.2.6"
+version = "1.2.7"
 dependencies = [
  "libc",
  "serde",
@@ -7147,7 +7147,7 @@ dependencies = [
 
 [[package]]
 name = "yiime-lm"
-version = "1.2.6"
+version = "1.2.7"
 dependencies = [
  "memmap2",
  "thiserror 2.0.21",
@@ -7158,7 +7158,7 @@ dependencies = [
 
 [[package]]
 name = "yiime-macos"
-version = "1.2.6"
+version = "1.2.7"
 dependencies = [
  "block2 0.6.2",
  "dotenvy",
@@ -7189,7 +7189,7 @@ dependencies = [
 
 [[package]]
 name = "yiime-neural"
-version = "1.2.6"
+version = "1.2.7"
 dependencies = [
  "candle-core",
  "candle-nn",
@@ -7209,7 +7209,7 @@ dependencies = [
 
 [[package]]
 name = "yiime-platform"
-version = "1.2.6"
+version = "1.2.7"
 dependencies = [
  "bamboo-slip-i18n",
  "jiff",
@@ -7230,7 +7230,7 @@ dependencies = [
 
 [[package]]
 name = "yiime-plugin-host"
-version = "1.2.6"
+version = "1.2.7"
 dependencies = [
  "serde",
  "serde_json",
@@ -7240,7 +7240,7 @@ dependencies = [
 
 [[package]]
 name = "yiime-predict"
-version = "1.2.6"
+version = "1.2.7"
 dependencies = [
  "async-openai",
  "jiff",
@@ -7258,7 +7258,7 @@ dependencies = [
 
 [[package]]
 name = "yiime-release-sign"
-version = "1.2.6"
+version = "1.2.7"
 dependencies = [
  "base64 0.23.1",
  "clap",
@@ -7269,7 +7269,7 @@ dependencies = [
 
 [[package]]
 name = "yiime-render"
-version = "1.2.6"
+version = "1.2.7"
 dependencies = [
  "bamboo-slip",
  "clap",
@@ -7288,7 +7288,7 @@ dependencies = [
 
 [[package]]
 name = "yiime-settings"
-version = "1.2.6"
+version = "1.2.7"
 dependencies = [
  "bamboo-slip",
  "bamboo-slip-i18n",
@@ -7324,7 +7324,7 @@ dependencies = [
 
 [[package]]
 name = "yiime-translate"
-version = "1.2.6"
+version = "1.2.7"
 dependencies = [
  "thiserror 2.0.21",
  "tracing",
@@ -7335,7 +7335,7 @@ dependencies = [
 
 [[package]]
 name = "yiime-update"
-version = "1.2.6"
+version = "1.2.7"
 dependencies = [
  "base64 0.23.1",
  "ed25519-dalek",
@@ -7350,7 +7350,7 @@ dependencies = [
 
 [[package]]
 name = "yiime-voice"
-version = "1.2.6"
+version = "1.2.7"
 dependencies = [
  "flate2",
  "rustls",
@@ -7366,7 +7366,7 @@ dependencies = [
 
 [[package]]
 name = "yiime-windows-launcher"
-version = "1.2.6"
+version = "1.2.7"
 dependencies = [
  "embed-manifest",
  "windows",
@@ -7375,7 +7375,7 @@ dependencies = [
 
 [[package]]
 name = "yiime-windows-server"
-version = "1.2.6"
+version = "1.2.7"
 dependencies = [
  "arboard",
  "bamboo-slip-i18n",
@@ -7407,7 +7407,7 @@ dependencies = [
 
 [[package]]
 name = "yiime-windows-settings"
-version = "1.2.6"
+version = "1.2.7"
 dependencies = [
  "jiff",
  "rfd",
@@ -7428,7 +7428,7 @@ dependencies = [
 
 [[package]]
 name = "yiime-windows-tsf"
-version = "1.2.6"
+version = "1.2.7"
 dependencies = [
  "png",
  "thiserror 2.0.21",

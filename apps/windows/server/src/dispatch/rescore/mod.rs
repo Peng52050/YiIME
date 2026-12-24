@@ -115,6 +115,10 @@ impl Router {
     }
 
     fn apply_choice_tier(&mut self) {
+        if self.engine.choice_model_is_single_stage() {
+            self.engine.set_choice_tier(ChoiceTier::Balanced);
+            return;
+        }
         if self.rescore.is_hybrid() {
             self.engine.set_choice_tier(ChoiceTier::Saver);
             return;
@@ -231,6 +235,9 @@ impl Router {
         if self.focused != Some(session) || self.engine.composition().is_empty() {
             return;
         }
+        if self.surrounding_before == text {
+            return;
+        }
         self.surrounding_before = text;
         let context = self.rescoring_context_for(&self.surrounding_before);
         self.engine.set_rescoring_context(context);
@@ -243,7 +250,7 @@ impl Router {
 
     /// 缓冲变化之后：有整句路径等着打分就起防抖 / 停顿计时，否则停下。
     pub(super) fn schedule_rescoring(&mut self) {
-        if self.rescore.is_hybrid() {
+        if self.rescore.is_hybrid() && !self.engine.choice_model_is_single_stage() {
             self.rescore.schedule();
             if self.rescore.take_hybrid_needs_saver_reset() {
                 self.engine.set_choice_tier(ChoiceTier::Saver);
@@ -359,7 +366,8 @@ impl Router {
             return;
         }
         if self.rescore.debounce_elapsed() {
-            let upgrade_due = self.rescore.is_hybrid_pause_upgrade_due();
+            let single_stage = self.engine.choice_model_is_single_stage();
+            let upgrade_due = !single_stage && self.rescore.is_hybrid_pause_upgrade_due();
             if upgrade_due {
                 if self.navigated
                     || self.highlight >= self.config.page_size
@@ -371,7 +379,8 @@ impl Router {
                 }
                 self.engine.set_choice_tier(ChoiceTier::Accurate);
                 let _ = self.engine.query();
-            } else if self.rescore.is_hybrid()
+            } else if !single_stage
+                && self.rescore.is_hybrid()
                 && self.rescore.hybrid_target_tier() == ChoiceTier::Accurate
                 && self.engine.has_choice_model()
             {
@@ -406,12 +415,15 @@ impl Router {
     }
 
     /// 分回来了：按重排后的顺序重建候选布局，云端词与整句补全留着，重画当前页。
+    /// `Window`/`Inline`/`Both` 模式下冻结行内 `preedit`/`cursor`/`typed_keys`，绝不因异步重排跳动键入字母；
+    /// `Embedded`/`Blind` 模式下同步更新 `preedit` 为新首选词，保证所见即所上。
     fn requery_rescored(&mut self) {
         let Ok(mut query) = self.engine.query() else {
             self.rescore.stop();
             self.apply_choice_tier();
             return;
         };
+        let shows_lead = self.effective_preedit_mode().shows_lead_inline();
         let Some(Composed::Candidates {
             preedit,
             cursor,
@@ -439,8 +451,13 @@ impl Router {
             }
         }
         *layout = rebuilt;
-        (*preedit, *cursor, *typed_keys) = marked_parts(&query);
-        **spelling = query;
+        if shows_lead {
+            (*preedit, *cursor, *typed_keys) = marked_parts(&query);
+            **spelling = query;
+        } else {
+            spelling.reranked = query.reranked;
+            spelling.candidates = query.candidates;
+        }
         let frame = self.self_drawn_frame();
         self.reconcile_candidates(&frame);
         // 这次查询又记下了一批要算的（字分布回来后整句变了，新的一页还要选词打分；或者前文在结果回来之前换过）：
@@ -449,6 +466,7 @@ impl Router {
             self.rescore.start_polling();
         } else {
             let can_upgrade = self.engine.has_choice_model()
+                && !self.engine.choice_model_is_single_stage()
                 && !self.navigated
                 && self.highlight < self.config.page_size;
             if !self.rescore.complete_polling(can_upgrade) {
@@ -558,5 +576,46 @@ mod tests {
         }
         assert_eq!(commits, expected_commits);
         assert_eq!(commits, 1000);
+    }
+
+    #[test]
+    fn wbb_requery_rescored_freezes_inline_preedit_except_embedded_and_blind() {
+        use yiime_platform::PreeditMode;
+
+        for mode in PreeditMode::ALL {
+            let dict =
+                yiime_dictionary::Dictionary::parse("输入\tshu ru\t500\n数入\tshu ru\t400\n")
+                    .unwrap();
+            let mut cfg = crate::dispatch::RouterConfig::default();
+            cfg.preedit = mode;
+            let mut router = Router::new(yiime_core::Engine::new(dict), cfg);
+            router.engine.set_input("shuru");
+            router.recompose();
+
+            let sentinel = vec![yiime_platform::protocol::PreeditSegment {
+                text: "RAW_KEEP".to_owned(),
+                kind: yiime_platform::protocol::PreeditKind::Typed,
+            }];
+            if let Some(Composed::Candidates {
+                preedit, cursor, ..
+            }) = router.composed.as_mut()
+            {
+                *preedit = sentinel.clone();
+                *cursor = 8;
+            }
+            router.requery_rescored();
+            let Some(Composed::Candidates {
+                preedit, cursor, ..
+            }) = router.composed.as_ref()
+            else {
+                panic!("expected candidates");
+            };
+            if mode.shows_lead_inline() {
+                assert_ne!(*preedit, sentinel, "{mode:?} 必须同步刷新行内 preedit");
+            } else {
+                assert_eq!(*preedit, sentinel, "{mode:?} 必须冻结行内 preedit 不跳动");
+                assert_eq!(*cursor, 8);
+            }
+        }
     }
 }

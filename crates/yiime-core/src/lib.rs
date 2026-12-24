@@ -92,9 +92,9 @@ pub use engine::{
     load_user_code_words_yaml, migrate_legacy_scheme_files, mix64, remove_user_code_word_yaml,
     remove_user_word_yaml, restore_semicolon_phrases, restore_symbols_backup,
     scheme_from_user_words_yaml_name, scheme_symbol_directory, semicolon_file_snapshot,
-    semicolon_status, should_sample, split_semicolon_and_shortcodes, symbol_file_issues,
-    symbol_file_snapshot, symbol_files_for_scheme, symbol_guide_status, symbol_shortcut_conflicts,
-    to_half_width_mark, user_words_yaml_path,
+    semicolon_status, should_sample, split_semicolon_and_shortcodes, syllables_cover_keys,
+    symbol_file_issues, symbol_file_snapshot, symbol_files_for_scheme, symbol_guide_status,
+    symbol_shortcut_conflicts, to_half_width_mark, user_words_yaml_path,
 };
 pub use fuzzy::{CustomRule, FuzzyRules};
 pub use history::{DEFAULT_FRESH_SECONDS, InputHistory};

@@ -164,7 +164,8 @@ impl Engine {
 
         let mut best: Option<(f64, f64, Correction)> = None;
         for (edit, corrected, segmentation) in variants {
-            let Some(conversion) = self.convert_sentence(&segmentation.patterns(), false) else {
+            let Some(conversion) = self.convert_sentence_static(&segmentation.patterns(), false)
+            else {
                 continue;
             };
             if conversion.has_placeholder() {
@@ -191,7 +192,7 @@ impl Engine {
         if pure_initials {
             let raw_score = orig
                 .segmentation()
-                .and_then(|seg| self.convert_sentence(&seg.patterns(), false))
+                .and_then(|seg| self.convert_sentence_static(&seg.patterns(), false))
                 .filter(|conversion| !conversion.has_placeholder())
                 .map(|conversion| conversion.score);
             if raw_score.is_some_and(|raw| undiscounted <= raw) {
@@ -263,7 +264,8 @@ impl Engine {
                 continue;
             }
             // 纠正后的拼音上不再猜第二处敲错：变体本来就是一处编辑之外的读法，再叠一层既慢又几乎不会赢
-            let Some(conversion) = self.convert_sentence(&candidate.segmentation.patterns(), false)
+            let Some(conversion) =
+                self.convert_sentence_static(&candidate.segmentation.patterns(), false)
             else {
                 continue;
             };
@@ -288,7 +290,7 @@ impl Engine {
         let raw_score = if tail.is_empty() {
             segmentations
                 .first()
-                .and_then(|best| self.convert_sentence(&best.patterns(), true))
+                .and_then(|best| self.convert_sentence_static(&best.patterns(), true))
                 .filter(|conversion| !conversion.has_placeholder())
                 .map(|conversion| conversion.score)
         } else {

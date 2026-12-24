@@ -45,10 +45,18 @@ impl Engine {
     /// 辅码筛选的明确候选由查表决定。
     pub(super) fn allows_neural_reranking(&self) -> bool {
         !self.private
+            && !self.composition.scope().is_empty()
             && (!self.uses_shape_only() || self.no_pattern_code_rerank_active())
             && self.aux_filter().is_none()
             && self.phrase_aux_focus().is_none()
             && !(self.direct_aux_active() && self.composition.scope().len() >= 3)
+            && !self.in_rime_choices()
+            && !self.in_symbol_guide()
+            && !self.in_semicolon_phrase()
+            && !self.in_custom_reverse()
+            && !self.expression_mode()
+            && !self.question_mode()
+            && !self.raw_mode()
     }
 
     /// 输入、会话或显式选择改变后，丢弃尚未发出或未被接收的旧打分。

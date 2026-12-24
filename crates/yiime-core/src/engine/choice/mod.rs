@@ -67,6 +67,8 @@ impl Engine {
     pub fn set_choice_model(&mut self, model: Option<Arc<dyn ChoiceModel>>) {
         let wake = self.wake.clone();
         self.choice = model.map(|model| ChoiceRanker::new(model, wake));
+        self.page_cache_epoch
+            .set(self.page_cache_epoch.get().wrapping_add(1));
     }
 
     /// 接上或卸掉短语级语言模型：选词重排里整段候选的语言模型分改由它给（按 `PHRASE_WEIGHT` 加权）。
@@ -75,11 +77,15 @@ impl Engine {
         self.invalidate_choice_snapshot();
     }
 
-    /// 换档，下一次查询就按新档比。
+    /// 换档，下一次查询就按新档比（保留已算好的字分布、标点与匹配的分数缓存，避免无谓清空）。
     pub fn set_choice_tier(&mut self, tier: ChoiceTier) {
         if self.choice_tier != tier {
             self.choice_tier = tier;
-            self.invalidate_choice_snapshot();
+            self.page_cache_epoch
+                .set(self.page_cache_epoch.get().wrapping_add(1));
+            if let Some(choice) = &self.choice {
+                choice.reset_for_tier_change();
+            }
         }
     }
 
@@ -200,6 +206,13 @@ impl Engine {
             .is_some_and(|c| c.model.is_resident_micro())
     }
 
+    /// 当前挂载的选词模型是否为单阶段固定前向模型（跳过 `hybrid` 二次升档重算）。
+    pub fn choice_model_is_single_stage(&self) -> bool {
+        self.choice
+            .as_ref()
+            .is_some_and(|c| c.model.is_single_stage())
+    }
+
     /// 查询的最后一步：这页有分就按模型重排，没分记下等壳来取（返回刚记下的待打分请求，供上层按需留存快照）。
     pub(super) fn rerank_choices(&self, items: &mut [Candidate]) -> Option<ChoiceRequest> {
         if !self.allows_neural_reranking() {
@@ -236,7 +249,11 @@ impl Engine {
                     Some(choice.model.letter_units(&keys))
                 }
                 CandidateKind::Chinese | CandidateKind::Sentence if !english => {
-                    choice.model.align(&keys, &candidate.syllables)
+                    if !syllables_cover_keys(&keys, &candidate.syllables) {
+                        None
+                    } else {
+                        choice.model.align(&keys, &candidate.syllables)
+                    }
                 }
                 CandidateKind::Code
                     if !english
@@ -360,18 +377,15 @@ impl Engine {
         } else {
             (0..scores.len()).collect()
         };
-        let mut best = if same_len_candidates.len() >= 2 {
-            same_len_candidates
-                .into_iter()
-                .max_by(|&a, &b| total(&scores[a]).total_cmp(&total(&scores[b])))
-                .unwrap_or(0)
-        } else {
-            0
-        };
+        let mut ranked_order = same_len_candidates.clone();
+        ranked_order.sort_by(|&a, &b| total(&scores[b]).total_cmp(&total(&scores[a])));
+        let mut best = ranked_order.first().copied().unwrap_or(0);
         let mut model_promoted = best != 0;
         if let Some(chosen) = self.chosen_long_word(items, &whole, &keys, best) {
             best = chosen;
             model_promoted = false;
+            ranked_order.retain(|&idx| idx != chosen);
+            ranked_order.insert(0, chosen);
         }
         *self.last_choice_scores.borrow_mut() = scores;
         self.last_rescored.set(true);
@@ -381,15 +395,22 @@ impl Engine {
             app: request.from_app,
             ms,
         }));
-        if best != 0 {
-            if model_promoted {
+        if ranked_order.len() >= 2 {
+            if best != 0 && model_promoted {
                 self.last_reranked
                     .borrow_mut()
                     .push(items[whole[best].0].text.clone());
             }
-            // 只挪参与比较的槽位，夹在其中的形码与人工项保留数字位置。
-            for slots in whole[..=best].windows(2).rev() {
-                items.swap(slots[0].0, slots[1].0);
+            // 同字长/同覆盖候选整体按综合分平滑排序，非参与槽位（形码/简码/人工项）保持原槽位不动。
+            let mut slot_positions: Vec<usize> =
+                same_len_candidates.iter().map(|&k| whole[k].0).collect();
+            slot_positions.sort_unstable();
+            let ordered_items: Vec<Candidate> = ranked_order
+                .iter()
+                .map(|&k| items[whole[k].0].clone())
+                .collect();
+            for (slot, cand) in slot_positions.into_iter().zip(ordered_items) {
+                items[slot] = cand;
             }
         }
         None
@@ -846,6 +867,75 @@ fn text_log_prob(previous: Option<&str>, text: &str, model: &dyn LanguageModel) 
         }
     }
     total
+}
+
+/// 校验候选音节序列是否按顺序完整覆盖用户敲入的按键串（允许每个音节以完整音节或非空前缀/声母匹配，
+/// 拒绝只覆盖前 1 个音节的部分前缀单字/短词）。
+pub fn syllables_cover_keys(keys: &str, syllables: &[String]) -> bool {
+    let key_bytes: Vec<u8> = keys
+        .bytes()
+        .filter(|&b| b != b'\'')
+        .map(|b| b.to_ascii_lowercase())
+        .collect();
+    if key_bytes.is_empty() || syllables.is_empty() {
+        return false;
+    }
+    let syl_bytes: Vec<Vec<u8>> = syllables
+        .iter()
+        .map(|s| normalize_pinyin_for_cover(s))
+        .collect();
+    if syl_bytes.iter().any(Vec::is_empty) {
+        return false;
+    }
+    let n = key_bytes.len();
+    let m = syl_bytes.len();
+    if n.saturating_mul(m) > 4096 || n < m {
+        return false;
+    }
+    // dp[i] = 在处理完前 j 个音节后，是否恰好覆盖了 key_bytes[..i]
+    let mut dp = vec![false; n + 1];
+    let mut next = vec![false; n + 1];
+    dp[0] = true;
+    for syl in &syl_bytes {
+        next.fill(false);
+        for start in 0..=n {
+            if !dp[start] {
+                continue;
+            }
+            let max_len = syl.len().min(n - start);
+            for len in 1..=max_len {
+                let kb = key_bytes[start + len - 1];
+                let sb = syl[len - 1];
+                let matched = kb == sb || (kb == b'v' && sb == b'u') || (kb == b'u' && sb == b'v');
+                if !matched {
+                    break;
+                }
+                next[start + len] = true;
+            }
+        }
+        std::mem::swap(&mut dp, &mut next);
+    }
+    dp[n]
+}
+
+fn normalize_pinyin_for_cover(syllable: &str) -> Vec<u8> {
+    let mut out = Vec::with_capacity(syllable.len());
+    for ch in syllable.trim().chars() {
+        let ch = match ch {
+            'ü' | 'Ü' | 'ǖ' | 'ǘ' | 'ǚ' | 'ǜ' => 'v',
+            'ā' | 'á' | 'ǎ' | 'à' => 'a',
+            'ō' | 'ó' | 'ǒ' | 'ò' => 'o',
+            'ē' | 'é' | 'ě' | 'è' => 'e',
+            'ī' | 'í' | 'ǐ' | 'ì' => 'i',
+            'ū' | 'ú' | 'ǔ' | 'ù' => 'u',
+            'ń' | 'ň' | 'ǹ' => 'n',
+            _ => ch.to_ascii_lowercase(),
+        };
+        if ch.is_ascii_alphanumeric() {
+            out.push(ch as u8);
+        }
+    }
+    out
 }
 
 #[cfg(test)]

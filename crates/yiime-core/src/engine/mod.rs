@@ -98,7 +98,9 @@ pub use alignment::Alignment;
 pub use annotation::AnnotationReport;
 pub use aux_code::{AuxCodeMode, DelimiterSingleCharMode, is_valid_aux_code_key};
 pub use backspace::Backspace;
-pub use choice::{CharTable, ChoiceModel, ChoiceProfile, ChoiceScore, ChoiceTier};
+pub use choice::{
+    CharTable, ChoiceModel, ChoiceProfile, ChoiceScore, ChoiceTier, syllables_cover_keys,
+};
 pub use commit::{AutoWordMode, ExplicitWordError, LastCommit, Transition};
 pub use gloss::{FilledGloss, GlossFiller, NoGlossFiller};
 pub use input_log::{

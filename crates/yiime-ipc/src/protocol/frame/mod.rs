@@ -58,6 +58,9 @@ pub struct Frame {
     pub marker_opacity: f32,
     #[serde(default)]
     pub tip: Option<String>,
+    /// 服务端当前是否仍有在飞异步任务（本地模型重排 / 云联想 / 翻译评审）；用于 TSF 按需启停高频轮询。
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub async_pending: bool,
 }
 
 impl Frame {

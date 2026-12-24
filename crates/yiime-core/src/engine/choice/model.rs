@@ -41,6 +41,11 @@ pub trait ChoiceModel: Send + Sync {
         false
     }
 
+    /// 是否为单阶段固定前向模型（如水杉 4M/25M）：启用时跳过 `hybrid` 的 `Saver → Accurate` 二次升档清缓存重算。
+    fn is_single_stage(&self) -> bool {
+        false
+    }
+
     /// 根据当前上文（含首选候选）预测最可能紧跟的标点符号（按置信度从高到低，最多 `limit` 个）。
     /// `english` 为真时返回半角标点，为假时返回全角中文标点；不支持或无合适预测时返回空。
     fn next_marks(&self, _context: &str, _english: bool, _limit: usize) -> Vec<String> {

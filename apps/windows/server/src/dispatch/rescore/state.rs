@@ -84,7 +84,7 @@ impl Default for RescoreState {
 
 impl RescoreState {
     /// 当前是否完全空闲（无待触发计时、无在飞轮询、无待重置混合态）。
-    pub(super) fn is_idle(&self) -> bool {
+    pub(in crate::dispatch) fn is_idle(&self) -> bool {
         self.wanted_since.is_none()
             && self.polling_since.is_none()
             && self.last_input_at.is_none()

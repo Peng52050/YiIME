@@ -30,7 +30,8 @@ impl Router {
         frame
     }
 
-    /// 给 DLL 的帧只管应用输入框：双拼「输入框显示原始按键」开着时换成敲的键，拼音行由 Server 自绘照旧全拼。
+    /// 给 DLL 的帧只管应用输入框：双拼「输入框显示原始按键」开着时换成敲的键，拼音行由 Server 自绘照旧全拼；
+    /// `Inline` / `Both` 模式下拼写纠错生效时，也保留用户真实键入的原始字母不静默改写。
     fn show_typed_keys(&self, frame: &mut Frame) {
         if frame.preedit_mode.shows_lead_inline()
             || self.translation.is_some()
@@ -39,17 +40,31 @@ impl Router {
             return;
         }
         let Some(Composed::Candidates {
-            typed_keys: Some(keys),
+            typed_keys,
+            spelling,
             ..
         }) = &self.composed
         else {
             return;
         };
-        frame.preedit = vec![PreeditSegment {
-            text: keys.text.clone(),
-            kind: PreeditKind::Typed,
-        }];
-        frame.cursor = keys.cursor;
+        if let Some(keys) = typed_keys {
+            frame.preedit = vec![PreeditSegment {
+                text: keys.text.clone(),
+                kind: PreeditKind::Typed,
+            }];
+            frame.cursor = keys.cursor;
+        } else if spelling.correction.is_some() && !spelling.text.is_empty() {
+            let text = format!("{}{}", spelling.held, spelling.text);
+            let cursor = spelling.held.chars().count()
+                + spelling.text[..spelling.cursor.min(spelling.text.len())]
+                    .chars()
+                    .count();
+            frame.preedit = vec![PreeditSegment {
+                text,
+                kind: PreeditKind::Typed,
+            }];
+            frame.cursor = cursor;
+        }
     }
 
     /// 自绘候选窗用的帧：不做老 DLL 降级，码段照常画。
@@ -106,6 +121,11 @@ impl Router {
         } else {
             0
         };
+        frame.async_pending = !self.rescore.is_idle()
+            || self.engine.rescoring_pending()
+            || (self.config.cloud_enabled && self.engine.prediction_enabled() && self.composing())
+            || self.translation.is_some()
+            || self.engine.panel_translating();
         frame
     }
 
@@ -125,7 +145,7 @@ impl Router {
         frame.window_preedit = None;
     }
 
-    fn effective_preedit_mode(&self) -> PreeditMode {
+    pub(in crate::dispatch) fn effective_preedit_mode(&self) -> PreeditMode {
         if self.config.apps.preedit_window_only_on(self.focused_app()) {
             PreeditMode::Window
         } else {
@@ -173,6 +193,7 @@ impl Router {
                 marker_opacity: 0.75,
                 phrase_aux_index: None,
                 tip: None,
+                async_pending: false,
             },
             Some(Composed::Raw { text, cursor }) => Frame {
                 preedit: vec![PreeditSegment {
@@ -213,6 +234,7 @@ impl Router {
                 marker_opacity: 0.75,
                 phrase_aux_index: None,
                 tip: None,
+                async_pending: false,
             },
             Some(Composed::Candidates {
                 preedit,
@@ -467,6 +489,7 @@ impl Router {
                     } else {
                         tip
                     },
+                    async_pending: false,
                 }
             }
         }

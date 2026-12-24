@@ -88,6 +88,13 @@ impl ChoiceRanker {
         self.marks_wanted.borrow_mut().take();
     }
 
+    /// 切换推理档位（如 `hybrid` 的 `Saver → Accurate`）时仅作废在途请求与未决快照，保留已算好的字分布与标点缓存。
+    pub fn reset_for_tier_change(&self) {
+        self.worker.invalidate();
+        self.clear_snapshot();
+        self.wanted.borrow_mut().take();
+    }
+
     pub fn save_snapshot(&self, snapshot: PreRerankSnapshot) {
         *self.pending_snapshot.borrow_mut() = Some(snapshot);
     }

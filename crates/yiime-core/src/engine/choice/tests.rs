@@ -329,3 +329,154 @@ fn predict_next_words_respects_privacy_filters_and_falls_back_to_marks() {
     assert_eq!(fallback[0].text, "，");
     assert!(fallback[0].is_punctuation);
 }
+
+#[test]
+fn wbb_single_stage_uses_l1_page_cache_and_enforces_full_coverage_for_shuru() {
+    use crate::{Candidate, CandidateKind};
+    use std::sync::Arc;
+
+    struct SingleStagePermissive;
+    impl super::ChoiceModel for SingleStagePermissive {
+        fn align(&self, _keys: &str, syllables: &[String]) -> Option<Vec<u32>> {
+            (!syllables.is_empty()).then(|| vec![0])
+        }
+        fn letter_units(&self, _keys: &str) -> Vec<u32> {
+            Vec::new()
+        }
+        fn score(&self, _context: &str, _typed: &[u32], texts: &[&str]) -> Vec<f32> {
+            texts
+                .iter()
+                .map(|t| match *t {
+                    "书" => 100.0,
+                    "数入" => 10.0,
+                    "输入" => 2.0,
+                    _ => 0.0,
+                })
+                .collect()
+        }
+        fn is_single_stage(&self) -> bool {
+            true
+        }
+    }
+
+    let dict = yiime_dictionary::Dictionary::parse(
+        "输入\tshu ru\t500\n数入\tshu ru\t300\n书\tshu\t900\n如\tru\t200\n",
+    )
+    .unwrap();
+    let mut engine = crate::Engine::new(dict);
+    engine.set_choice_model(Some(Arc::new(SingleStagePermissive)));
+    assert!(engine.choice_model_is_single_stage());
+
+    engine.set_input("shuru");
+    let first = engine.query().unwrap();
+    assert!(!engine.last_trace().cache_hit);
+    assert_eq!(first.marked_text(), "shu'ru");
+
+    let second = engine.query().unwrap();
+    assert!(
+        engine.last_trace().cache_hit,
+        "单阶段模型必须复用 L1 64 槽确定性页缓存"
+    );
+    assert_eq!(second.marked_text(), "shu'ru");
+
+    // 即使模型自身 align 过宽，Core 层仍必须拦截只覆盖首音节的前缀单字“书”。
+    let mut items = vec![
+        Candidate {
+            text: "输入".into(),
+            kind: CandidateKind::Chinese,
+            syllables: vec!["shu".into(), "ru".into()],
+            reading: None,
+            translation: None,
+            aux_code: None,
+        },
+        Candidate {
+            text: "书".into(),
+            kind: CandidateKind::Chinese,
+            syllables: vec!["shu".into()],
+            reading: None,
+            translation: None,
+            aux_code: None,
+        },
+        Candidate {
+            text: "数入".into(),
+            kind: CandidateKind::Chinese,
+            syllables: vec!["shu".into(), "ru".into()],
+            reading: None,
+            translation: None,
+            aux_code: None,
+        },
+    ];
+    let req = engine.rerank_choices(&mut items).unwrap();
+    assert!(!req.texts.iter().any(|t| t == "书"));
+    assert_eq!(req.texts, vec!["输入", "数入"]);
+}
+
+#[test]
+fn wbb_char_table_prewarm_does_not_trigger_false_correction_or_pollute_compose_queue() {
+    use std::collections::HashMap;
+    use std::sync::Arc;
+
+    let dict = yiime_dictionary::Dictionary::parse(
+        "你\tni\t500\n好\thao\t500\n吗\tma\t400\n你好\tni hao\t800\n明\tming\t400\n天\ttian\t400\n",
+    )
+    .unwrap();
+    let mut engine = crate::Engine::new(dict);
+    engine.set_choice_model(Some(Arc::new(PreferLast)));
+    let mut index = HashMap::new();
+    for (i, ch) in ['你', '好', '吗', '明', '天'].into_iter().enumerate() {
+        index.insert(ch, i as u32);
+    }
+    let table = super::CharTable::new(
+        Arc::new(index),
+        vec![vec![0.0, -10.0, -10.0, -10.0, -10.0]; 4],
+    );
+    let key = compose_key(
+        "",
+        &[
+            SyllablePattern::complete("ni"),
+            SyllablePattern::complete("hao"),
+            SyllablePattern {
+                text: "m",
+                complete: false,
+            },
+        ],
+    );
+    engine
+        .choice
+        .as_ref()
+        .unwrap()
+        .insert_table(key, Some(Arc::new(table)));
+    engine.set_input("nihaom");
+    let query = engine.query().unwrap();
+    assert!(
+        query.correction.is_none(),
+        "预热的负向 CharTable 不得在跨尺度纠错中误改合法输入 nihaom"
+    );
+    assert!(
+        engine
+            .choice
+            .as_ref()
+            .unwrap()
+            .compose_wanted
+            .borrow()
+            .len()
+            <= 2,
+        "拼写纠错变体不得灌入 compose_wanted 队列"
+    );
+}
+
+#[test]
+fn wbb_special_and_symbol_modes_bypass_neural_reranking() {
+    let mut engine = test_engine();
+    engine.set_input("ni");
+    assert!(engine.allows_neural_reranking());
+
+    engine.clear();
+    assert!(!engine.allows_neural_reranking());
+
+    engine.set_input("v1+2");
+    assert!(!engine.allows_neural_reranking());
+
+    engine.set_input("no-way");
+    assert!(!engine.allows_neural_reranking());
+}

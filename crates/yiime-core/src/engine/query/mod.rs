@@ -55,13 +55,41 @@ fn fnv_feed(h: &mut u64, bytes: &[u8]) {
     }
 }
 
+fn estimate_cached_query_bytes(entry: &CachedQuery) -> usize {
+    entry
+        .query
+        .candidates
+        .items
+        .iter()
+        .map(|c| {
+            std::mem::size_of::<Candidate>()
+                + c.text.len()
+                + c.syllables.iter().map(String::len).sum::<usize>()
+                + c.reading.as_ref().map_or(0, String::len)
+                + c.aux_code.as_ref().map_or(0, String::len)
+        })
+        .sum::<usize>()
+        + entry
+            .corrected_alternates
+            .iter()
+            .map(String::len)
+            .sum::<usize>()
+        + entry.query.tail.len()
+        + 256
+}
+
 impl Engine {
-    fn page_cache_key(&self) -> Option<page_cache::PageCacheKey> {
+    fn page_cache_key(&self) -> Option<(page_cache::PageCacheKey, bool)> {
         let scope = self.composition.scope();
+        let l1_choice_only = self.choice.is_some()
+            && self.choice_model_is_single_stage()
+            && self.allows_neural_reranking()
+            && self.sentence_scorer.is_none()
+            && self.rescorer.is_none();
         if scope.is_empty()
             || self.aux_filter().is_some()
             || (self.direct_aux_active() && scope.len() >= 3)
-            || (self.choice.is_some() && self.allows_neural_reranking())
+            || (self.choice.is_some() && self.allows_neural_reranking() && !l1_choice_only)
             || self.sentence_scorer.is_some()
             || self.rescorer.is_some()
             || self.in_rime_choices()
@@ -106,7 +134,8 @@ impl Engine {
             | ((self.symbol_limit as u64 & 0xf) << 34)
             | ((self.shortcode_priority.as_u64() & 0x3) << 38)
             | ((self.english_max_in_chinese as u64 & 0x3) << 40)
-            | ((self.english_min_position as u64 & 0xf) << 42);
+            | ((self.english_min_position as u64 & 0xf) << 42)
+            | (u64::from(l1_choice_only) << 46);
         fnv_feed(&mut h, self.composition.rest().as_bytes());
         fnv_feed(&mut h, &[0xff]);
         fnv_feed(&mut h, self.held_text().as_bytes());
@@ -125,7 +154,7 @@ impl Engine {
             fnv_feed(&mut h, earlier.as_bytes());
         }
         fnv_feed(&mut h, &[0xff]);
-        if let Some(before) = self.rescoring_before.as_deref() {
+        if !l1_choice_only && let Some(before) = self.rescoring_before.as_deref() {
             fnv_feed(&mut h, before.as_bytes());
         }
         fnv_feed(&mut h, &[0xff]);
@@ -139,10 +168,13 @@ impl Engine {
             self.custom_phrases.len() as u64,
             h,
         ]);
-        Some(page_cache::PageCacheKey {
-            scope: scope.to_owned(),
-            version,
-        })
+        Some((
+            page_cache::PageCacheKey {
+                scope: scope.to_owned(),
+                version,
+            },
+            l1_choice_only,
+        ))
     }
 
     /// 返回 64 槽多版本查询页缓存命中/未命中统计。
@@ -216,9 +248,14 @@ impl Engine {
             .clear();
         self.forget_stale_compose();
         let cache_key = self.page_cache_key();
-        if let Some(key) = &cache_key
-            && let Some(mut hit) = self.page_cache.borrow_mut().get(key)
-        {
+        let l1_choice_only = cache_key.as_ref().is_some_and(|(_, l1)| *l1);
+        let mut l1_cache_hit = false;
+        let l1_cached = if let Some((key, _)) = &cache_key {
+            self.page_cache.borrow_mut().get(key)
+        } else {
+            None
+        };
+        if !l1_choice_only && let Some(mut hit) = l1_cached {
             *self.corrected_alternates.borrow_mut() = hit.corrected_alternates;
             *self.last_query.borrow_mut() = hit.snapshot;
             self.traditional.apply(&mut hit.query.candidates);
@@ -239,7 +276,11 @@ impl Engine {
             return Ok(hit.query);
         }
         let snapshot_allowed = self.aux_filter().is_none() && !self.direct_aux_active();
-        let mut query = if snapshot_allowed
+        let mut query = if l1_choice_only && let Some(hit) = l1_cached {
+            l1_cache_hit = true;
+            *self.corrected_alternates.borrow_mut() = hit.corrected_alternates;
+            hit.query
+        } else if snapshot_allowed
             && let Some((cached, corrected, reranked)) = self.take_choice_snapshot()
         {
             *self.corrected_alternates.borrow_mut() = corrected;
@@ -301,6 +342,20 @@ impl Engine {
                 self.insert_shortcodes(&mut query.candidates.items);
             }
             self.order_by_context(&mut query.candidates.items);
+            if l1_choice_only && let Some((key, _)) = &cache_key {
+                let entry = CachedQuery {
+                    query: query.clone(),
+                    snapshot: None,
+                    corrected_alternates: self.corrected_alternates.borrow().clone(),
+                };
+                let est_bytes = estimate_cached_query_bytes(&entry);
+                self.page_cache.borrow_mut().insert_budgeted(
+                    key.clone(),
+                    entry,
+                    est_bytes,
+                    self.trace_scan_truncated.get(),
+                );
+            }
             query
         };
         if self.aux_filter().is_none()
@@ -547,32 +602,13 @@ impl Engine {
             clipboard: crate::shortcut::clipboard::requested(self.composition.scope()),
         };
         *self.last_query.borrow_mut() = Some(cache_snapshot.clone());
-        if let Some(key) = cache_key {
+        if !l1_choice_only && let Some((key, _)) = cache_key {
             let entry = CachedQuery {
                 query: query.clone(),
                 snapshot: Some(cache_snapshot),
                 corrected_alternates: self.corrected_alternates.borrow().clone(),
             };
-            let est_bytes = entry
-                .query
-                .candidates
-                .items
-                .iter()
-                .map(|c| {
-                    std::mem::size_of::<Candidate>()
-                        + c.text.len()
-                        + c.syllables.iter().map(String::len).sum::<usize>()
-                        + c.reading.as_ref().map_or(0, String::len)
-                        + c.aux_code.as_ref().map_or(0, String::len)
-                })
-                .sum::<usize>()
-                + entry
-                    .corrected_alternates
-                    .iter()
-                    .map(String::len)
-                    .sum::<usize>()
-                + entry.query.tail.len()
-                + 256;
+            let est_bytes = estimate_cached_query_bytes(&entry);
             self.page_cache.borrow_mut().insert_budgeted(
                 key,
                 entry,
@@ -604,12 +640,12 @@ impl Engine {
             parse_us: query.timings.parse.as_micros().min(u64::MAX as u128) as u64,
             lookup_us: query.timings.lookup.as_micros().min(u64::MAX as u128) as u64,
             rank_us: query.timings.rank.as_micros().min(u64::MAX as u128) as u64,
-            cache_hit: false,
+            cache_hit: l1_cache_hit,
             deadline_exceeded: false,
             cancelled: false,
             scan_truncated: self.trace_scan_truncated.get(),
             topk_truncated: false,
-            fast_path: false,
+            fast_path: l1_cache_hit,
             error: false,
             ..Default::default()
         });

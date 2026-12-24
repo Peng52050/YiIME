@@ -60,9 +60,15 @@ impl ChoiceModel for MsimeReranker {
     fn is_resident_micro(&self) -> bool {
         self.resident_micro
     }
-    /// 字级模型不依赖拼音 token 对齐；只要当前候选覆盖有效输入即可进入重排比较。
+
+    fn is_single_stage(&self) -> bool {
+        true
+    }
+
+    /// 字级模型不依赖拼音 token 对齐，但必须严格校验候选音节完整覆盖用户输入串，
+    /// 杜绝只覆盖首音节的部分前缀单字/短词混入重排池。
     fn align(&self, keys: &str, syllables: &[String]) -> Option<Vec<u32>> {
-        (!keys.is_empty() && !syllables.is_empty()).then(|| vec![0])
+        yiime_core::syllables_cover_keys(keys, syllables).then(|| vec![0])
     }
 
     /// 不对英文补全做字符级重排。
@@ -90,5 +96,33 @@ mod tests {
     fn rejects_invalid_safetensors_bytes() {
         let err = MsimeReranker::from_bytes(b"not-a-valid-safetensors-model");
         assert!(err.is_err());
+    }
+
+    #[test]
+    fn syllables_cover_keys_rejects_partial_prefix_and_accepts_full_or_abbrev() {
+        assert!(!yiime_core::syllables_cover_keys(
+            "shuru",
+            &["shu".to_owned()]
+        ));
+        assert!(yiime_core::syllables_cover_keys(
+            "shuru",
+            &["shu".to_owned(), "ru".to_owned()]
+        ));
+        assert!(yiime_core::syllables_cover_keys(
+            "shur",
+            &["shu".to_owned(), "ru".to_owned()]
+        ));
+        assert!(yiime_core::syllables_cover_keys(
+            "sr",
+            &["shu".to_owned(), "ru".to_owned()]
+        ));
+        assert!(yiime_core::syllables_cover_keys(
+            "shu'ru",
+            &["shu".to_owned(), "ru".to_owned()]
+        ));
+        assert!(!yiime_core::syllables_cover_keys(
+            "shuru",
+            &["shu".to_owned(), "ri".to_owned()]
+        ));
     }
 }

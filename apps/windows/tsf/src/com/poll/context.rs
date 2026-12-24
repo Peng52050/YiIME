@@ -18,4 +18,7 @@ pub(super) struct PollContext {
 
     /// 本服务的 TSF client id：点击上屏要申请编辑会话。
     pub(super) client_id: u32,
+
+    /// 连续 `Poll` I/O 超时次数：偶发超时视为非致命空拍，绝不立即断管遗弃组句。
+    pub(super) consecutive_timeouts: Cell<u32>,
 }

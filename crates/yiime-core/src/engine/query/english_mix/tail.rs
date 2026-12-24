@@ -192,7 +192,7 @@ impl Engine {
             {
                 return Some((conversion, abbr_penalty));
             }
-            let conversion = self.convert_sentence_guarded(best, true, whole)?;
+            let conversion = self.convert_sentence_guarded_static(best, true, whole)?;
             Some((conversion, abbr_penalty))
         };
         let Some(head_segmentations) = self.segment_for_english_tail(&scope[..tail.head_len])

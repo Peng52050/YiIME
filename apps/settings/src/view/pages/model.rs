@@ -101,7 +101,7 @@ pub fn model(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
     out.push(paragraph(
         ui,
         theme,
-        "四档阶梯：① 零神经（0 MB · 形码/顶功盲打） → ② 超轻量常驻（微擎 4M 4.3 MB / 章句静态 77 MB） → ③ 轻薄办公（微擎 25M 24 MB / 轻量 44 MB / 通变 44 MB） → ④ 主力长文（均衡 207 MB / 高精 236 MB）",
+        "模型定位：微擎 → 纯汉字级语言模型，适合形码方案（形码整句/混输/轻量常驻）；知意 → 拼音条件 + 汉字多头模型，适合音码方案（全拼/双拼）。\n四档阶梯：① 零神经（0 MB · 形码/顶功盲打） → ② 超轻量常驻（微擎 4M 4.3 MB / 章句静态 77 MB） → ③ 轻薄办公（微擎 25M 24 MB / 轻量 44 MB / 通变 44 MB） → ④ 主力长文（均衡 207 MB / 高精 236 MB）",
         Some(theme.colors.secondary),
     )?);
     out.push(offline_import_card(ui, page)?);
@@ -179,19 +179,25 @@ fn description(entry: &ModelEntry) -> &str {
 
 fn tier_guidance(id: &str) -> Option<&'static str> {
     match id {
-        "msime-reranker-4m" => Some("第②档 · 超轻量常驻"),
+        "msime-reranker-4m" => Some("第②档 · 纯汉字级 · 适合形码"),
         "zhangju-full" => Some("第②档 · 离线静态"),
-        "msime-reranker-25m" => Some("第③档 · 零误改重排"),
-        "zhiyi-feather" | "hanzhang-tongbian" => Some("第③档 · 轻薄办公"),
-        "zhiyi-flash" | "zhiyi-pumpkin" => Some("第④档 · 主力长文"),
+        "msime-reranker-25m" => Some("第③档 · 纯汉字级 · 适合形码"),
+        "zhiyi-feather" => Some("第③档 · 拼音+汉字多头 · 适合音码"),
+        "hanzhang-tongbian" => Some("第③档 · 轻薄办公"),
+        "zhiyi-flash" | "zhiyi-pumpkin" => Some("第④档 · 拼音+汉字多头 · 适合音码"),
+        "zhiyi" => Some("拼音+汉字多头 · 适合音码"),
         _ => None,
     }
 }
 
 fn hardware_guidance(id: &str) -> Option<&'static str> {
     match id {
-        "msime-reranker-4m" => Some("4.3 MB 纯 Rust INT8，每字 0.33 ms，常驻免休眠"),
-        "msime-reranker-25m" => Some("24.3 MB 纯 Rust INT8，整句命中 92.9% 零误改"),
+        "msime-reranker-4m" => {
+            Some("纯汉字级语言模型（适合形码方案）；4.3 MB 纯 Rust INT8，每字 0.33 ms，常驻免休眠")
+        }
+        "msime-reranker-25m" => {
+            Some("纯汉字级语言模型（适合形码方案）；24.3 MB 纯 Rust INT8，整句命中 92.9% 零误改")
+        }
         "zhangju-full" => Some("零神经依赖，适合形码整句与低配机"),
         "zhiyi-feather" => Some(tr("model.hw_feather")),
         "zhiyi-flash" => Some(tr("model.hw_flash")),
