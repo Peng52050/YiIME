@@ -192,16 +192,15 @@ impl Host {
         }
     }
 
-    /// 横排矩阵这套按键是否生效：开关开着（`[general] horizontal_grid`）、排布是横排；或者矩阵已经展开着
-    /// （翻页键展开的也算，不然展开后方向键会按单行移、走出视口）。
+    /// 矩阵展开开关（横排、竖排或已展开时均可走网格导航）。
     pub fn grid_keys(&self) -> bool {
         (self.horizontal_grid && self.layout == LayoutMode::Horizontal)
             || self.session.grid.is_some()
     }
 
-    /// 翻页键展开矩阵是否生效：开关开着（`[general] grid_page_keys`）、排布是横排。
+    /// 翻页键展开矩阵是否生效：开关开着（`[general] grid_page_keys`）时横竖排均支持。
     pub fn page_keys_expand(&self) -> bool {
-        self.grid_page_keys && self.layout == LayoutMode::Horizontal
+        self.grid_page_keys
     }
 
     /// `←` / `→` 归候选：横排矩阵开着，或高亮移动键选了 `←` / `→`。
@@ -250,22 +249,63 @@ impl Host {
         (query.spelled != before).then(|| (query.marked_text(), query.marked_cursor()))
     }
 
+    /// 当前会话在 `PreeditMode::Embedded` 第 1 页时，首选项已直接嵌在应用输入框内，
+    /// 候选窗剥离原第 1 项并重编号 1..N（Rime 多选与 `/` 符号引导豁免，对齐 Windows 端）。
+    pub fn embedded_strip_lead(&self) -> bool {
+        matches!(self.preedit_mode, PreeditMode::Embedded)
+            && self.session.page == 0
+            && self.session.grid.is_none()
+            && !self.engine.in_rime_choices()
+            && !self.engine.in_symbol_guide()
+            && !self.session.layout.is_empty()
+    }
+
+    /// 视图内槽位下标（0 起）转成 `session.layout` 的真实候选下标；内嵌模式第 1 页自动偏移 +1。
+    pub fn view_slot_to_index(&self, offset: usize) -> Option<usize> {
+        let extra = usize::from(self.embedded_strip_lead());
+        self.session.index_in_view(offset + extra)
+    }
+
     /// 按会话状态画候选窗口。候选为空且没有 preedit 时收窗。
     pub fn render(&mut self) {
         if self.engine.symbol_panel().is_some() {
             self.render_panel();
             return;
         }
+        // 盲打模式组句期间隐藏候选窗，仅在应用行内显示首选
+        if self.preedit_mode.hides_window()
+            && self.translation.is_none()
+            && self.notice.is_none()
+            && self.status.is_none()
+        {
+            self.engine.note_displayed(std::iter::empty());
+            self.window.hide();
+            return;
+        }
         let keyboard = self.key_hint_keyboard();
         let size = self.session.layout.page_size();
         let page = self.session.page;
+        let strip_lead = self.embedded_strip_lead();
+        let config = self.settings.config();
+        let super_comment = config.super_comment.clone();
+        let mark_reranked = config.model.mark_reranked;
+        let marker_position = if super_comment.enabled {
+            super_comment.normalized_position().to_owned()
+        } else {
+            String::new()
+        };
+        let marker_scale = super_comment.clamped_scale();
+        let marker_opacity = super_comment.clamped_opacity();
         // 横排展开成矩阵时画视口里的几行，序号只标在高亮所在那一行（数字键选的就是它）；单行时只画当前页
         let grid = self.session.grid_cells();
         let first = self.session.grid.map_or(page, |grid| grid.top()) * size;
-        let (cells, columns) = match &grid {
+        let (mut cells, columns) = match &grid {
             Some((cells, columns)) => (cells.clone(), *columns),
             None => (self.session.page_cells(), 0),
         };
+        if strip_lead && !cells.is_empty() {
+            cells.remove(0);
+        }
         let rows: Vec<Row> = cells
             .iter()
             .enumerate()
@@ -284,6 +324,7 @@ impl Host {
                         text: String::new(),
                         diff: Vec::new(),
                         code: None,
+                        marker: None,
                         annotation: Vec::new(),
                         cloud: false,
                     };
@@ -302,19 +343,46 @@ impl Host {
                 {
                     row.diff = yiime_core::differs_from_lead(lead, candidate);
                 }
-                row
+                let origin_marker = if super_comment.enabled {
+                    super_comment.marker_for(self.engine.candidate_origin(candidate))
+                } else {
+                    ""
+                };
+                let reranked = mark_reranked
+                    && !candidate.text.is_empty()
+                    && !matches!(
+                        candidate.kind,
+                        CandidateKind::Cloud
+                            | CandidateKind::Symbol
+                            | CandidateKind::Emoji
+                            | CandidateKind::Kaomoji
+                            | CandidateKind::Shortcut
+                            | CandidateKind::Custom(_)
+                    )
+                    && self
+                        .session
+                        .spelling
+                        .as_ref()
+                        .is_some_and(|spelling| spelling.is_reranked(&candidate.text));
+                row.with_marker(
+                    origin_marker,
+                    &marker_position,
+                    marker_scale,
+                    marker_opacity,
+                    reranked,
+                )
             })
             .collect();
         // 页上的译词告诉 Engine：用户上屏那一刻它们在屏幕上，算「见过」（词汇记录）；窗口收起时传空
         self.engine
             .note_displayed(cells.iter().copied().filter_map(Cell::candidate));
-        // 配置成只在行内显示时，窗口顶部不画拼音行
+        // 配置成只在行内显示（含内嵌/盲打）时，窗口顶部不画拼音行
         let preedit = self
             .preedit_mode
             .in_window()
             .then(|| self.session.preedit.clone())
             .flatten();
-        if rows.is_empty() && self.session.preedit.is_none() {
+        if rows.is_empty() && preedit.is_none() && self.status.is_none() {
             self.window.hide();
             return;
         }
@@ -322,14 +390,21 @@ impl Host {
         let footer = (pages > 1).then(|| format!("{}/{pages}", page + 1));
         // 方向键在拼音行里时候选不画高亮，空格照样上屏原来高亮的那个
         let in_pinyin = self.two_area_arrows() && self.session.focus == Focus::Pinyin;
+        let highlighted = if in_pinyin {
+            usize::MAX
+        } else if strip_lead {
+            if self.session.highlighted == 0 {
+                usize::MAX
+            } else {
+                self.session.highlighted.saturating_sub(first + 1)
+            }
+        } else {
+            self.session.highlighted.saturating_sub(first)
+        };
         let frame = Frame {
             preedit,
             rows,
-            highlighted: if in_pinyin {
-                usize::MAX
-            } else {
-                self.session.highlighted.saturating_sub(first)
-            },
+            highlighted,
             columns,
             column_ems: if columns > 0 {
                 yiime_core::Grid::column_ems(&self.session.layout)
@@ -338,7 +413,11 @@ impl Host {
             },
             footer,
             pages_around: (page > 0, page + 1 < pages),
-            sentence: self.sentence.clone(),
+            sentence: if self.preedit_mode.shows_lead_inline() {
+                None
+            } else {
+                self.sentence.clone()
+            },
             status: self.status.clone(),
             mode: self.input_mode(),
             panel: None,

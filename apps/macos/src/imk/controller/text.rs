@@ -181,6 +181,43 @@ impl YimaInputController {
         }
         // 表达式模式（v 开头）：数字与运算符进缓冲区，不当选词 / 翻页键
         let expression = composing && host::with(|h| h.engine.expression_mode()).unwrap_or(false);
+        // 中文组句中小键盘数字设为直输（`[general] numpad_digit = "direct"`）：直接进缓冲区，不选词
+        if composing
+            && keypad
+            && c.is_ascii_digit()
+            && !expression
+            && !question
+            && !host::with(|h| h.engine.is_zhuyin_mode()).unwrap_or(false)
+            && host::with(|h| h.numpad_digit == yiime_platform::NumpadDigit::Direct)
+                .unwrap_or(false)
+        {
+            host::with(|h| {
+                h.engine.clear_aux();
+                h.engine.push(c);
+            });
+            self.refresh(client);
+            return true;
+        }
+        // 连续输入临时单字优先间隔符（`[general] single_char_delimiter`，如 `;`）
+        if composing
+            && !expression
+            && !question
+            && !aux
+            && host::with(|h| {
+                h.single_char_delimiter == Some(c)
+                    && !h.engine.raw_mode()
+                    && !h.engine.is_zhuyin_mode()
+                    && !h.engine.code_accepts_extra_key(c)
+            })
+            .unwrap_or(false)
+        {
+            host::with(|h| h.engine.enter_delimiter_single_first());
+            self.refresh(client);
+            return true;
+        }
+        // 30+ 键形码额外编码键（如 `; ' , . /`）：组句态优先让渡给形码，不被翻页/标点抢占
+        let extra_code_key = host::with(|h| h.engine.code_accepts_extra_key(c)).unwrap_or(false);
+        let page_step = if extra_code_key { None } else { page_step };
         // 英文直输段（缓冲区里已有 `-` 这类字符）：可见字符一律追加，空格 / 回车整段原样上屏
         let raw = composing && host::with(|h| h.engine.raw_mode()).unwrap_or(false);
         // 组句中敲 `-`：进入英文直输段（`no-way`）；配成翻页键（`[general] page_keys` 或 `[shortcut] extra_page_keys` 里的 `-=`）时才翻页
@@ -272,6 +309,7 @@ impl YimaInputController {
             host::with(|h| h.engine.clear());
         }
         if c.is_ascii_lowercase()
+            || extra_code_key
             || is_zhuyin_key
             || (composing && c == '\'')
             || semicolon
@@ -346,7 +384,7 @@ impl YimaInputController {
                     return self.commit_highlighted(client);
                 }
                 c if let Some(offset) = digit_offset(c) => {
-                    if let Some(index) = host::with(|h| h.session.index_on_page(offset)).flatten() {
+                    if let Some(index) = host::with(|h| h.view_slot_to_index(offset)).flatten() {
                         return self.commit_index(index, client);
                     }
                     // 这一页没有这一格（`gpt6` 只有三个候选）：数字当内容进缓冲区，成为英文直输段；

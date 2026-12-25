@@ -104,6 +104,16 @@ impl BitmapPainter {
         })
     }
 
+    /// 开关系统材质支持（`[general] glass_backdrop`）。
+    pub fn set_material_support(&mut self, supported: bool) {
+        self.renderer.set_material_support(supported);
+    }
+
+    /// 玻璃态材质底色不透明度百分比（`[general] glass_opacity`）。
+    pub fn set_material_tint_opacity(&mut self, opacity_pct: Option<u8>) {
+        self.renderer.set_material_tint_opacity(opacity_pct);
+    }
+
     /// 换主题（浅色那一份）：加载它要的字体，用最近一帧当场重画。
     pub fn set_theme(&mut self, theme: Theme) {
         self.renderer
@@ -202,13 +212,21 @@ impl BitmapPainter {
     fn repaint(&mut self) {
         let theme = self.theme.with_dark(self.dark);
         let started = std::time::Instant::now();
-        let rendered = match self
-            .renderer
-            .render(&self.frame, self.layout, &theme, self.scale)
-        {
-            Ok(rendered) => rendered,
-            Err(error) => {
-                tracing::warn!(%error, "候选窗渲染失败");
+        let rendered = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            self.renderer
+                .render(&self.frame, self.layout, &theme, self.scale)
+        })) {
+            Ok(Ok(rendered)) => rendered,
+            Ok(Err(error)) => {
+                tracing::warn!(%error, "candidate window render failed");
+                self.image = None;
+                self.hits.clear();
+                return;
+            }
+            Err(_) => {
+                tracing::error!(
+                    "external theme panicked while rendering candidate window; frame skipped"
+                );
                 self.image = None;
                 self.hits.clear();
                 return;

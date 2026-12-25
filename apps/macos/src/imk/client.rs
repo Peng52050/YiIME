@@ -140,12 +140,93 @@ impl<'a> TextClient<'a> {
     }
 
     /// 光标（marked text 起点）所在行在屏幕坐标系里的矩形，用来定位候选窗口。
-    /// 应用不支持时返回零矩形，窗口就会落在屏幕左下角，至少看得见。
+    ///
+    /// 按与 Hime macOS 端一致的三级回退取可用矩形：
+    /// 1. `attributesForCharacterIndex:0 lineHeightRectangle:`（IMKit 标准定位接口，锚定组字起点，窗口不随打字横跳）；
+    /// 2. `markedRange` 末尾与起点 `firstRectForCharacterRange:`；
+    /// 3. `selectedRange` 的 `firstRectForCharacterRange:`。
+    ///
+    /// 丢弃 Chromium/Electron 偶发返回的未初始化异常值（NaN、负高、数十万坐标）；全部不可用时返回零矩形。
     pub fn caret_rect(&self) -> NSRect {
         let mut rect = NSRect::ZERO;
         unsafe {
             let _: Option<Retained<NSDictionary>> = msg_send![self.object, attributesForCharacterIndex: 0usize, lineHeightRectangle: &mut rect];
         }
-        rect
+        if is_usable_caret_rect(rect) {
+            return rect;
+        }
+        let marked: NSRange = unsafe { msg_send![self.object, markedRange] };
+        if marked.location != NSNotFound as usize {
+            let end = NSRange::new(marked.location.saturating_add(marked.length), 0);
+            let rect = self.first_rect(end);
+            if is_usable_caret_rect(rect) {
+                return rect;
+            }
+            let head = self.first_rect(marked);
+            if is_usable_caret_rect(head) {
+                return head;
+            }
+        }
+        let selected: NSRange = unsafe { msg_send![self.object, selectedRange] };
+        if selected.location != NSNotFound as usize {
+            let rect = self.first_rect(selected);
+            if is_usable_caret_rect(rect) {
+                return rect;
+            }
+        }
+        NSRect::ZERO
+    }
+
+    fn first_rect(&self, range: NSRange) -> NSRect {
+        unsafe {
+            msg_send![
+                self.object,
+                firstRectForCharacterRange: range,
+                actualRange: std::ptr::null_mut::<NSRange>()
+            ]
+        }
+    }
+}
+
+/// 校验宿主返回的光标行矩形：坐标和尺寸必须有限、行高至少 1pt、且落在合理屏幕量级内。
+pub(crate) fn is_usable_caret_rect(rect: NSRect) -> bool {
+    rect.origin.x.is_finite()
+        && rect.origin.y.is_finite()
+        && rect.size.width.is_finite()
+        && rect.size.height.is_finite()
+        && rect.size.height >= 1.0
+        && rect.origin.x.abs() < 100_000.0
+        && rect.origin.y.abs() < 100_000.0
+}
+
+#[cfg(test)]
+mod tests {
+    use objc2_foundation::{NSPoint, NSRect, NSSize};
+
+    use super::is_usable_caret_rect;
+
+    #[test]
+    fn usable_caret_rect_rejects_zero_nan_negative_and_chromium_garbage() {
+        assert!(!is_usable_caret_rect(NSRect::ZERO));
+        assert!(!is_usable_caret_rect(NSRect::new(
+            NSPoint::new(100.0, 200.0),
+            NSSize::new(2.0, 0.0),
+        )));
+        assert!(!is_usable_caret_rect(NSRect::new(
+            NSPoint::new(100.0, 200.0),
+            NSSize::new(2.0, -18.0),
+        )));
+        assert!(!is_usable_caret_rect(NSRect::new(
+            NSPoint::new(f64::NAN, 200.0),
+            NSSize::new(2.0, 18.0),
+        )));
+        assert!(!is_usable_caret_rect(NSRect::new(
+            NSPoint::new(0.0, 500_000.0),
+            NSSize::new(1.0, 18.0),
+        )));
+        assert!(is_usable_caret_rect(NSRect::new(
+            NSPoint::new(-1200.0, 420.0),
+            NSSize::new(0.0, 18.0),
+        )));
     }
 }

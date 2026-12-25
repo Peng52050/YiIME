@@ -172,7 +172,7 @@ impl Feature {
         match self {
             Self::AuxCode => [Yes, Yes, Todo],
             Self::Schemes => [Yes, Yes, Yes],
-            Self::SchemeShortcodes => [Todo, Yes, Todo],
+            Self::SchemeShortcodes => [Yes, Yes, Todo],
             Self::AutoPhrase => [Yes, Yes, Yes],
             Self::SwitchKeys => [Yes, Yes, Yes],
             // macOS 只做了单击 Shift，Caps Lock 仍是系统那一套
@@ -190,14 +190,13 @@ impl Feature {
             Self::MenubarIndicator => [Yes, No, No],
             Self::HorizontalGrid => [Yes, Yes, Todo],
             Self::GridPageKeys => [Yes, Yes, Todo],
-            // macOS 的空格走 insertText、回车走 insertNewline:，要另接
-            Self::CommitKeys => [Todo, Yes, Yes],
+            Self::CommitKeys => [Yes, Yes, Yes],
             Self::EnterTranslation => [Yes, Todo, Todo],
             Self::ExtraPageKeys => [Yes, Yes, Todo],
             Self::HighlightKeys => [Yes, Yes, Todo],
             Self::ExtraCandidateNavigation => [Yes, Todo, Todo],
             Self::TogglePunctuation => [Yes, Yes, Todo],
-            Self::ToggleTraditional => [Todo, Yes, Todo],
+            Self::ToggleTraditional => [Yes, Yes, Todo],
             // 系统的文本替换只有 macOS 有
             Self::SystemTextReplacements => [Yes, No, No],
             Self::ApiUsage => [Yes, Yes, Yes],
@@ -210,27 +209,25 @@ impl Feature {
             Self::ShowTones => [Yes, Yes, Todo],
             // Linux 用 Fcitx 自己的候选面板
             Self::CandidateDiffHighlight => [Yes, Yes, No],
-            // Windows、Linux 的服务进程还没接知意；没有 GPU 时 CPU 上打分要发烫，先只开 macOS（Metal）
             Self::ExperimentalModels => [Yes, Yes, Todo],
             Self::ZhiyiAutoTier => [Yes, Todo, Todo],
             Self::Clipboard => [Yes, Yes, Todo],
-            // 壳要注入读系统剪贴板的 `Source`，目前只有 Windows 接了
-            Self::VClipboardArg => [Todo, Yes, Todo],
-            // 朗读接的是 Windows 的 SAPI
-            Self::Pronounce => [Todo, Yes, Todo],
-            Self::NumpadDigit => [Todo, Yes, Todo],
+            Self::VClipboardArg => [Yes, Yes, Todo],
+            // macOS 走 /usr/bin/say 后台线程，Windows 走 SAPI
+            Self::Pronounce => [Yes, Yes, Todo],
+            Self::NumpadDigit => [Yes, Yes, Todo],
             // Fcitx 面板与应用里的行内拼音共用一串，还没分开
             Self::ShuangpinRawWindow => [Yes, Yes, Todo],
-            Self::SingleChars => [Todo, Yes, Todo],
+            Self::SingleChars => [Yes, Yes, Todo],
             Self::NextWord => [Yes, Yes, Todo],
             Self::SyllableJump => [Yes, Yes, Todo],
-            Self::PickChar => [Todo, Yes, Todo],
+            Self::PickChar => [Yes, Yes, Todo],
             // Linux 用 Fcitx 自己的候选面板
-            Self::CandidateFontWeight => [Todo, Yes, No],
+            Self::CandidateFontWeight => [Yes, Yes, No],
             Self::VerticalReverseAbove => [Yes, Yes, No],
             Self::PairPunctuation => [Yes, Yes, Todo],
             Self::GlassBackdrop => [Yes, Yes, No],
-            Self::GlassOpacity => [No, Yes, No],
+            Self::GlassOpacity => [Yes, Yes, No],
             Self::CompactPanel => [Yes, Yes, No],
         }
     }

@@ -10,7 +10,9 @@ use objc2_app_kit::{
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 use yiime_platform::{Appearance, CandidateRenderer, LayoutMode};
 
-use super::backdrop::Backdrop;
+use super::backdrop::{Backdrop, BackdropLayout};
+use super::bounds::ViewBounds;
+use super::caret_follow::CaretFollowTimer;
 use super::frame::Frame;
 use super::key_hint::KeyHintPanel;
 use super::theme::Theme;
@@ -50,6 +52,16 @@ pub struct CandidateWindow {
     /// 当前这一帧是否正按倒排显示在光标上方，供方向键翻转与下一帧复用。
     reversed: bool,
 
+    /// 最近一次绘制的内容区与材质偏移，供 30Hz 光标跟随直接挪动窗口而不重绘。
+    last_bounds: Option<ViewBounds>,
+
+    last_backdrop: Option<BackdropLayout>,
+
+    last_panel_origin: Option<NSPoint>,
+
+    /// 可见期间的 30Hz 光标跟随定时器，隐藏时立即停止。
+    caret_follow: CaretFollowTimer,
+
     /// 用来取屏幕尺寸。
     mtm: MainThreadMarker,
 }
@@ -68,6 +80,10 @@ impl CandidateWindow {
             last_anchor: None,
             reverse_above: false,
             reversed: false,
+            last_bounds: None,
+            last_backdrop: None,
+            last_panel_origin: None,
+            caret_follow: CaretFollowTimer::default(),
             mtm,
         }
     }
@@ -113,10 +129,14 @@ impl CandidateWindow {
             content.x - bounds.content.origin.x - backdrop.offset.x,
             content.y - bounds.content.origin.y - backdrop.offset.y,
         );
+        self.last_bounds = Some(bounds);
+        self.last_backdrop = Some(backdrop);
+        self.last_panel_origin = Some(origin);
         self.panel
             .setFrame_display(NSRect::new(origin, backdrop.panel_size), true);
         self.order_front_on_active_space();
         self.apply_chrome();
+        self.caret_follow.start(self.mtm);
         match keyboard {
             Some(keyboard) => {
                 let (caret, screen) = self.caret(anchor);
@@ -146,12 +166,55 @@ impl CandidateWindow {
     }
 
     pub fn hide(&mut self) {
+        self.caret_follow.stop();
         self.last_anchor = None;
+        self.last_bounds = None;
+        self.last_backdrop = None;
+        self.last_panel_origin = None;
         self.reversed = false;
         self.view.close_menu();
         self.panel.orderOut(None);
         self.key_hint.hide();
         self.view.stop_animation();
+    }
+
+    /// 窗口可见期间由 30Hz 光标轮询触发：宿主滚动或拖动窗口后只挪动面板原点，不重排也不重绘位图。
+    pub fn reposition_if_moved(&mut self, anchor: NSRect) {
+        if !self.panel.isVisible() {
+            self.caret_follow.stop();
+            return;
+        }
+        if !crate::imk::is_usable_caret_rect(anchor)
+            || screen_containing(self.mtm, anchor.origin).is_none()
+        {
+            return;
+        }
+        let (Some(bounds), Some(backdrop)) = (self.last_bounds, self.last_backdrop) else {
+            return;
+        };
+        let (content, _) = self.place(bounds.content.size, anchor);
+        let origin = NSPoint::new(
+            content.x - bounds.content.origin.x - backdrop.offset.x,
+            content.y - bounds.content.origin.y - backdrop.offset.y,
+        );
+        let moved = self.last_panel_origin.is_none_or(|prev| {
+            (prev.x - origin.x).abs() >= 0.5 || (prev.y - origin.y).abs() >= 0.5
+        });
+        if moved {
+            self.last_anchor = Some(anchor);
+            self.last_panel_origin = Some(origin);
+            self.panel.setFrameOrigin(origin);
+        }
+    }
+
+    /// 开关系统材质支持（`[general] glass_backdrop`）。
+    pub fn set_material_support(&self, supported: bool) {
+        self.view.set_material_support(supported);
+    }
+
+    /// 玻璃态材质底色不透明度百分比（`[general] glass_opacity`）。
+    pub fn set_material_tint_opacity(&self, opacity: Option<u8>) {
+        self.view.set_material_tint_opacity(opacity);
     }
 
     /// 排到最前，并确认真在当前 Space 上；不在就换一块新面板。

@@ -28,6 +28,7 @@ mod enter_translation;
 mod navigation;
 mod pairing;
 mod panel;
+mod shortcuts;
 mod text;
 mod trace;
 mod translate;
@@ -37,7 +38,7 @@ use digits::{digit_key, digit_offset};
 
 pub use click::{
     click, commit_pending_after_switch, menu_items, menu_pick, panel_mouse,
-    panel_translation_changed,
+    panel_translation_changed, poll_caret,
 };
 
 define_class!(
@@ -275,6 +276,32 @@ impl YimaInputController {
 
     /// 一个按键事件的分发：只管按下；配置的组合键先处理，其他 Cmd / Ctrl 组合交给应用；命令键映射成选择器。
     fn dispatch_event(&self, event: &NSEvent, client: TextClient<'_>) -> bool {
+        // Caps Lock（中/英键，keyCode 57）：记录事件类型与灯位用于排查系统切换；
+        // 当系统接管中/英切换（未勾单击 Shift）且正在组句时，先按原文上屏结束组句，
+        // 随后返回 false 原样放行给系统（吞键会杀死 macOS 原生 Caps Lock ↔ ABC 切换）。
+        if event.keyCode() == 57 {
+            let caps_on = event
+                .modifierFlags()
+                .contains(NSEventModifierFlags::CapsLock);
+            let shift_switch = host::with(|h| h.mode_switch.enabled()).unwrap_or(false);
+            tracing::debug!(
+                event_type = event.r#type().0,
+                caps_on,
+                shift_switch,
+                "caps lock event"
+            );
+            if !self.in_login_window() {
+                if !shift_switch
+                    && host::with(|h| !h.engine.composition().is_empty()).unwrap_or(false)
+                {
+                    self.commit_raw(client);
+                }
+                if event.r#type() == NSEventType::FlagsChanged {
+                    self.handle_shift_event(event, client);
+                }
+            }
+            return false;
+        }
         // 修饰键事件（`recognizedEvents:` 声明了 flagsChanged 才有）：Shift 的按下 / 抬起在这里，
         // 是精确边沿。事件本身继续照常交给系统，不吞。
         if event.r#type() == NSEventType::FlagsChanged {
@@ -286,6 +313,7 @@ impl YimaInputController {
         if event.r#type() != NSEventType::KeyDown || self.in_login_window() {
             return false;
         }
+        host::with(|h| h.note_activity());
         let flags = event.modifierFlags();
         let (command, control, option, shift) = (
             flags.contains(NSEventModifierFlags::Command),
@@ -374,6 +402,24 @@ impl YimaInputController {
         let typed = event
             .charactersIgnoringModifiers()
             .map(|c| c.to_string().to_ascii_lowercase());
+        let typed_char = typed.as_deref().and_then(|t| t.chars().next());
+        let event_char = event
+            .characters()
+            .and_then(|c| c.to_string().chars().next());
+        let composing_now = host::with(|h| !h.engine.composition().is_empty()).unwrap_or(false);
+        if self.try_extended_shortcuts(
+            shortcuts::KeyInput {
+                key,
+                typed: typed_char,
+                character: event_char,
+                pressed,
+                repeat: event.isARepeat(),
+                composing: composing_now,
+            },
+            client,
+        ) {
+            return true;
+        }
         // 翻译组快捷键（不在组句中）：打开符号面板停在翻译组
         let translate_panel = host::with(|h| h.translate_panel_keys).unwrap_or_default();
         if pressed == translate_panel.modifiers

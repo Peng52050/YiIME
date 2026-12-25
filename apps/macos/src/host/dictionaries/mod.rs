@@ -118,10 +118,11 @@ impl Host {
         let borrowed: Vec<&std::path::Path> = user_dirs.iter().map(PathBuf::as_path).collect();
         let loaded =
             extra_dictionaries::load(paths::bundled_dicts_dir().as_deref(), &borrowed, &config);
-        tracing::info!(count = loaded.len(), "附加词库已装配");
+        tracing::info!(count = loaded.len(), "extra dictionaries loaded");
         self.engine.set_extra_dictionaries(loaded);
         self.engine.set_blocked_words(config.blocked.clone());
         self.engine.set_base_words(config.base);
+        self.engine.set_base_phrases_enabled(config.base);
         self.applied_dictionaries = config;
         self.dictionary_files = dictionary_files();
     }
@@ -143,7 +144,10 @@ fn reference_dictionaries() -> Vec<yiime_dictionary::Dictionary> {
         Ok(dictionary) => references.push(dictionary),
         Err(error) => tracing::warn!(path = %path.display(), %error, "参考词库打不开"),
     };
-    if let Ok(base) = paths::resource("dict.qj") {
+    if let Ok(base) = paths::resource("dict.yi")
+        .or_else(|_| paths::resource("dict.qj"))
+        .or_else(|_| paths::resource("dict-chars.yi"))
+    {
         read(&base);
     }
     if let Some(dir) = paths::bundled_dicts_dir() {

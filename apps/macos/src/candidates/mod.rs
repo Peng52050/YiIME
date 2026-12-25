@@ -4,6 +4,7 @@ mod animation;
 mod backdrop;
 mod bitmap;
 mod bounds;
+mod caret_follow;
 mod cloud_icon;
 mod frame;
 mod key_hint;

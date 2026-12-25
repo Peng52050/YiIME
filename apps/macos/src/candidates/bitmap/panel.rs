@@ -125,10 +125,20 @@ impl PanelPainter {
 
     fn repaint(&mut self) {
         let theme = self.theme.with_dark(self.dark);
-        let rendered = match self.renderer.render_panel(&self.frame, &theme, self.scale) {
-            Ok(rendered) => rendered,
-            Err(error) => {
+        let rendered = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            self.renderer.render_panel(&self.frame, &theme, self.scale)
+        })) {
+            Ok(Ok(rendered)) => rendered,
+            Ok(Err(error)) => {
                 tracing::warn!(%error, "symbol panel render failed");
+                self.image = None;
+                self.hits.clear();
+                return;
+            }
+            Err(_) => {
+                tracing::error!(
+                    "external theme panicked while rendering symbol panel; frame skipped"
+                );
                 self.image = None;
                 self.hits.clear();
                 return;

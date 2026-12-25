@@ -1,153 +1,142 @@
-//! 本地整句模型：后台加载、停顿后请求重排、结果到了重画当前页。
+//! 本地整句与选词重排模型：后台加载（支持微擎 4M/25M、知意、含章·通变）、空闲休眠与恢复热唤醒、停顿重排。
 //!
-//! 按键回调里永远只跑词级模型；模型的意见在停键 80 毫秒后请求、二三十毫秒后到，只换候选窗口里的整句候选，
-//! 用户翻过页或动过高亮就不打扰。前文优先用应用里光标前的文字（`refresh` 每次查询前给 Engine），应用给不出退回本会话历史。
+//! 按键回调里永远只跑词级模型；模型的意见在停键后请求、二三十毫秒后到，只换候选窗口里的整句候选，
+//! 用户翻过页或动过高亮就不打扰。前文优先用应用里光标前的文字，应用给不出退回本会话历史。
 
-use std::sync::Arc;
-use std::sync::mpsc::{TryRecvError, channel};
-
-use yiime_core::sentence::SentenceScorer;
-use yiime_neural::zhiyi::ChoiceScorer;
-use yiime_neural::{CharScorer, NeuralError, P2cScorer};
-use yiime_platform::{LocalModel, LocalModelConfig, ZhiyiTier};
-
+mod files;
 mod loaded;
+mod loader;
 mod power;
 mod rescore_monitor;
 
-pub use loaded::LoadedModel;
+use std::time::{Duration, Instant};
+
+use yiime_core::ChoiceTier;
+use yiime_platform::{LocalModelConfig, ZhiyiTier};
+
+pub(super) use files::ModelDirs;
+pub(super) use loader::{ModelLoader, PollLoaded};
 pub(super) use power::PowerObserver;
 pub(super) use rescore_monitor::RescoreMonitor;
 
 use super::*;
 
 impl Host {
-    /// 在后台线程加载选的模型并预热（第一次前向要编译 Metal 内核，几百毫秒），加载完由 [`Self::attach_loaded_model`] 接上。
-    /// 选的模型还没下载就不用模型，不换成另一个。
+    /// 构建三级模型搜索目录（`user/models > downloads/models > Resources/models`）。
+    pub(super) fn build_model_dirs() -> ModelDirs {
+        ModelDirs {
+            user_models: paths::user_models_dir(),
+            downloaded: paths::downloaded_models_dir(),
+            bundled: paths::bundled_models_dir(),
+        }
+    }
+
+    /// 纯形码仅在启用 `msime` 字级模型 + `sentence_input` 时允许保留重排。
+    pub(super) fn allows_local_model_for_scheme(&self, wanted: &LocalModelConfig) -> bool {
+        if !self.engine.uses_shape_only() {
+            return true;
+        }
+        self.settings.config().general.sentence_input && wanted.zhiyi_model.starts_with("msime-")
+    }
+
+    /// 在后台线程加载选的模型并预热，加载完由 [`Self::attach_loaded_model`] 接上。
     pub(super) fn load_local_model(&mut self, wanted: &LocalModelConfig) {
-        if self.engine.uses_shape_only()
+        if !self.allows_local_model_for_scheme(wanted)
             || self.model_loader.is_some()
             || self.engine.has_sentence_scorer()
             || self.engine.has_choice_model()
         {
             return;
         }
-        match wanted.name {
-            LocalModel::Zhiyi => match paths::zhiyi_model_dir(wanted) {
-                Some(dir) => self.load_zhiyi_model(dir),
-                None => tracing::warn!("选了知意但没下载，不用模型"),
-            },
-            #[cfg(feature = "yima-micro")]
-            LocalModel::YimaMicro | LocalModel::Tongbian => match paths::p2c_model_path() {
-                Some(path) => self.load_tongbian_model(path),
-                None => tracing::warn!("选了含章·通变但没下载，不用模型"),
-            },
-            #[cfg(not(feature = "yima-micro"))]
-            LocalModel::Tongbian => match paths::p2c_model_path() {
-                Some(path) => self.load_tongbian_model(path),
-                None => tracing::warn!("选了含章·通变但没下载，不用模型"),
-            },
+        let Some(files) = self.model_dirs.resolve(wanted) else {
+            return;
+        };
+        if let Some(loader) = ModelLoader::spawn(files, wanted) {
+            self.model_loader = Some(loader);
+            self.model_hibernated = false;
+            self.rescore.watch_loading();
         }
     }
 
-    /// 含章·通变（P2C）：预热走一次真正的打分，第一次前向要编译 Metal 内核，几百毫秒。
-    fn load_tongbian_model(&mut self, path: std::path::PathBuf) {
-        let (tx, rx) = channel::<Result<LoadedModel, NeuralError>>();
-        let spawned = std::thread::Builder::new()
-            .name("yima-model-load".to_owned())
-            .spawn(move || {
-                let started = std::time::Instant::now();
-                let loaded = CharScorer::load(&path).and_then(|scorer| {
-                    let scorer = P2cScorer::new(scorer)
-                        .ok_or(NeuralError::Corrupt("含章·通变模型缺少 <sep> 分隔符"))?;
-                    scorer.0.score_p2c("ni", &["你"])?;
-                    Ok(Box::new(scorer) as Box<dyn SentenceScorer>)
-                });
-                if loaded.is_ok() {
-                    tracing::info!(
-                        path = %path.display(),
-                        total_ms = started.elapsed().as_millis(),
-                        "含章·通变已加载并预热"
-                    );
-                }
-                let _ = tx.send(loaded.map(LoadedModel::Sentence));
-            });
-        self.watch_model_loading(spawned.map(|_| rx));
-    }
-
-    /// 知意选词模型（试验）：加载时把线性层量化成 Q8_0，要一两秒。
-    fn load_zhiyi_model(&mut self, dir: std::path::PathBuf) {
-        let (tx, rx) = channel::<Result<LoadedModel, NeuralError>>();
-        let spawned = std::thread::Builder::new()
-            .name("yima-model-load".to_owned())
-            .spawn(move || {
-                let started = std::time::Instant::now();
-                let loaded = ChoiceScorer::load(&dir).and_then(|scorer| {
-                    let typed = scorer.letter_units("ni");
-                    scorer.score("", &typed, &["ni", "nin"])?;
-                    Ok(LoadedModel::Choice(Arc::new(scorer)))
-                });
-                if loaded.is_ok() {
-                    tracing::info!(
-                        path = %dir.display(),
-                        total_ms = started.elapsed().as_millis(),
-                        "知意选词模型已加载并预热"
-                    );
-                }
-                let _ = tx.send(loaded);
-            });
-        self.watch_model_loading(spawned.map(|_| rx));
-    }
-
-    fn watch_model_loading(
-        &mut self,
-        spawned: std::io::Result<std::sync::mpsc::Receiver<Result<LoadedModel, NeuralError>>>,
-    ) {
-        match spawned {
-            Ok(rx) => {
-                self.model_loader = Some(rx);
-                self.rescore.watch_loading();
+    /// 击键活跃时刷新活动时间；若此前因空闲休眠卸载了模型，异步热唤醒。
+    pub fn note_activity(&mut self) {
+        self.last_activity = Instant::now();
+        if self.model_hibernated {
+            self.model_hibernated = false;
+            if let Some(model) = self.applied_model.clone()
+                && model.enabled
+            {
+                tracing::info!("waking hibernated local neural model on keystroke");
+                self.load_local_model(&model);
             }
-            Err(error) => tracing::warn!(%error, "起不了模型加载线程，本地整句模型不用"),
+        }
+    }
+
+    /// 空闲超过 `[model] idle_unload_minutes` 且未组句时休眠卸载神经模型释放内存。
+    pub(super) fn maybe_hibernate_local_model(&mut self) {
+        if !self.engine.composition().is_empty() || self.model_hibernated {
+            return;
+        }
+        let Some(model) = self.applied_model.as_ref() else {
+            return;
+        };
+        if !model.enabled || model.idle_unload_minutes == 0 {
+            return;
+        }
+        // 微擎 4M 极轻，常驻免休眠（对齐 Windows v1.2.2）
+        if model.zhiyi_model == "msime-4m" {
+            return;
+        }
+        let idle = Duration::from_secs(u64::from(model.idle_unload_minutes) * 60);
+        if self.last_activity.elapsed() >= idle
+            && (self.engine.has_sentence_scorer()
+                || self.engine.has_choice_model()
+                || self.model_loader.is_some())
+        {
+            tracing::info!(
+                idle_minutes = model.idle_unload_minutes,
+                "hibernating local neural model after idle timeout"
+            );
+            self.unload_local_model();
+            self.model_hibernated = true;
         }
     }
 
     /// 加载线程有结果了就接到 Engine 上；每次查询和加载定时器都会看一眼，不阻塞。
     pub fn attach_loaded_model(&mut self) {
-        let Some(rx) = &self.model_loader else {
+        let Some(loader) = &self.model_loader else {
             self.rescore.stop_watching();
             return;
         };
-        match rx.try_recv() {
-            Ok(Ok(loaded)) => {
+        match loader.poll() {
+            PollLoaded::Pending => {}
+            PollLoaded::Done(Ok(loaded)) => {
                 match loaded {
-                    LoadedModel::Sentence(scorer) => {
+                    loaded::LoadedModel::Sentence(scorer) => {
                         self.engine.set_async_sentence_scorer(Some(scorer))
                     }
-                    LoadedModel::Choice(model) => self.engine.set_choice_model(Some(model)),
+                    loaded::LoadedModel::Choice(model) => self.engine.set_choice_model(Some(model)),
                 }
                 self.model_loader = None;
                 self.rescore.stop_watching();
-                // 模型上线了：日志里补一条会话信息，之后的条目知道重排开着
+                self.refresh_choice_tier();
                 let version = self.version.clone();
                 self.engine.log_session(&version, "macos");
                 self.rescore_current_round();
             }
-            Ok(Err(error)) => {
-                tracing::warn!(%error, "本地模型加载失败，不重排");
+            PollLoaded::Done(Err(error)) => {
+                tracing::warn!(%error, "local neural model load failed; running without reranking");
                 self.model_loader = None;
                 self.rescore.stop_watching();
             }
-            Err(TryRecvError::Empty) => {}
-            Err(TryRecvError::Disconnected) => {
+            PollLoaded::Gone => {
                 self.model_loader = None;
                 self.rescore.stop_watching();
             }
         }
     }
 
-    /// 模型接上时用户正在组句：这一轮的查询从没见过打分器，不补查一次就永远错过重排。
-    /// 补查只为攒下整句路径、起防抖，不动画面；用户已翻页或动过高亮就不打扰。
+    /// 模型接上时用户正在组句：补一轮重排。
     fn rescore_current_round(&mut self) {
         if self.engine.composition().is_empty()
             || self.translation.is_some()
@@ -157,7 +146,7 @@ impl Host {
             return;
         }
         if self.engine.query().is_ok() {
-            tracing::info!("模型接上时正在组句，补一轮重排");
+            tracing::info!("model attached during active composition; scheduling rescore");
             self.schedule_rescoring();
         }
     }
@@ -167,13 +156,16 @@ impl Host {
         self.model_loader.is_some()
     }
 
-    /// 卸掉模型（配置关掉）。
+    /// 卸掉模型（配置关掉或休眠）；立即置位取消令牌释放句柄。
     pub(super) fn unload_local_model(&mut self) {
-        self.model_loader = None;
+        if let Some(loader) = self.model_loader.take() {
+            loader.cancel();
+        }
         self.engine.set_async_sentence_scorer(None);
         self.engine.set_choice_model(None);
         self.rescore.stop_watching();
         self.rescore.stop();
+        yiime_neural::release_inference_pool();
     }
 
     /// 每次查询之后：有整句路径等着打分就起防抖计时。
@@ -183,8 +175,13 @@ impl Host {
         }
     }
 
-    /// 按当前配置与 macOS 电源 / 低电量状态刷新知意实际档位（启动、改配置或收到系统电源通知时调用，不重载模型）。
+    /// 按当前配置与 macOS 电源 / 低电量状态刷新知意实际档位（单阶段模型固定均衡档）。
     pub fn refresh_choice_tier(&mut self) {
+        if self.engine.choice_model_is_single_stage() {
+            self.last_resolved_tier = None;
+            self.engine.set_choice_tier(ChoiceTier::Balanced);
+            return;
+        }
         let Some(model) = self.applied_model.as_ref() else {
             return;
         };
@@ -208,6 +205,27 @@ impl Host {
         }
     }
 
+    /// 按 `[model] max_context_chars` 裁剪传给本地模型的前文。
+    pub fn trim_rescoring_context(&self, text: Option<String>) -> Option<String> {
+        let limit = self
+            .applied_model
+            .as_ref()
+            .map_or(192, |model| model.max_context_chars);
+        if limit == 0 {
+            return Some(String::new());
+        }
+        let text = text?;
+        if text.is_empty() {
+            return None;
+        }
+        let chars: Vec<char> = text.chars().collect();
+        if chars.len() <= limit {
+            Some(text)
+        } else {
+            Some(chars[chars.len() - limit..].iter().collect())
+        }
+    }
+
     /// 防抖到点：把攒着的整句路径送去后台，开始轮询。
     pub fn start_rescoring(&mut self) {
         if self.engine.composition().is_empty() {
@@ -226,15 +244,13 @@ impl Host {
             return;
         }
         if !self.engine.poll_rescoring() {
-            // 等太久多半是前文变了（上屏后接着打下一段）、结果作废；真卡住也只是这轮不重排
             if self.rescore.expired() {
-                tracing::debug!("等本地整句模型超时，本轮不重排");
+                tracing::debug!("local model rescoring timed out for this round");
                 self.rescore.stop();
             }
             return;
         }
         self.rescore.stop();
-        // 符号面板开着时格子里是面板条目，不拿重排结果换掉
         if self.session.page != 0 || self.session.navigated || self.engine.symbol_panel().is_some()
         {
             return;
@@ -248,14 +264,12 @@ impl Host {
         let candidates = std::mem::take(&mut query.candidates.items);
         self.reset_session(preedit, candidates);
         self.session.spelling = Some(query);
-        // 高亮回到首选，切法不变，应用里的 marked text 不用动；只换窗口拼音行（带调拼音）
+        // 高亮回到首选，切法不变；非内嵌模式下冻结行内 preedit，只刷新窗口与带调拼音（Wave BB）。
         self.follow_highlight();
         if !cloud.is_empty() {
             self.session.layout.set_cloud(cloud);
         }
         self.render();
-        // 结果到的时候用户可能又敲了键、新的防抖还没到点，上面的 stop() 把它一起清了；
-        // 这次查询要是又记下了要打分 / 生成的，再起一轮，否则最后这段按键永远不请求（Linux 的 requery_rescored 同理）
         self.schedule_rescoring();
     }
 }

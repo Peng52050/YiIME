@@ -97,11 +97,44 @@ impl YimaInputController {
             });
             self.refresh(client);
         } else if selector == sel!(insertTab:) {
-            // 英文模式 Tab 选中高亮的词；中文模式有整句补全时接受它，否则翻页
+            // 英文模式 Tab 选中高亮的词；中文模式有整句补全时接受它；
+            // 开启 tab_grid 时展开多行网格（展开后 Tab 逐项后移），否则翻页。
             if host::with(|h| h.engine.english_mode()).unwrap_or(false) {
                 self.commit_highlighted(client);
             } else if !self.accept_sentence(client) {
-                self.turn_page(1, client);
+                let expanded_or_stepped = host::with(|h| {
+                    if h.session.grid.is_some() {
+                        Some(h.session.move_cells(1))
+                    } else if h.tab_grid && !h.session.layout.is_empty() {
+                        Some(h.session.move_rows(1))
+                    } else {
+                        None
+                    }
+                })
+                .flatten();
+                match expanded_or_stepped {
+                    Some(true) => self.render(client),
+                    Some(false) => {}
+                    None => {
+                        self.turn_page(1, client);
+                    }
+                }
+            }
+        } else if selector == sel!(insertBacktab:) {
+            let stepped = host::with(|h| {
+                if h.session.grid.is_some() {
+                    Some(h.session.move_cells(-1))
+                } else {
+                    None
+                }
+            })
+            .flatten();
+            match stepped {
+                Some(true) => self.render(client),
+                Some(false) => {}
+                None => {
+                    self.turn_page(-1, client);
+                }
             }
         } else if selector == sel!(deleteForward:) {
             host::with(|h| h.engine.delete_forward());
@@ -144,10 +177,7 @@ impl YimaInputController {
             self.refresh(client);
         } else if selector == sel!(pageDown:) || selector == sel!(scrollPageDown:) {
             self.turn_page(1, client);
-        } else if selector == sel!(pageUp:)
-            || selector == sel!(scrollPageUp:)
-            || selector == sel!(insertBacktab:)
-        {
+        } else if selector == sel!(pageUp:) || selector == sel!(scrollPageUp:) {
             self.turn_page(-1, client);
         }
         true

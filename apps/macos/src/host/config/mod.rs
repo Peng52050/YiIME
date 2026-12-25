@@ -64,9 +64,11 @@ impl Host {
         self.engine
             .set_shift_letter_compose(config.general.shift_letter.compose());
         self.apply_scheme(&config);
+        self.apply_scheme_shortcodes_and_symbols(&config);
         self.engine.set_aux_mode(config.general.aux_code_mode());
+        let aux_key = config.effective_aux_code_key();
         self.engine
-            .set_aux_code_key(config.general.aux_code_key(), config.general.page_keys());
+            .set_aux_code_key(aux_key, config.general.page_keys());
         self.engine.set_aux_gather_key(
             config.general.aux_code_gather_key(),
             config.general.page_keys(),
@@ -74,6 +76,9 @@ impl Host {
         self.engine
             .set_aux_keep_empty(config.general.aux_code_keep_empty);
         self.engine.set_aux_enabled(config.aux_code.enabled);
+        self.engine
+            .set_phrase_aux_enabled(config.general.phrase_aux_enabled);
+        self.engine.set_aux_alphabet(&config.aux_code.alphabet);
         self.engine.set_aux_show(config.general.aux_code_show);
         self.engine
             .set_aux_weighting(config.general.aux_code_weighting);
@@ -81,10 +86,44 @@ impl Host {
         self.engine
             .set_u_mode_stroke_hint(config.general.u_mode_stroke_hint);
         self.engine
+            .set_v_mode_clipboard_cb(config.general.v_mode_clipboard_cb);
+        self.engine
             .set_calendar_shortcuts_first(config.general.calendar_shortcuts_first);
+        self.engine
+            .set_letter_guide_runv(config.general.letter_guide_runv);
+        self.engine
+            .set_symbol_guide_key(config.general.symbol_guide_key());
+        self.engine.set_stats_enabled(config.general.stats_enabled);
+        self.engine
+            .set_delimiter_single_char_first(config.general.delimiter_single_char_first_mode());
+        self.engine
+            .set_auto_word_mode(config.general.auto_word_mode_value());
+        self.engine
+            .set_user_word_code_rule(config.general.user_word_code_rule_value());
+        self.engine
+            .set_user_word_priority_top(config.super_comment.priority_top());
+        self.engine
+            .set_shortcode_priority_mode(config.shortcode_priority_mode().to_core());
+        self.engine.set_tips_enabled(config.super_tips.enabled);
+        self.engine
+            .set_reverse_settings(config.reverse_lookup.to_core_settings());
+        self.engine
+            .set_auto_frequency(config.general.auto_frequency);
+        self.engine
+            .set_sentence_input(config.general.sentence_input);
+        self.engine
+            .set_next_marks_per_page(config.model.next_marks_per_page);
         self.aux_code_show = config.general.aux_code_show;
         if force || self.applied_aux_code.as_ref() != Some(&config.aux_code) {
             self.reload_aux_codes();
+        }
+        if let Some(dirs) = paths::user_dirs() {
+            let schemes_dir = dirs.root().join("schemes");
+            let stamp = yiime_core::TipsTable::dir_stamp(&schemes_dir);
+            if force || stamp != self.tips_stamp {
+                self.tips_stamp = stamp;
+                self.engine.reload_tips_dir(&schemes_dir);
+            }
         }
         self.engine
             .set_shuangpin_raw_preedit(config.general.shuangpin_raw_preedit);
@@ -102,6 +141,12 @@ impl Host {
         self.engine
             .set_auto_phrase(config.auto_phrase.enabled, config.auto_phrase.max_chars);
         logging::set_level(config.general.log_level);
+        let conflicts = yiime_platform::validate_key_bindings(&config, None);
+        for conflict in &conflicts {
+            tracing::warn!(%conflict, "config key binding conflict ignored");
+        }
+        let allowed =
+            |binding: yiime_platform::KeyBinding| !conflicts.iter().any(|c| c.secondary == binding);
         self.translation_keys = config.shortcut.translation_keys();
         self.translate_keys = config.shortcut.translate_selection;
         // 中英切换键：macOS 只认单击 Shift（勾上后 Caps Lock 退化成只管大小写），其余勾选项不用但要说一声。
@@ -117,13 +162,76 @@ impl Host {
         );
         if config.shortcut.switch_mode.control || config.shortcut.switch_mode.ctrl_alt_space {
             tracing::warn!(
-                "macOS 只支持单击 Shift 作为中英切换键，配置文件里写的 control / ctrl+alt+space 已忽略"
+                "macOS only supports single-tap Shift as IME mode switch key; control / ctrl+alt+space ignored"
             );
         }
-        self.punctuation_keys = config.shortcut.toggle_punctuation;
+        self.punctuation_keys = config
+            .shortcut
+            .toggle_punctuation
+            .filter(|_| allowed(yiime_platform::KeyBinding::TogglePunctuation));
         self.predict_keys = config.shortcut.predict;
         self.translate_panel_keys = config.shortcut.translate_panel;
-        self.next_word_keys = next_word_key(&config.shortcut);
+        self.next_word_keys = next_word_key(&config.shortcut)
+            .filter(|_| allowed(yiime_platform::KeyBinding::NextWord));
+        self.commit_keys = config.shortcut.commit_keys();
+        self.numpad_digit = config.general.numpad_digit;
+        self.toggle_traditional_keys = config
+            .shortcut
+            .toggle_traditional
+            .filter(|_| allowed(yiime_platform::KeyBinding::ToggleTraditional));
+        self.single_chars_keys = config
+            .shortcut
+            .single_chars
+            .filter(|_| allowed(yiime_platform::KeyBinding::SingleChars));
+        self.pick_char_keys = config
+            .shortcut
+            .pick_char
+            .filter(|_| allowed(yiime_platform::KeyBinding::PickChar));
+        self.pick_char_pair = config
+            .shortcut
+            .pick_char_pair()
+            .filter(|_| allowed(yiime_platform::KeyBinding::PickCharKeys));
+        self.pronounce_keys = config
+            .shortcut
+            .pronounce
+            .filter(|_| allowed(yiime_platform::KeyBinding::Pronounce));
+        self.switch_scheme_keys = config
+            .shortcut
+            .switch_scheme
+            .filter(|_| allowed(yiime_platform::KeyBinding::SwitchScheme));
+        self.charset_filter_keys = config
+            .shortcut
+            .charset_filter
+            .filter(|_| allowed(yiime_platform::KeyBinding::CharsetFilter));
+        self.super_tips_toggle_keys = config
+            .super_tips
+            .toggle_shortcut
+            .filter(|_| allowed(yiime_platform::KeyBinding::SuperTipsToggle));
+        self.toggle_ding_mode_keys = config
+            .shortcut
+            .toggle_ding_mode
+            .filter(|_| allowed(yiime_platform::KeyBinding::ToggleDingMode));
+        self.commit_make_word_keys = config
+            .shortcut
+            .commit_make_word
+            .filter(|_| allowed(yiime_platform::KeyBinding::CommitMakeWord));
+        self.sequence_forward_keys = config
+            .shortcut
+            .sequence_forward
+            .filter(|_| allowed(yiime_platform::KeyBinding::SequenceForward));
+        self.sequence_backward_keys = config
+            .shortcut
+            .sequence_backward
+            .filter(|_| allowed(yiime_platform::KeyBinding::SequenceBackward));
+        self.sequence_reset_keys = config
+            .shortcut
+            .sequence_reset
+            .filter(|_| allowed(yiime_platform::KeyBinding::SequenceReset));
+        self.sequence_pin_keys = config
+            .shortcut
+            .sequence_pin
+            .filter(|_| allowed(yiime_platform::KeyBinding::SequencePin));
+        self.single_char_delimiter = config.general.single_char_delimiter_char();
         self.syllable_jump = config.shortcut.syllable_jump;
         self.quick_select = config.shortcut.quick_select_keys();
         self.page_size = config.general.page_size();
@@ -155,14 +263,22 @@ impl Host {
             .set_reverse_above(config.general.vertical_reverse_above);
         if self.layout != config.general.layout
             || self.horizontal_grid != config.general.horizontal_grid
+            || self.vertical_grid != config.general.vertical_grid
+            || self.tab_grid != config.general.tab_grid
             || self.grid_page_keys != config.general.grid_page_keys
         {
             self.layout = config.general.layout;
             self.horizontal_grid = config.general.horizontal_grid;
+            self.vertical_grid = config.general.vertical_grid;
+            self.tab_grid = config.general.tab_grid;
             self.grid_page_keys = config.general.grid_page_keys;
             self.session.collapse();
         }
         self.window.set_font(config.active_font());
+        self.window
+            .set_material_support(config.general.glass_backdrop);
+        self.window
+            .set_material_tint_opacity(Some(config.general.glass_opacity()));
         self.themes.refresh();
         self.window.set_render_theme(self.render_theme(&config));
         self.window.set_renderer(config.general.renderer);
@@ -178,11 +294,35 @@ impl Host {
             self.sentence = None;
             self.applied_predict = config.predict.clone();
         }
+        let glossaries_toggled = config.dictionaries.disabled_glossaries
+            != self.applied_dictionaries.disabled_glossaries;
+        let component_toggled =
+            config.dictionaries.component_reverse != self.applied_dictionaries.component_reverse;
         if force || config.dictionaries != self.applied_dictionaries {
             self.reload_dictionaries();
         }
+        if force || glossaries_toggled {
+            self.reload_glossaries();
+        }
+        if force || component_toggled || config.reverse_lookup != self.applied_reverse_lookup {
+            self.applied_reverse_lookup = config.reverse_lookup.clone();
+            self.reload_reverse_tables(&config);
+        }
+        let next_static_lm = if config.general.sentence_input {
+            config.model.normalized_static_lm()
+        } else {
+            "off"
+        };
+        let next_octagram_dir = config.model.octagram_dir.trim();
+        if force
+            || next_static_lm != self.applied_static_lm
+            || next_octagram_dir != self.applied_octagram_dir
+        {
+            self.reload_static_language_models(&config);
+        }
         // 开关、选的模型、知意版本或模型目录文件快照变了就重载；档位、前文记多久当场改
-        let model_stamp = active_model_stamp(&config.model);
+        self.model_dirs = Host::build_model_dirs();
+        let model_stamp = self.model_dirs.stamp(&config.model);
         let same = self
             .applied_model
             .as_ref()
@@ -190,6 +330,7 @@ impl Host {
             && model_stamp == self.applied_model_stamp;
         if !same {
             self.unload_local_model();
+            self.model_hibernated = false;
             if config.model.enabled {
                 self.load_local_model(&config.model);
             }
@@ -262,9 +403,20 @@ impl Host {
         }
         let code = general.learning_language.as_str();
         let Ok(language) = code.parse::<Language>() else {
-            tracing::warn!(code, "不认识的学习语言，保持不变");
+            tracing::warn!(code, "unknown learning language; keeping current");
             return;
         };
+        if !self
+            .settings
+            .config()
+            .dictionaries
+            .is_glossary_enabled(&format!("glossary-{}", language.code()))
+        {
+            if self.learning_language.take().is_some() {
+                self.engine.set_translator(Box::new(NoTranslator));
+            }
+            return;
+        }
         if self.learning_language == Some(language) {
             return;
         }
@@ -273,12 +425,12 @@ impl Host {
                 tracing::info!(
                     language = language.code(),
                     glosses = glossary.len(),
-                    "释义表已切换"
+                    "glossary switched"
                 );
                 self.engine.set_translator(Box::new(glossary));
                 self.learning_language = Some(language);
             }
-            Err(error) => tracing::warn!(%error, "释义表加载失败，学习语言不变"),
+            Err(error) => tracing::warn!(%error, "glossary load failed; keeping current"),
         }
     }
 
@@ -301,9 +453,10 @@ impl Host {
             self.reload_glossaries();
         }
         let model_config = self.settings.config().model.clone();
-        let model_stamp = active_model_stamp(&model_config);
+        let model_stamp = self.model_dirs.stamp(&model_config);
         if model_stamp != self.applied_model_stamp {
             self.unload_local_model();
+            self.model_hibernated = false;
             self.applied_model_stamp = model_stamp;
             if model_config.enabled {
                 self.load_local_model(&model_config);
@@ -317,8 +470,12 @@ impl Host {
             .into_iter()
             .filter(|language| glossary_path(*language).is_ok())
             .collect();
-        // 下载的删了、又没随包的：英文候选右侧留空
-        match load_english_glossary() {
+        let zh_enabled = self
+            .settings
+            .config()
+            .dictionaries
+            .is_glossary_enabled("glossary-zh");
+        match zh_enabled.then(load_english_glossary).flatten() {
             Some(glossary) => self.engine.set_english_translator(Box::new(glossary)),
             None => self.engine.set_english_translator(Box::new(NoTranslator)),
         }
@@ -329,18 +486,23 @@ impl Host {
 
     /// 激活期间的定时器每秒调一次：看配置文件，再看学习数据要不要落盘。
     /// 学习数据原本只在停用输入法时保存，进程被 launchd 杀掉就丢一整段；现在最多丢 [`LEARNING_FLUSH_INTERVAL`] 这么久。
-    /// 配置里选的主题，盖上设置里的字号与动画开关。
+    /// 配置里选的主题，盖上设置里的字号、字重、紧凑布局、圆角与动画开关。
     fn render_theme(&self, config: &Config) -> yiime_render::Theme {
         let general = &config.general;
         let sizes = TextSizes {
             candidate: general.candidate_font_size.get(),
             annotation: general.annotation_font_size.get(),
         };
+        let corner_radius =
+            (general.corner_radius > 0).then_some(f32::from(general.corner_radius.clamp(2, 32)));
         self.themes
             .resolve(general.theme_id(), false)
             .with_text_sizes(sizes)
+            .with_candidate_weight(general.candidate_font_weight())
             .with_user_font(!config.active_font().is_empty())
             .with_animations(general.animations)
+            .with_compact(general.compact_panel)
+            .with_corner_radius(corner_radius)
     }
 
     /// 没有新数据时 flush 是空操作（各表按 dirty 位判断），不会每分钟碰一次磁盘。
@@ -363,6 +525,7 @@ impl Host {
         if let Some(updates) = &self.updates {
             updates.poll(&self.settings.config().update);
         }
+        self.maybe_hibernate_local_model();
         self.sync_update();
     }
 
@@ -396,14 +559,9 @@ impl Host {
             paths::bundled_schemes_dir().as_deref(),
         );
         if was_shape_only != self.engine.uses_shape_only() {
-            self.unload_local_model();
-            if !self.engine.uses_shape_only()
-                && self
-                    .applied_model
-                    .as_ref()
-                    .is_some_and(|model| model.loads_same_model(&config.model))
-                && config.model.enabled
-            {
+            if !self.allows_local_model_for_scheme(&config.model) {
+                self.unload_local_model();
+            } else if config.model.enabled {
                 self.load_local_model(&config.model);
             }
         }
@@ -438,28 +596,6 @@ fn code_word_files() -> Vec<(std::path::PathBuf, Option<std::time::SystemTime>, 
             files
         })
         .unwrap_or_default()
-}
-
-/// 当前启用模型目录的一级文件快照，用于识别原地更新或补齐模型文件。
-fn active_model_stamp(model: &yiime_platform::LocalModelConfig) -> yiime_platform::ModelFilesStamp {
-    if !model.enabled {
-        return Vec::new();
-    }
-    match model.name {
-        yiime_platform::LocalModel::Zhiyi => paths::zhiyi_model_dir(model)
-            .map(|dir| yiime_platform::model_dir_stamp(&dir))
-            .unwrap_or_default(),
-        #[cfg(feature = "yima-micro")]
-        yiime_platform::LocalModel::YimaMicro | yiime_platform::LocalModel::Tongbian => {
-            paths::p2c_model_path()
-                .map(|path| yiime_platform::model_dir_stamp(&path))
-                .unwrap_or_default()
-        }
-        #[cfg(not(feature = "yima-micro"))]
-        yiime_platform::LocalModel::Tongbian => paths::p2c_model_path()
-            .map(|path| yiime_platform::model_dir_stamp(&path))
-            .unwrap_or_default(),
-    }
 }
 
 #[cfg(test)]

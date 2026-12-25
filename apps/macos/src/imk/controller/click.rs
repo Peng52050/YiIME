@@ -24,6 +24,27 @@ thread_local! {
     static MENU_CONTROLLER: RefCell<Option<Retained<YimaInputController>>> = const { RefCell::new(None) };
 }
 
+/// 候选窗口可见期间由 30Hz 定时器调用：重读当前活跃客户端的光标矩形并平滑跟随。
+pub fn poll_caret() {
+    let Some(controller) = ACTIVE.with(|active| active.borrow().clone()) else {
+        return;
+    };
+    let _ = catch_panic("poll_caret", || {
+        // SAFETY: IMKInputController 的 `client` 返回当前会话的文本客户端（实现 IMKTextInput 的代理），可能为 nil
+        let client: Option<Retained<AnyObject>> = unsafe { msg_send![&*controller, client] };
+        let Some(client) = client else {
+            return;
+        };
+        let anchor = TextClient::new(&client).caret_rect();
+        if super::super::is_usable_caret_rect(anchor) {
+            host::with(|h| {
+                h.anchor = anchor;
+                h.window.reposition_if_moved(anchor);
+            });
+        }
+    });
+}
+
 /// 候选窗口的点击回调（host 建窗口时注册）。
 pub fn click(target: HitTarget) {
     let Some(controller) = ACTIVE.with(|active| active.borrow().clone()) else {
@@ -306,12 +327,12 @@ impl YimaInputController {
         }
         match target {
             HitTarget::Candidate(offset) => {
-                if let Some(index) = host::with(|h| h.session.index_in_view(offset)).flatten() {
+                if let Some(index) = host::with(|h| h.view_slot_to_index(offset)).flatten() {
                     self.commit_index(index, client);
                 }
             }
             HitTarget::Translation { candidate, sense } => {
-                let index = host::with(|h| h.session.index_in_view(candidate)).flatten();
+                let index = host::with(|h| h.view_slot_to_index(candidate)).flatten();
                 self.commit_translation_at(index, sense, client);
             }
             // 主题里的翻页箭头：和翻页键一样

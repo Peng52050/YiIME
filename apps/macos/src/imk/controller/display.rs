@@ -36,7 +36,8 @@ impl YimaInputController {
         };
         let Some((marked, cursor, inline)) = host::with(|h| {
             if let Some(before) = before {
-                h.engine.set_rescoring_context(before);
+                let trimmed = h.trim_rescoring_context(before);
+                h.engine.set_rescoring_context(trimmed);
             }
             // 查询失败（整段切不动）时退回显示原始字母
             let mut marked = h.engine.composition().text().to_owned();
@@ -56,10 +57,22 @@ impl YimaInputController {
                 })
                 .unwrap_or_default();
             let (candidates, spelling) = candidates;
+            let lead_text = candidates.first().map(|c| c.text.clone());
             h.reset_session(preedit, candidates);
             h.session.spelling = spelling;
             h.schedule_rescoring();
-            (marked, cursor, h.preedit_mode.inline())
+            let (display_marked, display_cursor, inline) =
+                if h.preedit_mode.shows_lead_inline() && !marked.is_empty() {
+                    if let Some(lead) = lead_text {
+                        let chars = lead.chars().count();
+                        (lead, chars, true)
+                    } else {
+                        (marked, cursor, true)
+                    }
+                } else {
+                    (marked, cursor, h.preedit_mode.inline())
+                };
+            (display_marked, display_cursor, inline)
         }) else {
             return;
         };
@@ -276,6 +289,18 @@ impl YimaInputController {
     /// 返回是不是归了候选（不是的话调用方照旧移动拼音光标）。
     pub(super) fn move_cells(&self, delta: isize, client: TextClient<'_>) -> bool {
         let handled = host::with(|h| {
+            // 竖排未展开且开启 vertical_grid 时：光标在末尾按 `→` 展开多行矩阵
+            if delta > 0
+                && h.layout == yiime_platform::LayoutMode::Vertical
+                && h.session.grid.is_none()
+                && h.vertical_grid
+                && !h.session.layout.is_empty()
+            {
+                let composition = h.engine.composition();
+                if composition.cursor() >= composition.text().len() {
+                    return Some(h.session.move_rows(1));
+                }
+            }
             if !h.arrows_move_cells() || h.session.layout.is_empty() {
                 return None;
             }
@@ -286,8 +311,14 @@ impl YimaInputController {
                     return None;
                 }
             }
-            // 顶在第一个候选上：交还拼音光标（去改已输入的拼音）
+            // 顶在第一个候选上：交还拼音光标（去改已输入的拼音）；展开态下竖排回退到首格按 ← 收起
             if delta < 0 && h.session.highlighted == 0 {
+                if h.session.grid.is_some()
+                    && h.layout == yiime_platform::LayoutMode::Vertical
+                    && h.session.collapse()
+                {
+                    return Some(true);
+                }
                 return None;
             }
             Some(if h.session.grid.is_some() {

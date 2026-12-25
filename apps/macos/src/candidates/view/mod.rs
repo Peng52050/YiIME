@@ -67,6 +67,12 @@ pub struct Ivars {
     /// 渲染器用的主题（浅色那一份），重建渲染器时要带上。
     render_theme: RefCell<yiime_render::Theme>,
 
+    /// 是否允许系统材质（`[general] glass_backdrop`）。
+    material_support: Cell<bool>,
+
+    /// 玻璃态材质底色不透明度（`[general] glass_opacity`）。
+    material_tint_opacity: Cell<Option<u8>>,
+
     /// 动画定时器：位图渲染器说有动画在播时跳。
     animation: RefCell<AnimationTimer>,
 
@@ -203,6 +209,8 @@ impl CandidateView {
             panel: RefCell::new(None),
             font: RefCell::new(String::new()),
             render_theme: RefCell::new(yiime_render::Theme::light()),
+            material_support: Cell::new(true),
+            material_tint_opacity: Cell::new(Some(yiime_platform::DEFAULT_GLASS_OPACITY)),
             animation: RefCell::new(AnimationTimer::default()),
             on_click: RefCell::new(None),
             on_panel_mouse: RefCell::new(None),
@@ -241,9 +249,35 @@ impl CandidateView {
         self.sync_animation();
     }
 
+    /// 开关系统材质支持（`[general] glass_backdrop`）。
+    pub fn set_material_support(&self, supported: bool) {
+        if self.ivars().material_support.get() == supported {
+            return;
+        }
+        self.ivars().material_support.set(supported);
+        if let Some(bitmap) = &mut *self.ivars().bitmap.borrow_mut() {
+            bitmap.set_material_support(supported);
+            self.setNeedsDisplay(true);
+        }
+    }
+
+    /// 玻璃态材质底色不透明度百分比（`[general] glass_opacity`）。
+    pub fn set_material_tint_opacity(&self, opacity: Option<u8>) {
+        if self.ivars().material_tint_opacity.get() == opacity {
+            return;
+        }
+        self.ivars().material_tint_opacity.set(opacity);
+        if let Some(bitmap) = &mut *self.ivars().bitmap.borrow_mut() {
+            bitmap.set_material_tint_opacity(opacity);
+            self.setNeedsDisplay(true);
+        }
+    }
+
     /// 新建位图渲染器并带上当前主题。
     fn new_bitmap(&self) -> Option<BitmapPainter> {
         let mut bitmap = BitmapPainter::new(&self.ivars().font.borrow())?;
+        bitmap.set_material_support(self.ivars().material_support.get());
+        bitmap.set_material_tint_opacity(self.ivars().material_tint_opacity.get());
         bitmap.set_theme(self.ivars().render_theme.borrow().clone());
         Some(bitmap)
     }
