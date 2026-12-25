@@ -4,7 +4,7 @@
 # 该脚本随包打包在 Yima.app/Contents/Resources/uninstall.sh。
 set -u
 purge=0
-[ "${1:-}" = "--purge" ] && purge=1
+if [ "${1:-}" = "--purge" ]; then purge=1; fi
 
 LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/LaunchServices.framework/Versions/A/Support/lsregister"
 

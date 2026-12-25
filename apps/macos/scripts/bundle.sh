@@ -85,12 +85,12 @@ case "${TARGET:-$(uname -m)}" in
   aarch64-apple-darwin|arm64)
     ARCH="arm64"
     HOST_ARCHS="arm64"
-    [[ -n "$TARGET" ]] && RUST_TARGET="aarch64-apple-darwin"
+    if [[ -n "$TARGET" ]]; then RUST_TARGET="aarch64-apple-darwin"; fi
     ;;
   x86_64-apple-darwin|x86_64)
     ARCH="x86_64"
     HOST_ARCHS="x86_64"
-    [[ -n "$TARGET" ]] && RUST_TARGET="x86_64-apple-darwin"
+    if [[ -n "$TARGET" ]]; then RUST_TARGET="x86_64-apple-darwin"; fi
     ;;
   universal)
     ARCH="universal"
@@ -122,7 +122,7 @@ cleanup() {
 trap cleanup EXIT
 
 BASE_BUILD_ARGS=(-p "$BIN_NAME" -p yiime-settings -p yiime-clipboard-app --locked)
-[[ "$PROFILE" == "release" ]] && BASE_BUILD_ARGS+=(--release)
+if [[ "$PROFILE" == "release" ]]; then BASE_BUILD_ARGS+=(--release); fi
 
 if [[ "$ARCH" == "universal" ]]; then
   INSTALLED_TARGETS="$(rustup target list --installed 2>/dev/null || true)"
@@ -288,7 +288,7 @@ if [[ "$MODE" == "--pkg" ]]; then
   PKG_OUT_DIR="${OUT_DIR:-$CARGO_TARGET_DIR/pkg}"
   mkdir -p "$PKG_OUT_DIR"
   LITE_SUFFIX=""
-  [[ "$DATA_MODE" == "lite" ]] && LITE_SUFFIX="-lite"
+  if [[ "$DATA_MODE" == "lite" ]]; then LITE_SUFFIX="-lite"; fi
   PKG="$PKG_OUT_DIR/yima-${VERSION}-macos-${ARCH}${LITE_SUFFIX}.pkg"
   PKG_DIR="$STAGE_WORK/pkg-$ARCH"
   mkdir -p "$PKG_DIR/root" "$PKG_DIR/resources" "$PKG_DIR/scripts"
