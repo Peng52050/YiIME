@@ -80,9 +80,13 @@ class WindowsLayout(unittest.TestCase):
 
     def test_default_is_still_the_legacy_release_layout(self):
         mapped = asset_mapping(select_script(self.script, False), "Repo")
-        expected = {a.installed.as_posix() for a in self.assets}
-        expected.remove("data/generated/codes/stroke.qj")
-        expected.add("data/generated/codes/*.qj")
+        expected = {
+            a.installed.as_posix().replace(".qjm", ".yim").replace(".qj", ".yi")
+            for a in self.assets
+        }
+        expected.discard("data/generated/codes/stroke.yi")
+        expected.discard("data/generated/codes/stroke.qj")
+        expected.add("data/generated/codes/*.yi")
         self.assertEqual(mapped, {f: f for f in expected})
         self.assertIn("OutputBaseFilename=yima-{#AppVersion}-windows-x86_64-setup",
                       select_script(self.script, False))

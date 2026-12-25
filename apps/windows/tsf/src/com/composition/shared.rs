@@ -91,6 +91,12 @@ pub(crate) struct Shared {
     /// 焦点或上下文每变一次递增，防止异步回调把旧输入范围应用到新焦点。
     focus_epoch: Cell<u64>,
 
+    /// 当前组句代次 ID（`WBD.3`：`CompositionSink` 绑定此值，忽略旧组句迟到回调）。
+    comp_gen: Cell<u64>,
+
+    /// 绑定当前 `(进程, 文档上下文)` 的短期恢复令牌（`WBD.1`）。
+    resume_token: Cell<u64>,
+
     /// Server 上次回的帧说面板停在翻译框（[`Frame::panel_text_box`]）：Ctrl+A 交给 Server 全选框里的字。
     text_box: Cell<bool>,
 
@@ -169,6 +175,8 @@ impl Shared {
             word_guide_scope_verified: Cell::new(false),
             privacy: Cell::new(InputPrivacy::Incognito),
             focus_epoch: Cell::new(0),
+            comp_gen: Cell::new(0),
+            resume_token: Cell::new(0),
             text_box: Cell::new(false),
             async_pending: Cell::new(false),
             syllable_jump_mask: Cell::new(0),
@@ -228,11 +236,31 @@ impl Shared {
             && self.has_context(context)
     }
 
-    fn has_context(&self, context: &ITfContext) -> bool {
+    pub(crate) fn has_context(&self, context: &ITfContext) -> bool {
         self.last_context
             .borrow()
             .as_ref()
             .is_some_and(|current| current.as_raw() == context.as_raw())
+    }
+
+    pub(crate) fn next_comp_gen(&self) -> u64 {
+        let next = self.comp_gen.get().wrapping_add(1).max(1);
+        self.comp_gen.set(next);
+        next
+    }
+
+    pub(crate) fn ensure_resume_token(&self) -> u64 {
+        let cur = self.resume_token.get();
+        if cur != 0 {
+            return cur;
+        }
+        static NEXT_TOKEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        let pid = std::process::id() as u64;
+        let seq = NEXT_TOKEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let token = (pid << 32) ^ seq ^ 0x5A5A_1234_u64;
+        let token = if token == 0 { 1 } else { token };
+        self.resume_token.set(token);
+        token
     }
 
     pub(crate) fn last_context(&self) -> Option<ITfContext> {
@@ -644,7 +672,19 @@ impl Shared {
         self.end_composing();
     }
 
+    /// 组句被应用强行终止：仅当回调属于当前活跃 `comp_gen` 时生效（忽略旧组句迟到回调），
+    /// 且不清空 `last_context`（避免 `focus_epoch` 跳变杀死其他在途 `Commit` 编辑会话，`WBD.3`）。
+    pub(super) fn terminated_if_current(&self, comp_gen: u64) {
+        if comp_gen != 0 && comp_gen != self.comp_gen.get() {
+            return;
+        }
+        self.set_composition(None);
+        self.end_composing();
+        self.server_stale.set(true);
+    }
+
     /// 组句被应用强行终止：本地清掉，并记下 Server 的缓冲还没清。
+    #[allow(dead_code)]
     pub(super) fn terminated(&self) {
         self.reset();
         self.server_stale.set(true);

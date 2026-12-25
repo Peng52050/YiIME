@@ -83,6 +83,27 @@ impl ShortcodeTable {
             } else {
                 trimmed.split_whitespace().collect()
             };
+            // WBD.11 (L2): 先拦截明显异常的数值权重（负数、u32 溢出、百分数），
+            // 避免第 3 列 `parse::<u32>().is_err()` 把 `-1`/`4294967296`/`90%` 误收入一码多词分支。
+            let looks_like_bad_weight = |s: &str| {
+                let s = s.trim();
+                if s.is_empty() {
+                    return false;
+                }
+                let digits_only = s.chars().all(|c| c.is_ascii_digit());
+                let neg_int =
+                    s.starts_with('-') && s.len() > 1 && s[1..].chars().all(|c| c.is_ascii_digit());
+                let percent = s.ends_with('%')
+                    && s.len() > 1
+                    && s[..s.len() - 1]
+                        .chars()
+                        .all(|c| c.is_ascii_digit() || c == '.');
+                (digits_only && s.parse::<u32>().is_err()) || neg_int || percent
+            };
+            if !canonical && !rime && cols_vec.len() == 3 && looks_like_bad_weight(cols_vec[2]) {
+                out.invalid += 1;
+                continue;
+            }
             // 支持单行一码多词（如 `jm 简 简码 简称`）：非 canonical/rime 且第 3 列非数字时依次全收。
             if !canonical
                 && !rime
@@ -399,5 +420,21 @@ mod tests {
         let preview = ShortcodeTable::preview_import(raw, ShortcodeColumns::Auto);
         assert_eq!(preview.invalid, 1);
         assert_eq!(preview.table.lookup("a"), ["啊"]);
+    }
+
+    #[test]
+    fn wbd11_rejects_negative_overflow_and_percent_weights_in_code_first_mode() {
+        for (line, expected_words, expected_invalid) in [
+            ("jm 简 99\n", vec!["简"], 0),
+            ("jm 简 简码\n", vec!["简", "简码"], 0),
+            ("jm 简 -1\n", vec![], 1),
+            ("jm 简 4294967296\n", vec![], 1),
+            ("jm 简 90%\n", vec![], 1),
+            ("简 jm -1\n", vec![], 1),
+        ] {
+            let preview = ShortcodeTable::preview_import_auto(line).unwrap();
+            assert_eq!(preview.invalid, expected_invalid, "line={line:?}");
+            assert_eq!(preview.table.lookup("jm"), expected_words, "line={line:?}");
+        }
     }
 }

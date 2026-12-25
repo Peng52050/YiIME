@@ -263,8 +263,8 @@ mod tests {
         let light = KeyboardColors::of(&Theme::builtin("yima", false).unwrap());
         assert!(!light.dark);
         assert_eq!(light.key, Color::rgb(255, 255, 255));
-        // 半透明的高亮叠在白键上
-        assert_eq!(light.pressed, Color::rgb(0xca, 0xdf, 0xa9));
+        // 高对比度实色高亮（WBD.16）
+        assert_eq!(light.pressed, Color::rgb(0x6a, 0x9e, 0x38));
         let dark = KeyboardColors::of(&Theme::builtin("yima", true).unwrap());
         assert!(dark.dark);
         assert!(luminance(dark.board) < luminance(dark.key));

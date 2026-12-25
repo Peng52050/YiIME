@@ -92,7 +92,7 @@
     "header_line": {
       "type": "frame",
       "direction": "row",
-      "when": "preedit|trailing|page",
+      "when": "preedit|trailing",
       "align_self": "stretch",
       "padding": [0, 5, 5, 5],
       "gap": 6,
@@ -349,7 +349,8 @@
           "table": { "row_height": 28.0 },
           "align_self": "stretch",
           "children": [{ "type": "repeat", "bind": "candidates", "component": "row" }]
-        }
+        },
+        { "type": "use", "component": "footer_pager", "when": "!preedit" }
       ]
     },
     "horizontal": {
@@ -382,7 +383,8 @@
           "faint": "@faint",
           "margin": [4, 5, 0, 5],
           "padding": 0
-        }
+        },
+        { "type": "use", "component": "footer_pager", "when": "!preedit" }
       ]
     }
   },

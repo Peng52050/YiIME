@@ -15,6 +15,11 @@ pub(super) struct KeyTraceEntry {
     pub(super) route: &'static str,
     pub(super) elapsed_us: u32,
     pub(super) key_char: Option<char>,
+    pub(super) pre_len: u16,
+    pub(super) post_len: u16,
+    pub(super) cand_count: u16,
+    pub(super) commit_len: u16,
+    pub(super) reset_reason: &'static str,
     pub(super) redacted: bool,
 }
 
@@ -63,15 +68,55 @@ impl Router {
             ClientMessage::Key { event, .. } => event.character,
             _ => None,
         };
-        let before = !self.engine.composition().is_empty();
+        let before_len = self
+            .engine
+            .composition()
+            .text()
+            .chars()
+            .count()
+            .min(u16::MAX as usize) as u16;
+        let before = before_len > 0;
         let was_private = self.is_private();
         let reply = self.dispatch(message);
         let elapsed_us = started.elapsed().as_micros().min(u32::MAX as u128) as u32;
         let private = was_private || self.is_private();
+        let after_len = self
+            .engine
+            .composition()
+            .text()
+            .chars()
+            .count()
+            .min(u16::MAX as usize) as u16;
+        let (cand_count, commit_len) = match &reply {
+            Some(ServerMessage::KeyResult { frame, commit, .. }) => (
+                frame.candidates.items.len().min(u16::MAX as usize) as u16,
+                commit
+                    .as_deref()
+                    .map_or(0, |t| t.chars().count().min(u16::MAX as usize) as u16),
+            ),
+            Some(ServerMessage::Committed { text, .. }) => (
+                0,
+                text.as_deref()
+                    .map_or(0, |t| t.chars().count().min(u16::MAX as usize) as u16),
+            ),
+            _ => (0, 0),
+        };
+        let reset_reason = if before && after_len == 0 && commit_len == 0 {
+            "cleared_without_commit"
+        } else if before && after_len == 0 {
+            "committed"
+        } else {
+            ""
+        };
         self.key_trace.push(KeyTraceEntry {
             route: label.1,
             elapsed_us,
             key_char: if private { None } else { key_char },
+            pre_len: before_len,
+            post_len: after_len,
+            cand_count,
+            commit_len,
+            reset_reason,
             redacted: private,
         });
         if private {
@@ -104,7 +149,7 @@ mod ring_tests {
                 route: "key",
                 elapsed_us: i as u32,
                 key_char: Some('a'),
-                redacted: false,
+                ..KeyTraceEntry::default()
             });
         }
         let snap = ring.snapshot();

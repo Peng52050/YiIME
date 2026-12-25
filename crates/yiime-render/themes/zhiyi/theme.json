@@ -24,9 +24,9 @@
     "surface": { "light": "#ffffffea", "dark": "#181b22ea" },
     "edge": { "light": "#8b94a0", "dark": "#63666b" },
     "divider": { "light": "#e5e7eb", "dark": "#ffffff1a" },
-    "accent": { "light": "#365edc", "dark": "#4764de" },
-    "hl_bg_top": { "light": "#3f67e0", "dark": "#4e6ce1" },
-    "hl_bg_bottom": { "light": "#2e55d7", "dark": "#405bd9" },
+    "accent": { "light": "#365edc", "dark": "#3351c1" },
+    "hl_bg_top": { "light": "#3f67e0", "dark": "#3856c3" },
+    "hl_bg_bottom": { "light": "#2e55d7", "dark": "#2e4cbf" },
     "hl_border": { "light": "#264bb8", "dark": "#6b84ee" },
     "accent_cloud": { "light": "#5b6cf9", "dark": "#6366f1" },
     "status_accent": { "light": "#074cd1", "dark": "#7cb6ff" },
@@ -84,7 +84,7 @@
     "header_line": {
       "type": "frame",
       "direction": "column",
-      "when": "preedit|trailing|page",
+      "when": "preedit|trailing",
       "align_self": "stretch",
       "children": [
         {
@@ -385,7 +385,8 @@
           "table": { "row_height": 28.0 },
           "align_self": "stretch",
           "children": [{ "type": "repeat", "bind": "candidates", "component": "row" }]
-        }
+        },
+        { "type": "use", "component": "footer_pager", "when": "!preedit" }
       ]
     },
     "horizontal": {
@@ -418,7 +419,8 @@
           "faint": "@faint",
           "margin": [4, 5, 0, 5],
           "padding": 0
-        }
+        },
+        { "type": "use", "component": "footer_pager", "when": "!preedit" }
       ]
     }
   },

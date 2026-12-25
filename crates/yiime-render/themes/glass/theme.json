@@ -94,7 +94,8 @@
       "children": [
         { "type": "use", "component": "header_line" },
         { "type": "frame", "when": "candidates", "table": { "row_height": 28.0 }, "align_self": "stretch",
-          "children": [{ "type": "repeat", "bind": "candidates", "component": "row" }] }
+          "children": [{ "type": "repeat", "bind": "candidates", "component": "row" }] },
+        { "type": "use", "component": "footer_pager", "when": "!preedit" }
       ]
     },
     "horizontal": {
@@ -109,7 +110,8 @@
           ] },
         { "type": "annotation", "bind": "highlighted.annotation", "when": "highlighted.annotation|annotation_slot",
           "font": "annotation", "gloss": "@gloss", "fresh": "@fresh", "faint": "@faint",
-          "margin": [4, 5, 0, 5] }
+          "margin": [4, 5, 0, 5] },
+        { "type": "use", "component": "footer_pager", "when": "!preedit" }
       ]
     }
   },

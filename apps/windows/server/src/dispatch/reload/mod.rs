@@ -251,11 +251,47 @@ impl Router {
                 yiime_platform::scheme_dict_cache::rime_tree::resolve_active_lexicon(&build_dir)
             && let Ok(dict) = yiime_dictionary::Dictionary::open_qj(&lex_path)
         {
-            self.scheme_dict_lru
-                .retain(|(paths, _)| !paths.iter().any(|p| p == &lex_path));
-            self.engine.replace_scheme_dictionaries(vec![dict]);
-            self.active_scheme_lexicon_paths = vec![lex_path.clone()];
-            tracing::info!(scheme = %scheme_id, lexicon = %lex_path.display(), "后台代际方案词库已原子切换");
+            // WBD.7 (S2): 保留独立挂载的预编译附加表，严禁单表回填覆盖掉其他方案表。
+            let old_lex_names = |p: &std::path::Path| {
+                p.file_name().and_then(|n| n.to_str()).is_some_and(|name| {
+                    name == yiime_platform::scheme_dict_cache::rime_tree::COMPILED_LEXICON_FILE
+                        || (name.starts_with("lexicon-") && name.ends_with(".yi"))
+                })
+            };
+            let existing_tail_paths: Vec<PathBuf> = self
+                .active_scheme_lexicon_paths
+                .iter()
+                .filter(|p| !old_lex_names(p) && p != &&lex_path)
+                .cloned()
+                .collect();
+            let mut next_dicts = vec![dict];
+            let mut next_paths = vec![lex_path.clone()];
+            let mut all_ok = true;
+            for extra in &existing_tail_paths {
+                match yiime_dictionary::Dictionary::open_qj(extra) {
+                    Ok(extra_dict) => {
+                        next_dicts.push(extra_dict);
+                        next_paths.push(extra.clone());
+                    }
+                    Err(err) => {
+                        tracing::warn!(path = %extra.display(), %err, "后台回填重开附加方案表失败，保留旧代际");
+                        all_ok = false;
+                        break;
+                    }
+                }
+            }
+            if all_ok {
+                self.scheme_dict_lru
+                    .retain(|(paths, _)| !paths.iter().any(|p| p == &lex_path));
+                self.engine.replace_scheme_dictionaries(next_dicts);
+                self.active_scheme_lexicon_paths = next_paths;
+                tracing::info!(
+                    scheme = %scheme_id,
+                    lexicon = %lex_path.display(),
+                    tables = self.active_scheme_lexicon_paths.len(),
+                    "后台代际方案词库已按完整清单原子切换"
+                );
+            }
         }
         let Some(reload) = &mut self.reload else {
             return;
@@ -315,11 +351,10 @@ impl Router {
         let Some(reload) = &mut self.reload else {
             return;
         };
-        let config_changed = {
+        let (observed_mtime, config_changed) = {
             let current = mtime(&reload.config_path);
             let changed = current != reload.last_mtime;
-            reload.last_mtime = current;
-            changed
+            (current, changed)
         };
         let path = reload.config_path.clone();
         if !config_changed {
@@ -327,6 +362,10 @@ impl Router {
         }
         match Config::load(&path) {
             Ok(config) => {
+                // WBD.8 (S3): 仅在配置成功解析应用后才提交 last_mtime，瞬时读失败将在下拍自动重试。
+                if let Some(reload) = &mut self.reload {
+                    reload.last_mtime = observed_mtime;
+                }
                 if let Some(reload) = &mut self.reload {
                     let scope = config.shortcode_scope();
                     let next_stamp = reload.dirs.user.as_ref().and_then(|user| {
@@ -670,6 +709,9 @@ impl Router {
         let themes_stamp = self.config.themes_stamp;
         self.config = next;
         self.config.themes_stamp = themes_stamp;
+        // WBD.6 (S1): 用全局基线重建 RouterConfig 后必须重新叠加当前方案 overlay，
+        // 避免改动画/颜色/日志等无关配置把 page_size / 二三选 / aux_code_key 冲回默认值。
+        self.reapply_active_scheme_overlay(config);
         // 两个展开开关都不生效了（排布切走 / 开关关掉）：展开着的矩阵收回去，等下一帧照单行画
         if !self.config.grid_keys() && !self.config.page_keys_expand() {
             self.collapse_grid();

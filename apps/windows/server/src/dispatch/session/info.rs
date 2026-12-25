@@ -18,4 +18,10 @@ pub(crate) struct SessionInfo {
     /// DLL 报来的协议版本。比 Server 低的（应用还没重启、加载着旧 DLL）要按老协议发帧，
     /// 见 composed 里的 downgrade_for_old_dll。
     pub(crate) protocol: u32,
+
+    /// 绑定到具体 `(进程, 文档上下文, 焦点代次)` 的短期恢复令牌（`0` = 未声明，拒绝按应用名跨窗续接，`WBD.1`）。
+    pub(crate) resume_token: u64,
+
+    /// 该会话最近已下发的 `InputSettings` 版本号（消除多宿主交替聚焦时单次清全局标记漏同步，`WBD.9`）。
+    pub(crate) settings_seq: u32,
 }

@@ -506,6 +506,40 @@ impl Router {
         }
     }
 
+    /// 仅重新叠加当前激活方案（音码先、形码后）的 `[scheme.overlay]`，不重读大词库（`WBD.6` / `S1`）。
+    pub(super) fn reapply_active_scheme_overlay(&mut self, config: &Config) {
+        let Some(user_dirs) = self.resolve_user_dirs() else {
+            return;
+        };
+        let local_schemes_dir = user_dirs.custom().join("schemes");
+        let schemes_dir = user_dirs.schemes_dir(&config.general.schemes_dir);
+        let manifest = yiime_platform::scheme_manifest::SchemeManifest::load_with_local_overrides(
+            &schemes_dir,
+            Some(&local_schemes_dir),
+        );
+        let active_scheme_id = if config.general.scheme().is_on() {
+            let trimmed = config.general.scheme.trim();
+            if trimmed.is_empty() {
+                "pinyin"
+            } else {
+                trimmed
+            }
+        } else {
+            ""
+        };
+        if !active_scheme_id.is_empty()
+            && let Some(overlay) = manifest.overlay_for(active_scheme_id)
+        {
+            self.apply_scheme_overlay(config, overlay);
+        }
+        if let Some(code_id) = config.general.code()
+            && let Some(overlay) = manifest.overlay_for(&code_id)
+        {
+            self.apply_scheme_overlay(config, overlay);
+        }
+        self.rebuild_compiled_keymap(config);
+    }
+
     /// 后台源改动已经经过验证；这里仅在非组字状态安装，不再扫盘。
     #[allow(dead_code)]
     pub(super) fn apply_hot_scheme_sources(&mut self, ready: super::reload::PreparedSources) {
@@ -1551,6 +1585,16 @@ scheme = "stroke"
                 .code_with_prefix("爱", "iv")
                 .is_some()
         );
+
+        // WBD.6 (S1) 回归：只改无关设置（animations），不得冲掉当前方案的页长/二三选/辅码键！
+        let mut flipped = after_aux.clone();
+        flipped.general.animations = !flipped.general.animations;
+        router.apply_config(&flipped);
+        assert_eq!(router.config.page_size, 5);
+        assert_eq!(router.config.quick_select.second, None);
+        assert_eq!(router.config.quick_select.third, Some('/'));
+        assert_eq!(router.config.aux_code_key, ':');
+        assert_eq!(router.engine.aux_code_key(), ':');
 
         // 切到 tiger（kind = "code"）：写 general.code 而非 general.scheme，还原基线并应用 auto_commit/top overlay
         let label = router.cycle_scheme().unwrap();

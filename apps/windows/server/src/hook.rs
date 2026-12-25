@@ -517,8 +517,11 @@ impl HookRuntime {
         {
             return Some(response);
         }
-        // Router 若已经开始处理旧键，放行本次按键后作废整段旧组句。
-        self.retire();
+        // WBD.4: 偶发超时不再调用 retire()/CloseSession 清空整段组句（避免 `jianru` 全吞）。
+        tracing::debug!(
+            ?binding,
+            "hook request timed out; keeping current composition"
+        );
         None
     }
 
@@ -830,6 +833,8 @@ impl Drop for FocusEvents {
     }
 }
 
+static LAST_FOCUS_HWND: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 unsafe extern "system" fn focus_event(
     _hook: HWINEVENTHOOK,
     event: u32,
@@ -839,16 +844,24 @@ unsafe extern "system" fn focus_event(
     _thread: u32,
     _event_time: u32,
 ) {
-    // 后台应用的可访问性焦点事件不能影响当前组句。
-    if event == EVENT_SYSTEM_FOREGROUND
-        || (event == EVENT_OBJECT_FOCUS
-            && !hwnd.is_invalid()
-            && FocusTarget::current().is_some_and(|target| {
-                let thread = unsafe { GetWindowThreadProcessId(hwnd, None) };
-                target.is_focus_thread(thread)
-            }))
-    {
+    // WBD.4: 后台应用的可访问性焦点事件，以及同一焦点控件 HWND 内部的子项（如自动补全弹窗）抖动不得清空组句。
+    if event == EVENT_SYSTEM_FOREGROUND {
+        LAST_FOCUS_HWND.store(hwnd.0 as usize, std::sync::atomic::Ordering::Relaxed);
         invalidate();
+        return;
+    }
+    if event == EVENT_OBJECT_FOCUS
+        && !hwnd.is_invalid()
+        && FocusTarget::current().is_some_and(|target| {
+            let thread = unsafe { GetWindowThreadProcessId(hwnd, None) };
+            target.is_focus_thread(thread)
+        })
+    {
+        let raw = hwnd.0 as usize;
+        let prev = LAST_FOCUS_HWND.swap(raw, std::sync::atomic::Ordering::Relaxed);
+        if prev != raw {
+            invalidate();
+        }
     }
 }
 

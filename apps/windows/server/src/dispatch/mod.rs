@@ -251,8 +251,14 @@ pub struct Router {
     settings_seq: u32,
     server_alive_tick: u16,
 
-    /// 管道异常断开时暂存的活跃会话（500ms 宽限窗口内同应用重连直接无缝续接组句，`WBC.2`）。
-    parked_focus: Option<(SessionId, Option<String>, Instant)>,
+    /// 管道异常断开时按会话隔离暂存的活跃组句快照（`WBD.1`：上限 8 条、TTL 500ms，
+    /// 须验明 `resume_token` + `app` + `scheme_id` + 隐私兼容后才续接，绝不被其他连接 `OpenSession` 破坏）。
+    parked_sessions: Vec<session::ParkedComposition>,
+
+    /// 组句代次与不可丢失上屏账本（`WBD.2`：上限 32 条，待前端 `CommitAck` 回收）。
+    comp_gen: u64,
+    commit_seq: u64,
+    commit_journal: std::collections::VecDeque<(u64, String)>,
 
     /// 不可变表驱动 6 级键位映射（`WAX.1`：切方案原子替换，L2 编码键铁律不被 L4 抢占）。
     compiled_keymap: std::sync::Arc<yiime_core::CompiledKeymap>,
@@ -339,7 +345,10 @@ impl Router {
             async_frame_seq: 0,
             settings_seq: 0,
             server_alive_tick: 0,
-            parked_focus: None,
+            parked_sessions: Vec::new(),
+            comp_gen: 0,
+            commit_seq: 0,
+            commit_journal: std::collections::VecDeque::with_capacity(32),
             compiled_keymap: std::sync::Arc::new(yiime_core::CompiledKeymap::compile(
                 &yiime_core::KeymapSpec {
                     page_keys: Some(config.page_keys),
@@ -376,7 +385,32 @@ impl Router {
         self.publish_visible_state();
     }
 
-    /// 管道异常断开：若当前聚焦会话正处于组句态，暂存 500ms 等待同应用无缝重连，避免吞键。
+    /// 记录一次最终上屏至 32 槽环形账本，返回单调递增 `commit_seq`（`WBD.2`）。
+    pub(in crate::dispatch) fn record_commit_journal(&mut self, text: &str) -> u64 {
+        if self.is_private() || text.is_empty() {
+            return self.commit_seq;
+        }
+        self.commit_seq = self.commit_seq.wrapping_add(1).max(1);
+        if self.commit_journal.len() >= 32 {
+            self.commit_journal.pop_front();
+        }
+        self.commit_journal
+            .push_back((self.commit_seq, text.to_owned()));
+        self.commit_seq
+    }
+
+    pub(in crate::dispatch) fn ack_commit_seq(&mut self, acked: u64) {
+        while self
+            .commit_journal
+            .front()
+            .is_some_and(|(seq, _)| *seq <= acked)
+        {
+            self.commit_journal.pop_front();
+        }
+    }
+
+    /// 管道异常断开：若当前聚焦会话正处于组句态，将其快照隔离存入 `parked_sessions`（TTL 500ms），
+    /// 并立即清理当前 `focused`，避免其他连接抢先 `OpenSession` 时销毁或跨窗劫持（`WBD.1`）。
     pub fn park_session(&mut self, session: SessionId) {
         let info = self.sessions.remove(&session);
         if self.mode_session == Some(session) {
@@ -384,9 +418,38 @@ impl Router {
         }
         let composing = !self.engine.composition().is_empty() || !self.vietnamese.is_empty();
         if self.focused == Some(session) && composing {
-            let app = info.and_then(|i| i.app);
-            self.parked_focus = Some((session, app, Instant::now() + Duration::from_millis(500)));
-            tracing::debug!(?session, "管道断开，暂存活跃组句 500ms 等待同应用续接");
+            let now = Instant::now();
+            self.expire_parked_focus(now);
+            let app = info.as_ref().and_then(|i| i.app.clone());
+            let resume_token = info.as_ref().map_or(0, |i| i.resume_token);
+            let privacy = info
+                .as_ref()
+                .map_or(yiime_core::InputPrivacy::Password, |i| i.privacy);
+            let raw_keys = if !self.vietnamese.is_empty() {
+                self.vietnamese.raw().to_owned()
+            } else {
+                self.engine.composition().text().to_owned()
+            };
+            let is_vietnamese = !self.vietnamese.is_empty();
+            let clicked = self.take_clicked(session);
+            let clicked_caret = self.take_clicked_caret(session);
+            if self.parked_sessions.len() >= session::MAX_PARKED_SESSIONS {
+                self.parked_sessions.remove(0);
+            }
+            self.parked_sessions.push(session::ParkedComposition {
+                app,
+                resume_token,
+                privacy,
+                scheme_id: self.config.scheme.key().to_owned(),
+                raw_keys,
+                is_vietnamese,
+                clicked,
+                clicked_caret,
+                deadline: now + Duration::from_millis(500),
+            });
+            self.reset_composition();
+            self.focused = None;
+            tracing::debug!(?session, resume_token, "管道断开，组句快照隔离暂存 500ms");
             self.publish_visible_state();
             return;
         }
@@ -400,17 +463,9 @@ impl Router {
     }
 
     pub(in crate::dispatch) fn expire_parked_focus(&mut self, now: Instant) {
-        if let Some((parked, _, deadline)) = self.parked_focus.as_ref()
-            && now >= *deadline
-        {
-            let parked = *parked;
-            self.parked_focus = None;
-            let _ = self.take_clicked(parked);
-            let _ = self.take_clicked_caret(parked);
-            if self.focused == Some(parked) {
-                self.reset_composition();
-                self.focused = None;
-            }
+        let before = self.parked_sessions.len();
+        self.parked_sessions.retain(|entry| now < entry.deadline);
+        if self.parked_sessions.len() != before {
             self.schedule_learning_flush(LEARNING_CLOSE_FLUSH_MIN);
             self.publish_visible_state();
         }
@@ -515,13 +570,9 @@ impl Router {
             scheme_label: self.scheme_name(),
             code_keys,
             reverse_starts,
-            aux_trigger: config.aux_code.enabled.then(|| {
-                if !config.aux_code.separator.trim().is_empty() {
-                    config.aux_code.separator_char()
-                } else {
-                    config.general.aux_code_key()
-                }
-            }),
+            // WBD.9 (K1): 优先使用方案覆写后的有效辅码触发键，避免编译表与运行时键位分叉。
+            aux_trigger: (config.aux_code.enabled || !self.engine.aux_codes().is_empty())
+                .then_some(self.config.aux_code_key),
             separator: Some('\''),
             symbol_guide: config.general.symbol_guide_key.trim().chars().next(),
             word_make: config.general.word_making_key(),

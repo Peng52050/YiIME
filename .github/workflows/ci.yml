@@ -65,7 +65,7 @@ jobs:
         run: python3 -m unittest discover -s apps/windows/scripts -p '*_checks.py'
 
       - name: Test release safeguards without publishing
-        run: python3 tools/release/test_release_gates.py
+        run: python3 -m unittest discover -s tools/release -p 'test_*.py'
 
       - name: Test offline evaluation gates using synthetic fixtures only
         env:

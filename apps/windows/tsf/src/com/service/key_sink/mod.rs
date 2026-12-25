@@ -348,12 +348,9 @@ impl TextService_Impl {
             return;
         }
         SHIFT_QUICK_TAP.with(|tap| tap.on_key_down(vk, lparam));
-        if !shift && self.key_tap.take_pending_shift() && self.mode_state.switch_keys().shift {
-            self.commit_pending();
-            self.mode_state.switch_chinese_foreign();
-            self.refresh_mode_indicator();
-            self.report_mode();
-            self.sync_poll_timer();
+        // WBD.4: 新键按下时作废 400ms 待定 Shift 单击，避免跨拍切入英文并冲掉首键 `y`。
+        if !shift {
+            self.key_tap.take_pending_shift();
         }
         self.key_tap
             .key_down(vk, lparam, self.mode_state.tap_keys());
@@ -803,10 +800,23 @@ impl TextService_Impl {
         }
         let mut guard = self.engine.borrow_mut();
         let client = guard.as_mut()?;
-        // 组句被应用终止过：先让 Server 清掉残留的拼音（文本已在文档里，交出的丢弃）。
+        // 组句被应用终止过：先向 Server 取回残留缓冲；仅当本机已把该前缀写进宿主时才丢弃，
+        // 若异步 EditSession 尚未把首键写入文档（如行内快速连击 `yi` 吞 `y`），则保留未落盘文本合并上屏（`WBD.3`）。
+        let mut stale_unflushed: Option<String> = None;
         let response = client.set_privacy(self.shared.privacy()).and_then(|_| {
             if self.shared.take_server_stale() {
-                client.commit()?;
+                let server_left = client.commit()?;
+                let applied = self.shared.preedit();
+                if let Some(left) = server_left
+                    && !left.is_empty()
+                    && left.chars().count() > applied.chars().count()
+                {
+                    let skip = applied.chars().count();
+                    let suffix: String = left.chars().skip(skip).collect();
+                    if !suffix.is_empty() {
+                        stale_unflushed = Some(suffix);
+                    }
+                }
             }
             client.key(event)
         });
@@ -860,8 +870,13 @@ impl TextService_Impl {
                             .map_or(0, |text| text.chars().count()),
                     ));
                 }
+                let merged_commit = match (stale_unflushed, response.commit) {
+                    (Some(prefix), Some(rest)) => Some(prefix + &rest),
+                    (Some(prefix), None) => Some(prefix),
+                    (None, rest) => rest,
+                };
                 Next::Document {
-                    commit: response.commit,
+                    commit: merged_commit,
                     preedit,
                     consumed,
                     caret: response.caret,

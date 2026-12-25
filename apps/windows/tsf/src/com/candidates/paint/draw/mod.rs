@@ -105,15 +105,17 @@ fn horizontal_size(hdc: HDC, theme: &Theme, view: &View) -> (i32, i32) {
         row_height = row_height.max(text.cy + theme.row_padding * 2);
     }
     width += theme.column_gap * (view.rows.len().saturating_sub(1)) as i32 + highlight_inset * 2;
-    if let Some(footer) = &view.footer {
-        width += theme.column_gap + measure(hdc, theme.index_font, footer).cx;
-    }
     let mut height = row_height;
     if let Some((annotation_width, annotation_height)) =
         highlighted_annotation_size(hdc, theme, view)
     {
         width = width.max(annotation_width);
         height += annotation_height;
+    }
+    if let Some(footer) = &view.footer {
+        let size = measure(hdc, theme.index_font, footer);
+        width = width.max(size.cx);
+        height += size.cy + theme.row_padding;
     }
     (width, height)
 }
@@ -411,21 +413,13 @@ fn draw_horizontal(
         });
         x += item_width + theme.column_gap;
     }
-    if let Some(footer) = &view.footer {
-        let size = measure(hdc, theme.index_font, footer);
-        let offset = small_offset(hdc, theme, line_height(hdc, theme.text_font));
-        draw_text(
-            hdc,
-            theme.index_font,
-            theme.index_color,
-            width - theme.padding - size.cx,
-            baseline + offset,
-            footer,
-        );
-    }
+    let mut bottom_y = y + row_height;
     if let Some(row) = view.rows.get(view.highlight) {
         let mut x = theme.padding + highlight_inset;
         let top = y + row_height + theme.row_padding / 2;
+        if let Some((_, annotation_height)) = highlighted_annotation_size(hdc, theme, view) {
+            bottom_y += annotation_height;
+        }
         for seg in &row.annotation {
             x += draw_text(
                 hdc,
@@ -449,5 +443,16 @@ fn draw_horizontal(
                 },
             });
         }
+    }
+    if let Some(footer) = &view.footer {
+        let size = measure(hdc, theme.index_font, footer);
+        draw_text(
+            hdc,
+            theme.index_font,
+            theme.index_color,
+            width - theme.padding - size.cx,
+            bottom_y + theme.row_padding / 2,
+            footer,
+        );
     }
 }

@@ -288,9 +288,10 @@ impl Router {
             self.pending_learning_flush
                 .filter(|_| self.engine.composition().is_empty())
                 .map(|at| at.saturating_duration_since(Instant::now())),
-            self.parked_focus
-                .as_ref()
-                .map(|(_, _, at)| at.saturating_duration_since(Instant::now())),
+            self.parked_sessions
+                .iter()
+                .map(|entry| entry.deadline.saturating_duration_since(Instant::now()))
+                .min(),
         ]
         .into_iter()
         .flatten()

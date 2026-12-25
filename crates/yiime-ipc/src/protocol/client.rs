@@ -82,6 +82,22 @@ pub enum ClientMessage {
     ReloadLearning {
         session: SessionId,
     },
+    /// 绑定当前会话的短期文档归属恢复令牌（仅同进程、同 `ITfContext`、同焦点代次可续接，`WBD.1`）。
+    SetResumeToken {
+        session: SessionId,
+        token: u64,
+    },
+    /// 前端确认某 `commit_seq` 已被宿主文档真实写入（用于回收服务端 `PendingCommitJournal`，`WBD.2`）。
+    CommitAck {
+        session: SessionId,
+        acked_commit_seq: u64,
+    },
+    /// 宿主强行终止当前组句代次时回报实际已落盘前缀序号，服务端保留之后在途按键（`WBD.3`）。
+    ReconcileTerminated {
+        session: SessionId,
+        comp_gen: u64,
+        flushed_op_seq: u64,
+    },
     CloseSession {
         session: SessionId,
     },
@@ -108,6 +124,9 @@ impl ClientMessage {
             | Self::ReloadBinaries { session }
             | Self::PauseLearning { session, .. }
             | Self::ReloadLearning { session }
+            | Self::SetResumeToken { session, .. }
+            | Self::CommitAck { session, .. }
+            | Self::ReconcileTerminated { session, .. }
             | Self::CloseSession { session } => session,
         }
     }

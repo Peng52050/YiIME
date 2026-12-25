@@ -856,8 +856,76 @@ mod tests {
         );
         assert_eq!(
             Theme::dark().color(&ColorRef::Variable("accent".to_owned())),
-            Color::rgb(0x47, 0x64, 0xde)
+            Color::rgb(0x33, 0x51, 0xc1)
         );
+    }
+
+    #[test]
+    fn wbd15_inline_bottom_pager_keeps_first_candidate_at_top() {
+        use crate::frame::{Frame, Row};
+        use crate::layout::Layout;
+        use crate::renderer::HitTarget;
+
+        let mut r = crate::Renderer::new(bamboo_slip::FontLibrary::system("zh-CN").unwrap());
+        let single = Frame {
+            rows: vec![Row::plain(1, "键入"), Row::plain(2, "渐入")],
+            highlighted: Some(0),
+            ..Frame::default()
+        };
+        let multi = Frame {
+            footer: Some("1/3".into()),
+            next_page: true,
+            ..single.clone()
+        };
+        for id in [
+            "zhiyi",
+            "yima",
+            "glass",
+            "shuishan-glass",
+            "system-blue",
+            "wechat",
+            "sujian",
+            "slate",
+            "high-contrast-light",
+            "high-contrast-dark",
+            "liquid-highlight",
+        ] {
+            for dark in [false, true] {
+                let theme = Theme::builtin(id, dark).unwrap();
+                for layout in [Layout::Vertical, Layout::Horizontal] {
+                    for scale in [1.0_f32, 1.25, 1.5, 2.0] {
+                        let s_ren = r.render(&single, layout, &theme, scale).unwrap();
+                        let m_ren = r.render(&multi, layout, &theme, scale).unwrap();
+                        let cand_y_single = s_ren
+                            .hits
+                            .iter()
+                            .find(|h| h.target == HitTarget::Candidate(0))
+                            .unwrap()
+                            .y;
+                        let cand_y_multi = m_ren
+                            .hits
+                            .iter()
+                            .find(|h| h.target == HitTarget::Candidate(0))
+                            .unwrap()
+                            .y;
+                        let next_page_y = m_ren
+                            .hits
+                            .iter()
+                            .find(|h| h.target == HitTarget::Page(1))
+                            .expect("multi-page inline frame must expose next_page hit target")
+                            .y;
+                        assert!(
+                            (cand_y_single - cand_y_multi).abs() <= 1.0,
+                            "{id} dark={dark} {layout:?} scale={scale}: cand Y shifted {cand_y_single} -> {cand_y_multi}"
+                        );
+                        assert!(
+                            next_page_y > cand_y_multi,
+                            "{id} dark={dark} {layout:?} scale={scale}: next_page Y {next_page_y} must be below candidate 0 Y {cand_y_multi}"
+                        );
+                    }
+                }
+            }
+        }
     }
 
     #[test]
