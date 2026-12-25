@@ -217,8 +217,8 @@ ENV
 fi
 if command -v systemctl >/dev/null 2>&1; then
   sed "s|@EXEC@|$install_prefix/bin/yiime-linux-server|" \
-    "$repo_root/apps/linux/scripts/yima-server.service.in" > "$staged/yima-server.service"
-  files_args+=(--service "$staged/yima-server.service")
+    "$repo_root/apps/linux/scripts/yiime-server.service.in" > "$staged/yiime-server.service"
+  files_args+=(--service "$staged/yiime-server.service")
 fi
 
 python3 "$repo_root/apps/linux/scripts/files.py" "${files_args[@]}"
@@ -239,11 +239,11 @@ systemd_sees_unit=false
 if command -v systemctl >/dev/null 2>&1 && [[ "$systemd_sees_unit" == true ]]; then
   if [[ "$enable_service" == true ]]; then
     systemctl --user daemon-reload
-    systemctl --user enable --now yima-server.service
-    echo 'Server 已挂上开机自启（systemctl --user status yima-server）。'
+    systemctl --user enable --now yiime-server.service
+    echo 'Server 已挂上开机自启（systemctl --user status yiime-server）。'
   else
     echo "Server 现在还要手动起：$install_prefix/bin/yiime-linux-server"
-    echo '挂开机自启：systemctl --user daemon-reload && systemctl --user enable --now yima-server.service'
+    echo '挂开机自启：systemctl --user daemon-reload && systemctl --user enable --now yiime-server.service'
   fi
 else
   [[ "$systemd_sees_unit" == true || "$enable_service" != true ]] \

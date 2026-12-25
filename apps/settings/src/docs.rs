@@ -132,7 +132,7 @@ const LINKS: &[(PageId, &str, &str, &str)] = &[
         "本地整句模型",
     ),
     (
-        PageId::Dictionaries,
+        PageId::Candidates,
         "candidates.english_in_chinese",
         "input/english-mode",
         "在中文模式里打英文",

@@ -93,6 +93,92 @@ fn semicolon_guide_rows(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<Branch>
         detail.push('\n');
         detail.push_str(&line);
     }
+    let winning_scope = if scheme_count > 0 {
+        tr_args("phrases.symbol_scope_scheme", &[("scope", &scope)])
+    } else if global_count > 0 {
+        tr("phrases.symbol_scope_public").to_owned()
+    } else {
+        tr("phrases.symbol_scope_builtin").to_owned()
+    };
+    let shadow_note = if scheme_count > 0 && global_count > 0 {
+        let g_s = global_count.to_string();
+        let s_s = scheme_count.to_string();
+        tr_args(
+            "phrases.symbol_scope_shadow",
+            &[("global", &g_s), ("scheme", &s_s)],
+        )
+    } else {
+        String::new()
+    };
+    let (global_digest, scheme_digest, punct_summary) = crate::system::paths::user_dirs()
+        .map(|dirs| {
+            let schemes = dirs.schemes_dir(&page.settings.config.general.schemes_dir);
+            let gd = page
+                .settings
+                .semicolon_status
+                .as_ref()
+                .and_then(|s| s.global_path.as_deref())
+                .and_then(yiime_core::symbol_file_digest_short);
+            let sd = page
+                .settings
+                .semicolon_status
+                .as_ref()
+                .and_then(|s| s.scheme_path.as_deref())
+                .and_then(yiime_core::symbol_file_digest_short);
+            let (pp, pc) = yiime_core::direct_punctuation_status(&schemes, &scope);
+            let pd = pp.as_deref().and_then(yiime_core::symbol_file_digest_short);
+            let psum = match (pp, pd) {
+                (Some(p), Some(d)) => {
+                    let file = p
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or("punctuation.yaml");
+                    tr_args(
+                        "language.punct_summary_with_digest",
+                        &[("file", &file), ("count", &pc), ("digest", &d)],
+                    )
+                }
+                (Some(p), None) => {
+                    let file = p
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or("punctuation.yaml");
+                    tr_args(
+                        "language.punct_summary_no_digest",
+                        &[("file", &file), ("count", &pc)],
+                    )
+                }
+                _ => tr("language.punct_summary_builtin").to_owned(),
+            };
+            (gd, sd, psum)
+        })
+        .unwrap_or((None, None, tr("language.punct_summary_builtin").to_owned()));
+    let global_digest_tag = global_digest
+        .map(|d| tr_args("language.digest_tag", &[("digest", &d)]))
+        .unwrap_or_default();
+    let scheme_digest_tag = scheme_digest
+        .map(|d| tr_args("language.digest_tag", &[("digest", &d)]))
+        .unwrap_or_default();
+    detail.push('\n');
+    detail.push_str(&tr_args(
+        "language.symbols_three_domains",
+        &[
+            ("global_count", &global_count),
+            ("global_digest_tag", &global_digest_tag),
+            ("scope", &scope),
+            ("scheme_count", &scheme_count),
+            ("scheme_digest_tag", &scheme_digest_tag),
+            ("punct_summary", &punct_summary),
+        ],
+    ));
+    detail.push('\n');
+    detail.push_str(&tr_args(
+        "language.symbols_override_order",
+        &[
+            ("winning_scope", &winning_scope),
+            ("shadow_note", &shadow_note),
+        ],
+    ));
 
     let import_global = Button::new(tr("language.semicolon_import_global")).build(
         ui,

@@ -99,7 +99,10 @@
       "type": "frame", "children": [
         { "type": "icon", "icon": "cloud", "when": "cloud", "size": 14, "height": 24, "color": "@cloud", "margin": [0, 4, 0, 0] },
         { "type": "text", "bind": "text", "when": "cloud", "font": "candidate", "color": "@cloud", "diff": "@diff" },
-        { "type": "text", "bind": "text", "when": "!cloud", "font": "candidate", "color": "@text", "diff": "@diff" },
+        { "type": "frame", "when": "!cloud", "children": [
+          { "type": "text", "bind": "text", "when": "highlighted", "font": { "base": "candidate", "weight": "semibold" }, "color": "@text", "diff": "@diff" },
+          { "type": "text", "bind": "text", "when": "!highlighted", "font": "candidate", "color": "@text", "diff": "@diff" }
+        ] },
         { "type": "text", "bind": "code", "when": "code", "font": "annotation", "color": "@gloss", "margin": [7, 0, 0, 3] }
       ]
     },

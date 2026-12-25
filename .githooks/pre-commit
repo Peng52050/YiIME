@@ -21,9 +21,9 @@ cargo fmt --all --check
 # 其余平台排除它之后，Windows 三件套在本机也编得过（已在 Windows 上验过）。
 case "$(uname -s)" in
   Darwin) clippy_scope=(--workspace) ;;
-  *) clippy_scope=(--workspace --exclude yima-macos) ;;
+  *) clippy_scope=(--workspace --exclude yiime-macos) ;;
 esac
-cargo clippy "${clippy_scope[@]}" --all-targets -- -D warnings
+cargo clippy "${clippy_scope[@]}" --all-targets --locked -- -D warnings
 
 # 非 Apple 平台上 IMK 壳编不了，但对 darwin 目标做类型检查是可以的（不链接、不产出可执行文件）。
 # 不做的话在 Linux 上改它等于盲改（见 docs/notes/crate-notes.md 的 apps/macos 一节）。
@@ -34,7 +34,7 @@ if [[ "$(uname -s)" != Darwin ]] \
   && git diff --cached --name-only | grep -qE '^(apps/macos/|crates/|Cargo\.(toml|lock)$)'; then
   # onig_sys（candle → tokenizers 带进来的 C 库）要编 C；给它一个假的 pkg-config 条目让它改走「系统库」，
   # cargo check / clippy 不链接，库在不在无所谓
-  onig="$PWD/target/darwin-check/onig"
+  onig="${CARGO_TARGET_DIR:-${TMPDIR:-/tmp}/yiime-target}/darwin-check/onig"
   if [[ ! -f "$onig/oniguruma.pc" ]]; then
     mkdir -p "$onig/include"
     : > "$onig/include/oniguruma.h"
@@ -42,5 +42,5 @@ if [[ "$(uname -s)" != Darwin ]] \
       "$onig" > "$onig/oniguruma.pc"
   fi
   PKG_CONFIG_PATH="$onig" PKG_CONFIG_ALLOW_CROSS=1 RUSTONIG_SYSTEM_LIBONIG=1 \
-    cargo clippy --target aarch64-apple-darwin -p yima-macos --all-targets -- -D warnings
+    cargo clippy --target aarch64-apple-darwin -p yiime-macos --all-targets --locked -- -D warnings
 fi

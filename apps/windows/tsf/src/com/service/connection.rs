@@ -17,7 +17,9 @@ impl TextService_Impl {
             .map_err(|e| e.to_string())
             .and_then(|stream| EngineClient::open(stream, session, app).map_err(|e| e.to_string()));
         match connected {
-            Ok((client, input)) => {
+            Ok((mut client, input)) => {
+                let token = self.shared.ensure_resume_token();
+                let _ = client.set_resume_token(token);
                 *self.engine.borrow_mut() = Some(client);
                 self.last_connect_failure.set(None);
                 self.launch_grace_until.set(None);
@@ -28,7 +30,9 @@ impl TextService_Impl {
             }
             Err(error) => {
                 self.last_connect_failure.set(Some(Instant::now()));
-                log(&format!("连 Server 失败（yima-server 没起？）: {error}"));
+                log(&format!(
+                    "连 Server 失败（YiIMEServer.exe 没起？）: {error}"
+                ));
                 // Server 只在登录时由「启动」文件夹拉起，中途挂了以前只能等下次登录；
                 // 这里自己起一次（进程内冷却 + 跨进程互斥体，不会砸出一串 Server）。
                 match launch::launch_server() {

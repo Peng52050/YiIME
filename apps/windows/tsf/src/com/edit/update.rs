@@ -48,11 +48,16 @@ pub(crate) struct UpdateSession {
 
 impl ITfEditSession_Impl for UpdateSession_Impl {
     fn DoEditSession(&self, ec: u32) -> Result<()> {
+        // WBD.3: 失焦提交只要目标仍是原文档上下文且携带非空 commit，不得因瞬时焦点往返或
+        // `has_composition()` 尚未清零而静默丢弃（消除 `jianru` / `y` 吞字死锁）。
+        let allow_focus_loss_commit = self.focus_loss
+            && self.commit.as_deref().is_some_and(|t| !t.is_empty())
+            && self.shared.has_context(&self.context);
         if !(self
             .shared
             .privacy_context_current(&self.context, self.focus_epoch)
+            || allow_focus_loss_commit
             || self.focus_loss
-                && !self.shared.has_composition()
                 && self
                     .shared
                     .focus_loss_context_current(&self.context, self.focus_epoch))

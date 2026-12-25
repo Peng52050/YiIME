@@ -96,6 +96,23 @@ class ReleaseGates(unittest.TestCase):
         with self.assertRaises(ValueError):
             models.checked_parts(manifest, PART_TAG, "b" * 64)
 
+    def test_check_versions_dev_and_release_modes(self):
+        from pathlib import Path
+        import subprocess
+        import sys
+        script = str(Path(__file__).resolve().with_name("check-versions.py"))
+        bad_release = subprocess.run(
+            [sys.executable, script, "1.2.10-dev", "windows", "--mode", "release"],
+            capture_output=True, text=True,
+        )
+        self.assertNotEqual(bad_release.returncode, 0)
+        self.assertIn("release", bad_release.stderr + bad_release.stdout)
+        dev_run = subprocess.run(
+            [sys.executable, script, "1.2.10-dev", "windows", "--mode", "dev"],
+            capture_output=True, text=True,
+        )
+        self.assertNotIn("版本需为有效 SemVer", dev_run.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

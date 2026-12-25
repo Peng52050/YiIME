@@ -2,11 +2,11 @@
 
 ## 支持的版本
 
-逸码还在测试阶段，只修最新版本：
+逸输入法（YiIME）仅维护最新正式版本：
 
 | 版本 | 支持 |
 |---|---|
-| 最新的 0.1.x | ✅ |
+| 最新的 1.2.x | ✅ |
 | 更早 | ❌，请升级 |
 
 ## 报告漏洞
@@ -26,7 +26,7 @@
 
 ---
 
-**English.** Yima is in beta; only the latest 0.1.x release receives fixes. Please report vulnerabilities privately via
+**English.** YiIME only provides security fixes for the latest 1.2.x release. Please report vulnerabilities privately via
 GitHub's "Report a vulnerability" (Security tab), not in public issues. Expect a reply within 3 days; confirmed issues are fixed
 in the next release and credited in the changelog. An input method sees every keystroke, so we care most about keystroke leakage
 (logs, diagnostics, cloud requests, Secure Input), API key exposure, installer integrity (pkg vs. `SHA256SUMS`), and crashes from

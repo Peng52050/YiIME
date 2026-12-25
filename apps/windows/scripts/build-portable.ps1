@@ -69,7 +69,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw '读取 Cargo 版本失败' }
     $metadata = $metadataOutput | ConvertFrom-Json
     $version = ($metadata.packages | Where-Object { $_.name -eq 'yiime-windows-server' }).version
-    & $Python tools/release/check-versions.py $version windows
+    $versionMode = if ($FullRelease -and -not $UnsignedQa) { 'release' } else { 'dev' }
+    & $Python tools/release/check-versions.py $version windows --mode $versionMode
     if ($LASTEXITCODE -ne 0) { throw '便携程序版本不一致' }
 
     $target = 'x86_64-pc-windows-gnu'

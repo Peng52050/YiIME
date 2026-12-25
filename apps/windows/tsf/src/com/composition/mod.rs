@@ -286,7 +286,8 @@ fn start_composition(shared: &Rc<Shared>, context: &ITfContext, ec: u32) -> Resu
     let initial = measured_rect(context, ec, &range);
     shared.begin_anchor_tracker(initial, transitory(context));
     let context_composition: ITfContextComposition = context.cast()?;
-    let sink: ITfCompositionSink = CompositionSink::new(shared.clone()).into();
+    let comp_gen = shared.next_comp_gen();
+    let sink: ITfCompositionSink = CompositionSink::new(shared.clone(), comp_gen).into();
     let composition = unsafe { context_composition.StartComposition(ec, &range, &sink)? };
     shared.set_composition(Some(composition.clone()));
     Ok(composition)

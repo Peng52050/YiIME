@@ -15,18 +15,26 @@
     "surface": { "light": "#fbfbfde6", "dark": "#2c2c2ee6" },
     "edge": { "light": "#909092", "dark": "#727272" },
     "divider": { "light": "#0000001f", "dark": "#ffffff26" },
-    "accent": { "light": "#1d5fd6", "dark": "#2a68f1" },
-    "hl_bg_top": { "light": "#2968da", "dark": "#316df0" },
-    "hl_bg_bottom": { "light": "#1056d1", "dark": "#205fec" },
+    "accent": { "light": "#1652bd", "dark": "#2159d6" },
+    "hl_bg_top": { "light": "#1c59c7", "dark": "#245dd9" },
+    "hl_bg_bottom": { "light": "#104bb8", "dark": "#1a52d4" },
     "hl_border": { "light": "#1448a8", "dark": "#6093ff" },
+    "hl_shine": { "light": "#ffffff44", "dark": "#ffffff3a" },
+    "hl_glow": { "light": "#1d5fd638", "dark": "#2a68f148" },
+    "hl_indicator": { "light": "#dceaff", "dark": "#dceaff" },
     "status_accent": { "light": "#094ec4", "dark": "#a7c9fe" },
 
     "hl_text": "#ffffff",
-    "hl_gloss": { "light": "#ffffffd9", "dark": "#fafafa" },
-    "hl_faint": "#fafafa",
-    "hl_fresh": { "light": "#ffe0b2", "dark": "#fff9f0" },
+    "hl_text_stroke": { "light": "#0f3f9678", "dark": "#0f3f9678" },
+    "hl_text_glow": { "light": "#0f3f9630", "dark": "#9cc4ff44" },
+    "hl_gloss": { "light": "#ffffff", "dark": "#fafafa" },
+    "hl_faint": "#f4f8ff",
+    "hl_fresh": { "light": "#fff0c2", "dark": "#fff9f0" },
     "hl_cloud": "#ffffff",
-    "hl_diff": { "light": "#ffe59c", "dark": "#fffaeb" }
+    "hl_diff": { "light": "#fff3b0", "dark": "#fffaeb" },
+    "preedit_typed": { "light": "#1d1d1f", "dark": "#e5e9f0" },
+    "menu_bg": { "light": "#fbfbfd", "dark": "#2c2c2e" },
+    "menu_hover": { "light": "#eaedf5", "dark": "#383c47" }
   },
 
   // 垫得了系统材质时（macOS、Windows 11）窗口底下是系统的玻璃 / 亚克力，fill 只在垫不了时用（Windows 10）；
@@ -62,7 +70,12 @@
       "type": "frame",
       "children": [
         { "type": "frame", "id": "highlight", "transition": { "duration": 100, "easing": "ease-out" },
-          "when": "highlighted", "span": "row", "margin": [0.5, 1.5, 0.5, 1.5], "fill": { "linear": 180, "stops": ["@hl_bg_top", "@hl_bg_bottom"] }, "border": { "width": 1, "color": "@hl_border" }, "radius": 5.5 },
+          "when": "highlighted", "span": "row", "margin": [0.5, 1.5, 0.5, 1.5], "fill": { "linear": 180, "stops": ["@hl_bg_top", "@hl_bg_bottom"] }, "border": { "width": 1, "color": "@hl_border" }, "radius": 5.5,
+          "effects": [
+            { "type": "inner-shadow", "x": 0, "y": 1, "blur": 0, "color": "@hl_shine" },
+            { "type": "drop-shadow", "x": 0, "y": 1.5, "blur": 2.5, "color": "@hl_glow" }
+          ] },
+        { "type": "frame", "id": "hl_indicator", "when": "highlighted", "position": "absolute", "inset": [4, "auto", 4, 2.5], "width": 3, "radius": 1.5, "fill": "@hl_indicator" },
         { "type": "text", "bind": "index", "font": "index", "margin": [2, 0, 0, 5],
           "color": { "if": "highlighted", "then": "@hl_faint", "else": "@faint" } },
         { "type": "use", "component": "word", "margin": [0, 0, 0, 4] },
@@ -78,7 +91,12 @@
       "type": "frame", "padding": [2, 5, 2, 5],
       "children": [
         { "type": "frame", "id": "highlight", "transition": { "duration": 100, "easing": "ease-out" },
-          "when": "highlighted", "position": "absolute", "inset": [0.5, 0.5, 0.5, 0.5], "fill": { "linear": 180, "stops": ["@hl_bg_top", "@hl_bg_bottom"] }, "border": { "width": 1, "color": "@hl_border" }, "radius": 5.5 },
+          "when": "highlighted", "position": "absolute", "inset": [0.5, 0.5, 0.5, 0.5], "fill": { "linear": 180, "stops": ["@hl_bg_top", "@hl_bg_bottom"] }, "border": { "width": 1, "color": "@hl_border" }, "radius": 5.5,
+          "effects": [
+            { "type": "inner-shadow", "x": 0, "y": 1, "blur": 0, "color": "@hl_shine" },
+            { "type": "drop-shadow", "x": 0, "y": 1.5, "blur": 2.5, "color": "@hl_glow" }
+          ] },
+        { "type": "frame", "id": "hl_indicator", "when": "highlighted", "position": "absolute", "inset": ["auto", 6, 1, 6], "height": 2.5, "radius": 1.25, "fill": "@hl_indicator" },
         { "type": "text", "bind": "index", "font": "index", "margin": [2, 4, 0, 0],
           "color": { "if": "highlighted", "then": "@hl_faint", "else": "@faint" } },
         { "type": "use", "component": "word" }
@@ -94,7 +112,8 @@
       "children": [
         { "type": "use", "component": "header_line" },
         { "type": "frame", "when": "candidates", "table": { "row_height": 28.0 }, "align_self": "stretch",
-          "children": [{ "type": "repeat", "bind": "candidates", "component": "row" }] }
+          "children": [{ "type": "repeat", "bind": "candidates", "component": "row" }] },
+        { "type": "use", "component": "footer_pager", "when": "!preedit" }
       ]
     },
     "horizontal": {
@@ -109,7 +128,8 @@
           ] },
         { "type": "annotation", "bind": "highlighted.annotation", "when": "highlighted.annotation|annotation_slot",
           "font": "annotation", "gloss": "@gloss", "fresh": "@fresh", "faint": "@faint",
-          "margin": [4, 5, 0, 5] }
+          "margin": [4, 5, 0, 5] },
+        { "type": "use", "component": "footer_pager", "when": "!preedit" }
       ]
     }
   },

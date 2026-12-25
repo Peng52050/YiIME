@@ -291,12 +291,19 @@ impl Builder<'_> {
 
     /// 命名文字样式按倍数换成像素、配上颜色与当前外观的 gamma。
     /// 文字的描边：宽度换成像素、颜色按当前数据与外观取值。
+    /// 低分屏（`scale < 1.35`）自动抑制 `< 0.35pt` 细描边，避免 100%/125% 屏笔画发虚。
     fn stroke(
         &self,
         stroke: Option<&BorderSpec>,
         ctx: Context,
     ) -> Option<(f32, bamboo_slip::Color)> {
-        stroke.map(|stroke| (stroke.width * self.scale, self.color(&stroke.color, ctx)))
+        stroke.and_then(|stroke| {
+            if self.scale < 1.35 && stroke.width < 0.35 {
+                None
+            } else {
+                Some((stroke.width * self.scale, self.color(&stroke.color, ctx)))
+            }
+        })
     }
 
     fn text_style(&self, font: &FontRef, color: bamboo_slip::Color) -> TextStyle {

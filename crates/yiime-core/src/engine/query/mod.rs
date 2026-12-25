@@ -28,6 +28,7 @@ pub mod page_cache;
 pub mod paging_pool;
 mod phonetic;
 mod phrase_order;
+pub use phrase_order::CandidateRankTrace;
 pub mod reading_match;
 mod result;
 mod snapshot;

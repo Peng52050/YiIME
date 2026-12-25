@@ -4,8 +4,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 仓库现状
 
-跨平台输入法，Core 平台无关，各平台只做壳。已发版 0.1.3（macOS 与 Windows 共用版本号，2026-09-17）；Linux 提供 Rust Server + Fcitx5 默认候选面板（源码安装，0.1.4 起另有 Ubuntu 26.04 预编译包），另有 Ubuntu 22.04 的 Fcitx4 源码适配。
-阶段与已完成项见 `docs/plan/roadmap.md`，待办见 `docs/plan/todo.md`。
+跨平台输入法，Core 平台无关，各平台只做壳。当前版本以根 `Cargo.toml` 与 git tag 为准；Windows 为当前主要发布平台，macOS / Linux / Android 共享核心与 CI 验证。
+（注：`docs/plan/`、`docs/notes/`、`docs/changelog/` 为本地 `.gitignore` 忽略目录，干净克隆下请以已跟踪的 `docs/design/`、`docs/user/` 与 `CHANGELOG.md` 为准。）
 
 ## 目录地图
 

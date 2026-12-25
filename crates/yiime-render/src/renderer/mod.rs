@@ -328,7 +328,7 @@ impl Renderer {
             .file()
             .material
             .as_ref()
-            .filter(|_| self.material_support);
+            .filter(|_| self.material_support && theme.has_material());
         let mut scene = Scene::new();
         let mut builder = Builder {
             scene: &mut scene,

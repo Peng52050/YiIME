@@ -54,12 +54,14 @@ if ($ReviewMigratedRoot) {
     }
 }
 
-# uiAccess 跟着 -Sign 走（server\build.rs 读这个变量，改了会自动重编 Server）；理由见 -Sign 的说明。
-$env:YIMA_UIACCESS = if ($Sign) { '1' } else { '0' }
+# uiAccess 跟着 -Sign 或正式 CI 证书走（server\build.rs 读这个变量，改了会自动重编 Server）。
+$env:YIMA_UIACCESS = if ($Sign -or $env:YIIME_WINDOWS_PFX_BASE64) { '1' } else { '0' }
 if ($Sign) {
     Write-Host 'uiAccess=1（-Sign：仅本机真机测，别用于对外分发）' -ForegroundColor Yellow
+} elseif ($env:YIIME_WINDOWS_PFX_BASE64) {
+    Write-Host 'uiAccess=1（CI 正式证书：已启用高 z-band 候选窗权限）' -ForegroundColor Cyan
 } else {
-    Write-Host 'uiAccess=0（对外分发：Server 任何机器都能起；候选窗在商店 / 任务栏搜索里可能被盖）' -ForegroundColor Cyan
+    Write-Host 'uiAccess=0（无证书构建：Server 任何机器都能起；候选窗在商店 / 任务栏搜索里可能被盖）' -ForegroundColor Cyan
 }
 
 # 0) 产品数据缺一样就停：与 .iss 的 [Files] 一致，免得编译几分钟后才在 iscc 那步报错，
@@ -90,18 +92,18 @@ $data = @(
 )
 if (-not $ReviewMigratedRoot) {
     $data += @(
-        'data\generated\dict.yi',
-        'data\generated\zhangju-full.yim',
-        'data\generated\glossary-en.yi',
-        'data\generated\glossary-zh.yi',
-        'data\generated\english.yi',
-        'data\generated\english-ipa.yi',
-        'data\generated\vietnamese.yi',
-        'data\generated\vietnamese-chinese.yi',
-        'data\generated\dicts\idioms.yi',
-        'data\generated\dicts\general.yi',
-        'data\generated\schemes\wubi86.yi',
-        'data\generated\codes\*.yi'
+        'data\generated\dict.qj',
+        'data\generated\zhangju-full.qjm',
+        'data\generated\glossary-en.qj',
+        'data\generated\glossary-zh.qj',
+        'data\generated\english.qj',
+        'data\generated\english-ipa.qj',
+        'data\generated\vietnamese.qj',
+        'data\generated\vietnamese-chinese.qj',
+        'data\generated\dicts\idioms.qj',
+        'data\generated\dicts\general.qj',
+        'data\generated\schemes\wubi86.qj',
+        'data\generated\codes\*.qj'
     )
 }
 $absent = @($data | Where-Object { -not (Test-Path (Join-Path $Repo $_)) })

@@ -84,6 +84,7 @@ pub fn preview(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError>
         &theme,
         settings.candidate_dark(),
         general.layout == LayoutMode::Horizontal,
+        general.preedit.in_window(),
         5,
         page.scale,
         [
@@ -123,7 +124,26 @@ pub fn preview(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError>
         }),
         &children,
     )?;
+    let blind_note = (general.preedit == yiime_platform::PreeditMode::Blind).then(|| {
+        bamboo_slip::paragraph(
+            ui,
+            &page.theme,
+            "当前为「盲打」模式：实际输入时不弹出候选窗，此处仅预览主题样式。",
+            Some(page.theme.colors.secondary),
+        )
+    });
     if preview_id == active_id {
+        if let Some(note) = blind_note {
+            return ui.scene().node(
+                Style {
+                    flex_direction: FlexDirection::Column,
+                    gap: page.gap(6.0),
+                    ..Style::default()
+                },
+                Visual::Group,
+                &[preview_box, note?],
+            );
+        }
         return Ok(preview_box);
     }
     let preview_name = theme_name(&theme);
@@ -304,6 +324,7 @@ pub fn cards(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError> {
                     &theme,
                     settings.candidate_dark(),
                     true,
+                    true,
                     3,
                     page.scale * 0.5 * zoom,
                     [0.0, 0.0],
@@ -315,6 +336,7 @@ pub fn cards(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError> {
                     previews.fitted(
                         &theme,
                         settings.candidate_dark(),
+                        true,
                         true,
                         3,
                         page.scale * 0.5 * zoom,

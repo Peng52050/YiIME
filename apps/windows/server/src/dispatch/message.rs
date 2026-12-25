@@ -34,48 +34,10 @@ impl Router {
                         "DLL 与 Server 的协议版本不同（应用还没重启、用着旧 DLL？），照常服务"
                     );
                 }
-                // 同一会话重开（DLL 断线重连）或 500ms 宽限窗口内同应用重连：优先无缝续接挂起组句。
+                // WBD.1: 仅清空已过期快照；绝不因无关连接 OpenSession 而取出或销毁其他挂起组句。
                 let now = Instant::now();
-                let resumed = if let Some((parked, parked_app, deadline)) = self.parked_focus.take()
-                {
-                    let same_app = parked_app.is_some()
-                        && parked_app
-                            .as_deref()
-                            .zip(app.as_deref())
-                            .is_some_and(|(a, b)| a.eq_ignore_ascii_case(b));
-                    if now <= deadline && same_app && self.focused == Some(parked) {
-                        self.focused = Some(session);
-                        if self.clicked.as_ref().is_some_and(|(s, _)| *s == parked)
-                            && let Some((_, text)) = self.clicked.take()
-                        {
-                            self.clicked = Some((session, text));
-                        }
-                        if self
-                            .clicked_caret
-                            .as_ref()
-                            .is_some_and(|(s, _)| *s == parked)
-                            && let Some((_, caret)) = self.clicked_caret.take()
-                        {
-                            self.clicked_caret = Some((session, caret));
-                        }
-                        tracing::debug!(
-                            ?parked,
-                            ?session,
-                            ?app,
-                            "500ms 宽限窗口内无缝续接活跃组句"
-                        );
-                        true
-                    } else {
-                        if self.focused == Some(parked) {
-                            self.reset_composition();
-                            self.focused = None;
-                        }
-                        false
-                    }
-                } else {
-                    false
-                };
-                if !resumed && self.focused == Some(session) {
+                self.expire_parked_focus(now);
+                if self.focused == Some(session) {
                     self.reset_composition();
                     self.focused = None;
                 }
@@ -87,6 +49,8 @@ impl Router {
                         english: None,
                         vietnamese: None,
                         protocol,
+                        resume_token: 0,
+                        settings_seq: self.settings_seq,
                     },
                 );
                 // 按键行为设置回一次，让 DLL 不必自己读配置文件。**只回给会读这条回包的 DLL**：
@@ -215,6 +179,28 @@ impl Router {
             }
             ClientMessage::ReloadLearning { .. } => {
                 self.reload_learning_from_disk();
+                None
+            }
+            ClientMessage::SetResumeToken { session, token } => {
+                self.apply_resume_token(session, token);
+                None
+            }
+            ClientMessage::CommitAck {
+                acked_commit_seq, ..
+            } => {
+                self.ack_commit_seq(acked_commit_seq);
+                None
+            }
+            ClientMessage::ReconcileTerminated {
+                session, comp_gen, ..
+            } => {
+                // 仅当客户端报告的是当前组句代次时才收起，忽略旧组句迟到回调（`WBD.3`）。
+                if self.focused == Some(session)
+                    && (comp_gen == 0 || comp_gen == self.comp_gen)
+                    && !self.engine.composition().is_empty()
+                {
+                    let _ = self.commit_raw_for(session);
+                }
                 None
             }
             ClientMessage::CloseSession { session } => {
@@ -367,13 +353,24 @@ impl Router {
         let commit = commit
             .filter(|text| !text.is_empty())
             .and_then(|text| self.finalize_commit(text));
+        if let Some(text) = commit.as_deref() {
+            let _ = self.record_commit_journal(text);
+        }
         self.poll_prediction();
         self.engine.tick_panel_translation(Instant::now());
         // 自绘窗吃未降级的帧；发给 DLL 的那份按老协议降级，共算一帧避免重复 annotate/构建。
         let (shown, frame) = self.frame_pair();
         self.reconcile_candidates(&shown);
-        let updated_input = if self.pending_input_sync {
+        // WBD.9: 按会话记录已下发的 settings_seq，杜绝双宿主交替聚焦时单次清全局标记漏同步。
+        let session_stale = self
+            .sessions
+            .get(&session)
+            .is_some_and(|info| info.settings_seq != self.settings_seq);
+        let updated_input = if self.pending_input_sync || session_stale {
             self.pending_input_sync = false;
+            if let Some(info) = self.sessions.get_mut(&session) {
+                info.settings_seq = self.settings_seq;
+            }
             Some(Box::new(self.input_settings(session)))
         } else {
             None

@@ -58,6 +58,12 @@ pub struct RouterConfig {
     /// 候选窗口主题 id（`[general] theme`）；只对逸码渲染器生效。
     pub theme: String,
 
+    /// 跟随系统深浅色时的日间浅色主题覆盖（空串跟随 `theme`）。
+    pub theme_light: String,
+
+    /// 跟随系统深浅色时的夜间深色主题覆盖（空串跟随 `theme`）。
+    pub theme_dark: String,
+
     /// 候选字、译文字号（`[general] candidate_font_size` / `annotation_font_size`）。
     pub font_sizes: (FontSize, FontSize),
 
@@ -324,6 +330,16 @@ impl RouterConfig {
             renderer: self.renderer,
             font: self.font.clone(),
             theme: self.theme.clone(),
+            theme_light: if self.appearance == Appearance::System {
+                self.theme_light.clone()
+            } else {
+                String::new()
+            },
+            theme_dark: if self.appearance == Appearance::System {
+                self.theme_dark.clone()
+            } else {
+                String::new()
+            },
             font_sizes: self.font_sizes,
             candidate_weight: self.candidate_weight,
             animations: self.animations,
@@ -366,6 +382,8 @@ impl From<&Config> for RouterConfig {
             renderer: config.general.renderer,
             font: config.active_font().to_owned(),
             theme: config.general.theme_id().to_owned(),
+            theme_light: config.general.theme_light.trim().to_owned(),
+            theme_dark: config.general.theme_dark.trim().to_owned(),
             font_sizes: (
                 config.general.candidate_font_size,
                 config.general.annotation_font_size,

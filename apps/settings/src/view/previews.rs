@@ -10,8 +10,8 @@ use yiime_render::{Frame, Layout, Pixmap, Renderer, Theme, sample};
 /// 最多保留最近渲染过的 36 张候选窗预览位图（严格覆盖单页 16 张卡片 + 顶部主预览，消除切页与悬停 LRU 颠簸）。
 const MAX_PREVIEW_CACHE: usize = 36;
 
-/// 一张预览的参数：主题 id、深色、紧凑面板、排布、显示几个候选、倍数与字号（位模式）。
-type PreviewKey = (String, bool, bool, bool, usize, u32, [u32; 2]);
+/// 一张预览的参数：主题 id、深色、紧凑面板、排布、窗口内显示拼音行、显示几个候选、倍数与字号（位模式）。
+type PreviewKey = (String, bool, bool, bool, bool, usize, u32, [u32; 2]);
 
 pub struct Previews {
     renderer: Option<Renderer>,
@@ -69,11 +69,13 @@ impl Previews {
     }
 
     /// `theme` 已换好外观与字号；`dark` 只用来区分缓存。画不出来时为 `None`。
+    #[allow(clippy::too_many_arguments)]
     pub fn get(
         &mut self,
         theme: &Theme,
         dark: bool,
         horizontal: bool,
+        preedit_in_window: bool,
         rows: usize,
         scale: f32,
         sizes: [f32; 2],
@@ -83,6 +85,7 @@ impl Previews {
             dark,
             theme.is_compact(),
             horizontal,
+            preedit_in_window,
             rows,
             scale.to_bits(),
             sizes.map(f32::to_bits),
@@ -103,7 +106,7 @@ impl Previews {
         } else {
             Layout::Vertical
         };
-        let frame = shorter(rows);
+        let frame = shorter(rows, preedit_in_window);
         match renderer.render(&frame, layout, &theme.with_animations(false), scale) {
             Ok(rendered) => {
                 let pixmap = Arc::new(rendered.pixmap);
@@ -126,6 +129,7 @@ impl Previews {
         theme: &Theme,
         dark: bool,
         horizontal: bool,
+        preedit_in_window: bool,
         rows: usize,
         scale: f32,
         sizes: [f32; 2],
@@ -136,6 +140,7 @@ impl Previews {
             dark,
             theme.is_compact(),
             horizontal,
+            preedit_in_window,
             rows,
             scale.to_bits(),
             sizes.map(f32::to_bits),
@@ -151,6 +156,7 @@ impl Previews {
                 dark,
                 theme.is_compact(),
                 horizontal,
+                preedit_in_window,
                 rows,
                 (scale * ratio).to_bits(),
                 sizes.map(f32::to_bits),
@@ -168,25 +174,45 @@ impl Previews {
         theme: &Theme,
         dark: bool,
         horizontal: bool,
+        preedit_in_window: bool,
         rows: usize,
         scale: f32,
         sizes: [f32; 2],
         fit: (f32, f32),
     ) -> Option<Arc<Pixmap>> {
-        let full = self.get(theme, dark, horizontal, rows, scale, sizes)?;
+        let full = self.get(
+            theme,
+            dark,
+            horizontal,
+            preedit_in_window,
+            rows,
+            scale,
+            sizes,
+        )?;
         let ratio = (fit.0 / full.width() as f32).min(fit.1 / full.height() as f32);
         if ratio >= 1.0 {
             return Some(full);
         }
         let ratio = ((ratio * 20.0).floor() / 20.0).max(0.05);
-        self.get(theme, dark, horizontal, rows, scale * ratio, sizes)
+        self.get(
+            theme,
+            dark,
+            horizontal,
+            preedit_in_window,
+            rows,
+            scale * ratio,
+            sizes,
+        )
     }
 }
 
-/// 示例帧截短到最多 `rows` 条候选；按设置的 `page_size` 来，改候选数预览跟着增减。
-fn shorter(rows: usize) -> Frame {
+/// 示例帧截短到最多 `rows` 条候选，并按 `preedit_in_window` 同步行内模式底端翻页预览（`WBD.17`）。
+fn shorter(rows: usize, preedit_in_window: bool) -> Frame {
     let mut frame = sample::nihao();
     frame.rows.truncate(rows);
+    if !preedit_in_window {
+        frame.preedit = None;
+    }
     frame
 }
 
@@ -204,6 +230,7 @@ mod tests {
                 format!("theme-{i}"),
                 false,
                 false,
+                true,
                 true,
                 5,
                 1.0f32.to_bits(),

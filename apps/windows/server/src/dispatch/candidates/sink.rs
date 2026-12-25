@@ -18,6 +18,12 @@ pub struct RenderSettings {
     /// 主题 id（`[general] theme`，已按旧写法兼容解析）。
     pub theme: String,
 
+    /// 跟随系统深浅色时的日间浅色主题覆盖（空串跟随 `theme`）。
+    pub theme_light: String,
+
+    /// 跟随系统深浅色时的夜间深色主题覆盖（空串跟随 `theme`）。
+    pub theme_dark: String,
+
     /// 候选字、译文字号（`[general] candidate_font_size` / `annotation_font_size`），盖过主题。
     pub font_sizes: (FontSize, FontSize),
 

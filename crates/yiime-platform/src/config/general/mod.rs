@@ -66,6 +66,14 @@ pub struct GeneralConfig {
     /// 候选窗口主题 id（主题目录名），读用 [`Self::theme_id`]。旧写法里这一项是外观，见上。
     pub theme: String,
 
+    /// 跟随系统深浅色时的日间浅色主题覆盖（空串表示跟随 `theme`）。
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub theme_light: String,
+
+    /// 跟随系统深浅色时的夜间深色主题覆盖（空串表示跟随 `theme`）。
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub theme_dark: String,
+
     /// 单打 `rq` / `sj` / `xq` / `jq` / `jr` 时，把整组写法排到词的前面。
     /// 缺省关：只用简拼的人（`sj` 想打「手机」）会整页看不到词。
     pub calendar_shortcuts_first: bool,
@@ -429,6 +437,8 @@ impl Default for GeneralConfig {
             appearance: Some(Appearance::default()),
             adaptive_backdrop: true,
             theme: DEFAULT_THEME.to_owned(),
+            theme_light: String::new(),
+            theme_dark: String::new(),
             calendar_shortcuts_first: false,
             u_mode_stroke_hint: true,
             v_mode_clipboard_cb: false,
@@ -636,6 +646,21 @@ impl GeneralConfig {
         } else {
             id
         }
+    }
+
+    /// 按深浅模式返回实际生效的主题 id：在 `Appearance::System` 下优先取 `theme_light`/`theme_dark`。
+    pub fn theme_id_for(&self, dark: bool) -> &str {
+        if self.appearance() == Appearance::System {
+            let override_id = if dark {
+                self.theme_dark.trim()
+            } else {
+                self.theme_light.trim()
+            };
+            if !override_id.is_empty() && Appearance::from_key(override_id).is_none() {
+                return override_id;
+            }
+        }
+        self.theme_id()
     }
 
     /// 拼音侧方案。`scheme` 没写时用旧键（`shuangpin` / `zhuyin`）推，都没有就是全拼。

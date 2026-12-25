@@ -23,12 +23,17 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("version")
     parser.add_argument("platforms", choices=tuple(PLATFORMS), nargs="+")
+    parser.add_argument("--mode", choices=("release", "dev"), default="release",
+                        help="release 拒绝 -dev 版本；dev 允许 -dev 预发布后缀")
     args = parser.parse_args()
-    if not re.fullmatch(r"(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}"
-                        r"(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?", args.version) or re.search(
-                            r"(?:^|[.-])dev(?:[.-]|$)", args.version
-                        ):
-        parser.error("版本需为不含 dev 的 SemVer")
+    is_semver = re.fullmatch(
+        r"(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}"
+        r"(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?",
+        args.version,
+    )
+    has_dev = bool(re.search(r"(?:^|[.-])dev(?:[.-]|$)", args.version))
+    if not is_semver or (args.mode == "release" and has_dev):
+        parser.error("版本需为有效 SemVer" + ("（release 模式不含 dev）" if args.mode == "release" else ""))
     result = subprocess.run(
         ["cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"],
         cwd=ROOT, check=True, capture_output=True, text=True, encoding="utf-8",

@@ -20,6 +20,10 @@ PORTABLE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(PORTABLE)
 BASE_DICT = "data/generated/dict.qj"
 BASE_DICT_V2 = "data/generated/dict.ym"
+BASE_DICT_YI = "data/generated/dict.yi"
+BASE_DICT_CHARS = "data/generated/dict-chars.yi"
+TSF_X86 = "bin/yiime_tsf_x86.dll"
+DELTA_SUMS = "DELTA-SHA256SUMS"
 DIRS = (
     "bin/", "data/", "data/assets/", "data/assets/emoji/", "data/assets/levels/",
     "data/assets/stroke/", "data/generated/", "data/generated/codes/",
@@ -30,14 +34,22 @@ DIRS = (
 
 
 def delta(baseline: Path, baseline_sha256: str, release_dir: Path, dictionary: Path,
-          output: Path) -> list[str]:
+          output: Path, *, tsf_x86: Path | None = None,
+          commit: str | None = None, base_commit: str | None = None) -> list[str]:
     if PORTABLE.sha256(baseline) != baseline_sha256:
         raise ValueError("基线 ZIP 的 SHA-256 不符")
     sources = {target: release_dir / filename for filename, target in PORTABLE.BINARIES.items()}
+    if tsf_x86 is not None:
+        sources[TSF_X86] = tsf_x86
     suffix = dictionary.suffix.lower()
-    if suffix not in (".qj", ".ym"):
-        raise ValueError("全拼词库必须使用 .qj 或 .ym 扩展名")
-    dict_target = BASE_DICT_V2 if suffix == ".ym" else BASE_DICT
+    if suffix not in (".qj", ".ym", ".yi"):
+        raise ValueError("全拼词库必须使用 .qj、.ym 或 .yi 扩展名")
+    if suffix == ".ym":
+        dict_target = BASE_DICT_V2
+    elif suffix == ".yi":
+        dict_target = BASE_DICT_CHARS if dictionary.name == "dict-chars.yi" else BASE_DICT_YI
+    else:
+        dict_target = BASE_DICT
     sources[dict_target] = dictionary
     for source in sources.values():
         if source.is_symlink() or not source.is_file() or source.stat().st_size == 0:
@@ -57,13 +69,13 @@ def delta(baseline: Path, baseline_sha256: str, release_dir: Path, dictionary: P
                 or tomllib.loads(original.read("user/config.toml").decode())["update"]["check"] is not False):
             raise ValueError("基线不是预期的未签名 QA ZIP")
         baseline_files = {entry.filename for entry in original.infolist() if not entry.is_dir()}
-        if not {BASE_DICT, BASE_DICT_V2} & baseline_files:
+        if not {BASE_DICT, BASE_DICT_V2, BASE_DICT_YI, BASE_DICT_CHARS} & baseline_files:
             raise ValueError("基线 ZIP 缺少全拼词库")
         if dict_target == BASE_DICT and BASE_DICT_V2 in baseline_files:
             raise ValueError("基线含优先加载的 .ym；不能靠覆盖 .qj 回退，请改用 .ym 或独立验收包")
         for name in sources:
-            if name == BASE_DICT_V2 and name not in baseline_files:
-                # 旧包即使在 .qj 中已有相同字节，也没有新路径，不能省略。
+            if name in (BASE_DICT_V2, BASE_DICT_YI, BASE_DICT_CHARS, TSF_X86) and name not in baseline_files:
+                # 旧包没有该新路径时不能省略。
                 old[name] = None
                 continue
             with original.open(name) as stream:
@@ -84,6 +96,7 @@ def delta(baseline: Path, baseline_sha256: str, release_dir: Path, dictionary: P
                 archive.writestr(info, b"")
             for name in changed:
                 archive.write(sources[name], name)
+            extra_meta: list[str] = []
             if changed:
                 notes = (
                     "未签名 Windows x64 验收增量包，不能独立运行。\n"
@@ -93,10 +106,22 @@ def delta(baseline: Path, baseline_sha256: str, release_dir: Path, dictionary: P
                     + "".join(f"{current[name]}  {name}\n" for name in sorted(current))
                 )
                 archive.writestr("README-QA-DELTA.txt", notes)
+                extra_meta.append("README-QA-DELTA.txt")
+                sums = "".join(f"{current[name]}  {name}\n" for name in changed)
+                archive.writestr(DELTA_SUMS, sums)
+                extra_meta.append(DELTA_SUMS)
+                if commit:
+                    archive.writestr("commit.txt", f"{commit.strip()}\n")
+                    extra_meta.append("commit.txt")
+                if base_commit:
+                    archive.writestr("base-commit.txt", f"{base_commit.strip()}\n")
+                    extra_meta.append("base-commit.txt")
         with ZipFile(partial) as archive:
             files = [i.filename for i in archive.infolist() if not i.is_dir()]
-            if files != changed + (["README-QA-DELTA.txt"] if changed else []):
+            if files != changed + extra_meta:
                 raise ValueError("验收 ZIP 文件清单不符")
+            if "SHA256SUMS" in files:
+                raise ValueError("增量包严禁包含并覆盖全量 SHA256SUMS")
             if {i.filename for i in archive.infolist() if i.is_dir()} != set(DIRS):
                 raise ValueError("验收 ZIP 目录清单不符")
             for name in changed:
@@ -124,9 +149,15 @@ def main() -> None:
     parser.add_argument("release_dir", type=Path)
     parser.add_argument("dictionary", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--tsf-x86", type=Path, default=None, help="可选 32 位 yiime_tsf.dll")
+    parser.add_argument("--commit", default=None, help="写入增量包 commit.txt")
+    parser.add_argument("--base-commit", default=None, help="写入增量包 base-commit.txt")
     args = parser.parse_args()
     try:
-        changed = delta(args.baseline, args.baseline_sha256, args.release_dir, args.dictionary, args.output)
+        changed = delta(
+            args.baseline, args.baseline_sha256, args.release_dir, args.dictionary, args.output,
+            tsf_x86=args.tsf_x86, commit=args.commit, base_commit=args.base_commit,
+        )
     except (OSError, ValueError, KeyError, BadZipFile) as exc:
         parser.exit(1, f"打包中止：{exc}\n")
     print(f"{PORTABLE.sha256(args.output)}  {args.output.name}")

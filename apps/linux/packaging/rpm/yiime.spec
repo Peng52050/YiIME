@@ -40,28 +40,28 @@ cp -a %{qj_root}/. %{buildroot}/
 # Server 挂到每个用户的会话里自启。--global 只对之后起来的用户 systemd 实例生效，而注销再登录得快时
 # 实例根本不重起；所以已经登录的用户直接在他们正在跑的实例里重载并（重）启动（与 deb 的 postinst 一致）
 %post
-systemctl --global enable yima-server.service >/dev/null 2>&1 || :
+systemctl --global enable yiime-server.service >/dev/null 2>&1 || :
 # 用户目录里的同名单元（源码安装的 install.sh 登记的）会盖过这个包的 Server：
 # 前端用这个包的、Server 用那边的，版本一错开就打不出字（本机踩过：Server 断开会话，按键全部放行）
 getent passwd | while IFS=: read -r name _ uid _ _ home _; do
   [ "$uid" -ge 1000 ] 2>/dev/null || continue
-  if [ -f "$home/.config/systemd/user/yima-server.service" ]; then
+  if [ -f "$home/.config/systemd/user/yiime-server.service" ]; then
     # 拆成短行：dnf5 按终端宽度截断装包脚本的输出
     echo "注意：用户 $name 有自己的逸码 Server 服务，会盖过这个包装的：" >&2
-    echo "  $home/.config/systemd/user/yima-server.service" >&2
+    echo "  $home/.config/systemd/user/yiime-server.service" >&2
     echo "  以该用户卸掉那一份——源码安装的：apps/linux/scripts/uninstall.sh" >&2
   fi
 done
 loginctl list-users --no-legend 2>/dev/null | while read -r _ user _; do
   systemctl --user -M "$user@" daemon-reload >/dev/null 2>&1 || :
-  systemctl --user -M "$user@" restart yima-server.service >/dev/null 2>&1 || :
+  systemctl --user -M "$user@" restart yiime-server.service >/dev/null 2>&1 || :
 done
 
 %preun
 if [ $1 -eq 0 ]; then
-  systemctl --global disable yima-server.service >/dev/null 2>&1 || :
+  systemctl --global disable yiime-server.service >/dev/null 2>&1 || :
   loginctl list-users --no-legend 2>/dev/null | while read -r _ user _; do
-    systemctl --user -M "$user@" stop yima-server.service >/dev/null 2>&1 || :
+    systemctl --user -M "$user@" stop yiime-server.service >/dev/null 2>&1 || :
   done
 fi
 
@@ -73,7 +73,7 @@ fi
 /usr/share/applications/yiime-settings.desktop
 /usr/share/yima
 /usr/share/ibus/component/yima.xml
-/usr/lib/systemd/user/yima-server.service
+/usr/lib/systemd/user/yiime-server.service
 /usr/share/icons/hicolor/*/apps/yima.png
 
 %files fcitx5

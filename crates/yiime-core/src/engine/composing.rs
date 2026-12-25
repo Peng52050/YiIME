@@ -155,6 +155,12 @@ impl Engine {
         }
     }
 
+    /// 是否仍持有可用于成对退格/自动空格的近期上屏记录（`WBD.2` 供 64B 共享内存门禁读取）。
+    #[inline]
+    pub fn has_recent_commits(&self) -> bool {
+        !self.recent_commits.is_empty()
+    }
+
     /// 把攒着的直通字符写成一条输入日志。上屏、上文断开、会话记录前都调，保证日志里的顺序与真实顺序一致。
     pub(super) fn flush_passthrough(&mut self) {
         if self.passthrough_pending.is_empty() {
@@ -911,5 +917,31 @@ impl Engine {
         } else {
             held + &raw
         }
+    }
+}
+
+#[cfg(test)]
+mod wbd14_chain_tests {
+    use super::*;
+
+    #[test]
+    fn wbd14_break_chain_and_take_raw_reset_context_and_recent_commits() {
+        let mut engine = Engine::new(
+            yiime_dictionary::Dictionary::parse("你\tni\t1000\n好\thao\t900\n").unwrap(),
+        );
+        engine.chain.advance("你", &["ni".into()], true);
+        engine.recent_commits.push(LastCommit::plain("你"));
+        assert_ne!(engine.chain.context(), crate::sentence::Context::START);
+        assert!(!engine.recent_commits.is_empty());
+
+        engine.break_chain();
+        assert_eq!(engine.chain.context(), crate::sentence::Context::START);
+        assert!(engine.recent_commits.is_empty());
+
+        engine.chain.advance("好", &["hao".into()], true);
+        engine.set_input("abc");
+        let raw = engine.take_raw();
+        assert_eq!(raw, "abc");
+        assert_eq!(engine.chain.context(), crate::sentence::Context::START);
     }
 }

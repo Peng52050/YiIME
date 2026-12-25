@@ -72,6 +72,7 @@ struct HookMutex(HANDLE);
 
 impl HookMutex {
     fn acquire() -> Option<Self> {
+        // SAFETY: `CreateMutexW` receives a static null-terminated wide string and valid default args.
         let Ok(handle) = (unsafe { CreateMutexW(None, false, w!("Local\\YiIMEServerHook")) })
         else {
             return None;
@@ -517,8 +518,11 @@ impl HookRuntime {
         {
             return Some(response);
         }
-        // Router 若已经开始处理旧键，放行本次按键后作废整段旧组句。
-        self.retire();
+        // WBD.4: 偶发超时不再调用 retire()/CloseSession 清空整段组句（避免 `jianru` 全吞）。
+        tracing::debug!(
+            ?binding,
+            "hook request timed out; keeping current composition"
+        );
         None
     }
 
@@ -667,6 +671,7 @@ fn inject_caret_edit(binding: Binding, caret: yiime_platform::protocol::CaretEdi
         });
     }
     if !inputs.is_empty() && !stopping() && binding.current() {
+        // SAFETY: `inputs` is a valid stack slice matching `size_of::<INPUT>()` passed to `SendInput`.
         unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) };
     }
 }
@@ -704,6 +709,7 @@ fn inject_unicode(binding: Binding, text: &str) {
     }
     // SendInput 没有目标 HWND 参数，尽可能贴近提交重新核对窗口、控件与代次。
     if !inputs.is_empty() && !stopping() && binding.current() {
+        // SAFETY: `inputs` is a valid stack slice matching `size_of::<INPUT>()` passed to `SendInput`.
         unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) };
     }
 }
@@ -830,6 +836,8 @@ impl Drop for FocusEvents {
     }
 }
 
+static LAST_FOCUS_HWND: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 unsafe extern "system" fn focus_event(
     _hook: HWINEVENTHOOK,
     event: u32,
@@ -839,16 +847,24 @@ unsafe extern "system" fn focus_event(
     _thread: u32,
     _event_time: u32,
 ) {
-    // 后台应用的可访问性焦点事件不能影响当前组句。
-    if event == EVENT_SYSTEM_FOREGROUND
-        || (event == EVENT_OBJECT_FOCUS
-            && !hwnd.is_invalid()
-            && FocusTarget::current().is_some_and(|target| {
-                let thread = unsafe { GetWindowThreadProcessId(hwnd, None) };
-                target.is_focus_thread(thread)
-            }))
-    {
+    // WBD.4: 后台应用的可访问性焦点事件，以及同一焦点控件 HWND 内部的子项（如自动补全弹窗）抖动不得清空组句。
+    if event == EVENT_SYSTEM_FOREGROUND {
+        LAST_FOCUS_HWND.store(hwnd.0 as usize, std::sync::atomic::Ordering::Relaxed);
         invalidate();
+        return;
+    }
+    if event == EVENT_OBJECT_FOCUS
+        && !hwnd.is_invalid()
+        && FocusTarget::current().is_some_and(|target| {
+            let thread = unsafe { GetWindowThreadProcessId(hwnd, None) };
+            target.is_focus_thread(thread)
+        })
+    {
+        let raw = hwnd.0 as usize;
+        let prev = LAST_FOCUS_HWND.swap(raw, std::sync::atomic::Ordering::Relaxed);
+        if prev != raw {
+            invalidate();
+        }
     }
 }
 
@@ -900,6 +916,7 @@ unsafe extern "system" fn low_level_keyboard_proc(
     if code < 0 {
         return unsafe { CallNextHookEx(None, code, wparam, lparam) };
     }
+    // SAFETY: Hook procedure runs on the thread that installed `WH_KEYBOARD_LL` with valid `lparam` per Win32 contract when `code >= 0`.
     let kb = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
     if kb.dwExtraInfo == YIMA_INJECTED_EXTRA_INFO || (kb.flags.0 & LLKHF_INJECTED.0) != 0 {
         return unsafe { CallNextHookEx(None, code, wparam, lparam) };

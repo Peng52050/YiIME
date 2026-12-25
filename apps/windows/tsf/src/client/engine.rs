@@ -258,6 +258,14 @@ impl<S: Read + Write> EngineClient<S> {
         })
     }
 
+    /// 上报当前文档归属短期恢复令牌（`WBD.1`）。不回话。
+    pub fn set_resume_token(&mut self, token: u64) -> Result<(), ClientError> {
+        self.send(&ClientMessage::SetResumeToken {
+            session: self.session,
+            token,
+        })
+    }
+
     /// 关闭会话，释放 Server 侧状态。不回话。
     pub fn close(mut self) -> Result<(), ClientError> {
         self.send(&ClientMessage::CloseSession {

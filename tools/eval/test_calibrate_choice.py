@@ -53,7 +53,7 @@ class CalibrationTests(unittest.TestCase):
 
     def test_uses_recorded_model_slots_not_separate_chapter_order(self):
         a, b = self.paired("slots", "公式", "公示")
-        doc = json.loads(a.read_text())
+        doc = json.loads(a.read_text(encoding="utf-8"))
         doc["candidates"] = ["公式", "公示"]
         a.write_text(json.dumps(doc))
         (row,) = pair_rows(a, b)

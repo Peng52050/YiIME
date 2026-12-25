@@ -8,7 +8,77 @@ use yiime_platform::protocol::SessionId;
 pub(super) use self::info::SessionInfo;
 use super::Router;
 
+pub(in crate::dispatch) const MAX_PARKED_SESSIONS: usize = 8;
+
+/// 断管后按文档归属隔离暂存的挂起组句快照（`WBD.1`）。
+pub(in crate::dispatch) struct ParkedComposition {
+    pub(in crate::dispatch) app: Option<String>,
+    pub(in crate::dispatch) resume_token: u64,
+    pub(in crate::dispatch) privacy: InputPrivacy,
+    pub(in crate::dispatch) scheme_id: String,
+    pub(in crate::dispatch) raw_keys: String,
+    pub(in crate::dispatch) is_vietnamese: bool,
+    pub(in crate::dispatch) clicked: Option<String>,
+    pub(in crate::dispatch) clicked_caret: Option<yiime_platform::protocol::CaretEdit>,
+    pub(in crate::dispatch) deadline: std::time::Instant,
+}
+
 impl Router {
+    pub(in crate::dispatch) fn apply_resume_token(&mut self, session: SessionId, token: u64) {
+        let now = std::time::Instant::now();
+        self.expire_parked_focus(now);
+        let Some((app, privacy)) = self.sessions.get_mut(&session).map(|info| {
+            info.resume_token = token;
+            (info.app.clone(), info.privacy)
+        }) else {
+            return;
+        };
+        if token == 0 {
+            return;
+        }
+        let current_scheme = self.config.scheme.key();
+        let Some(idx) = self.parked_sessions.iter().position(|entry| {
+            now < entry.deadline
+                && entry.resume_token == token
+                && entry.scheme_id == current_scheme
+                && entry.app.is_some()
+                && entry
+                    .app
+                    .as_deref()
+                    .zip(app.as_deref())
+                    .is_some_and(|(a, b)| a.eq_ignore_ascii_case(b))
+                && (privacy == entry.privacy || entry.privacy == InputPrivacy::Standard)
+        }) else {
+            return;
+        };
+        let entry = self.parked_sessions.remove(idx);
+        if self.focused != Some(session) {
+            self.reset_composition();
+            self.focused = Some(session);
+        }
+        if let Some(info) = self.sessions.get_mut(&session) {
+            info.privacy = entry.privacy;
+        }
+        self.engine.set_privacy(entry.privacy);
+        if entry.is_vietnamese {
+            for c in entry.raw_keys.chars() {
+                let _ = self.vietnamese.push(c);
+            }
+        } else {
+            for c in entry.raw_keys.chars() {
+                self.engine.push(c);
+            }
+        }
+        if let Some(text) = entry.clicked {
+            self.clicked = Some((session, text));
+        }
+        if let Some(caret) = entry.clicked_caret {
+            self.clicked_caret = Some((session, caret));
+        }
+        self.recompose();
+        self.comp_gen = self.comp_gen.wrapping_add(1).max(1);
+        tracing::debug!(?session, token, "验明文档恢复令牌，无缝续接挂起组句");
+    }
     pub fn session_count(&self) -> usize {
         self.sessions.len()
     }
@@ -159,30 +229,118 @@ mod tests {
         let mut router = Router::new(engine, RouterConfig::default());
         let s1 = SessionId(101);
         let s2 = SessionId(102);
+        let other = SessionId(303);
+        let same_exe_other_tab = SessionId(404);
         router.handle(ClientMessage::OpenSession {
             session: s1,
             app: Some("notepad.exe".into()),
             protocol: PROTOCOL_VERSION,
         });
+        router.handle(ClientMessage::SetResumeToken {
+            session: s1,
+            token: 0xABCD_1234,
+        });
+        router.handle(ClientMessage::PrivacyLevel {
+            session: s1,
+            level: InputPrivacy::Standard,
+        });
         router.ensure_focus(s1);
         router.engine.push('y');
         router.engine.push('i');
         router.park_session(s1);
-        assert_eq!(router.engine.composition().text(), "yi");
+        assert!(router.engine.composition().is_empty());
 
-        // 同应用 500ms 内重连，无缝续接活跃组句
+        // 其他应用抢先 OpenSession，不得破坏已挂起快照
+        router.handle(ClientMessage::OpenSession {
+            session: other,
+            app: Some("other.exe".into()),
+            protocol: PROTOCOL_VERSION,
+        });
+        assert_eq!(router.parked_sessions.len(), 1);
+
+        // 同 exe 但不同文档（不同 resume_token），严禁劫持旧组句
+        router.handle(ClientMessage::OpenSession {
+            session: same_exe_other_tab,
+            app: Some("notepad.exe".into()),
+            protocol: PROTOCOL_VERSION,
+        });
+        router.handle(ClientMessage::SetResumeToken {
+            session: same_exe_other_tab,
+            token: 0x9999_8888,
+        });
+        assert!(router.engine.composition().is_empty());
+        assert_eq!(router.parked_sessions.len(), 1);
+
+        // 原文档 500ms 内带匹配 resume_token 重连，无缝续接
         router.handle(ClientMessage::OpenSession {
             session: s2,
             app: Some("NOTEPAD.EXE".into()),
             protocol: PROTOCOL_VERSION,
         });
+        router.handle(ClientMessage::SetResumeToken {
+            session: s2,
+            token: 0xABCD_1234,
+        });
         assert_eq!(router.focused, Some(s2));
         assert_eq!(router.engine.composition().text(), "yi");
 
-        // 再次挂起后过期，组句应被清理
+        // 再次挂起后过期，快照被清理且无法再续接
         router.park_session(s2);
         router.expire_parked_focus(std::time::Instant::now() + std::time::Duration::from_secs(1));
+        assert!(router.parked_sessions.is_empty());
+        router.handle(ClientMessage::OpenSession {
+            session: SessionId(505),
+            app: Some("notepad.exe".into()),
+            protocol: PROTOCOL_VERSION,
+        });
+        router.handle(ClientMessage::SetResumeToken {
+            session: SessionId(505),
+            token: 0xABCD_1234,
+        });
         assert!(router.engine.composition().is_empty());
-        assert!(router.focused.is_none());
+    }
+
+    #[test]
+    fn wbd1_rejects_missing_token_and_preserves_commit_journal_ack() {
+        let engine = Engine::new(Dictionary::parse("一\tyi\t100\n").unwrap());
+        let mut router = Router::new(engine, RouterConfig::default());
+        let s1 = SessionId(1);
+        router.handle(ClientMessage::OpenSession {
+            session: s1,
+            app: Some("demo.exe".into()),
+            protocol: PROTOCOL_VERSION,
+        });
+        router.handle(ClientMessage::SetResumeToken {
+            session: s1,
+            token: 42,
+        });
+        router.handle(ClientMessage::PrivacyLevel {
+            session: s1,
+            level: InputPrivacy::Standard,
+        });
+        router.ensure_focus(s1);
+        router.engine.push('y');
+        router.park_session(s1);
+
+        // 无令牌旧式重连不能按应用名劫持挂起快照
+        let s2 = SessionId(2);
+        router.handle(ClientMessage::OpenSession {
+            session: s2,
+            app: Some("demo.exe".into()),
+            protocol: PROTOCOL_VERSION,
+        });
+        assert!(router.engine.composition().is_empty());
+        assert_eq!(router.parked_sessions.len(), 1);
+
+        // 提交账本按 CommitAck 精确回收
+        let seq1 = router.record_commit_journal("一");
+        let seq2 = router.record_commit_journal("键入");
+        assert_eq!(router.commit_journal.len(), 2);
+        router.handle(ClientMessage::CommitAck {
+            session: s2,
+            acked_commit_seq: seq1,
+        });
+        assert_eq!(router.commit_journal.len(), 1);
+        assert_eq!(router.commit_journal[0].0, seq2);
     }
 }

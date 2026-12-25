@@ -23,6 +23,7 @@ default-members = [
     "apps/windows/tsf",
     "apps/settings",
 ]
+exclude = ["vendor/cosmic-text"]
 members = [
     "crates/yiime-core",
     "crates/yiime-dictionary",
@@ -48,7 +49,7 @@ members = [
 ]
 
 [workspace.package]
-version = "1.2.8"
+version = "1.2.9"
 edition = "2024"
 rust-version = "1.100"
 license = "GPL-3.0-or-later"
@@ -182,7 +183,7 @@ objc2-quartz-core = { version = "0.3.2", default-features = false, features = ["
 embed-manifest = "1.4.0"
 windows-registry = "0.6.1"
 
-# cosmic-text 加了 opsz 光学字号支持（FontSystem::set_optical_size），补丁在 yima 的 fork，分支 yima-opsz 基于 0.19.0；
-# TODO(release): 后续联网迁移至 Peng52050/cosmic-text（当前离线构建依赖 Cargo.lock 锁定 rev，暂保留原地址）；上游收了就删掉这段回 crates.io。见 docs/design/rendering.md
+# cosmic-text 加了 opsz 光学字号支持（FontSystem::set_optical_size），补丁基于 0.19.0（rev 9cf0d65a5e4db381e34907103326673386096be3），
+# 已固化于本仓库 vendor/cosmic-text/ 以消除第三方组织 git 仓库单点依赖；上游收了就删掉这段回 crates.io。见 docs/design/rendering.md
 [patch.crates-io]
-cosmic-text = { git = "https://github.com/qingjian-team/cosmic-text", rev = "9cf0d65a5e4db381e34907103326673386096be3" }
+cosmic-text = { path = "vendor/cosmic-text" }

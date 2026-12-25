@@ -7,7 +7,7 @@ namespace yima {
 std::string settingsCommandForLibrary(const std::filesystem::path &library) {
     for (auto directory = library.parent_path(); !directory.empty() && directory != directory.root_path();
          directory = directory.parent_path()) {
-        const auto executable = directory / "bin/yima-settings";
+        const auto executable = directory / "bin/yiime-settings";
         if (access(executable.c_str(), X_OK) != 0) continue;
         std::string command = "\"";
         for (const auto character : executable.string()) {
@@ -15,7 +15,7 @@ std::string settingsCommandForLibrary(const std::filesystem::path &library) {
         }
         return command + "\"";
     }
-    return "yima-settings";
+    return "yiime-settings";
 }
 
 std::string settingsCommand() {
@@ -24,6 +24,6 @@ std::string settingsCommand() {
     if (dladdr(&location, &info) && info.dli_fname) {
         return settingsCommandForLibrary(info.dli_fname);
     }
-    return "yima-settings";
+    return "yiime-settings";
 }
 }

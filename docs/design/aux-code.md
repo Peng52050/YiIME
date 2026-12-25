@@ -114,7 +114,7 @@ v1 只支持**全拼 + 辅码**、**双拼 + 辅码**。简拼 + 辅码、整句
 | `yiime-core` | 码段解析（触发键消歧、码段与拼音段分开记账）、码索引的两段式查询、过滤与重排、`MarkedKind` 新段；码表查询走 trait，不认识文件 |
 | `yiime-dictionary` | 码表解析（`.dict.yaml` + `columns` / `import_tables` 规则）、独立码索引与落盘、导入统计 |
 | `yiime-platform` | 配置项、码表与方案的目录与开关 |
-| 平台壳 | macOS：`apps/macos`（IMK 偏好设置页、候选窗自绘）；Windows：`apps/windows/settings`（WinUI 3 设置页）与 `apps/windows/server`（自绘候选窗与状态条）。两边都只做两件事：把码段画出来、把设置界面画出来 |
+| 平台壳 | macOS / Windows / Linux 统一复用 `apps/settings` 设置界面（旧版 `apps/macos` 偏好设置与 `apps/windows/settings` 仅作历史兜底）；各壳层仅负责渲染码段与传递设置 |
 
 平台层不出现排序逻辑、词库访问或翻译调用（`docs/design/architecture.md` 的架构约束）。
 

@@ -47,6 +47,7 @@ pub use query::reading_match::{
     ReadingMatch, check_shuangpin_boundary, is_letter_word_fully_typed, keep_shuangpin_candidate,
     keep_shuangpin_for_decoded,
 };
+pub mod ranking_policy;
 mod raw;
 mod reading;
 mod rescoring;
@@ -62,15 +63,17 @@ mod slash_symbols;
 mod symbol_files;
 pub mod trace;
 pub mod typo_suppressions;
+pub use query::CandidateRankTrace;
 pub use slash_symbols::SYMBOLS_BIN_FILE;
 pub use symbol_files::{
     PreparedSymbolGuide, SEMICOLON_PHRASE_FILE, SYMBOLS_SHARED_DIR, SemicolonSplitPreview,
     SemicolonStatus, SharedPunctuationWatcher, SharedSymbolRecompiler, SymbolFileIssue,
     SymbolFileIssueKind, SymbolFileSnapshot, SymbolGuideStatus, USE_SYMBOLS_BIN_FILE,
-    clear_semicolon_phrases, compile_symbols_to_bin, import_scheme_symbols,
-    import_semicolon_phrases, import_shared_symbols, migrate_legacy_scheme_files,
-    restore_semicolon_phrases, restore_symbols_backup, scheme_symbol_directory,
-    semicolon_file_snapshot, semicolon_status, split_semicolon_and_shortcodes, symbol_file_issues,
+    clear_semicolon_phrases, compile_symbols_to_bin, direct_punctuation_status,
+    import_scheme_symbols, import_semicolon_phrases, import_shared_symbols,
+    migrate_legacy_scheme_files, restore_semicolon_phrases, restore_symbols_backup,
+    scheme_symbol_directory, semicolon_file_snapshot, semicolon_status,
+    split_semicolon_and_shortcodes, symbol_file_digest_short, symbol_file_issues,
     symbol_file_snapshot, symbol_files_for_scheme, symbol_guide_status, symbol_shortcut_conflicts,
 };
 pub use trace::{

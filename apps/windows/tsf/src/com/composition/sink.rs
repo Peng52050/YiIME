@@ -8,16 +8,17 @@ use windows::core::{Ref, Result, implement};
 use super::Shared;
 use crate::com::log::log;
 
-/// 应用强行结束我们的组句（如点到别处）时框架回调。拼音已被框架定成普通文本，
-/// 只清本地状态、记下 Server 缓冲要清，绝不能再把 Server 交出的文本插一次。
+/// 应用强行结束我们的组句（如点到别处）时框架回调。
+/// 绑定创建时的 `comp_gen`，忽略旧组句迟到回调，避免误清当前活跃输入（`WBD.3`）。
 #[implement(ITfCompositionSink)]
 pub(super) struct CompositionSink {
     shared: Rc<Shared>,
+    comp_gen: u64,
 }
 
 impl CompositionSink {
-    pub(super) fn new(shared: Rc<Shared>) -> Self {
-        Self { shared }
+    pub(super) fn new(shared: Rc<Shared>, comp_gen: u64) -> Self {
+        Self { shared, comp_gen }
     }
 }
 
@@ -27,8 +28,8 @@ impl ITfCompositionSink_Impl for CompositionSink_Impl {
         _ecwrite: u32,
         _composition: Ref<ITfComposition>,
     ) -> Result<()> {
-        log("组句被应用终止，清本地状态");
-        self.shared.terminated();
+        log(&format!("组句被应用终止 comp_gen={}", self.comp_gen));
+        self.shared.terminated_if_current(self.comp_gen);
         Ok(())
     }
 }

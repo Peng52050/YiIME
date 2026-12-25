@@ -14,9 +14,10 @@ pub const FLAG_TSF_LOG: u32 = 1 << 4;
 pub const FLAG_VIETNAMESE: u32 = 1 << 5;
 pub const FLAG_CANTONESE: u32 = 1 << 6;
 
-/// 扩展标志位掩码（`WBC.2`）。
+/// 扩展标志位掩码（`WBC.2` / `WBD.2`）。
 pub const EXTRA_FLAG_UPDATE_AVAILABLE: u32 = 1 << 0;
 pub const EXTRA_FLAG_CLICK_COMMIT_PENDING: u32 = 1 << 1;
+pub const EXTRA_FLAG_HAS_RECENT_COMMITS: u32 = 1 << 2;
 
 /// 紧凑可见状态帧（固定 64 字节对齐，便于跨进程共享内存零拷贝读写）。
 #[repr(C, align(64))]

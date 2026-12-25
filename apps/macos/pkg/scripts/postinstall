@@ -5,11 +5,16 @@
 # 最后重启 TextInputMenuAgent 令菜单栏立刻反映新版。
 export PATH="/usr/bin:/bin:/usr/sbin:/sbin"
 set -u
-
 TARGET_LOC="${2:-/Library/Input Methods}"
 TARGET_VOL="${3:-/}"
 APP="${TARGET_LOC%/}/Yima.app"
 BIN="${APP}/Contents/MacOS/yiime-macos"
+
+pkill -x yiime-macos 2>/dev/null || true
+pkill -x yima-macos 2>/dev/null || true
+# 剪贴板由输入法拉起，旧版不杀会一直挂着，输入法起来后按配置拉起新的
+pkill -x yiime-clipboard 2>/dev/null || true
+pkill -x yima-clipboard 2>/dev/null || true
 
 # 非当前启动卷时跳过在线会话注册
 if [ "${TARGET_VOL}" != "/" ]; then

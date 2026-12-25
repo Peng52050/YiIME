@@ -65,7 +65,7 @@ impl<'a> Scored<'a> {
     }
 
     fn is_domain(&self) -> bool {
-        self.hit.tier == yiime_dictionary::DictTier::Domain
+        crate::RankingPolicy::is_domain_tier(self.hit.tier)
     }
 
     /// 命中不是敲的原样（模糊音或敲错变体）。

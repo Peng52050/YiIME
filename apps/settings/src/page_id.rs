@@ -43,12 +43,12 @@ impl PageId {
     /// 侧栏 4 分组视图（将低频与关联子页收拢为页内 TabBar，保留完整 `PageId` 枚举兼容搜索/帮助直达）。
     /// 标题字段存储 i18n 键名，渲染时经 `tr(title)` 本地化。
     pub const SIDEBAR_GROUPS: [(&'static str, &'static [Self]); 4] = [
-        ("sidebar_groups.core", &[Self::Input, Self::Candidates]),
-        ("sidebar_groups.dicts", &[Self::Dictionaries, Self::Phrases]),
         (
-            "sidebar_groups.appearance",
-            &[Self::Appearance, Self::Shortcuts],
+            "sidebar_groups.core",
+            &[Self::Input, Self::Candidates, Self::Shortcuts],
         ),
+        ("sidebar_groups.dicts", &[Self::Dictionaries, Self::Phrases]),
+        ("sidebar_groups.appearance", &[Self::Appearance]),
         ("sidebar_groups.system", &[Self::Model, Self::Advanced]),
     ];
 

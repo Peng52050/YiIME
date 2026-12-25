@@ -47,6 +47,10 @@ impl MutedLearner {
         changed
     }
 
+    pub(in crate::engine) fn auto_frequency(&self) -> bool {
+        !self.ignore_reads
+    }
+
     /// 两个开关任一生效就不写。
     pub(in crate::engine) fn muted(&self) -> bool {
         self.private || self.disabled

@@ -35,7 +35,7 @@ const ROWS: [(PageId, &str, &str); 95] = [
     (PageId::Candidates, "candidates.symbols", "omega"),
     (PageId::Candidates, "candidates.learning", "sparkle"),
     (PageId::Candidates, "candidates.local_model", "flask"),
-    (PageId::Dictionaries, "candidates.english_in_chinese", "abc"),
+    (PageId::Candidates, "candidates.english_in_chinese", "abc"),
     (PageId::Language, "language.english_mode", "lang"),
     (PageId::Language, "language.double_shift_input", "keyboard"),
     (PageId::Language, "language.shift_letter", "shift"),

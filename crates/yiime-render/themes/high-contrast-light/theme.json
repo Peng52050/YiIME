@@ -25,6 +25,20 @@
   },
 
   "components": {
+    "word": {
+      "type": "frame",
+      "children": [
+        { "type": "icon", "icon": "cloud", "when": "cloud", "size": 13, "height": 19,
+          "color": { "if": "highlighted", "then": "@hl_cloud", "else": "@cloud" }, "margin": [0, 4, 0, 0] },
+        { "type": "text", "bind": "text", "when": "cloud", "font": "candidate",
+          "color": { "if": "highlighted", "then": "@hl_cloud", "else": "@cloud" }, "diff": { "if": "highlighted", "then": "@hl_diff", "else": "@diff" } },
+        { "type": "text", "bind": "text", "when": "!cloud", "font": "candidate",
+          "color": { "if": "highlighted", "then": "@hl_text", "else": "@text" }, "diff": { "if": "highlighted", "then": "@hl_diff", "else": "@diff" } },
+        { "type": "text", "bind": "code", "when": "code", "font": "annotation",
+          "color": { "if": "highlighted", "then": "@hl_gloss", "else": "@gloss" }, "margin": [2, 2, 0, 2] }
+      ]
+    },
+
     "row": {
       "type": "frame",
       "children": [
@@ -53,7 +67,7 @@
     },
 
     "strip_top": {
-      "type": "frame", "when": "preedit|trailing", "padding": [2, 12, 1, 12], "gap": 16,
+      "type": "frame", "when": "preedit", "padding": [2, 12, 1, 12], "gap": 16,
       "children": [
         { "type": "preedit", "when": "preedit", "font": "annotation",
           "typed": "@gloss", "rest": "@faint", "struck": "@faint",

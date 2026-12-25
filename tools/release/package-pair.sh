@@ -11,7 +11,7 @@ done
 case "$1" in
   qa) args+=(--unsigned-qa) ;;
   release) args+=(--profile release) ;;
-  signed) [[ "$GITHUB_REF_TYPE" == tag ]] || exit 1 ;;
+  signed) [[ "$GITHUB_REF_TYPE" == tag ]] || exit 1; args+=(--profile signed) ;;
   *) exit 1 ;;
 esac
 python apps/windows/scripts/package-portable.py "${args[@]}"

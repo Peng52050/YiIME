@@ -4,7 +4,7 @@ use bamboo_slip::taffy::{Dimension, FlexDirection, FlexWrap, JustifyContent, Nod
 use bamboo_slip::{
     Branch, Button, RenderError, SettingRow, Stepper, TextField, Ui, Visual, group, section_title,
 };
-use yiime_core::TraditionalVariant;
+use yiime_core::{ENGLISH_CANDIDATES_MAX, TraditionalVariant};
 use yiime_platform::{EmojiCount, MAX_PAGE_SIZE, NumpadDigit};
 
 use crate::i18n::tr;
@@ -12,7 +12,7 @@ use crate::message::{FieldId, Message, Popup};
 use crate::support::Feature;
 use crate::view::Page;
 use crate::view::parts::branch::{branch, nested};
-use crate::view::parts::controls::{choice, select, toggle_info};
+use crate::view::parts::controls::{choice, select, toggle_info, toggle_with};
 
 pub fn candidates(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderError> {
     let theme = &page.theme;
@@ -133,6 +133,47 @@ pub fn candidates(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
     ];
     out.push(section_title(ui, theme, tr("candidates.section_ranking"))?);
     out.push(group(ui, theme, &rows)?);
+
+    let english = toggle_info(
+        ui,
+        page,
+        tr("candidates.english_in_chinese"),
+        Some("hello、compa → company"),
+        ("general", "english_in_chinese"),
+        general.english_in_chinese,
+        false,
+    )?;
+    let english_branch = branch(ui, page, "english", english, |ui| {
+        Ok(vec![
+            SettingRow::new(tr("candidates.english_max"))
+                .info(tr("candidates.english_max_info"))
+                .control(english_max_stepper(
+                    ui,
+                    page,
+                    general.english_max_in_chinese(),
+                    !general.english_in_chinese,
+                )?)
+                .build(ui, theme)?,
+            SettingRow::new(tr("candidates.english_position"))
+                .info(tr("candidates.english_position_info"))
+                .control(english_min_stepper(
+                    ui,
+                    page,
+                    general.english_min_position(),
+                    !general.english_in_chinese,
+                )?)
+                .build(ui, theme)?,
+            toggle_with(
+                ui,
+                page,
+                tr("candidates.chinese_first"),
+                ("general", "chinese_first"),
+                general.chinese_first,
+                !general.english_in_chinese,
+            )?,
+        ])
+    })?;
+    out.push(nested(ui, page, vec![english_branch])?);
 
     let sc = &config.super_comment;
     let sc_enabled = toggle_info(
@@ -483,6 +524,42 @@ pub fn candidates(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
     )?);
     out.push(nested(ui, page, vec![st_branch])?);
     Ok(out)
+}
+
+fn english_max_stepper(
+    ui: &mut Ui<Message>,
+    page: &Page,
+    current: usize,
+    disabled: bool,
+) -> Result<NodeId, RenderError> {
+    Stepper::new(&current.to_string())
+        .limits(current > 1, current < ENGLISH_CANDIDATES_MAX)
+        .disabled(disabled)
+        .build(
+            ui,
+            &page.theme,
+            "english-max",
+            Message::set("general", "english_max_in_chinese", (current - 1) as i64),
+            Message::set("general", "english_max_in_chinese", (current + 1) as i64),
+        )
+}
+
+fn english_min_stepper(
+    ui: &mut Ui<Message>,
+    page: &Page,
+    current: usize,
+    disabled: bool,
+) -> Result<NodeId, RenderError> {
+    Stepper::new(&current.to_string())
+        .limits(current > 1, current < MAX_PAGE_SIZE)
+        .disabled(disabled)
+        .build(
+            ui,
+            &page.theme,
+            "english-min-position",
+            Message::set("general", "english_min_position", (current - 1) as i64),
+            Message::set("general", "english_min_position", (current + 1) as i64),
+        )
 }
 
 /// 候选后面一次最多配几个：不显示、1–3 个。

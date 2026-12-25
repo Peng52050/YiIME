@@ -89,8 +89,8 @@ stage_core() {
   mkdir -p "$dest/usr/share/ibus/component"
   "$bin/yiime-linux-ibus" --ibus-xml /usr/bin/yiime-linux-ibus > "$dest/usr/share/ibus/component/yima.xml"
   mkdir -p "$dest/usr/lib/systemd/user"
-  sed 's|@EXEC@|/usr/bin/yiime-linux-server|' "$root/apps/linux/scripts/yima-server.service.in" \
-    > "$dest/usr/lib/systemd/user/yima-server.service"
+  sed 's|@EXEC@|/usr/bin/yiime-linux-server|' "$root/apps/linux/scripts/yiime-server.service.in" \
+    > "$dest/usr/lib/systemd/user/yiime-server.service"
   # 托盘按名义尺寸挑图，目录名与像素必须一致（#547），与 files.py 装的同一套
   local size
   for size in 16 22 24 32 48 64 128 256; do

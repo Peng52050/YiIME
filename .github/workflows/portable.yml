@@ -62,7 +62,11 @@ jobs:
       - name: 核对工作区版本与打包规则
         run: |
           version=$(python -c 'import tomllib; print(tomllib.load(open("Cargo.toml","rb"))["workspace"]["package"]["version"])')
-          python tools/release/check-versions.py "$version" windows
+          mode="dev"
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" && "${{ inputs.profile }}" == "release" ]]; then
+            mode="release"
+          fi
+          python tools/release/check-versions.py "$version" windows --mode "$mode"
           python -m unittest discover -s apps/windows/scripts -p '*_checks.py'
           echo "VERSION=$version" >> "$GITHUB_ENV"
       - name: 准备 GNU 工具链

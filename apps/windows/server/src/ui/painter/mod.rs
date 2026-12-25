@@ -29,6 +29,12 @@ pub(super) struct Painter {
     /// 主题（浅色那一份，画的时候按外观取深浅）。
     theme: Theme,
 
+    /// 跟随系统深浅色时的日间浅色主题覆盖（可选）。
+    theme_light_override: Option<Theme>,
+
+    /// 跟随系统深浅色时的夜间深色主题覆盖（可选）。
+    theme_dark_override: Option<Theme>,
+
     /// 竖排窗口在光标上方时倒着排（`[general] vertical_reverse_above`）；只有逸码渲染器画得了。
     pub(super) reverse_above: bool,
 
@@ -96,6 +102,8 @@ impl Painter {
             renderer,
             font: font.to_owned(),
             theme: Theme::light(),
+            theme_light_override: None,
+            theme_dark_override: None,
             reverse_above: false,
             glass_backdrop: true,
             glass_opacity: yiime_platform::DEFAULT_GLASS_OPACITY,
@@ -121,20 +129,26 @@ impl Painter {
                 // 设置变了才会走到这里（含主题文件的戳），仅解析当前选中的主题，避免加载 148 套外部皮肤
                 if let Some(painter) = painter.as_mut() {
                     let (candidate, annotation) = settings.font_sizes;
-                    painter.theme = ThemeLibrary::resolve_one(
-                        yiime_platform::dirs::themes_dir().as_deref(),
-                        &settings.theme,
-                        false,
-                    )
-                    .with_text_sizes(TextSizes {
-                        candidate: candidate.get(),
-                        annotation: annotation.get(),
-                    })
-                    .with_candidate_weight(settings.candidate_weight)
-                    .with_user_font(!settings.font.is_empty())
-                    .with_animations(settings.animations)
-                    .with_compact(settings.compact_panel)
-                    .with_corner_radius(settings.corner_radius.map(f32::from));
+                    let themes_dir = yiime_platform::dirs::themes_dir();
+                    let resolve_with_settings = |id: &str| {
+                        ThemeLibrary::resolve_one(themes_dir.as_deref(), id, false)
+                            .with_text_sizes(TextSizes {
+                                candidate: candidate.get(),
+                                annotation: annotation.get(),
+                            })
+                            .with_candidate_weight(settings.candidate_weight)
+                            .with_user_font(!settings.font.is_empty())
+                            .with_animations(settings.animations)
+                            .with_compact(settings.compact_panel)
+                            .with_corner_radius(settings.corner_radius.map(f32::from))
+                    };
+                    painter.theme = resolve_with_settings(&settings.theme);
+                    painter.theme_light_override = (!settings.theme_light.is_empty()
+                        && settings.theme_light != settings.theme)
+                        .then(|| resolve_with_settings(&settings.theme_light));
+                    painter.theme_dark_override = (!settings.theme_dark.is_empty()
+                        && settings.theme_dark != settings.theme)
+                        .then(|| resolve_with_settings(&settings.theme_dark));
                     painter.reverse_above = settings.reverse_above;
                     painter.glass_backdrop = settings.glass_backdrop;
                     painter.glass_opacity = settings.glass_opacity;
@@ -145,6 +159,12 @@ impl Painter {
                     painter
                         .renderer
                         .load_theme_fonts(&painter.theme, resolve_family_files);
+                    if let Some(t) = painter.theme_light_override.as_ref() {
+                        painter.renderer.load_theme_fonts(t, resolve_family_files);
+                    }
+                    if let Some(t) = painter.theme_dark_override.as_ref() {
+                        painter.renderer.load_theme_fonts(t, resolve_family_files);
+                    }
                 }
             }
             CandidateRenderer::System => {
@@ -154,6 +174,15 @@ impl Painter {
                 }
             }
         }
+    }
+
+    fn active_theme(&self, dark: bool) -> Theme {
+        let base = if dark {
+            self.theme_dark_override.as_ref().unwrap_or(&self.theme)
+        } else {
+            self.theme_light_override.as_ref().unwrap_or(&self.theme)
+        };
+        base.with_dark(dark)
     }
 
     /// 画一帧候选窗口；`dpi` 96 为 100%。`animate` 为 `false` 时（高速连击 `< 55ms`）强制 `0ms` 直切。
@@ -172,14 +201,10 @@ impl Painter {
         };
         let started = std::time::Instant::now();
         self.renderer.set_reduce_motion(reduce_motion() || !animate);
+        let active = self.active_theme(dark);
         let rendered = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            self.renderer.render_with_character_cue(
-                frame,
-                layout,
-                &self.theme.with_dark(dark),
-                scale(dpi),
-                cue,
-            )
+            self.renderer
+                .render_with_character_cue(frame, layout, &active, scale(dpi), cue)
         })) {
             Ok(Ok(rendered)) => rendered,
             Ok(Err(error)) => {
@@ -240,9 +265,9 @@ impl Painter {
         size: u8,
     ) -> Option<RenderedStatus> {
         let scale = scale(dpi) * f32::from(size) / 100.0;
+        let active = self.active_theme(dark);
         match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            self.renderer
-                .render_status(cells, mode, &self.theme.with_dark(dark), scale)
+            self.renderer.render_status(cells, mode, &active, scale)
         })) {
             Ok(Ok(rendered)) => Some(rendered),
             Ok(Err(error)) => {

@@ -227,8 +227,8 @@ pub fn arrange(
     let movable = |(item, kept): &(Scored<'_>, bool)| several && !kept && item.hit.secondary;
     let (mut whole_secondary, mut words): (Vec<_>, Vec<_>) = words.into_iter().partition(movable);
     let (mut secondary, prefixes): (Vec<_>, Vec<_>) = prefixes.into_iter().partition(movable);
-    whole_secondary.sort_by_key(|(item, _)| item.hit.tier == yiime_dictionary::DictTier::Domain);
-    secondary.sort_by_key(|(item, _)| item.hit.tier == yiime_dictionary::DictTier::Domain);
+    whole_secondary.sort_by_key(|(item, _)| crate::RankingPolicy::is_domain_tier(item.hit.tier));
+    secondary.sort_by_key(|(item, _)| crate::RankingPolicy::is_domain_tier(item.hit.tier));
     words.extend(whole_secondary);
     words.extend(guesses);
     words.extend(prefixes);

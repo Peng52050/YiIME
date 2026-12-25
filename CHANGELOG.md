@@ -13,6 +13,12 @@
 
 `python3 tools/release/releases_json.py --check` 按这些写法检查全部版本。
 
+## 1.2.9 · 2026-12-25 · stable
+
+- **零丢字管线与账本协议收口（Wave BD：`WBD.2` / `WBD.10` / `WBD.12` / `WBD.13` / `WBD.14` / `WBD.17`）**（Windows / 全平台）：32 槽 `PendingCommitJournal` + `CommitAck` + `ReconcileTerminated` 账本协议与零丢字会话令牌，彻底移除 `GetMessageTime()` 依赖，后台重排/云联想/点选回流按序号对齐、不抢未提交组句；词库状态分级与排序可解释性、符号表作用域预览与容错、消除逐候选回查热点与 128 MiB LRU 字节预算、按方案隔离学习/自动构词、设置页联动预览与响应计时
+- **全量优化报告整合与发布/签名闭环（Wave BE–BG：`WBE.1`–`WBE.7`、`WBF.1`–`WBF.3`、`WBG.1`–`WBG.4`）**（全平台）：Windows 安装器数据真源、32 位 TSF DLL 签名顺序与 `release-publish.yml` 加固（签发 `SHA256SUMS.sig`、回填真实语言模型摘要）；版本治理 `--mode dev|release` 与受控增量包；macOS / Linux `yima→yiime` 命名与契约统一；办公低耗预设、内置主题对比度与 `inline` 单底端翻页器、设置页 IA 与 7 语种 1691 键零硬编码中文；单一 `RankingPolicy` 统一排序真源、拆分 7 个超大文件并接入行数棘轮门禁、`vendor/cosmic-text` 内嵌固化消除第三方 git 依赖
+- **版本升级**：`Cargo.toml`、`Cargo.lock` 与全工作区统一递增为 `1.2.9`
+
 ## 1.2.8 · 2026-12-25 · stable
 
 - **零丢字管线与共享信号总线（`WBC.1` / `WBC.2`）**（Windows / 全平台）：IPC 帧带单调请求序号，后台重排、云联想与鼠标点选回流的结果按序号对齐，不再抢走上一轮还没提交的组句；管道断开后 500ms 宽限窗口内同一应用重连直接无缝续接组句；候选窗吸附范围收窄，跟随时不再频繁抖动

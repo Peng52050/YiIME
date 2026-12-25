@@ -14,12 +14,12 @@ done
 # 会把本机真装的那份也停掉、自启也关掉（踩过）。核对两件事：单元文件在这份的安装清单里，
 # 且 systemd 实际加载的正是这个文件。
 config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
-unit="$config_home/systemd/user/yima-server.service"
+unit="$config_home/systemd/user/yiime-server.service"
 manifest="$install_prefix/share/yima/install-manifest.json"
 if command -v systemctl >/dev/null 2>&1 \
   && [[ -f "$manifest" ]] && grep -qF "\"$unit\"" "$manifest" \
-  && [[ "$(systemctl --user show -p FragmentPath --value yima-server.service 2>/dev/null)" == "$unit" ]]; then
-  systemctl --user disable --now yima-server.service 2>/dev/null || true
+  && [[ "$(systemctl --user show -p FragmentPath --value yiime-server.service 2>/dev/null)" == "$unit" ]]; then
+  systemctl --user disable --now yiime-server.service 2>/dev/null || true
 fi
 python3 "$(dirname -- "${BASH_SOURCE[0]}")/files.py" uninstall "$install_prefix"
 command -v systemctl >/dev/null 2>&1 && systemctl --user daemon-reload || true
