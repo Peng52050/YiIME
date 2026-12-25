@@ -12,7 +12,7 @@ pub use panel::PanelPainter;
 
 use objc2::AnyThread;
 use objc2::rc::Retained;
-use objc2_app_kit::{NSBitmapImageRep, NSCalibratedRGBColorSpace, NSCompositingOperation, NSImage};
+use objc2_app_kit::{NSBitmapImageRep, NSCalibratedRGBColorSpace, NSImage};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 use yiime_platform::LayoutMode;
 use yiime_render::{
@@ -142,30 +142,6 @@ impl BitmapPainter {
         self.bounds
     }
 
-    /// 外观或倍数变了就重画一遍再贴。
-    pub fn draw(&mut self, dark: bool, scale: f32) {
-        if dark != self.dark || scale != self.scale {
-            self.dark = dark;
-            self.scale = scale;
-            self.repaint();
-        }
-        let Some(image) = &self.image else {
-            return;
-        };
-        let rect = NSRect::new(NSPoint::ZERO, self.bounds.size);
-        // SAFETY: hints 传 None，其余参数都是普通值；在 drawRect: 内调用，有当前图形上下文。
-        unsafe {
-            image.drawInRect_fromRect_operation_fraction_respectFlipped_hints(
-                rect,
-                NSRect::ZERO,
-                NSCompositingOperation::Copy,
-                1.0,
-                true,
-                None,
-            );
-        }
-    }
-
     /// 视图里一点（点，左上为原点）点中了哪个候选或哪条译词。
     pub fn hit(&self, point: NSPoint) -> Option<HitTarget> {
         let scale = f64::from(self.scale);
@@ -180,6 +156,34 @@ impl BitmapPainter {
     /// 最近一帧要垫的系统材质，圆角已换成点；`None` 是不透明窗口。
     pub fn material(&self) -> Option<MaterialBacking> {
         self.material
+    }
+
+    /// 最近一帧的位图副本（O(1) 引用计数克隆，用于尺寸形变时的残影交叉淡化与 GPU 图层展示）。
+    pub fn current_image(&self) -> Option<Retained<NSImage>> {
+        self.image.clone()
+    }
+
+    /// 卡片外圆角（点）：优先用系统材质圆角，其次用用户圆角覆盖或主题自身窗口圆角。
+    pub fn card_corner_radius(&self) -> f64 {
+        if let Some(material) = self.material {
+            return f64::from(material.radius);
+        }
+        f64::from(
+            self.theme
+                .corner_radius()
+                .unwrap_or_else(|| self.theme.window_radius()),
+        )
+    }
+
+    /// 外观或倍数变化时重画位图；返回是否重新生成了图像。
+    pub fn refresh_if_needed(&mut self, dark: bool, scale: f32) -> bool {
+        if dark == self.dark && (scale - self.scale).abs() < 0.01 && self.image.is_some() {
+            return false;
+        }
+        self.dark = dark;
+        self.scale = scale;
+        self.repaint();
+        true
     }
 
     /// 有动画在播时隔多久要下一帧。

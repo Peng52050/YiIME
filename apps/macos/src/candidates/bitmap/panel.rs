@@ -2,8 +2,8 @@
 //! 候选窗选了 AppKit 绘制时面板也走这里（主题用逸码青），所以单独一份渲染器，不跟 [`super::BitmapPainter`] 走。
 
 use objc2::rc::Retained;
-use objc2_app_kit::{NSCompositingOperation, NSImage};
-use objc2_foundation::{NSPoint, NSRect};
+use objc2_app_kit::NSImage;
+use objc2_foundation::NSPoint;
 use yiime_render::{FontLibrary, HitTarget, PanelFrame, PanelHit, Renderer, Theme};
 
 use super::{bounds, font_files, to_image};
@@ -66,6 +66,31 @@ impl PanelPainter {
         self.theme = theme;
     }
 
+    /// 最近一帧的位图副本（用于 GPU 图层直出展示与残影快照）。
+    pub fn current_image(&self) -> Option<Retained<NSImage>> {
+        self.image.clone()
+    }
+
+    /// 符号面板卡片圆角（点）。
+    pub fn card_corner_radius(&self) -> f64 {
+        f64::from(
+            self.theme
+                .corner_radius()
+                .unwrap_or_else(|| self.theme.panel_corners().radius),
+        )
+    }
+
+    /// 外观或倍数变了就重画一遍；返回是否重新生成了图像。
+    pub fn refresh_if_needed(&mut self, dark: bool, scale: f32) -> bool {
+        if dark == self.dark && (scale - self.scale).abs() < 0.01 && self.image.is_some() {
+            return false;
+        }
+        self.dark = dark;
+        self.scale = scale;
+        self.repaint();
+        true
+    }
+
     /// 记下新一帧并画好，返回视图该有的尺寸与内容区（点）。
     pub fn set_frame(&mut self, frame: &PanelFrame, dark: bool, scale: f32) -> ViewBounds {
         self.frame = frame.clone();
@@ -73,30 +98,6 @@ impl PanelPainter {
         self.scale = scale;
         self.repaint();
         self.bounds
-    }
-
-    /// 外观或倍数变了就重画一遍再贴。
-    pub fn draw(&mut self, dark: bool, scale: f32) {
-        if dark != self.dark || scale != self.scale {
-            self.dark = dark;
-            self.scale = scale;
-            self.repaint();
-        }
-        let Some(image) = &self.image else {
-            return;
-        };
-        let rect = NSRect::new(NSPoint::ZERO, self.bounds.size);
-        // SAFETY: hints 传 None，其余参数都是普通值；在 drawRect: 内调用，有当前图形上下文。
-        unsafe {
-            image.drawInRect_fromRect_operation_fraction_respectFlipped_hints(
-                rect,
-                NSRect::ZERO,
-                NSCompositingOperation::Copy,
-                1.0,
-                true,
-                None,
-            );
-        }
     }
 
     /// 视图里一点（点，左上为原点）点中了什么；空白处为 `None`。

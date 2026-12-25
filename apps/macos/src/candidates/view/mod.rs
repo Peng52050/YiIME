@@ -17,15 +17,16 @@ use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_se
 use objc2_app_kit::{
     NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
     NSAttributedStringNSStringDrawing, NSBezierPath, NSColor, NSEvent, NSEventModifierFlags,
-    NSFont, NSFontAttributeName, NSForegroundColorAttributeName, NSStrikethroughStyleAttributeName,
-    NSView,
+    NSFont, NSFontAttributeName, NSForegroundColorAttributeName, NSImage,
+    NSStrikethroughStyleAttributeName, NSView,
 };
 use objc2_foundation::{
     NSArray, NSAttributedString, NSDictionary, NSNumber, NSPoint, NSRect, NSSize, NSString,
 };
+use objc2_quartz_core::CATransaction;
 use yiime_platform::{CandidateRenderer, LayoutMode};
 
-use super::animation::AnimationTimer;
+use super::backdrop::NonInteractiveImageView;
 use super::bitmap::{BitmapPainter, PanelPainter};
 use super::bounds::ViewBounds;
 use super::cloud_icon::CloudIcon;
@@ -70,11 +71,11 @@ pub struct Ivars {
     /// 是否允许系统材质（`[general] glass_backdrop`）。
     material_support: Cell<bool>,
 
+    /// GPU 图层直出位图承载视图：位图模式绕过 AppKit `drawRect:`，120 Hz 更新零重绘开销。
+    image_view: Retained<NonInteractiveImageView>,
+
     /// 玻璃态材质底色不透明度（`[general] glass_opacity`）。
     material_tint_opacity: Cell<Option<u8>>,
-
-    /// 动画定时器：位图渲染器说有动画在播时跳。
-    animation: RefCell<AnimationTimer>,
 
     /// 点中候选或译词时交给谁（host 注册）。
     on_click: RefCell<Option<ClickHandler>>,
@@ -183,15 +184,27 @@ define_class!(
             self.scrolled(event);
         }
 
+        #[unsafe(method(viewDidChangeEffectiveAppearance))]
+        fn view_did_change_effective_appearance(&self) {
+            // SAFETY: 调父类同名方法。
+            let _: () = unsafe { msg_send![super(self), viewDidChangeEffectiveAppearance] };
+            self.refresh_appearance();
+        }
+
+        #[unsafe(method(viewDidChangeBackingProperties))]
+        fn view_did_change_backing_properties(&self) {
+            // SAFETY: 调父类同名方法。
+            let _: () = unsafe { msg_send![super(self), viewDidChangeBackingProperties] };
+            self.refresh_appearance();
+        }
+
         #[unsafe(method(drawRect:))]
         fn draw_rect(&self, _dirty: NSRect) {
-            if self.ivars().frame.borrow().is_panel() {
-                self.draw_panel();
-            } else if let Some(bitmap) = &mut *self.ivars().bitmap.borrow_mut() {
-                bitmap.draw(self.is_dark(), self.backing_scale());
-            } else {
-                self.draw();
+            // 位图与符号面板由 GPU 图层（`image_view`）直出，仅系统绘制退路走 AppKit `drawRect:`。
+            if self.uses_bitmap() {
+                return;
             }
+            self.draw();
         }
     }
 );
@@ -199,6 +212,8 @@ define_class!(
 impl CandidateView {
     pub fn new(mtm: MainThreadMarker, theme: Theme) -> Retained<Self> {
         let cloud = CloudIcon::new(&theme.cloud_color, CLOUD_SIZE);
+        let image_view = NonInteractiveImageView::new(mtm);
+        image_view.setHidden(true);
         let this = mtm.alloc::<Self>().set_ivars(Ivars {
             frame: RefCell::new(Frame::default()),
             appearance_source: RefCell::new(None),
@@ -210,8 +225,8 @@ impl CandidateView {
             font: RefCell::new(String::new()),
             render_theme: RefCell::new(yiime_render::Theme::light()),
             material_support: Cell::new(true),
+            image_view: image_view.clone(),
             material_tint_opacity: Cell::new(Some(yiime_platform::DEFAULT_GLASS_OPACITY)),
-            animation: RefCell::new(AnimationTimer::default()),
             on_click: RefCell::new(None),
             on_panel_mouse: RefCell::new(None),
             scroll_rest: Cell::new(0.0),
@@ -219,7 +234,10 @@ impl CandidateView {
             on_menu: RefCell::new(None),
             menu: RefCell::new(None),
         });
-        unsafe { msg_send![super(this), initWithFrame: NSRect::ZERO] }
+        let view: Retained<Self> = unsafe { msg_send![super(this), initWithFrame: NSRect::ZERO] };
+        view.setWantsLayer(true);
+        view.addSubview(&image_view);
+        view
     }
 
     /// 候选窗字体（字族名，空为系统字体）。渲染器在用就当场重建。
@@ -232,7 +250,7 @@ impl CandidateView {
         if bitmap.is_some() {
             *bitmap = self.new_bitmap();
             drop(bitmap);
-            self.setNeedsDisplay(true);
+            self.sync_bitmap_layer();
         }
     }
 
@@ -244,9 +262,8 @@ impl CandidateView {
         }
         if let Some(bitmap) = &mut *self.ivars().bitmap.borrow_mut() {
             bitmap.set_theme(theme);
-            self.setNeedsDisplay(true);
         }
-        self.sync_animation();
+        self.sync_bitmap_layer();
     }
 
     /// 开关系统材质支持（`[general] glass_backdrop`）。
@@ -257,8 +274,8 @@ impl CandidateView {
         self.ivars().material_support.set(supported);
         if let Some(bitmap) = &mut *self.ivars().bitmap.borrow_mut() {
             bitmap.set_material_support(supported);
-            self.setNeedsDisplay(true);
         }
+        self.sync_bitmap_layer();
     }
 
     /// 玻璃态材质底色不透明度百分比（`[general] glass_opacity`）。
@@ -269,8 +286,8 @@ impl CandidateView {
         self.ivars().material_tint_opacity.set(opacity);
         if let Some(bitmap) = &mut *self.ivars().bitmap.borrow_mut() {
             bitmap.set_material_tint_opacity(opacity);
-            self.setNeedsDisplay(true);
         }
+        self.sync_bitmap_layer();
     }
 
     /// 新建位图渲染器并带上当前主题。
@@ -296,13 +313,41 @@ impl CandidateView {
             _ => return,
         }
         drop(bitmap);
-        self.setNeedsDisplay(true);
+        self.sync_bitmap_layer();
     }
 
-    /// 深浅改看这个视图的外观（`None` 看自己）；外观变了重画。
+    /// 深浅改看这个视图的外观（`None` 看自己）；外观变了立即刷新。
     pub fn set_appearance_source(&self, source: Option<Retained<NSView>>) {
         *self.ivars().appearance_source.borrow_mut() = source;
-        self.setNeedsDisplay(true);
+        self.refresh_appearance();
+    }
+
+    /// 外观或屏幕缩放变化时重画当前位图并提交到 GPU 图层（玻璃探针也会调它）。
+    pub fn refresh_appearance(&self) {
+        let (dark, scale) = (self.is_dark(), self.backing_scale());
+        if self.ivars().frame.borrow().is_panel() {
+            let changed = self
+                .ivars()
+                .panel
+                .borrow_mut()
+                .as_mut()
+                .is_some_and(|panel| panel.refresh_if_needed(dark, scale));
+            if changed {
+                self.sync_bitmap_layer();
+            }
+            return;
+        }
+        let changed = self
+            .ivars()
+            .bitmap
+            .borrow_mut()
+            .as_mut()
+            .is_some_and(|bitmap| bitmap.refresh_if_needed(dark, scale));
+        if changed {
+            self.sync_bitmap_layer();
+        } else if !self.uses_bitmap() {
+            self.setNeedsDisplay(true);
+        }
     }
 
     /// 当前生效的外观是不是深色。
@@ -340,12 +385,13 @@ impl CandidateView {
     /// 更新内容并返回视图该有的尺寸与内容区。
     pub fn set_frame(&self, frame: &Frame) -> ViewBounds {
         *self.ivars().frame.borrow_mut() = frame.clone();
-        self.setNeedsDisplay(true);
         if let Some(panel) = &frame.panel {
             self.stop_animation();
-            return self
+            let bounds = self
                 .set_panel_frame(panel)
                 .unwrap_or_else(|| ViewBounds::filled(objc2_foundation::NSSize::ZERO));
+            self.sync_bitmap_layer_sized(bounds.size);
+            return bounds;
         }
         let bounds = self.ivars().bitmap.borrow_mut().as_mut().map(|bitmap| {
             bitmap.set_frame(
@@ -357,55 +403,114 @@ impl CandidateView {
         });
         match bounds {
             Some(bounds) => {
-                self.sync_animation();
+                self.sync_bitmap_layer_sized(bounds.size);
                 bounds
             }
-            None => ViewBounds::filled(self.preferred_size()),
+            None => {
+                self.ivars().image_view.setHidden(true);
+                self.ivars().image_view.setImage(None);
+                self.setNeedsDisplay(true);
+                ViewBounds::filled(self.preferred_size())
+            }
         }
     }
 
-    /// 位图渲染器说有动画在播就起定时器。
-    fn sync_animation(&self) {
-        let next_frame = self
-            .ivars()
+    /// 当前位图渲染器是否还有高亮过渡或循环动画在播（交由 `CandidateWindow` 统一 120 Hz `CADisplayLink` 驱动）。
+    pub fn bitmap_next_frame(&self) -> Option<std::time::Duration> {
+        if self.ivars().frame.borrow().is_panel() {
+            return None;
+        }
+        self.ivars()
             .bitmap
             .borrow()
             .as_ref()
-            .and_then(BitmapPainter::next_frame);
-        if let (Some(interval), Some(mtm)) = (next_frame, MainThreadMarker::new()) {
-            self.ivars()
-                .animation
-                .borrow_mut()
-                .start(mtm, self, interval);
-        }
+            .and_then(BitmapPainter::next_frame)
     }
 
-    /// 定时器每跳：要动画的下一帧并重画；播完就停。
-    pub fn animation_frame(&self) {
-        let next_frame = self
+    /// 由统一 120 Hz VSync 循环调用：推进一步 `yiime-render` 内部高亮滑动/循环动画并更新 GPU 图层。
+    pub fn tick_bitmap_animation(&self) -> Option<std::time::Duration> {
+        let next = self
             .ivars()
             .bitmap
             .borrow_mut()
             .as_mut()
             .and_then(BitmapPainter::tick);
-        self.setNeedsDisplay(true);
-        match (next_frame, MainThreadMarker::new()) {
-            // 过渡播完只剩循环动画时，间隔从 16 ms 换成 33 ms
-            (Some(interval), Some(mtm)) => self
-                .ivars()
-                .animation
-                .borrow_mut()
-                .start(mtm, self, interval),
-            _ => self.ivars().animation.borrow_mut().stop(),
-        }
+        self.sync_bitmap_layer();
+        next
     }
 
-    /// 窗口收起：停动画、忘掉上一帧。
+    /// 窗口收起或重新开始输入：忘掉上一帧，下次显示不从旧高亮位置滑过来。
     pub fn stop_animation(&self) {
-        self.ivars().animation.borrow_mut().stop();
         if let Some(bitmap) = &mut *self.ivars().bitmap.borrow_mut() {
             bitmap.forget();
         }
+    }
+
+    /// 当前已渲染位图的零拷贝引用计数快照，供尺寸形变时的残影交叉淡化使用。
+    pub fn snapshot_image(&self) -> Option<Retained<NSImage>> {
+        if self.ivars().frame.borrow().is_panel() {
+            return self
+                .ivars()
+                .panel
+                .borrow()
+                .as_ref()
+                .and_then(PanelPainter::current_image);
+        }
+        self.ivars()
+            .bitmap
+            .borrow()
+            .as_ref()
+            .and_then(BitmapPainter::current_image)
+    }
+
+    /// 当前卡片外圆角（点），用于 120 Hz 弹簧形变裁剪与投影轮廓。
+    pub fn card_corner_radius(&self) -> f64 {
+        if self.ivars().frame.borrow().is_panel() {
+            return self
+                .ivars()
+                .panel
+                .borrow()
+                .as_ref()
+                .map_or(self.theme().corner_radius, PanelPainter::card_corner_radius);
+        }
+        self.ivars().bitmap.borrow().as_ref().map_or(
+            self.theme().corner_radius,
+            BitmapPainter::card_corner_radius,
+        )
+    }
+
+    /// 把当前渲染好的位图同步到 GPU 图层视图（不触发 AppKit `drawRect:` 与隐式动画）。
+    fn sync_bitmap_layer(&self) {
+        if !self.uses_bitmap() {
+            self.ivars().image_view.setHidden(true);
+            self.ivars().image_view.setImage(None);
+            self.setNeedsDisplay(true);
+            return;
+        }
+        let image = self.snapshot_image();
+        let size = image
+            .as_ref()
+            .map_or_else(|| self.bounds().size, |img| img.size());
+        CATransaction::begin();
+        CATransaction::setDisableActions(true);
+        self.ivars()
+            .image_view
+            .setFrame(NSRect::new(NSPoint::ZERO, size));
+        self.ivars().image_view.setImage(image.as_deref());
+        self.ivars().image_view.setHidden(image.is_none());
+        CATransaction::commit();
+    }
+
+    fn sync_bitmap_layer_sized(&self, size: NSSize) {
+        let image = self.snapshot_image();
+        CATransaction::begin();
+        CATransaction::setDisableActions(true);
+        self.ivars()
+            .image_view
+            .setFrame(NSRect::new(NSPoint::ZERO, size));
+        self.ivars().image_view.setImage(image.as_deref());
+        self.ivars().image_view.setHidden(image.is_none());
+        CATransaction::commit();
     }
 
     /// 这一帧要在内容区底下垫的系统材质（圆角已换成点）；符号面板与 AppKit 逐项绘制都不垫。

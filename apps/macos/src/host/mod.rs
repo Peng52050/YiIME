@@ -419,3 +419,25 @@ pub fn with<R>(f: impl FnOnce(&mut Host) -> R) -> Option<R> {
         }
     })
 }
+
+/// 120 Hz VSync 驱动回调入口：重入时静默跳过当前帧，避免打断 IMK 主流程。
+pub fn step_window_animation(timestamp: f64) {
+    HOST.with(|host| {
+        if let Ok(mut guard) = host.try_borrow_mut()
+            && let Some(host) = guard.as_mut()
+        {
+            host.window.step_frame(timestamp);
+        }
+    });
+}
+
+/// 动画静止后延迟回收透明扩容画布的回调入口。
+pub fn collapse_window_canvas() {
+    HOST.with(|host| {
+        if let Ok(mut guard) = host.try_borrow_mut()
+            && let Some(host) = guard.as_mut()
+        {
+            host.window.collapse_canvas_to_card();
+        }
+    });
+}
