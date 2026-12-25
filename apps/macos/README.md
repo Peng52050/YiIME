@@ -1,39 +1,55 @@
 # yiime-macos
 
-macOS 输入法壳（InputMethodKit）。按键进 Core 的 `Engine`，候选画在自绘 NSPanel；源码按 `app / host / imk / candidates / menubar / preferences` 分目录，
-架构见 `docs/design/architecture.md`「macOS：IMK」。
+macOS 原生输入法壳（Rust `objc2` + InputMethodKit + `yiime-render` 自绘候选浮窗），内嵌设置程序 `YimaSettings.app` 与常驻剪贴板 `YimaClipboard.app`。
+源码按 `app / host / imk / candidates / menubar / preferences` 分目录，架构见 `docs/design/architecture.md`「macOS：IMK」。
 
-## 开发安装
+## 快速构建与开发安装
+
+> 仓库根目录的 `.cargo/config.toml` 为 Windows 设定了 `D:\...` 路径；`bundle.sh` 会自动在 macOS 上收敛到 `${TMPDIR:-/tmp}/yiime-macos-target`，手动执行 `cargo` 命令时请显式传 `CARGO_TARGET_DIR=/tmp/yiime-macos-target`。
 
 ```bash
+# 完整数据模式（联网核对并拉取 data/generated/）并安装到 ~/Library/Input Methods/
 apps/macos/scripts/bundle.sh --install
+
+# 离线精简模式（直接解压仓库内置基础词库、成语、英/汉释义与逸码形码方案，无需联网）
+apps/macos/scripts/bundle.sh --lite --install
+
+# 仅打包到自定义输出目录（便于自检）
+apps/macos/scripts/bundle.sh --lite --out-dir /tmp/yiime-out
+
+# 仅样例词库（快速开发自测，禁止与 --pkg 混用）
+apps/macos/scripts/bundle.sh --sample-data --install
 ```
 
-打包到 `target/Yima.app` 并装到 `~/Library/Input Methods/`，杀掉旧进程；切换一次输入法就会拉起新的。
-产品数据（词库、语言模型、领域词库、笔画码表、英文词表、释义表、含章·通变）缺省全带，缺哪样就报错停下，
-没有数据管道的机器先跑 `tools/release/data-fetch.sh`；只想用样例词库自测加 `--sample-data`。
-首次要在「系统设置 → 键盘 → 输入法 → 编辑 → +」的简体中文下添加「逸码」，列表里没有就注销再登录。
-日志在 `~/Library/Logs/Yima/`，用户数据与 `config.toml` 在 `~/Library/Application Support/Yima/`。
+安装完成后会自动刷新 LaunchServices、注册并启用输入源并重启 `TextInputMenuAgent`；若输入法菜单里首次仍未出现「逸输入法」，注销再登录一次即可。
+点击菜单栏图标可切换配置、重载配置或打开设置，也可直接执行 `open -a Yima` 唤起设置窗口。
+日志在 `~/Library/Logs/Yima/`，用户数据、模型与 `config.toml` 在 `~/Library/Application Support/Yima/`。
 
-## 分发 pkg
+## 构建分发 `.pkg`
 
 ```bash
-apps/macos/scripts/bundle.sh --pkg        # target/pkg/yima-<版本>-macos-<arch>.pkg
+# 本机架构（默认输出到 $CARGO_TARGET_DIR/pkg/yima-<版本>-macos-<arch>.pkg）
+apps/macos/scripts/bundle.sh --pkg
+
+# Apple Silicon + Intel 通用二进制（需先 rustup target add aarch64-apple-darwin x86_64-apple-darwin）
+apps/macos/scripts/bundle.sh --universal --pkg
+
+# 指定架构或离线精简版 pkg
+apps/macos/scripts/bundle.sh --arch x86_64 --pkg
+apps/macos/scripts/bundle.sh --lite --pkg --out-dir /tmp/yiime-pkg
 ```
 
-pkg 装到 `/Library/Input Methods/`（需要管理员密码），装完 postinstall 以登录用户身份跑 `yiime-macos --register`（注册、启用并切成当前输入源），
-输入源自动注册并启用，不用手动添加。版本号取 workspace `Cargo.toml`，构建号是提交数。
-机器上同时有 `~/Library` 的开发副本时两份会互相顶，先跑 `scripts/uninstall.sh`。
+`.pkg` 安装到 `/Library/Input Methods/Yima.app`（需要管理员密码）：
+- `preinstall` 会停止旧进程并清理用户目录 `~/Library/Input Methods/Yima.app` 的遗留副本，避免双份同 bundle id 冲突；
+- `postinstall` 会清除隔离属性、刷新 LaunchServices 与输入源缓存、以登录用户身份运行 `yiime-macos --register-input-source` 并重启 `TextInputMenuAgent`。
 
-签名与公证靠环境变量，没设就 ad-hoc 签 `.app`、pkg 不签（测试者首次打开要在「系统设置 → 隐私与安全性」里点「仍要打开」）：
+签名与公证可通过环境变量或同名命令行参数传入，未设置时默认 ad-hoc 签名并校验 `codesign --verify --deep --strict`：
 
-| 变量 | 作用 |
+| 变量 / 参数 | 作用 |
 |---|---|
-| `YIMA_SIGN_IDENTITY` | `Developer ID Application: …`，给 `.app` 签名并开 hardened runtime |
-| `YIMA_INSTALLER_IDENTITY` | `Developer ID Installer: …`，给 pkg 签名 |
-| `YIMA_NOTARY_PROFILE` | `xcrun notarytool store-credentials` 存的 profile 名，设了就公证并 staple |
-
-二进制只有本机架构（`hostArchitectures` 按 `uname -m` 写进 Distribution），Intel 机器要另打一份。
+| `YIMA_SIGN_IDENTITY` / `--sign` | `Developer ID Application: …`，由内而外逐包签名并开 hardened runtime |
+| `YIMA_INSTALLER_IDENTITY` / `--installer-sign` | `Developer ID Installer: …`，给 `.pkg` 签名 |
+| `YIMA_NOTARY_PROFILE` / `--notarize` | `xcrun notarytool store-credentials` 存的 profile 名，提交公证并 staple |
 
 ## 卸载
 
@@ -42,4 +58,4 @@ pkg 装到 `/Library/Input Methods/`（需要管理员密码），装完 postins
 /Library/Input\ Methods/Yima.app/Contents/Resources/uninstall.sh --purge  # 连数据、配置、日志一起删
 ```
 
-仓库里的 `apps/macos/scripts/uninstall.sh` 是同一个文件，两处安装位置都会清。
+仓库里的 `apps/macos/scripts/uninstall.sh` 是同一个脚本，系统级与用户级两处安装目录都会清理并注销 LaunchServices。

@@ -1,37 +1,81 @@
-#!/bin/sh
-# 装完之后：杀掉旧的输入法与剪贴板进程，再以当前登录用户的身份把输入源注册并启用。
-# 安装器以 root 运行，而输入源是每个用户自己的设置，所以要切到用户的会话里去调 `yima-macos --register`。
+#!/bin/bash
+# 逸输入法（YiIME）macOS .pkg 安装后脚本（postinstall）。
+# 清除隔离属性、刷新 LaunchServices、清理旧输入源缓存并写入第三方输入源表，
+# 再以当前登录用户身份执行 `yiime-macos --register-input-source` 注册并启用输入源，
+# 最后重启 TextInputMenuAgent 令菜单栏立刻反映新版。
+export PATH="/usr/bin:/bin:/usr/sbin:/sbin"
 set -u
-APP="/Library/Input Methods/Yima.app"
-BIN="$APP/Contents/MacOS/yima-macos"
 
-pkill -x yima-macos 2>/dev/null || true
-# 剪贴板由输入法拉起，旧版不杀会一直挂着，输入法起来后按配置拉起新的
-pkill -x yima-clipboard 2>/dev/null || true
+TARGET_LOC="${2:-/Library/Input Methods}"
+TARGET_VOL="${3:-/}"
+APP="${TARGET_LOC%/}/Yima.app"
+BIN="${APP}/Contents/MacOS/yiime-macos"
 
-user="$(stat -f%Su /dev/console 2>/dev/null || true)"
-if [ -n "$user" ] && [ "$user" != "root" ]; then
-    uid="$(id -u "$user")"
-    # 删掉这个用户的输入源缓存（共享的一份 + 每个沙盒应用各一份）：注册时系统广播后，开着的应用作废内存里的表、
-    # 找不到磁盘缓存就从输入法目录重建，认得逸码；不删的话它们重新载入装之前那份，Control+Space 切到逸码时崩溃（#346）
-    cache="$(sudo -u "$user" getconf DARWIN_USER_CACHE_DIR 2>/dev/null)"
-    [ -n "$cache" ] && rm -f "$cache"com.apple.IntlDataCache.le* "$cache"*/com.apple.IntlDataCache.le* 2>/dev/null
-    # TISEnableInputSource 不写这张第三方输入源表；有的机器上表里没有逸码，「+」列表里就找不到、也切不过去（#209），
-    # 注销重新登录后系统才按它重建输入法列表。已有逸码的条目就不动，免得重复。
-    prefs="launchctl asuser $uid sudo -u $user defaults"
-    if ! $prefs read com.apple.inputsources AppleEnabledThirdPartyInputSources 2>/dev/null | grep -q 'app.yima.inputmethod'; then
-        $prefs write com.apple.inputsources AppleEnabledThirdPartyInputSources -array-add \
-            '<dict><key>Bundle ID</key><string>app.yima.inputmethod</string><key>Input Mode</key><string>app.yima.inputmethod.Hans</string><key>InputSourceKind</key><string>Input Mode</string></dict>' \
-            '<dict><key>Bundle ID</key><string>app.yima.inputmethod</string><key>InputSourceKind</key><string>Keyboard Input Method</string></dict>'
-    fi
-    if launchctl asuser "$uid" sudo -u "$user" "$BIN" --register; then
-        # 逸码本来就是当前输入源时系统不会再拉起它，上面杀掉旧进程后菜单里就只剩系统项，要手动起一次
-        launchctl asuser "$uid" sudo -u "$user" open "$APP" || true
-        echo "逸码：已为 $user 注册并启用输入源；输入法菜单里没有「逸码」就注销后重新登录（系统在登录时才刷新输入法列表）"
-    else
-        echo "逸码：自动注册输入源失败，请注销后重新登录；仍没有再到「系统设置 → 键盘 → 输入法 → 编辑… → +」的「简体中文」下添加「逸码」"
-    fi
-else
-    echo "逸码：没找到登录用户，跳过自动注册"
+# 非当前启动卷时跳过在线会话注册
+if [ "${TARGET_VOL}" != "/" ]; then
+    exit 0
 fi
+
+if [ ! -d "${APP}" ]; then
+    echo "逸输入法 postinstall：未找到已安装的包 ${APP}" >&2
+    exit 1
+fi
+
+/usr/bin/xattr -dr com.apple.quarantine "${APP}" 2>/dev/null || true
+
+for proc in yiime-macos yiime-settings YiIMEConfig yiime-clipboard yima-macos yima-settings yima-clipboard; do
+    /usr/bin/pkill -x "${proc}" 2>/dev/null || true
+done
+
+CONSOLE_USER="$(/usr/bin/stat -f '%Su' /dev/console 2>/dev/null || true)"
+if [ -z "${CONSOLE_USER}" ] \
+    || [ "${CONSOLE_USER}" = "root" ] \
+    || [ "${CONSOLE_USER}" = "loginwindow" ] \
+    || [ "${CONSOLE_USER}" = "_mbsetupuser" ]; then
+    echo "逸输入法 postinstall：未检测到活跃图形登录用户，跳过自动注册"
+    exit 0
+fi
+
+CONSOLE_UID="$(/usr/bin/id -u "${CONSOLE_USER}" 2>/dev/null || true)"
+if [ -z "${CONSOLE_UID}" ]; then
+    exit 0
+fi
+
+run_as_console_user() {
+    if [ "$(/usr/bin/id -u)" -eq 0 ]; then
+        /bin/launchctl asuser "${CONSOLE_UID}" /usr/bin/sudo -H -u "${CONSOLE_USER}" "$@"
+    else
+        "$@"
+    fi
+}
+
+LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/LaunchServices.framework/Versions/A/Support/lsregister"
+if [ -x "${LSREGISTER}" ]; then
+    run_as_console_user "${LSREGISTER}" -f "${APP}" 2>/dev/null || true
+fi
+
+# 清理该用户的输入源缓存（共享缓存 + 沙盒应用缓存），避免旧缓存导致切输入法崩溃（#346）
+USER_CACHE="$(run_as_console_user /usr/bin/getconf DARWIN_USER_CACHE_DIR 2>/dev/null || true)"
+if [ -n "${USER_CACHE}" ]; then
+    /bin/rm -f "${USER_CACHE}"com.apple.IntlDataCache.le* "${USER_CACHE}"*/com.apple.IntlDataCache.le* 2>/dev/null || true
+fi
+
+# TISEnableInputSource 不写第三方输入源表；表里缺项时「+」列表可能看不到（#209）
+if ! run_as_console_user /usr/bin/defaults read com.apple.inputsources AppleEnabledThirdPartyInputSources 2>/dev/null | /usr/bin/grep -q 'app.yima.inputmethod'; then
+    run_as_console_user /usr/bin/defaults write com.apple.inputsources AppleEnabledThirdPartyInputSources -array-add \
+        '<dict><key>Bundle ID</key><string>app.yima.inputmethod</string><key>Input Mode</key><string>app.yima.inputmethod.Hans</string><key>InputSourceKind</key><string>Input Mode</string></dict>' \
+        '<dict><key>Bundle ID</key><string>app.yima.inputmethod</string><key>InputSourceKind</key><string>Keyboard Input Method</string></dict>' \
+        2>/dev/null || true
+fi
+
+if [ -x "${BIN}" ] && run_as_console_user "${BIN}" --register-input-source "${APP}"; then
+    echo "逸输入法：已为 ${CONSOLE_USER} 注册并启用输入源；若菜单栏未显示，请注销后重新登录"
+else
+    echo "逸输入法：自动注册输入源未成功，请注销后重新登录；仍未出现请前往「系统设置 → 键盘 → 输入法 → 编辑… → +」的「简体中文」下添加「逸输入法」"
+fi
+
+# 重启输入法进程与 TextInputMenuAgent，使新版二进制与菜单栏图标立即生效
+/usr/bin/pkill -x yiime-macos 2>/dev/null || true
+/usr/bin/pkill -u "${CONSOLE_UID}" -x TextInputMenuAgent 2>/dev/null || true
+
 exit 0
