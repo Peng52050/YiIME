@@ -1,5 +1,6 @@
-/* Name shown in the input source list and the input method menu */
-CFBundleName = "Yima";
-CFBundleDisplayName = "Yima";
-/* Input mode display name, keyed by the mode ID in Info.plist */
-"app.yima.inputmethod.Hans" = "Yima";
+/* Subtitle in System Settings stays English to avoid duplicating the localized mode title */
+CFBundleName = "YiIME";
+CFBundleDisplayName = "YiIME";
+/* Input source and mode display names (TIS reads en.lproj for kTISPropertyLocalizedName) */
+"app.yima.inputmethod" = "逸输入法";
+"app.yima.inputmethod.Hans" = "逸输入法";

@@ -27,6 +27,9 @@ pub enum MenuAction {
 
     /// 在光标处打开符号面板（控制器处理，要当前会话的文本客户端）。
     OpenSymbolPanel,
+
+    /// 重新加载配置、词库、方案与本地模型（免重启刷新外部目录改动）。
+    ReloadConfig,
 }
 
 impl MenuAction {
@@ -38,6 +41,7 @@ impl MenuAction {
             Self::OpenDownload => 4,
             Self::OpenSettings => 5,
             Self::OpenSymbolPanel => 6,
+            Self::ReloadConfig => 7,
             Self::ToggleFuzzy(index) => FUZZY_TAG_BASE + index as NSInteger,
         }
     }
@@ -50,6 +54,7 @@ impl MenuAction {
             4 => Self::OpenDownload,
             5 => Self::OpenSettings,
             6 => Self::OpenSymbolPanel,
+            7 => Self::ReloadConfig,
             _ => {
                 let index = usize::try_from(tag.checked_sub(FUZZY_TAG_BASE)?).ok()?;
                 (index < FuzzyRules::NAMES.len()).then_some(Self::ToggleFuzzy(index))?
@@ -71,6 +76,7 @@ mod tests {
             MenuAction::OpenLogs,
             MenuAction::OpenDownload,
             MenuAction::OpenSymbolPanel,
+            MenuAction::ReloadConfig,
             MenuAction::ToggleFuzzy(0),
             MenuAction::ToggleFuzzy(FuzzyRules::NAMES.len() - 1),
         ];

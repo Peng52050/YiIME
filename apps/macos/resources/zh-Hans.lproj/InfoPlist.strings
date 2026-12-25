@@ -1,5 +1,6 @@
-/* 输入源列表与输入法菜单里显示的名字 */
-CFBundleName = "逸码";
-CFBundleDisplayName = "逸码";
-/* 输入模式的显示名，键是 Info.plist 里的模式 ID */
-"app.yima.inputmethod.Hans" = "逸码";
+/* 系统设置里主标题下方的小字保持英文，避免与中文主标题重复 */
+CFBundleName = "YiIME";
+CFBundleDisplayName = "YiIME";
+/* 输入源与输入模式的显示名，键是 Info.plist 里的 ID */
+"app.yima.inputmethod" = "逸输入法";
+"app.yima.inputmethod.Hans" = "逸输入法";
