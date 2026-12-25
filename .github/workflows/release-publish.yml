@@ -37,7 +37,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          ref: main
+          ref: ${{ inputs.tag }}
           persist-credentials: false
 
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
@@ -74,21 +74,21 @@ jobs:
           pkg="$RUNNER_TEMP/pkg"
           mkdir -p "$pkg"
           gh run download "$ARTIFACT_RUN" --repo "$GITHUB_REPOSITORY" --dir "$pkg"
-          built="$(find "$pkg" -name "*.zip" | head -n 1)"
-          dir="$(dirname "$built")"
           version="${TAG#v}"
-          commit="$(tr -d '[:space:]' < "$dir/commit.txt")"
           expected_commit="$(git rev-parse "${TAG}^{commit}")"
+          commit_file="$(find "$pkg" -type f -name 'commit.txt' | head -n 1)"
+          [[ -n "$commit_file" ]] || { echo "产物中缺少 commit.txt" >&2; exit 1; }
+          commit="$(tr -d '[:space:]' < "$commit_file")"
           [[ "$commit" == "$expected_commit" ]] || { echo "产物 commit ($commit) 与标签 $TAG ($expected_commit) 不一致" >&2; exit 1; }
+          dir="$RUNNER_TEMP/publish-stage"
+          mkdir -p "$dir"
           full="$dir/YiIME-${version}-windows-x86_64-portable.zip"
           lite="$dir/YiIME-${version}-windows-x86_64-portable-lite.zip"
-          if [[ ! -f "$full" || ! -f "$lite" ]]; then
-            src_full="$(find "$dir" -name '*-portable-UNSIGNED-RELEASE.zip' | head -n 1)"
-            src_lite="$(find "$dir" -name '*-portable-UNSIGNED-RELEASE-lite.zip' | head -n 1)"
-            [[ -n "$src_full" && -n "$src_lite" ]] || { echo "找不到正式发布档案便携包（拒绝晋升 UNSIGNED-QA 测试包）" >&2; exit 1; }
-            mv "$src_full" "$full"
-            mv "$src_lite" "$lite"
-          fi
+          src_full="$(find "$pkg" -type f \( -name "YiIME-${version}-windows-x86_64-portable.zip" -o -name '*-portable-UNSIGNED-RELEASE.zip' \) | head -n 1)"
+          src_lite="$(find "$pkg" -type f \( -name "YiIME-${version}-windows-x86_64-portable-lite.zip" -o -name '*-portable-UNSIGNED-RELEASE-lite.zip' \) | head -n 1)"
+          [[ -n "$src_full" && -n "$src_lite" ]] || { echo "找不到正式发布档案便携包（拒绝晋升 UNSIGNED-QA 测试包）" >&2; exit 1; }
+          cp "$src_full" "$full"
+          cp "$src_lite" "$lite"
           python3 - "$full" "$lite" <<'PY'
           import sys, tomllib, zipfile
           for p in sys.argv[1:]:
@@ -100,12 +100,25 @@ jobs:
                   if not cfg.get("update", {}).get("check", True):
                       raise SystemExit(f"拒绝发布默认关闭更新检查的包: {p}")
           PY
+          lm_sha256="$(python3 - "$full" <<'PY'
+          import hashlib, sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              names = set(z.namelist())
+              for candidate in ("data/generated/zhangju-full.yim", "data/generated/zhangju-full.qjm"):
+                  if candidate in names:
+                      print(hashlib.sha256(z.read(candidate)).hexdigest())
+                      break
+              else:
+                  print("")
+          PY
+          )"
           (cd "$dir" && sha256sum "$(basename "$full")" "$(basename "$lite")") > "$dir/SHA256SUMS-windows"
           built_at="$(gh run view "$ARTIFACT_RUN" --repo "$GITHUB_REPOSITORY" --json createdAt --jq .createdAt)"
           jq -n --arg platform windows --arg version "$version" --arg tag "$TAG" --arg commit "$commit" \
             --arg built_at "$built_at" --arg toolchain "rustc 1.100.0 (x86_64-pc-windows-gnu)" --arg runner windows-latest \
+            --arg lm_sha256 "$lm_sha256" \
             '{platform: $platform, version: $version, tag: $tag, commit: $commit, built_at: $built_at,
-              toolchain: $toolchain, runner: $runner, lm_sha256: "", p2c_model_sha256: ""}' > "$dir/build-info-windows.json"
+              toolchain: $toolchain, runner: $runner, lm_sha256: $lm_sha256, p2c_model_sha256: ""}' > "$dir/build-info-windows.json"
           guide="$(git ls-files "docs/archive/YiIME-${version}-portable-guide.md")"
           [[ -n "$guide" ]] || { echo "仓库里没有 $version 的便携手册" >&2; exit 1; }
           gh release upload "$TAG" "$full" "$lite" "$guide" "$dir/SHA256SUMS-windows" "$dir/build-info-windows.json" --clobber --repo "$GITHUB_REPOSITORY"
@@ -144,7 +157,9 @@ jobs:
           python3 tools/release/update_catalog.py "$index" "$RUNNER_TEMP/release/releases.json" "$TAG"
           "$signer" sign "$index"
           "$signer" verify "$index"
-          gh release upload "$TAG" "$index" "${index}.sig" --clobber --repo "$GITHUB_REPOSITORY"
+          "$signer" sign "$RUNNER_TEMP/release/SHA256SUMS"
+          "$signer" verify "$RUNNER_TEMP/release/SHA256SUMS"
+          gh release upload "$TAG" "$index" "${index}.sig" "$RUNNER_TEMP/release/SHA256SUMS.sig" --clobber --repo "$GITHUB_REPOSITORY"
 
       - name: 原子转正草稿并同步客户端索引
         env:

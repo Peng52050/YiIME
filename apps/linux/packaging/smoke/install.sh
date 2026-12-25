@@ -13,7 +13,7 @@ case $1 in
   zypper) zypper -q -n install systemd >/dev/null 2>&1; zypper -q -n --no-gpg-checks install --allow-unsigned-rpm /pkgs/*.rpm >/dev/null 2>&1 || { zypper -n --no-gpg-checks install --allow-unsigned-rpm /pkgs/*.rpm 2>&1 | tail -6; exit 1; }
        echo "装上：$(rpm -q yima yima-fcitx5 | tr '\n' ' ')" ;;
 esac
-wants=/etc/systemd/user/default.target.wants/yima-server.service
+wants=/etc/systemd/user/default.target.wants/yiime-server.service
 echo "自启登记：$(readlink $wants || echo 没有)"
 [ -L $wants ] || fail "Server 没登记成随会话自启"
 xml=/usr/share/ibus/component/yima.xml

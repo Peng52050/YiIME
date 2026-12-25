@@ -17,7 +17,7 @@ use crate::support::Feature;
 use crate::view::Page;
 use crate::view::parts::actions::with_notice;
 use crate::view::parts::branch::{branch, check_row, nested};
-use crate::view::parts::controls::{choice, percent_slider, select, toggle, toggle_info};
+use crate::view::parts::controls::{choice, percent_slider, pick, select, toggle, toggle_info};
 
 pub fn appearance(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderError> {
     let theme = &page.theme;
@@ -89,17 +89,58 @@ pub fn appearance(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
         let cards = themes::cards(ui, page)?;
         Ok(vec![cards])
     })?;
+    let mut top_branches = vec![Branch::leaf(appearance), Branch::leaf(adaptive_backdrop)];
+    if general.appearance() == Appearance::System {
+        let mut theme_ids: Vec<String> = vec![String::new()];
+        let mut theme_labels: Vec<String> = vec![tr("common.follow_theme").to_owned()];
+        for t in page.settings.themes.themes() {
+            theme_ids.push(t.id().to_owned());
+            theme_labels.push(themes::theme_name(t).to_owned());
+        }
+        let label_refs: Vec<&str> = theme_labels.iter().map(String::as_str).collect();
+        let light_idx = theme_ids
+            .iter()
+            .position(|id| id == general.theme_light.trim())
+            .unwrap_or(0);
+        let light_ids = theme_ids.clone();
+        let light_pick = pick(
+            ui,
+            page,
+            "theme-light-pair",
+            (&label_refs, light_idx),
+            false,
+            move |index| Message::set("general", "theme_light", light_ids[index].clone()),
+        )?;
+        top_branches.push(Branch::leaf(
+            SettingRow::new(tr("appearance.theme_light"))
+                .info(tr("appearance.theme_pair_info"))
+                .control(light_pick)
+                .build(ui, theme)?,
+        ));
+        let dark_idx = theme_ids
+            .iter()
+            .position(|id| id == general.theme_dark.trim())
+            .unwrap_or(0);
+        let dark_ids = theme_ids;
+        let dark_pick = pick(
+            ui,
+            page,
+            "theme-dark-pair",
+            (&label_refs, dark_idx),
+            false,
+            move |index| Message::set("general", "theme_dark", dark_ids[index].clone()),
+        )?;
+        top_branches.push(Branch::leaf(
+            SettingRow::new(tr("appearance.theme_dark"))
+                .info(tr("appearance.theme_pair_info"))
+                .control(dark_pick)
+                .build(ui, theme)?,
+        ));
+    }
+    top_branches.push(Branch::leaf(reset_theme_defaults));
+    top_branches.push(themes_branch);
     out.push(section_title(ui, theme, tr("appearance.appearance"))?);
-    out.push(nested(
-        ui,
-        page,
-        vec![
-            Branch::leaf(appearance),
-            Branch::leaf(adaptive_backdrop),
-            Branch::leaf(reset_theme_defaults),
-            themes_branch,
-        ],
-    )?);
+    out.push(nested(ui, page, top_branches)?);
 
     let layout = choice(
         ui,

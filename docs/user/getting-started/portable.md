@@ -4,7 +4,7 @@ order: 3
 description: 免安装便携版的使用：解压即用、目录结构、自动进入便携模式、数据自包含、升级与迁移，以及和安装版的区别。
 ---
 
-Windows 便携版（Portable）把程序、数据、配置全部放在同一个文件夹里，解压即用，不写系统目录、不需要管理员权限，也不修改注册表。适合不想安装、想放在 U 盘里换电脑用、或没有管理员权限的场景。
+Windows 便携版（Portable）把程序、数据、配置全部放在同一个文件夹里，解压即用，不写系统程序目录、不写其他用户数据；启用 TSF 输入法时会写入当前用户的 HKCU 注册项（必要时提示提权）。适合不想安装、想放在 U 盘或独立目录管理的场景。
 
 ## 开始使用
 
@@ -16,18 +16,21 @@ Windows 便携版（Portable）把程序、数据、配置全部放在同一个�
 
 不需要旧版的 `portable` 空标记文件：程序检测到同级或父级有 `user/` 目录即自动进入便携模式；也可用环境变量 `YIIME_PORTABLE` 指定根目录（仍兼容旧标记文件）。
 
-> 解压后请放在一个不会被杀毒软件实时扫描的目录，并把整个目录加入杀毒软件白名单——输入法 DLL 会被加载进每个应用进程，个别安全软件会误报。
+> 下载后请核对官网 Release 附带的 `SHA256SUMS`（正式版另附 Ed25519 验签文件 `SHA256SUMS.sig`）。切勿将可写的 `user\` 或下载目录整目录加入杀毒软件白名单；若个别安全软件对未商业签名的二进制误报，建议按文件核对哈希后向厂商提交误报申诉。
 
 ## 目录结构
 
 ```text
 YiIME/
-├── YiIME.exe          主控中心（图形面板，也可用 --register / --settings 等命令行参数）
-├── SHA256SUMS         随包组件校验清单
-├── bin/               程序与组件（YiIMEServer.exe / YiIMEConfig.exe / yiime_tsf.dll）
-├── data/              随包只读数据（generated/、assets/ 与完整版的 reverse/component.yirev）
-├── user/              你的个人数据与配置（备份、迁移只需复制这个目录）
-└── logs/              运行日志（默认按需启用，可在设置中设为 off）
+├── YiIME.exe             主控中心（图形面板，也可用 --register / --settings 等命令行参数）
+├── VERSION               当前版本号
+├── SHA256SUMS            随包组件校验清单（正式版附 SHA256SUMS.sig）
+├── README-PORTABLE.txt   随包便携说明
+├── licenses/             开源许可与数据署名
+├── bin/                  程序与组件（YiIMEServer.exe / YiIMEConfig.exe / yiime_tsf.dll / yiime_tsf_x86.dll）
+├── data/                 随包只读数据（generated/、assets/ 与全量版的 reverse/component.yirev）
+├── user/                 你的个人数据与配置（schemes/、dicts/、models/、reverse/、fonts/、themes/）
+└── logs/                 运行日志（默认关闭；首次开启写日志时自动创建）
 ```
 
 配置与学习数据落在 `user\`，日志落在 `logs\`，都不写到 `%APPDATA%` 或 `%LOCALAPPDATA%`。随包的 `data\` 保持只读。
@@ -36,16 +39,16 @@ YiIME/
 
 - **升级**：下载新版便携包，解压到新目录并通过 `YiIME.exe` 全新注册，确认正常后再迁入 `user\` 目录（不要直接覆盖正在运行的旧版）。
 - **换电脑 / 备份**：把整个 `user\` 目录复制到新电脑的同名便携目录下即可；`user\.env` 里是 AI 服务密钥，复制时注意保管。
-- **校验**：`SHA256SUMS` 列出随包组件的校验值，可用 `YiIME.exe` 的自检功能或系统工具核对。
+- **校验**：`SHA256SUMS` 列出随包组件的 SHA-256 校验值，可用系统工具 `sha256sum -c SHA256SUMS` 或 PowerShell `Get-FileHash` 核对（正式版另附 `SHA256SUMS.sig` 可验签）。
 
 ## 和安装版的区别
 
 | 方面 | 便携版 | 安装版 |
 |---|---|---|
-| 安装 | 解压即用，无需管理员权限 | 安装包，需管理员权限 |
+| 安装 | 解压即用（启用注册写 HKCU，必要时提权） | 安装包，需管理员权限 |
 | 数据位置 | 程序目录下的 `user\` | `%APPDATA%\Yima` 与 `%LOCALAPPDATA%\Yima` |
-| 开机自启 | 默认不设，需自己在「启动」文件夹加快捷方式 | 安装时写入启动项 |
-| 注册表 | 不写用户数据区 | 注册 COM 组件与 TSF 文本服务 |
+| 开机自启 | 默认不设，可在控制中心或「启动」文件夹按需开启 | 安装时写入启动项 |
+| 注册表 | 写当前用户 HKCU TSF/COM 注册项（不写用户数据区） | 注册机器级 COM 组件与 TSF 文本服务 |
 | 换电脑 | 复制整个目录 | 需重新安装并导入设置 |
 
 功能上两者一致；便携版的自定义方案、外部方案目录挂载等用法见[自定义方案](../advanced/custom-schemes.md)。遇到候选窗不显示、打字没反应等问题，先看[常见问题](../help/faq.md)。

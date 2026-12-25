@@ -11,9 +11,10 @@ pub struct MmhReferenceOptions {
     #[arg(long, default_value = "data/mmh/package")]
     pub mmh: PathBuf,
 
-    /// 字表：只出表里的字，按表序排列
+    /// 字表：只出表里的字，按表序排列（可用环境变量 YIMA_MMH_FILTER 覆盖）
     #[arg(
         long,
+        env = "YIMA_MMH_FILTER",
         default_value = "../yima-dicts/official/upstream/01_characters/level1_3500.tsv"
     )]
     pub filter: PathBuf,

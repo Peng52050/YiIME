@@ -4,17 +4,25 @@
   "meta": { "id": "wechat", "name": "微信绿", "author": "逸码", "license": "GPL-3.0-or-later" },
 
   "variables": {
-    "accent": { "light": "#01843f", "dark": "#06ad56" },
-    "hl_bg_top": { "light": "#1a8745", "dark": "#2eb662" },
-    "hl_bg_bottom": { "light": "#007c3a", "dark": "#00ad55" },
-    "hl_border": { "light": "#016931", "dark": "#28cc75" },
-    "status_accent": { "light": "#038741", "dark": "#06ad56" },
-    "cloud": { "light": "#017bb8", "dark": "#10aeff" },
-    "hl_text": { "light": "#ffffff", "dark": "#2e2e2e" },
-    "hl_gloss": { "light": "#fafafa", "dark": "#2e2e2e" },
-    "hl_faint": { "light": "#fafafa", "dark": "#2e2e2e" },
-    "hl_fresh": { "light": "#fffbe1", "dark": "#362e00" },
-    "hl_cloud": { "light": "#ffffff", "dark": "#2e2e2e" },
-    "hl_diff": { "light": "#fffaeb", "dark": "#3a2c00" }
+    "accent": { "light": "#017538", "dark": "#15442b" },
+    "hl_bg_top": { "light": "#0d783d", "dark": "#1a5033" },
+    "hl_bg_bottom": { "light": "#006b32", "dark": "#123c25" },
+    "hl_border": { "light": "#016931", "dark": "#39d982cc" },
+    "hl_shine": { "light": "#ffffff38", "dark": "#92ffbc30" },
+    "hl_glow": { "light": "#01843f36", "dark": "#39d98244" },
+    "hl_indicator": { "light": "#e6ffe9", "dark": "#80f8ad" },
+    "status_accent": { "light": "#038741", "dark": "#35d47d" },
+    "cloud": { "light": "#017bb8", "dark": "#3ec2ff" },
+    "hl_text": { "light": "#ffffff", "dark": "#92ffbc" },
+    "hl_text_stroke": { "light": "#015a2a80", "dark": "#0a2215c0" },
+    "hl_text_glow": { "light": "#015a2a38", "dark": "#92ffbc3c" },
+    "hl_gloss": { "light": "#f2fff5", "dark": "#cef7df" },
+    "hl_faint": { "light": "#e8ffec", "dark": "#b4eccb" },
+    "hl_fresh": { "light": "#fffbe1", "dark": "#ffe0a3" },
+    "hl_cloud": { "light": "#ffffff", "dark": "#9cf2ff" },
+    "hl_diff": { "light": "#fffaeb", "dark": "#ffc8c2" },
+    "preedit_typed": { "light": "#173625", "dark": "#d4e8dc" },
+    "menu_bg": { "light": "#ffffff", "dark": "#1e1e1e" },
+    "menu_hover": { "light": "#eaf5ee", "dark": "#25382c" }
   }
 }

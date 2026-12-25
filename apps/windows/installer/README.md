@@ -9,8 +9,8 @@
 C:\Program Files\Yima\
     yiime_tsf-<版本>.dll       TSF 文本服务（64 位；被加载进每个应用进程；按版本起名，见「升级」）
     yiime_tsf-<版本>-x86.dll   同上的 32 位版（企业微信 / WPS / 32 位 QQ 这类 32 位应用只能加载它）
-    yima-server.exe       输入内核 Server（跑在应用进程外）
-    yiime-settings.exe     设置程序（apps\settings，三平台共用，不依赖 Windows App Runtime）
+    YiIMEServer.exe       输入内核 Server（跑在应用进程外）
+    YiIMEConfig.exe       设置程序（apps\settings，三平台共用，不依赖 Windows App Runtime）
     yiime-settings-legacy.exe  旧版设置程序（WinUI，开始菜单「逸码旧版设置」，留一个版本作回退）
     Microsoft.UI.Xaml.dll …   旧版设置程序自带的 Windows App Runtime（自包含部署，见下节；约 56 MB / 185 个文件）
     yima.ico              开始菜单 / 启动项快捷方式的图标（exe 里也嵌了一份）

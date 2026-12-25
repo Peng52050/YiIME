@@ -4,13 +4,13 @@ Windows 端是**一个产品、两个产物**，各自一个 package，同放本
 
 | 目录 | package | 产物 | 职责 |
 | --- | --- | --- | --- |
-| `server/` | `yiime-windows-server` | `yima-server.exe` | 持有唯一的输入内核 `yiime-core::Engine`，跑在所有应用进程之外 |
-| `tsf/` | `yiime-windows-tsf` | `yima_tsf.dll` | TSF 文本服务，被加载进每个应用进程，只做按键转发与文档写入（候选窗口由 Server 自绘） |
+| `server/` | `yiime-windows-server` | `YiIMEServer.exe` | 持有唯一的输入内核 `yiime-core::Engine`，跑在所有应用进程之外 |
+| `tsf/` | `yiime-windows-tsf` | `yiime_tsf.dll` | TSF 文本服务，被加载进每个应用进程，只做按键转发与文档写入（候选窗口由 Server 自绘） |
 
 ```
-应用进程 A ── yima_tsf.dll ─┐
-应用进程 B ── yima_tsf.dll ─┼─ 命名管道（按用户）─▶ yima-server（唯一的 Engine）
-应用进程 C ── yima_tsf.dll ─┘
+应用进程 A ── yiime_tsf.dll ─┐
+应用进程 B ── yiime_tsf.dll ─┼─ 命名管道（按用户）─▶ YiIMEServer（唯一的 Engine）
+应用进程 C ── yiime_tsf.dll ─┘
 ```
 
 ## 为什么核心逻辑要在进程外

@@ -67,8 +67,8 @@
 
 - **默认末尾递增（patch 位 `+1`）**：后续版本迭代如用户未特别注明，一律按末尾数字递增（例如 `1.1.0` → `1.1.1` → `1.1.2`），不擅自跃升次版本号或主版本号；仅在用户明确指定时才调整前两位。
 - `crates/*` 与 `apps/*` 统一继承根 `Cargo.toml` 的 `version.workspace = true`（改动后执行 `cargo update --workspace --offline` 同步 `Cargo.lock`）。
-- 发版之间带 `-dev`（两端都是 `0.1.3-dev`），打包脚本再接 git 短哈希成 `0.1.3-dev-1a2b3c4`（脏加 `+`，Cargo.toml 里只写 `-dev`）。
-- 发版提交去掉 `-dev` 打标签 `v<版本>`（当前只发 Windows，共用一个 Release；单平台补丁用 `windows-v<版本>`），标签后再改成下一个 `-dev`；带 `-dev` 的标签 CI 拒绝；pkg / Inno 只认数字点号。
+- 发版之间带 `-dev`（两端都是 `0.1.3-dev`），打包脚本再接 git 短哈希成 `0.1.3-dev-1a2b3c4`（脏加 `+`，Cargo.toml 里只写 `-dev`）；日常 QA / 开发构建通过 `tools/release/check-versions.py --mode dev` 放行 `-dev`。
+- 发版提交去掉 `-dev` 打标签 `v<版本>`（当前只发 Windows，共用一个 Release；单平台补丁用 `windows-v<版本>`），标签后再改成下一个 `-dev`；`--mode release` 与带 `-dev` 的发版标签 CI 拒绝；pkg / Inno 只认数字点号。
 
 ## 提交信息
 

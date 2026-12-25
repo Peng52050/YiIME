@@ -624,14 +624,9 @@ impl TextService_Impl {
             return None;
         }
         // WBD.2：服务端 64B 共享快照确认无近期上屏记录时，保持 OnTestKeyDown 零 IPC 纯函数快速返回。
-        if self
-            .visible_state
-            .borrow_mut()
-            .read()
-            .is_some_and(|snap| {
-                !snap.has_extra_flag(yiime_ipc::visible_state::EXTRA_FLAG_HAS_RECENT_COMMITS)
-            })
-        {
+        if self.visible_state.borrow_mut().read().is_some_and(|snap| {
+            !snap.has_extra_flag(yiime_ipc::visible_state::EXTRA_FLAG_HAS_RECENT_COMMITS)
+        }) {
             return None;
         }
         if event.virtual_key == VK_BACK.0 as u32 && self.shared.take_injected_backspace() {

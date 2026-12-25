@@ -94,14 +94,19 @@ fn semicolon_guide_rows(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<Branch>
         detail.push_str(&line);
     }
     let winning_scope = if scheme_count > 0 {
-        format!("当前生效：方案作用域（{scope}）")
+        tr_args("phrases.symbol_scope_scheme", &[("scope", scope)])
     } else if global_count > 0 {
-        "当前生效：系统共用（public/）".to_owned()
+        tr("phrases.symbol_scope_public").to_owned()
     } else {
-        "当前生效：内置默认符号底座".to_owned()
+        tr("phrases.symbol_scope_builtin").to_owned()
     };
     let shadow_note = if scheme_count > 0 && global_count > 0 {
-        format!("；方案层已遮蔽系统共用层同码项（共用 {global_count} / 方案 {scheme_count}）")
+        let g_s = global_count.to_string();
+        let s_s = scheme_count.to_string();
+        tr_args(
+            "phrases.symbol_scope_shadow",
+            &[("global", &g_s), ("scheme", &s_s)],
+        )
     } else {
         String::new()
     };
@@ -123,36 +128,56 @@ fn semicolon_guide_rows(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<Branch>
             let (pp, pc) = yiime_core::direct_punctuation_status(&schemes, &scope);
             let pd = pp.as_deref().and_then(yiime_core::symbol_file_digest_short);
             let psum = match (pp, pd) {
-                (Some(p), Some(d)) => format!(
-                    "直出标点：{}（{pc} 条，摘要 #{d}）",
-                    p.file_name()
+                (Some(p), Some(d)) => {
+                    let file = p
+                        .file_name()
                         .and_then(|n| n.to_str())
-                        .unwrap_or("punctuation.yaml")
-                ),
-                (Some(p), None) => format!(
-                    "直出标点：{}（{pc} 条）",
-                    p.file_name()
+                        .unwrap_or("punctuation.yaml");
+                    tr_args(
+                        "language.punct_summary_with_digest",
+                        &[("file", &file), ("count", &pc), ("digest", &d)],
+                    )
+                }
+                (Some(p), None) => {
+                    let file = p
+                        .file_name()
                         .and_then(|n| n.to_str())
-                        .unwrap_or("punctuation.yaml")
-                ),
-                _ => "直出标点：内置默认标点规则".to_owned(),
+                        .unwrap_or("punctuation.yaml");
+                    tr_args(
+                        "language.punct_summary_no_digest",
+                        &[("file", &file), ("count", &pc)],
+                    )
+                }
+                _ => tr("language.punct_summary_builtin").to_owned(),
             };
             (gd, sd, psum)
         })
-        .unwrap_or((None, None, "直出标点：内置默认标点规则".to_owned()));
+        .unwrap_or((None, None, tr("language.punct_summary_builtin").to_owned()));
     let global_digest_tag = global_digest
-        .map(|d| format!("，摘要 #{d}"))
+        .map(|d| tr_args("language.digest_tag", &[("digest", &d)]))
         .unwrap_or_default();
     let scheme_digest_tag = scheme_digest
-        .map(|d| format!("，摘要 #{d}"))
+        .map(|d| tr_args("language.digest_tag", &[("digest", &d)]))
         .unwrap_or_default();
     detail.push('\n');
-    detail.push_str(&format!(
-        "三域并列：系统共用（public/ {global_count} 条{global_digest_tag}）｜ 当前方案（{scope} {scheme_count} 条{scheme_digest_tag}）｜ {punct_summary}"
+    detail.push_str(&tr_args(
+        "language.symbols_three_domains",
+        &[
+            ("global_count", &global_count),
+            ("global_digest_tag", &global_digest_tag),
+            ("scope", &scope),
+            ("scheme_count", &scheme_count),
+            ("scheme_digest_tag", &scheme_digest_tag),
+            ("punct_summary", &punct_summary),
+        ],
     ));
     detail.push('\n');
-    detail.push_str(&format!(
-        "覆盖顺序：当前方案 build/ > 系统共用 public/ > 内置底座；{winning_scope}{shadow_note}。修改源表后需重新部署生效，只读或损坏时保留旧表。"
+    detail.push_str(&tr_args(
+        "language.symbols_override_order",
+        &[
+            ("winning_scope", &winning_scope),
+            ("shadow_note", &shadow_note),
+        ],
     ));
 
     let import_global = Button::new(tr("language.semicolon_import_global")).build(

@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>zh-Hans</string>
 	<key>CFBundleExecutable</key>
-	<string>yima-settings</string>
+	<string>yiime-settings</string>
 	<key>CFBundleIdentifier</key>
 	<string>app.yima.settings</string>
 	<key>CFBundleInfoDictionaryVersion</key>

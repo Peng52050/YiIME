@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>zh-Hans</string>
 	<key>CFBundleExecutable</key>
-	<string>yima-macos</string>
+	<string>yiime-macos</string>
 	<key>CFBundleIdentifier</key>
 	<string>app.yima.inputmethod</string>
 	<key>CFBundleInfoDictionaryVersion</key>

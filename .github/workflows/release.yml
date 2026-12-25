@@ -86,8 +86,8 @@ jobs:
       YIMA_UIACCESS: '0'
       PYTHON: python
       YIMA_RELEASE_DATA_DIR: ${{ github.workspace }}/target/release-data
-      YIMA_DICTS_RELEASE_BASE: https://github.com/qingjian-team/qingjian-dicts/releases/download
-      YIMA_MODELS_RELEASE_BASE: https://github.com/qingjian-team/qingjian-models/releases/download
+      YIMA_DICTS_RELEASE_BASE: https://github.com/Peng52050/YiIME/releases/download
+      YIMA_MODELS_RELEASE_BASE: https://github.com/Peng52050/YiIME/releases/download
       # Windows 上 Python 的标准输出缺省 cp1252，中文更新日志会编码失败。
       PYTHONUTF8: '1'
     steps:
@@ -157,6 +157,7 @@ jobs:
             foreach ($binary in 'YiIME.exe','YiIMEServer.exe','YiIMEConfig.exe','yiime_tsf.dll') {
               $files += Get-Item "target/x86_64-pc-windows-gnu/release/$binary"
             }
+            $files += Get-Item "target/i686-pc-windows-msvc/release/yiime_tsf.dll"
             foreach ($file in $files) {
               $signed = Set-AuthenticodeSignature -FilePath $file.FullName -Certificate $cert -HashAlgorithm SHA256 -TimestampServer 'http://timestamp.digicert.com'
               if ($signed.Status -ne 'Valid' -or !$signed.TimeStamperCertificate) {

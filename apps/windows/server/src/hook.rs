@@ -72,6 +72,7 @@ struct HookMutex(HANDLE);
 
 impl HookMutex {
     fn acquire() -> Option<Self> {
+        // SAFETY: `CreateMutexW` receives a static null-terminated wide string and valid default args.
         let Ok(handle) = (unsafe { CreateMutexW(None, false, w!("Local\\YiIMEServerHook")) })
         else {
             return None;
@@ -670,6 +671,7 @@ fn inject_caret_edit(binding: Binding, caret: yiime_platform::protocol::CaretEdi
         });
     }
     if !inputs.is_empty() && !stopping() && binding.current() {
+        // SAFETY: `inputs` is a valid stack slice matching `size_of::<INPUT>()` passed to `SendInput`.
         unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) };
     }
 }
@@ -707,6 +709,7 @@ fn inject_unicode(binding: Binding, text: &str) {
     }
     // SendInput 没有目标 HWND 参数，尽可能贴近提交重新核对窗口、控件与代次。
     if !inputs.is_empty() && !stopping() && binding.current() {
+        // SAFETY: `inputs` is a valid stack slice matching `size_of::<INPUT>()` passed to `SendInput`.
         unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) };
     }
 }
@@ -913,6 +916,7 @@ unsafe extern "system" fn low_level_keyboard_proc(
     if code < 0 {
         return unsafe { CallNextHookEx(None, code, wparam, lparam) };
     }
+    // SAFETY: Hook procedure runs on the thread that installed `WH_KEYBOARD_LL` with valid `lparam` per Win32 contract when `code >= 0`.
     let kb = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
     if kb.dwExtraInfo == YIMA_INJECTED_EXTRA_INFO || (kb.flags.0 & LLKHF_INJECTED.0) != 0 {
         return unsafe { CallNextHookEx(None, code, wparam, lparam) };

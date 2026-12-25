@@ -4,16 +4,24 @@
   "meta": { "id": "system-blue", "name": "系统蓝", "author": "逸输入法", "license": "GPL-3.0-or-later" },
 
   "variables": {
-    "accent": { "light": "#0065d1", "dark": "#0066d6" },
-    "hl_bg_top": { "light": "#1a6ed5", "dark": "#1c70dc" },
-    "hl_bg_bottom": { "light": "#005ec4", "dark": "#005fc9" },
-    "hl_border": { "light": "#004fa6", "dark": "#3d8ef0" },
-    "status_accent": { "light": "#0065d1", "dark": "#2f85f7" },
+    "accent": { "light": "#0058b8", "dark": "#0059bd" },
+    "hl_bg_top": { "light": "#0f61c4", "dark": "#1162c7" },
+    "hl_bg_bottom": { "light": "#0052ad", "dark": "#0053b0" },
+    "hl_border": { "light": "#004fa6", "dark": "#5ca3ff" },
+    "hl_shine": { "light": "#ffffff3a", "dark": "#ffffff3a" },
+    "hl_glow": { "light": "#0065d138", "dark": "#2f85f748" },
+    "hl_indicator": { "light": "#dceeff", "dark": "#e4f2ff" },
+    "status_accent": { "light": "#0065d1", "dark": "#4d9bff" },
     "hl_text": "#ffffff",
-    "hl_gloss": { "light": "#fafafa", "dark": "#ededed" },
-    "hl_faint": { "light": "#fafafa", "dark": "#ededed" },
-    "hl_fresh": { "light": "#ffe7c3", "dark": "#ffeaca" },
+    "hl_text_stroke": { "light": "#003f8a78", "dark": "#003a8080" },
+    "hl_text_glow": { "light": "#00357538", "dark": "#9cc8ff44" },
+    "hl_gloss": { "light": "#f7fbff", "dark": "#f5f9ff" },
+    "hl_faint": { "light": "#eef5ff", "dark": "#edf4ff" },
+    "hl_fresh": { "light": "#fff0cc", "dark": "#fff0cc" },
     "hl_cloud": "#ffffff",
-    "hl_diff": { "light": "#ffe9ac", "dark": "#ffebb6" }
+    "hl_diff": { "light": "#fff2bd", "dark": "#fff2bd" },
+    "preedit_typed": { "light": "#162d47", "dark": "#d4e3f5" },
+    "menu_bg": { "light": "#ffffff", "dark": "#1e1e1e" },
+    "menu_hover": { "light": "#ebf2fb", "dark": "#263242" }
   }
 }

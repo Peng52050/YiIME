@@ -51,7 +51,9 @@ class QaDeltaChecks(unittest.TestCase):
         self.assertEqual(self.pack(), ["bin/YiIMEConfig.exe", "data/generated/dict.qj"])
         with ZipFile(self.out) as archive, ZipFile(self.base) as baseline:
             self.assertEqual({n for n in archive.namelist() if not n.endswith("/")},
-                             {"bin/YiIMEConfig.exe", "data/generated/dict.qj", "README-QA-DELTA.txt"})
+                             {"bin/YiIMEConfig.exe", "data/generated/dict.qj",
+                              "README-QA-DELTA.txt", "DELTA-SHA256SUMS"})
+            self.assertNotIn("SHA256SUMS", archive.namelist())
             combined = self.root / "combined"
             baseline.extractall(combined)
             archive.extractall(combined)

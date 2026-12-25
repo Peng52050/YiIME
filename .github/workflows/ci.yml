@@ -72,6 +72,12 @@ jobs:
           PYTHONDONTWRITEBYTECODE: "1"
         run: python3 -m unittest discover -s tools/eval -p 'test_*.py'
 
+      - name: Check Rust file line-count ratchet and settings i18n parity
+        run: |
+          python3 scripts/check_line_limits.py
+          python3 scripts/check_settings_i18n.py
+          python3 -m unittest discover -s scripts -p 'test_*.py'
+
       # 依赖的许可证、来源、通配版本、RustSec 漏洞。audit.yml 也在查漏洞，
       # 但那是每周一次的定时监控（发现新披露的漏洞就开 issue），这里是合并门禁：
       # 任何 PR 把带漏洞或被撤回（yanked）的版本带进来，这一步当场红。
@@ -172,6 +178,29 @@ jobs:
       - name: Validate Linux install scripts
         run: bash -n apps/linux/scripts/install.sh apps/linux/scripts/uninstall.sh apps/linux/scripts/package.sh apps/linux/scripts/package-install.sh
 
+      - name: Verify macOS plist and Linux systemd unit contracts
+        run: |
+          python3 - <<'PY'
+          import pathlib, plistlib, sys
+          checks = [
+              ("apps/macos/Info.plist", "yiime-macos"),
+              ("apps/settings/macos/Info.plist", "yiime-settings"),
+              ("apps/clipboard/macos/Info.plist", "yiime-clipboard"),
+          ]
+          for path, expected in checks:
+              actual = plistlib.loads(pathlib.Path(path).read_bytes())["CFBundleExecutable"]
+              if actual != expected:
+                  raise SystemExit(f"{path}: CFBundleExecutable={actual!r}, expected {expected!r}")
+          tpl = pathlib.Path("apps/linux/scripts/yiime-server.service.in")
+          if not tpl.is_file():
+              raise SystemExit(f"missing systemd template: {tpl}")
+          for p in pathlib.Path("apps/linux").rglob("*"):
+              if p.is_file() and p.suffix in (".sh", ".py", ".spec", ".cpp"):
+                  if "yima-server.service.in" in p.read_text(encoding="utf-8", errors="ignore"):
+                      raise SystemExit(f"stale yima-server.service.in reference in {p}")
+          print("OK: plist and systemd unit contracts verified")
+          PY
+
       - name: Test Linux installation
         shell: bash
         run: |
@@ -267,6 +296,19 @@ jobs:
 
       - name: Test (IMK shell)
         run: cargo test -p yiime-macos --locked
+
+      - name: Verify macOS Info.plist executable names
+        run: |
+          python3 - <<'PY'
+          import pathlib, plistlib
+          for path, expected in [
+              ("apps/macos/Info.plist", "yiime-macos"),
+              ("apps/settings/macos/Info.plist", "yiime-settings"),
+              ("apps/clipboard/macos/Info.plist", "yiime-clipboard"),
+          ]:
+              actual = plistlib.loads(pathlib.Path(path).read_bytes())["CFBundleExecutable"]
+              assert actual == expected, f"{path}: {actual!r} != {expected!r}"
+          PY
 
   # 最老的受支持发行版。docs/user/platforms/linux.md 写着「Fcitx4 提供 Ubuntu 22.04
   # 源码安装」并记了「已验证 Ubuntu 22.04 的 GTK3 文本框输入」，而上面 core job 跑在

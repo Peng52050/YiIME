@@ -14,7 +14,7 @@ record="$state/installed"
 addon="$data_home/fcitx5/addon/yima.conf"
 inputmethod="$data_home/fcitx5/inputmethod/yima.conf"
 desktop="$data_home/applications/yiime-settings.desktop"
-autostart="$config_home/autostart/yima-server.desktop"
+autostart="$config_home/autostart/yiime-server.desktop"
 marker='# 逸码 AppImage 写入，AppImage 的 uninstall 会删掉'
 min_fcitx5=5.1.8
 

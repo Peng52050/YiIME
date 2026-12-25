@@ -705,9 +705,17 @@ def main() -> int:
             if args.dry_run:
                 updates.append(adv)
 
+    last_synced = lock.get("updated_at", "unknown")
+    rollback_models = [
+        f"{mid}:{meta.get('previous_file')}"
+        for mid, meta in sorted(lock.get("models", {}).items())
+        if meta.get("previous_file")
+    ]
+    print(f"[SYNC STATUS] last_synced={last_synced} rollback_slots={len(rollback_models)}")
     if failed_sources:
         print(
-            f"[FAIL] {len(failed_sources)} required upstream source(s) unreachable; keeping existing catalog intact.",
+            f"[FAIL] {len(failed_sources)} required upstream source(s) unreachable "
+            f"({', '.join(failed_sources)}); keeping existing catalog intact.",
             file=sys.stderr,
         )
         return 2

@@ -85,6 +85,7 @@ mod app {
 
     fn is_elevated() -> bool {
         let mut token = HANDLE::default();
+        // SAFETY: `GetCurrentProcess()` returns a pseudo-handle valid for the lifetime of the process; `token` is initialized on success.
         if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) }.is_err() {
             return false;
         }
@@ -100,6 +101,7 @@ mod app {
             )
         }
         .is_ok();
+        // SAFETY: `token` was successfully opened by `OpenProcessToken` and is closed exactly once before returning.
         let _ = unsafe { CloseHandle(token) };
         ok && elev.TokenIsElevated != 0
     }

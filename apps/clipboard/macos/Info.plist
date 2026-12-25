@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>zh-Hans</string>
 	<key>CFBundleExecutable</key>
-	<string>yima-clipboard</string>
+	<string>yiime-clipboard</string>
 	<key>CFBundleIdentifier</key>
 	<string>app.yima.clipboard</string>
 	<key>CFBundleInfoDictionaryVersion</key>

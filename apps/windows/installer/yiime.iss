@@ -104,18 +104,18 @@ Source: "{#ReviewMigratedRoot}\data\generated\dicts\general.ym";       DestDir: 
 Source: "{#ReviewMigratedRoot}\data\generated\schemes\wubi86.ym";      DestDir: "{app}\data\generated\schemes"; Flags: ignoreversion
 Source: "{#ReviewMigratedRoot}\data\generated\codes\stroke.ym"; DestDir: "{app}\data\generated\codes"; Flags: ignoreversion
 #else
-Source: "{#Repo}\data\generated\dict.yi";               DestDir: "{app}\data\generated"; Flags: ignoreversion
-Source: "{#Repo}\data\generated\zhangju-full.yim";      DestDir: "{app}\data\generated"; Flags: ignoreversion
-Source: "{#Repo}\data\generated\glossary-en.yi";        DestDir: "{app}\data\generated"; Flags: ignoreversion
-Source: "{#Repo}\data\generated\glossary-zh.yi";        DestDir: "{app}\data\generated"; Flags: ignoreversion
-Source: "{#Repo}\data\generated\english.yi";            DestDir: "{app}\data\generated"; Flags: ignoreversion
-Source: "{#Repo}\data\generated\english-ipa.yi";        DestDir: "{app}\data\generated"; Flags: ignoreversion
-Source: "{#Repo}\data\generated\vietnamese.yi";         DestDir: "{app}\data\generated"; Flags: ignoreversion
-Source: "{#Repo}\data\generated\vietnamese-chinese.yi"; DestDir: "{app}\data\generated"; Flags: ignoreversion
-Source: "{#Repo}\data\generated\dicts\idioms.yi";        DestDir: "{app}\data\generated\dicts"; Flags: ignoreversion
-Source: "{#Repo}\data\generated\dicts\general.yi";       DestDir: "{app}\data\generated\dicts"; Flags: ignoreversion
+Source: "{#Repo}\data\generated\dict.qj";               DestDir: "{app}\data\generated"; Flags: ignoreversion
+Source: "{#Repo}\data\generated\zhangju-full.qjm";      DestDir: "{app}\data\generated"; Flags: ignoreversion
+Source: "{#Repo}\data\generated\glossary-en.qj";        DestDir: "{app}\data\generated"; Flags: ignoreversion
+Source: "{#Repo}\data\generated\glossary-zh.qj";        DestDir: "{app}\data\generated"; Flags: ignoreversion
+Source: "{#Repo}\data\generated\english.qj";            DestDir: "{app}\data\generated"; Flags: ignoreversion
+Source: "{#Repo}\data\generated\english-ipa.qj";        DestDir: "{app}\data\generated"; Flags: ignoreversion
+Source: "{#Repo}\data\generated\vietnamese.qj";         DestDir: "{app}\data\generated"; Flags: ignoreversion
+Source: "{#Repo}\data\generated\vietnamese-chinese.qj"; DestDir: "{app}\data\generated"; Flags: ignoreversion
+Source: "{#Repo}\data\generated\dicts\idioms.qj";        DestDir: "{app}\data\generated\dicts"; Flags: ignoreversion
+Source: "{#Repo}\data\generated\dicts\general.qj";       DestDir: "{app}\data\generated\dicts"; Flags: ignoreversion
 ; 随包形码方案（五笔），Server 的 `dispatch::find_bundled_schemes` 在 data\generated\schemes 找
-Source: "{#Repo}\data\generated\schemes\wubi86.yi";      DestDir: "{app}\data\generated\schemes"; Flags: ignoreversion
+Source: "{#Repo}\data\generated\schemes\wubi86.qj";      DestDir: "{app}\data\generated\schemes"; Flags: ignoreversion
 #endif
 Source: "{#Repo}\data\schemes\schemes.toml"; DestDir: "{app}\data\generated\schemes"; Flags: ignoreversion
 Source: "{#Repo}\data\schemes\yima\scheme.toml"; DestDir: "{app}\data\generated\schemes\yima"; Flags: ignoreversion
@@ -130,7 +130,7 @@ Source: "{#Repo}\data\schemes\yima_yi\table-fixed3.tsv"; DestDir: "{app}\data\ge
 ; —— 随包辅码码表（笔画，开箱可用）：Server 扫 data\generated\codes\；CNS11643 筆順資料派生，署名见「关于」页 ——
 ;    产品数据一律不加 skipifsourcedoesntexist：缺了就编不过，不悄悄打出少数据的包（build.ps1 编译前先查一遍）
 #ifndef ReviewMigratedRoot
-Source: "{#Repo}\data\generated\codes\*.yi";   DestDir: "{app}\data\generated\codes"; Flags: ignoreversion
+Source: "{#Repo}\data\generated\codes\*.qj";   DestDir: "{app}\data\generated\codes"; Flags: ignoreversion
 #endif
 Source: "{#Repo}\assets\stroke\LICENSE-CNS11643.txt"; DestDir: "{app}\data\generated\codes"; Flags: ignoreversion
 ; 本地整句模型不随包：含章·通变与知意都在设置的「实验功能」里下载到用户目录 %APPDATA%\Yima\models
@@ -220,6 +220,7 @@ Type: files; Name: "{localappdata}\Yima\logs\tsf.*.log"
 [UninstallDelete]
 ; 历次升级留下的旧版本 DLL（正常在升级时就删了；仍被占用的会留到这里）。
 Type: files; Name: "{app}\yiime_tsf-*.dll"
+Type: files; Name: "{app}\YiIMEServer.old-*.exe"
 Type: files; Name: "{app}\yima-server.old-*.exe"
 ; 运行日志只用来排查问题，卸载后没用了；学习数据与设置在别处，照旧保留。只清得到运行卸载程序的这个用户。
 Type: filesandordirs; Name: "{localappdata}\Yima\logs"
@@ -247,16 +248,20 @@ begin
   Result := True;
 end;
 
-{ 运行中的 exe 不能覆盖但能改名：改成 yima-server.old-<随机>.exe 腾出名字，旧版 DLL 就拉不起它（见文件头）。
-  装完由 DeleteStaleFiles 删掉。 }
+{ 运行中的 exe 不能覆盖但能改名：改成 YiIMEServer.old-<随机>.exe（兼容旧版 yima-server.exe）腾出名字，
+  旧版 DLL 就拉不起它。装完由 DeleteRetiredServers 删掉。 }
 procedure RetireServerExe;
 var
-  Path: String;
+  Path, LegacyPath: String;
 begin
-  Path := ExpandConstant('{app}\yima-server.exe');
+  Path := ExpandConstant('{app}\YiIMEServer.exe');
   if FileExists(Path) then
-    if not RenameFile(Path, ExpandConstant('{app}\yima-server.old-') + IntToStr(Random(1000000)) + '.exe') then
+    if not RenameFile(Path, ExpandConstant('{app}\YiIMEServer.old-') + IntToStr(Random(1000000)) + '.exe') then
       Log('改名旧 Server 失败: ' + Path);
+  LegacyPath := ExpandConstant('{app}\yima-server.exe');
+  if FileExists(LegacyPath) then
+    if not RenameFile(LegacyPath, ExpandConstant('{app}\yima-server.old-') + IntToStr(Random(1000000)) + '.exe') then
+      Log('改名旧版遗留 Server 失败: ' + LegacyPath);
 end;
 
 procedure KillProcess(const Image: String);
@@ -287,6 +292,8 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   RetireServerExe;
+  KillProcess('YiIMEServer.exe');
+  KillProcess('YiIMEConfig.exe');
   KillProcess('yima-server.exe');
   KillProcess('yiime-settings.exe');
   KillProcess('yiime-clipboard.exe');
@@ -307,14 +314,13 @@ begin
     SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
 
-{ 删掉改名腾位的旧 Server；删不掉的登记成重启后删。 }
-procedure DeleteRetiredServers;
+procedure DeleteRetiredByPattern(const Pattern: String);
 var
   Dir, Path: String;
   Found: TFindRec;
 begin
   Dir := ExpandConstant('{app}');
-  if FindFirst(Dir + '\yima-server.old-*.exe', Found) then
+  if FindFirst(Dir + '\' + Pattern, Found) then
   begin
     try
       repeat
@@ -326,6 +332,13 @@ begin
       FindClose(Found);
     end;
   end;
+end;
+
+{ 删掉改名腾位的旧 Server；删不掉的登记成重启后删。 }
+procedure DeleteRetiredServers;
+begin
+  DeleteRetiredByPattern('YiIMEServer.old-*.exe');
+  DeleteRetiredByPattern('yima-server.old-*.exe');
 end;
 
 { 删掉旧版本的 DLL（含没带版本号的最早那份）。仍被某个应用加载着的删不掉，登记成重启后删：
@@ -380,6 +393,6 @@ begin
   Result := True;
   if (CurPageID = wpFinished) and (not WizardSilent) then
     ShellExecAsOriginalUser(
-      '', ExpandConstant('{app}\yima-server.exe'), '', '',
+      '', ExpandConstant('{app}\YiIMEServer.exe'), '', '',
       SW_SHOWNORMAL, ewNoWait, ErrorCode);
 end;

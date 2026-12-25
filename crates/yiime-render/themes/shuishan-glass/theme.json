@@ -23,18 +23,26 @@
     "surface": { "light": "#f4f7fceb", "dark": "#1c1f26eb" },
     "edge": { "light": "#8b8f94", "dark": "#66696e" },
     "divider": { "light": "#0f172a16", "dark": "#ffffff1f" },
-    "accent": { "light": "#0067c0", "dark": "#4cc2ff" },
-    "hl_bg_top": { "light": "#1a6fc5", "dark": "#6ccbff" },
-    "hl_bg_bottom": { "light": "#0060b4", "dark": "#3cbaf9" },
+    "accent": { "light": "#0059a8", "dark": "#4cc2ff" },
+    "hl_bg_top": { "light": "#1060b3", "dark": "#6ccbff" },
+    "hl_bg_bottom": { "light": "#00519c", "dark": "#3cbaf9" },
     "hl_border": { "light": "#004f96", "dark": "#7dd3ff" },
+    "hl_shine": { "light": "#ffffff44", "dark": "#ffffff50" },
+    "hl_glow": { "light": "#0067c038", "dark": "#4cc2ff40" },
+    "hl_indicator": { "light": "#dbeeff", "dark": "#0b2540" },
     "status_accent": { "light": "#00549f", "dark": "#4cc2ff" },
 
     "hl_text": { "light": "#ffffff", "dark": "#0b111c" },
-    "hl_gloss": { "light": "#ffffffe0", "dark": "#0b111ccc" },
+    "hl_text_stroke": { "light": "#00427f78", "dark": "#b0e6ff88" },
+    "hl_text_glow": { "light": "#00427f30", "dark": "#c8eeff48" },
+    "hl_gloss": { "light": "#ffffff", "dark": "#0b111ce0" },
     "hl_faint": { "light": "#f9fafb", "dark": "#10151e" },
-    "hl_fresh": { "light": "#ffe4ba", "dark": "#862400" },
+    "hl_fresh": { "light": "#ffedc9", "dark": "#631a00" },
     "hl_cloud": { "light": "#ffffff", "dark": "#0b111c" },
-    "hl_diff": { "light": "#ffe484", "dark": "#7f1d1d" }
+    "hl_diff": { "light": "#ffef9e", "dark": "#6b1212" },
+    "preedit_typed": { "light": "#162436", "dark": "#dce6f2" },
+    "menu_bg": { "light": "#f4f7fc", "dark": "#1c1f26" },
+    "menu_hover": { "light": "#e4edf8", "dark": "#27303f" }
   },
 
   "material": { "kind": "glass" },
@@ -92,7 +100,7 @@
     "header_line": {
       "type": "frame",
       "direction": "row",
-      "when": "preedit|trailing",
+      "when": "preedit",
       "align_self": "stretch",
       "padding": [0, 5, 5, 5],
       "gap": 6,
@@ -145,7 +153,7 @@
 
     "top_line": {
       "type": "frame",
-      "when": "preedit|trailing",
+      "when": "preedit",
       "padding": [0, 5, 5, 5],
       "gap": 6,
       "children": [
@@ -239,20 +247,52 @@
           "margin": [0, 2, 0, 0]
         },
         {
-          "type": "text",
-          "bind": "text",
+          "type": "frame",
           "when": "cloud",
-          "font": "candidate",
-          "color": { "if": "highlighted", "then": "@hl_cloud", "else": "@cloud" },
-          "diff": { "if": "highlighted", "then": "@hl_diff", "else": "@diff" }
+          "children": [
+            {
+              "type": "text",
+              "bind": "text",
+              "when": "highlighted",
+              "font": { "base": "candidate", "weight": "semibold" },
+              "color": "@hl_cloud",
+              "diff": "@hl_diff",
+              "stroke": { "width": 0.25, "color": "@hl_text_stroke" },
+              "effects": [{ "type": "drop-shadow", "x": 0, "y": 0, "blur": 1.5, "color": "@hl_text_glow" }]
+            },
+            {
+              "type": "text",
+              "bind": "text",
+              "when": "!highlighted",
+              "font": "candidate",
+              "color": "@cloud",
+              "diff": "@diff"
+            }
+          ]
         },
         {
-          "type": "text",
-          "bind": "text",
+          "type": "frame",
           "when": "!cloud",
-          "font": "candidate",
-          "color": { "if": "highlighted", "then": "@hl_text", "else": "@text" },
-          "diff": { "if": "highlighted", "then": "@hl_diff", "else": "@diff" }
+          "children": [
+            {
+              "type": "text",
+              "bind": "text",
+              "when": "highlighted",
+              "font": { "base": "candidate", "weight": "semibold" },
+              "color": "@hl_text",
+              "diff": "@hl_diff",
+              "stroke": { "width": 0.25, "color": "@hl_text_stroke" },
+              "effects": [{ "type": "drop-shadow", "x": 0, "y": 0, "blur": 1.5, "color": "@hl_text_glow" }]
+            },
+            {
+              "type": "text",
+              "bind": "text",
+              "when": "!highlighted",
+              "font": "candidate",
+              "color": "@text",
+              "diff": "@diff"
+            }
+          ]
         },
         {
           "type": "text",
@@ -275,8 +315,23 @@
           "when": "highlighted",
           "span": "row",
           "margin": [0, 0, 0, 0],
-          "fill": "@accent",
-          "radius": 6
+          "fill": { "linear": 180, "stops": ["@hl_bg_top", "@hl_bg_bottom"] },
+          "border": { "width": 1, "color": "@hl_border" },
+          "radius": 6,
+          "effects": [
+            { "type": "inner-shadow", "x": 0, "y": 1, "blur": 0, "color": "@hl_shine" },
+            { "type": "drop-shadow", "x": 0, "y": 1.5, "blur": 2.5, "color": "@hl_glow" }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "hl_indicator",
+          "when": "highlighted",
+          "position": "absolute",
+          "inset": [4, "auto", 4, 2],
+          "width": 3,
+          "radius": 1.5,
+          "fill": "@hl_indicator"
         },
         {
           "type": "text",
@@ -314,8 +369,23 @@
           "when": "highlighted",
           "position": "absolute",
           "inset": [0, 0, 0, 0],
-          "fill": "@accent",
-          "radius": 6
+          "fill": { "linear": 180, "stops": ["@hl_bg_top", "@hl_bg_bottom"] },
+          "border": { "width": 1, "color": "@hl_border" },
+          "radius": 6,
+          "effects": [
+            { "type": "inner-shadow", "x": 0, "y": 1, "blur": 0, "color": "@hl_shine" },
+            { "type": "drop-shadow", "x": 0, "y": 1.5, "blur": 2.5, "color": "@hl_glow" }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "hl_indicator",
+          "when": "highlighted",
+          "position": "absolute",
+          "inset": ["auto", 6, 1, 6],
+          "height": 2.5,
+          "radius": 1.25,
+          "fill": "@hl_indicator"
         },
         {
           "type": "text",

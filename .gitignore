@@ -32,6 +32,7 @@ Todo/
 # Bundled runtime binaries distributed as Release assets, not in git
 /onnxruntime.dll
 
-# Operator-specific Windows integration script; repository tests are tracked.
+# Operator-specific Windows integration script and local Cargo override.
 apps/windows/scripts/test-local.ps1
+.cargo/config.local.toml
 

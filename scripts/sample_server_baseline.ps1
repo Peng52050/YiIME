@@ -43,26 +43,36 @@ for ($i = 1; $i -le $Samples; $i++) {
     } catch {}
     $cpuSec = [Math]::Round($proc.CPU, 3)
     if ($null -eq $firstCpu) { $firstCpu = $cpuSec }
+    $mappedAssets = @()
+    try {
+        foreach ($mod in $proc.Modules) {
+            if ($mod.FileName -match '\.(yi|yim|qj|qjm|safetensors)$') {
+                $mappedAssets += $mod.FileName
+            }
+        }
+    } catch {}
     $records += [PSCustomObject]@{
-        sample       = $i
-        timestamp    = (Get-Date).ToString("o")
-        tier         = $Tier
-        pid          = $proc.Id
-        exe_path     = $exePath
-        exe_sha256   = $exeSha
-        ws_mb        = [Math]::Round($proc.WorkingSet64 / 1MB, 2)
-        peak_ws_mb   = [Math]::Round($proc.PeakWorkingSet64 / 1MB, 2)
-        priv_mb      = [Math]::Round($proc.PrivateMemorySize64 / 1MB, 2)
-        cpu_sec      = $cpuSec
-        cpu_delta_s  = [Math]::Round($cpuSec - $firstCpu, 3)
-        handles      = $proc.HandleCount
-        threads      = $proc.Threads.Count
+        sample        = $i
+        timestamp     = (Get-Date).ToString("o")
+        tier          = $Tier
+        pid           = $proc.Id
+        exe_path      = $exePath
+        exe_sha256    = $exeSha
+        ws_mb         = [Math]::Round($proc.WorkingSet64 / 1MB, 2)
+        peak_ws_mb    = [Math]::Round($proc.PeakWorkingSet64 / 1MB, 2)
+        priv_mb       = [Math]::Round($proc.PrivateMemorySize64 / 1MB, 2)
+        cpu_sec       = $cpuSec
+        cpu_delta_s   = [Math]::Round($cpuSec - $firstCpu, 3)
+        handles       = $proc.HandleCount
+        threads       = $proc.Threads.Count
+        mapped_assets = $mappedAssets
     }
     if ($i -lt $Samples) {
         Start-Sleep -Milliseconds $IntervalMs
     }
 }
 
+$elapsedSec = [Math]::Max(0.001, ($Samples - 1) * ($IntervalMs / 1000.0))
 $summary = [PSCustomObject]@{
     tier         = $Tier
     sample_count = $records.Count
@@ -74,6 +84,7 @@ $summary = [PSCustomObject]@{
     peak_ws_mb   = ($records | Measure-Object -Property peak_ws_mb -Maximum).Maximum
     avg_priv_mb  = [Math]::Round(($records | Measure-Object -Property priv_mb -Average).Average, 2)
     cpu_delta_s  = $records[-1].cpu_delta_s
+    cpu_pct      = [Math]::Round(($records[-1].cpu_delta_s / $elapsedSec) * 100.0, 2)
     max_threads  = ($records | Measure-Object -Property threads -Maximum).Maximum
     samples      = $records
 }

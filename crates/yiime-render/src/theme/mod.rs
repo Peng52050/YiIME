@@ -556,9 +556,9 @@ impl Theme {
         self.corner_radius
     }
 
-    /// 主题是否开启可选 `1.5pt` 挤压高亮呼吸感预设（`WAN.4`）。
+    /// 主题是否开启可选 `1.5pt` 挤压高亮呼吸感预设（`WAN.4`）；关闭动效时联动禁用。
     pub fn squeeze_highlight(&self) -> bool {
-        self.file.squeeze_highlight
+        self.animations && self.file.squeeze_highlight
     }
 
     /// 主题是否开启可选竹简竖列布局预设（`WAN.4`）。
@@ -567,8 +567,13 @@ impl Theme {
     }
 
     /// 主题是否声明了系统材质（玻璃 / 毛玻璃）。
+    /// 智能材质门禁：`surface` 不透明度 >= 93%（`alpha >= 237`）时免触发系统 DWM 模糊，
+    /// 避免几乎不透明的主题白交 GPU/DWM 合成开销。
     pub fn has_material(&self) -> bool {
-        self.file.material.is_some()
+        if self.file.material.is_none() {
+            return false;
+        }
+        self.color(&ColorRef::Variable("surface".into())).a <= 236
     }
 
     /// 设置里的候选字号相对主题的比例：表格行高与键位提示键盘跟着它缩放。
@@ -1121,6 +1126,120 @@ mod tests {
                     hl_ratio >= 4.5,
                     "theme {id} (dark={dark}) `hl_text` on `accent` contrast {hl_ratio:.2} < 4.5"
                 );
+                let mut hl_bgs: Vec<(&str, (f32, f32, f32))> = Vec::new();
+                if id.starts_with("high-contrast") {
+                    hl_bgs.push(("accent", accent));
+                } else {
+                    let top = composite_over(
+                        theme.color(&ColorRef::Variable("hl_bg_top".into())),
+                        surface,
+                    );
+                    let bottom = composite_over(
+                        theme.color(&ColorRef::Variable("hl_bg_bottom".into())),
+                        surface,
+                    );
+                    hl_bgs.push(("hl_bg_top", top));
+                    hl_bgs.push(("hl_bg_bottom", bottom));
+                }
+                if id == "zhiyi" && !dark {
+                    hl_bgs.push((
+                        "svg:#1d5bd6",
+                        (
+                            0x1d as f32 / 255.0,
+                            0x5b as f32 / 255.0,
+                            0xd6 as f32 / 255.0,
+                        ),
+                    ));
+                    hl_bgs.push((
+                        "svg:#2d55d6",
+                        (
+                            0x2d as f32 / 255.0,
+                            0x55 as f32 / 255.0,
+                            0xd6 as f32 / 255.0,
+                        ),
+                    ));
+                    hl_bgs.push((
+                        "svg:#693de0",
+                        (
+                            0x69 as f32 / 255.0,
+                            0x3d as f32 / 255.0,
+                            0xe0 as f32 / 255.0,
+                        ),
+                    ));
+                }
+                for (bg_name, bg) in hl_bgs {
+                    for var in ["hl_text", "hl_gloss", "hl_faint", "hl_fresh", "hl_diff"] {
+                        let fg = composite_over(theme.color(&ColorRef::Variable(var.into())), bg);
+                        let ratio = contrast_ratio(fg, bg);
+                        assert!(
+                            ratio >= 4.5,
+                            "theme {id} (dark={dark}) `{var}` on `{bg_name}` contrast {ratio:.2} < 4.5"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn wbe3_inline_mode_with_trailing_renders_single_bottom_pager_below_first_candidate() {
+        use crate::frame::{Frame, Row};
+        use crate::layout::Layout;
+        use crate::renderer::HitTarget;
+
+        let mut r = crate::Renderer::new(bamboo_slip::FontLibrary::system("zh-CN").unwrap());
+        let plain = Frame {
+            rows: vec![Row::plain(1, "键入"), Row::plain(2, "渐入")],
+            highlighted: Some(0),
+            ..Frame::default()
+        };
+        let with_trailing = Frame {
+            sentence: Some("很高兴认识你".into()),
+            footer: Some("1/3".into()),
+            next_page: true,
+            ..plain.clone()
+        };
+        for id in ["yima", "zhiyi", "glass", "shuishan-glass"] {
+            for dark in [false, true] {
+                let theme = Theme::builtin(id, dark).unwrap();
+                for layout in [Layout::Vertical, Layout::Horizontal] {
+                    let p_ren = r.render(&plain, layout, &theme, 1.0).unwrap();
+                    let t_ren = r.render(&with_trailing, layout, &theme, 1.0).unwrap();
+                    let cand_y_plain = p_ren
+                        .hits
+                        .iter()
+                        .find(|h| h.target == HitTarget::Candidate(0))
+                        .unwrap()
+                        .y;
+                    let cand0 = t_ren
+                        .hits
+                        .iter()
+                        .find(|h| h.target == HitTarget::Candidate(0))
+                        .unwrap();
+                    let next_hits: Vec<_> = t_ren
+                        .hits
+                        .iter()
+                        .filter(|h| h.target == HitTarget::Page(1))
+                        .collect();
+                    assert_eq!(
+                        next_hits.len(),
+                        1,
+                        "{id} dark={dark} {layout:?}: expected single next_page hit, got {}",
+                        next_hits.len()
+                    );
+                    assert!(
+                        (cand_y_plain - cand0.y).abs() <= 1.0,
+                        "{id} dark={dark} {layout:?}: cand Y shifted {} -> {}",
+                        cand_y_plain,
+                        cand0.y
+                    );
+                    assert!(
+                        next_hits[0].y >= cand0.y + cand0.height - 0.5,
+                        "{id} dark={dark} {layout:?}: next_page Y {} must be below cand0 bottom {}",
+                        next_hits[0].y,
+                        cand0.y + cand0.height
+                    );
+                }
             }
         }
     }
@@ -1242,5 +1361,32 @@ mod tests {
         let custom = Theme::from_json(&patched, false).expect("parse theme with wan4 presets");
         assert!(custom.squeeze_highlight());
         assert!(custom.cells_vertical());
+        assert!(!custom.with_animations(false).squeeze_highlight());
+    }
+
+    #[test]
+    fn wbf3_smart_glass_gate_skips_opaque_surface_and_keeps_translucent_glass() {
+        let lib = ThemeLibrary::load(None);
+        for id in ["glass", "shuishan-glass", "liquid-highlight"] {
+            assert!(
+                lib.resolve(id, false).has_material(),
+                "{id} light should stay translucent glass"
+            );
+            assert!(
+                lib.resolve(id, true).has_material(),
+                "{id} dark should stay translucent glass"
+            );
+        }
+        let raw = r##"{
+            "extends": "glass",
+            "schema": 1,
+            "meta": { "id": "opaque-glass", "name": "Opaque" },
+            "variables": { "surface": "#f4f6f9f2" }
+        }"##;
+        let opaque = Theme::from_json(raw, false).unwrap();
+        assert!(
+            !opaque.has_material(),
+            "alpha=242 (>=237) must skip DWM blur"
+        );
     }
 }

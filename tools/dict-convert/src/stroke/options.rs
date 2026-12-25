@@ -25,12 +25,13 @@ pub struct StrokeOptions {
 
     /// 字表白名单（缺省通用规范字表）：只出表里的字，按表序排列；给多张就按给出的顺序拼起来，
     /// 同一个字取先出现的那次（拿简体表 + 繁体表一起跑，就得到繁简合并的笔顺表）
-    #[arg(long, num_args = 1.., value_delimiter = ',', default_value = "../yima-dicts/official/upstream/01_characters/standard_8105.tsv")]
+    #[arg(long, num_args = 1.., value_delimiter = ',', env = "YIMA_STROKE_FILTER", default_value = "../yima-dicts/official/upstream/01_characters/standard_8105.tsv")]
     pub filter: Vec<PathBuf>,
 
     /// 繁简索引（每行「繁体、简体」，制表符分隔）：白名单里的繁体字形并到简体主键，內/円 这类不再单独成行
     #[arg(
         long,
+        env = "YIMA_STROKE_FANJIAN",
         default_value = "../yima-dicts/official/upstream/chaizi/fanjian_suoyin.txt"
     )]
     pub fanjian: PathBuf,
@@ -38,6 +39,7 @@ pub struct StrokeOptions {
     /// 大陆序覆盖表：部件重写规则 + 例外字 + 整字补录
     #[arg(
         long,
+        env = "YIMA_STROKE_PRC_RULES",
         default_value = "../yima-dicts/official/upstream/stroke/prc-rules.tsv"
     )]
     pub prc_rules: PathBuf,

@@ -80,16 +80,28 @@ class WindowsLayout(unittest.TestCase):
 
     def test_default_is_still_the_legacy_release_layout(self):
         mapped = asset_mapping(select_script(self.script, False), "Repo")
-        expected = {
-            a.installed.as_posix().replace(".qjm", ".yim").replace(".qj", ".yi")
-            for a in self.assets
-        }
-        expected.discard("data/generated/codes/stroke.yi")
+        expected = {a.installed.as_posix() for a in self.assets}
         expected.discard("data/generated/codes/stroke.qj")
-        expected.add("data/generated/codes/*.yi")
+        expected.add("data/generated/codes/*.qj")
         self.assertEqual(mapped, {f: f for f in expected})
         self.assertIn("OutputBaseFilename=yima-{#AppVersion}-windows-x86_64-setup",
                       select_script(self.script, False))
+
+    def test_build_ps1_precheck_matches_iss_default_layout(self):
+        iss_default = set(asset_mapping(select_script(self.script, False), "Repo"))
+        ps_items = {
+            PureWindowsPath(m.group(1)).as_posix()
+            for m in re.finditer(r"'(data\\generated\\[^']+)'", self.build)
+        }
+        self.assertEqual(ps_items, iss_default)
+
+    def test_iss_code_manages_current_server_and_settings_names(self):
+        code_section = self.script.split("[Code]", 1)[1]
+        self.assertIn("ExpandConstant('{app}\\YiIMEServer.exe')", code_section)
+        self.assertIn("KillProcess('YiIMEServer.exe')", code_section)
+        self.assertIn("KillProcess('YiIMEConfig.exe')", code_section)
+        self.assertIn("DeleteRetiredByPattern('YiIMEServer.old-*.exe')", code_section)
+        self.assertNotIn("ShellExecAsOriginalUser(\n      '', ExpandConstant('{app}\\yima-server.exe')", code_section)
 
     def test_review_mode_cannot_predelete_legacy_resources_or_match_release_names(self):
         review = select_script(self.script, True)

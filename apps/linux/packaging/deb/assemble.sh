@@ -71,21 +71,21 @@ cat > "$core/DEBIAN/postinst" <<'SCRIPT'
 #!/bin/sh
 set -e
 if [ "$1" = configure ] && command -v systemctl >/dev/null 2>&1; then
-  systemctl --global enable yima-server.service >/dev/null 2>&1 || true
+  systemctl --global enable yiime-server.service >/dev/null 2>&1 || true
   # 用户目录里的同名单元（源码安装的 install.sh 登记的）会盖过这个包的 Server：
   # 前端用这个包的、Server 用那边的，版本一错开就打不出字（本机踩过：Server 断开会话，按键全部放行）
   getent passwd | while IFS=: read -r name _ uid _ _ home _; do
     [ "$uid" -ge 1000 ] 2>/dev/null || continue
-    if [ -f "$home/.config/systemd/user/yima-server.service" ]; then
+    if [ -f "$home/.config/systemd/user/yiime-server.service" ]; then
       # 拆成短行：dnf5 按终端宽度截断装包脚本的输出
       echo "注意：用户 $name 有自己的逸码 Server 服务，会盖过这个包装的：" >&2
-      echo "  $home/.config/systemd/user/yima-server.service" >&2
+      echo "  $home/.config/systemd/user/yiime-server.service" >&2
       echo "  以该用户卸掉那一份——源码安装的：apps/linux/scripts/uninstall.sh" >&2
     fi
   done
   loginctl list-users --no-legend 2>/dev/null | while read -r _ user _; do
     systemctl --user -M "$user@" daemon-reload >/dev/null 2>&1 || true
-    systemctl --user -M "$user@" restart yima-server.service >/dev/null 2>&1 || true
+    systemctl --user -M "$user@" restart yiime-server.service >/dev/null 2>&1 || true
   done
 fi
 SCRIPT
@@ -93,9 +93,9 @@ cat > "$core/DEBIAN/prerm" <<'SCRIPT'
 #!/bin/sh
 set -e
 if [ "$1" = remove ] && command -v systemctl >/dev/null 2>&1; then
-  systemctl --global disable yima-server.service >/dev/null 2>&1 || true
+  systemctl --global disable yiime-server.service >/dev/null 2>&1 || true
   loginctl list-users --no-legend 2>/dev/null | while read -r _ user _; do
-    systemctl --user -M "$user@" stop yima-server.service >/dev/null 2>&1 || true
+    systemctl --user -M "$user@" stop yiime-server.service >/dev/null 2>&1 || true
   done
 fi
 SCRIPT

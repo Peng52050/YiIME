@@ -335,17 +335,20 @@ fn reverse_lookup_section(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeI
 
     // WAX.3: 反查音码方案下拉（全拼 + 用户设定的常用/已启用音码方案）。
     {
-        let mut options: Vec<(String, String)> = vec![("pinyin".to_owned(), "全拼".to_owned())];
+        let mut options: Vec<(String, String)> = vec![(
+            "pinyin".to_owned(),
+            tr("input.rev_scheme_pinyin").to_owned(),
+        )];
         let builtin_sp = [
-            ("xiaohe", "小鹤双拼"),
-            ("ziranma", "自然码双拼"),
-            ("microsoft", "微软双拼"),
-            ("sogou", "搜狗双拼"),
-            ("abc", "智能ABC双拼"),
-            ("xiaolang", "小浪双拼"),
-            ("shoudao", "首道双拼"),
-            ("jiajia", "拼音加加双拼"),
-            ("ziguang", "紫光双拼"),
+            ("xiaohe", tr("input.rev_scheme_xiaohe")),
+            ("ziranma", tr("input.rev_scheme_ziranma")),
+            ("microsoft", tr("input.rev_scheme_microsoft")),
+            ("sogou", tr("input.rev_scheme_sogou")),
+            ("abc", tr("input.rev_scheme_abc")),
+            ("xiaolang", tr("input.rev_scheme_xiaolang")),
+            ("shoudao", tr("input.rev_scheme_shoudao")),
+            ("jiajia", tr("input.rev_scheme_jiajia")),
+            ("ziguang", tr("input.rev_scheme_ziguang")),
         ];
         let general = &page.settings.config.general;
         for (id, label) in builtin_sp {
@@ -391,8 +394,8 @@ fn reverse_lookup_section(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeI
             },
         )?;
         rows.push(
-            SettingRow::new("反查音码方案")
-                .info("纯形码下使用 `y / z 临时反查拼音时采用的方案（默认全拼，可选常用双拼）")
+            SettingRow::new(tr("input.reverse_pinyin_scheme_label"))
+                .info(tr("input.reverse_pinyin_scheme_info"))
                 .control(control)
                 .build(ui, theme)?,
         );
@@ -404,9 +407,10 @@ fn reverse_lookup_section(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeI
             && !active_code.is_empty()
         {
             rows.push(
-                SettingRow::new("提示：临时拼音前缀冲突风险")
-                    .info(&format!(
-                        "当前已启用形码方案「{active_code}」，若该方案将 z 用作正常编码键，建议改用独立反查前缀 `y 或修改上方拼音反查前缀。"
+                SettingRow::new(tr("input.reverse_z_conflict_title"))
+                    .info(&tr_args(
+                        "input.reverse_z_conflict_info",
+                        &[("active_code", &active_code)],
                     ))
                     .build(ui, theme)?,
             );
@@ -417,8 +421,8 @@ fn reverse_lookup_section(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeI
     rows.push(toggle_info(
         ui,
         page,
-        "开启音形混输（支持快捷键轮切）",
-        Some("开启后在方案轮切快捷键中新增「音+形」复合槽位；单轴切换默认互斥避免误入混输"),
+        tr("input.mixed_enabled_title"),
+        Some(tr("input.mixed_enabled_info")),
         ("general", "mixed_enabled"),
         page.settings.config.general.mixed_enabled,
         false,

@@ -41,10 +41,10 @@ const STATIC_LM_MODE_KEYS: [(&str, &str); 4] = [
 ];
 
 const IDLE_UNLOAD_OPTIONS: [(u32, &str); 4] = [
-    (0, "常驻不卸载"),
-    (5, "5 分钟"),
-    (10, "10 分钟（推荐）"),
-    (30, "30 分钟"),
+    (0, "model.idle_never"),
+    (5, "model.idle_5m"),
+    (10, "model.idle_10m"),
+    (30, "model.idle_30m"),
 ];
 
 pub fn model(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderError> {
@@ -101,7 +101,7 @@ pub fn model(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
     out.push(paragraph(
         ui,
         theme,
-        "模型定位：微擎 → 纯汉字级语言模型，适合形码方案（形码整句/混输/轻量常驻）；知意 → 拼音条件 + 汉字多头模型，适合音码方案（全拼/双拼）。\n四档阶梯：① 零神经（0 MB · 形码/顶功盲打） → ② 超轻量常驻（微擎 4M 4.3 MB / 章句静态 77 MB） → ③ 轻薄办公（微擎 25M 24 MB / 轻量 44 MB / 通变 44 MB） → ④ 主力长文（均衡 207 MB / 高精 236 MB）",
+        tr("model.positioning_hint"),
         Some(theme.colors.secondary),
     )?);
     out.push(offline_import_card(ui, page)?);
@@ -179,31 +179,27 @@ fn description(entry: &ModelEntry) -> &str {
 
 fn tier_guidance(id: &str) -> Option<&'static str> {
     match id {
-        "msime-reranker-4m" => Some("第②档 · 纯汉字级 · 适合形码"),
-        "zhangju-full" => Some("第②档 · 离线静态"),
-        "msime-reranker-25m" => Some("第③档 · 纯汉字级 · 适合形码"),
-        "zhiyi-feather" => Some("第③档 · 拼音+汉字多头 · 适合音码"),
-        "hanzhang-tongbian" => Some("第③档 · 轻薄办公"),
-        "zhiyi-flash" | "zhiyi-pumpkin" => Some("第④档 · 拼音+汉字多头 · 适合音码"),
-        "zhiyi" => Some("拼音+汉字多头 · 适合音码"),
+        "msime-reranker-4m" => Some(tr("model.tier_msime_4m")),
+        "zhangju-full" => Some(tr("model.tier_zhangju")),
+        "msime-reranker-25m" => Some(tr("model.tier_msime_25m")),
+        "zhiyi-feather" => Some(tr("model.tier_zhiyi_feather")),
+        "hanzhang-tongbian" => Some(tr("model.tier_hanzhang")),
+        "zhiyi-flash" | "zhiyi-pumpkin" => Some(tr("model.tier_zhiyi_high")),
+        "zhiyi" => Some(tr("model.tier_zhiyi_classic")),
         _ => None,
     }
 }
 
 fn hardware_guidance(id: &str) -> Option<&'static str> {
     match id {
-        "msime-reranker-4m" => {
-            Some("纯汉字级语言模型（适合形码方案）；4.3 MB 纯 Rust INT8，每字 0.33 ms，常驻免休眠")
-        }
-        "msime-reranker-25m" => {
-            Some("纯汉字级语言模型（适合形码方案）；24.3 MB 纯 Rust INT8，整句命中 92.9% 零误改")
-        }
-        "zhangju-full" => Some("零神经依赖，适合形码整句与低配机"),
+        "msime-reranker-4m" => Some(tr("model.hw_msime_4m")),
+        "msime-reranker-25m" => Some(tr("model.hw_msime_25m")),
+        "zhangju-full" => Some(tr("model.hw_zhangju")),
         "zhiyi-feather" => Some(tr("model.hw_feather")),
         "zhiyi-flash" => Some(tr("model.hw_flash")),
         "zhiyi-pumpkin" => Some(tr("model.hw_pumpkin")),
         "zhiyi" => Some(tr("model.hw_classic")),
-        "hanzhang-tongbian" => Some("主流办公本整句造句，空闲自动休眠"),
+        "hanzhang-tongbian" => Some(tr("model.hw_hanzhang")),
         _ => None,
     }
 }
@@ -439,7 +435,7 @@ fn model_controls(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
         .control(marks_stepper)
         .build(ui, theme)?;
 
-    let idle_labels: Vec<&str> = IDLE_UNLOAD_OPTIONS.iter().map(|(_, l)| *l).collect();
+    let idle_labels: Vec<&str> = IDLE_UNLOAD_OPTIONS.iter().map(|(_, k)| tr(k)).collect();
     let idle_idx = IDLE_UNLOAD_OPTIONS
         .iter()
         .position(|(m, _)| *m == model.idle_unload_minutes)
@@ -458,8 +454,8 @@ fn model_controls(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
             )
         },
     )?;
-    let idle_row = SettingRow::new("空闲自动休眠释放内存")
-        .info("超时无击键后释放大型神经模型并保留静态章句/词频热态，恢复打字时后台异步无感热唤醒。")
+    let idle_row = SettingRow::new(tr("model.idle_unload"))
+        .info(tr("model.idle_unload_info"))
         .control(idle_pick)
         .build(ui, theme)?;
 
@@ -500,15 +496,15 @@ fn card(ui: &mut Ui<Message>, page: &Page, entry: &ModelEntry) -> Result<Vec<Nod
     let size = megabytes(entry.bytes());
     let version_label = format!("v{}", entry.version.trim_start_matches('v'));
     let status_label = if !installed {
-        "未安装"
+        tr("model.status_not_installed")
     } else if entry.can_update() {
-        "已安装 · 可更新"
+        tr("model.status_updatable")
     } else if entry.outdated() {
-        "已安装 · 有更新"
+        tr("model.status_outdated")
     } else if on {
-        "已安装 · 已启用"
+        tr("model.status_enabled")
     } else {
-        "已安装 · 已停用"
+        tr("model.status_disabled")
     };
     let row = DownloadRow::new(&entry.name, state, labels())
         .detail(description(entry))
@@ -521,9 +517,12 @@ fn card(ui: &mut Ui<Message>, page: &Page, entry: &ModelEntry) -> Result<Vec<Nod
         )
         .caption(|ui| {
             let mut items = vec![
-                ("状态", FieldValue::Text(status_label)),
-                ("版本", FieldValue::Text(&version_label)),
-                ("源仓", FieldValue::Text("Peng52050/YiIME")),
+                (tr("model.field_status"), FieldValue::Text(status_label)),
+                (tr("model.field_version"), FieldValue::Text(&version_label)),
+                (
+                    tr("model.field_source"),
+                    FieldValue::Text("Peng52050/YiIME"),
+                ),
                 (tr("dictionaries.size"), FieldValue::Text(&size)),
             ];
             if let Some(guide) = hardware_guidance(id) {

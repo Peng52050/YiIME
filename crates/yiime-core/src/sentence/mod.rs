@@ -159,7 +159,7 @@ fn is_mixed_ascii_han(text: &str) -> bool {
 }
 
 /// 更多分类词库（`DictTier::Domain`）在 [`SECONDARY_PENALTY`] 基础上叠加的额外惩罚，确保 `General ≥ Domain`。
-pub const DOMAIN_EXTRA_PENALTY: f64 = -1.2;
+pub use crate::engine::ranking_policy::DOMAIN_EXTRA_PENALTY;
 
 /// 模型不认识的词的兜底 log 概率（按五级词库角色区分 `General` 与 `Domain`）：
 /// 词库词频占总词频的比例再扣 [`FALLBACK_PENALTY`]，补充词库的再扣 [`SECONDARY_PENALTY`]，
@@ -172,10 +172,7 @@ pub fn fallback_log_prob_with_tier(
     log_total: f64,
 ) -> f64 {
     let base = (f64::from(frequency) + 1.0).ln() - log_total;
-    let is_secondary = matches!(
-        tier,
-        yiime_dictionary::DictTier::General | yiime_dictionary::DictTier::Domain
-    );
+    let is_secondary = crate::RankingPolicy::is_secondary_tier(tier);
     if !is_secondary && is_mixed_ascii_han(text) {
         return base;
     }

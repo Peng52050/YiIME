@@ -33,7 +33,7 @@ esac
 [[ $code == 0 ]] && pass "install" || { fail "install（退出码 $code）：$out"; exit 1; }
 
 addon="$data/fcitx5/addon/yima.conf"
-autostart="$config/autostart/yima-server.desktop"
+autostart="$config/autostart/yiime-server.desktop"
 desktop="$data/applications/yiime-settings.desktop"
 for file in "$addon" "$data/fcitx5/inputmethod/yima.conf" "$desktop" "$autostart" "$data/icons/hicolor/48x48/apps/yima.png"; do
   [[ -f "$file" ]] || fail "没装出 $file"

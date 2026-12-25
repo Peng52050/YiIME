@@ -47,6 +47,7 @@ pub use query::reading_match::{
     ReadingMatch, check_shuangpin_boundary, is_letter_word_fully_typed, keep_shuangpin_candidate,
     keep_shuangpin_for_decoded,
 };
+pub mod ranking_policy;
 mod raw;
 mod reading;
 mod rescoring;

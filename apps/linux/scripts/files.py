@@ -191,7 +191,7 @@ def main():
         # IBus 不读用户目录下的组件，只认 IBUS_COMPONENT_PATH；会话启动时由 systemd 从 environment.d 读进来
         files[config / 'environment.d/yima-ibus.conf'] = Path(options.ibus_env)
     if options.service:
-        files[config / 'systemd/user/yima-server.service'] = Path(options.service)
+        files[config / 'systemd/user/yiime-server.service'] = Path(options.service)
     files.update(resource_files(root, prefix / 'share/yima/resources', options.sample))
     # 安装前先检查所有目标，避免覆盖其他来源的同名文件。
     for target in files:

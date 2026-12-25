@@ -140,6 +140,8 @@ impl Settings {
         let edits: Vec<(&str, &str, toml_edit::Value)> = vec![
             ("general", "adaptive_backdrop", false.into()),
             ("general", "appearance", "system".into()),
+            ("general", "theme_light", "".into()),
+            ("general", "theme_dark", "".into()),
             (
                 "general",
                 "glass_opacity",
