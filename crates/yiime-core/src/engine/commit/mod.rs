@@ -56,6 +56,8 @@ impl Engine {
             last.tail = text.chars().last();
             last.english_tail = crate::spacing::trailing_spaced_word(&text).map(str::to_owned);
         }
+        self.context_char = text.chars().last();
+        self.context_known_empty = false;
         let text = if lead { format!(" {text}") } else { text };
         Some(self.take_held() + &text)
     }

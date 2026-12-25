@@ -7,7 +7,12 @@
 fn is_cjk(c: char) -> bool {
     matches!(
         u32::from(c),
-        0x3040..=0x30FF | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF | 0x20000..=0x3134F
+        0x3007
+            | 0x3040..=0x30FF
+            | 0x3400..=0x4DBF
+            | 0x4E00..=0x9FFF
+            | 0xF900..=0xFAFF
+            | 0x20000..=0x323AF
     )
 }
 
@@ -80,6 +85,7 @@ mod tests {
         assert!(needs_space('o', '写'));
         assert!(needs_space('余', '3'));
         assert!(needs_space('0', '天'));
+        assert!(needs_space('〇', '1'));
         assert!(needs_space('の', 'A'));
     }
 

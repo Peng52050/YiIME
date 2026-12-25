@@ -39,6 +39,24 @@ impl Engine {
         self.full_width_punctuation
     }
 
+    /// 开关「英文／数字后使用英文标点」（配置 `[general] english_punct_after_alnum`）。
+    pub fn set_english_punct_after_alnum(&mut self, enabled: bool) {
+        self.english_punct_after_alnum = enabled;
+        if !enabled {
+            self.pending_alnum_punct = None;
+        }
+    }
+
+    /// 是否开启「英文／数字后使用英文标点」。
+    pub fn english_punct_after_alnum(&self) -> bool {
+        self.english_punct_after_alnum
+    }
+
+    /// 当前是否正有英文/数字后暂存的半角标点。
+    pub fn pending_alnum_punct(&self) -> Option<char> {
+        self.pending_alnum_punct
+    }
+
     /// 中文标点开着也保持半角的符号（写代码常用的 `` ` `` 之类），只认会转全角的标点（[`crate::punctuation::converts`]）。
     pub fn set_half_width_symbols(&mut self, symbols: &str) {
         self.half_width_symbols = symbols

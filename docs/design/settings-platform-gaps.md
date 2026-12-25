@@ -4,30 +4,29 @@
 
 ## 设置项的平台缺口
   - [ ] 辅码：Linux
-  - [ ] 当前方案简码：macOS、Linux
+  - [ ] 当前方案简码：Linux
   - [ ] 按应用记住中英模式：Linux
+  - [ ] 英文／数字后使用英文标点：Linux
   - [ ] 中文与英文、数字之间自动加空格：Linux
   - [ ] 横排时 ↑ / ↓ 展开成多行：Linux
   - [ ] 横排时翻页键展开成多行：Linux
-  - [ ] 上屏键自定义：macOS
   - [ ] 回车优先上屏译词：Windows、Linux
   - [ ] 额外翻页键：Linux
   - [ ] 高亮移动键：Linux
   - [ ] Emacs 风格候选键：Windows、Linux
   - [ ] Ctrl + . 切换全半角标点：Linux
-  - [ ] Ctrl + Shift + F 切换简繁输出：macOS、Linux
+  - [ ] Ctrl + Shift + F 切换简繁输出：Linux
   - [ ] 双拼键位提示：Linux
   - [ ] 拼音行显示声调：Linux
   - [ ] 实验功能（知意、含章·通变）：Linux
   - [ ] 知意按电源自动切档：Windows、Linux
   - [ ] 逸输入法剪贴板：Linux
-  - [ ] v 模式参数 `cb` 读系统剪贴板：macOS、Linux
-  - [ ] 小键盘数字：macOS、Linux
+  - [ ] v 模式参数 `cb` 读系统剪贴板：Linux
+  - [ ] 小键盘数字：Linux
   - [ ] 双拼候选窗显示按键：Linux
-  - [ ] 组句时切换单字模式：macOS、Linux
+  - [ ] 组句时切换单字模式：Linux
   - [ ] 组句时按词跳：Linux
   - [ ] 按音节首字母跳光标：Linux
-  - [ ] 候选字粗细：macOS
   - [ ] 成对符号自动补全：Linux
-  - [ ] 发音（朗读高亮的候选）：macOS、Linux
-  - [ ] 以词定字快捷键：macOS、Linux
+  - [ ] 发音（朗读高亮的候选）：Linux
+  - [ ] 以词定字快捷键：Linux

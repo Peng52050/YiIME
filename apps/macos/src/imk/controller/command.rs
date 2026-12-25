@@ -18,12 +18,11 @@ impl YimaInputController {
         self.note_application(&client);
         let composing = host::with(|h| !h.engine.composition().is_empty()).unwrap_or(false);
         if !composing {
-            // 删的是应用里的文字：刚上屏的词被整个删掉是「选错了」的信号，Engine 记着；
-            // 按词 / 按行删的数不清删了几个字，撤销的账就不记了。
-            //
-            // 退格要先问 Core：组句刚被删空之后，那一记自动重复该吞在输入法里（issue #932），
-            // 别让它接着删掉应用里已经上屏的字。只有 Core 说 `Released` 才真的放给应用。
+            // 英文/数字后暂存的半角标点：退格或 Esc 直接丢弃并保留前文上下文；其余命令键先落实该半角标点。
             if selector == sel!(deleteBackward:) {
+                if self.discard_pending_alnum_punct(client) {
+                    return true;
+                }
                 let verdict =
                     host::with(|h| h.engine.backspace(repeat)).unwrap_or(Backspace::Released);
                 return match verdict {
@@ -34,7 +33,14 @@ impl YimaInputController {
                     }
                     Backspace::Deleted | Backspace::Held => true,
                 };
-            } else if selector == sel!(deleteWordBackward:)
+            }
+            if (selector == sel!(cancelOperation:) || selector == sel!(complete:))
+                && self.discard_pending_alnum_punct(client)
+            {
+                return true;
+            }
+            self.flush_pending_alnum_punct(client);
+            if selector == sel!(deleteWordBackward:)
                 || selector == sel!(deleteToBeginningOfLine:)
                 || selector == sel!(moveLeft:)
                 || selector == sel!(moveRight:)
@@ -97,11 +103,44 @@ impl YimaInputController {
             });
             self.refresh(client);
         } else if selector == sel!(insertTab:) {
-            // 英文模式 Tab 选中高亮的词；中文模式有整句补全时接受它，否则翻页
+            // 英文模式 Tab 选中高亮的词；中文模式有整句补全时接受它；
+            // 开启 tab_grid 时展开多行网格（展开后 Tab 逐项后移），否则翻页。
             if host::with(|h| h.engine.english_mode()).unwrap_or(false) {
                 self.commit_highlighted(client);
             } else if !self.accept_sentence(client) {
-                self.turn_page(1, client);
+                let expanded_or_stepped = host::with(|h| {
+                    if h.session.grid.is_some() {
+                        Some(h.session.move_cells(1))
+                    } else if h.tab_grid && !h.session.layout.is_empty() {
+                        Some(h.session.move_rows(1))
+                    } else {
+                        None
+                    }
+                })
+                .flatten();
+                match expanded_or_stepped {
+                    Some(true) => self.render(client),
+                    Some(false) => {}
+                    None => {
+                        self.turn_page(1, client);
+                    }
+                }
+            }
+        } else if selector == sel!(insertBacktab:) {
+            let stepped = host::with(|h| {
+                if h.session.grid.is_some() {
+                    Some(h.session.move_cells(-1))
+                } else {
+                    None
+                }
+            })
+            .flatten();
+            match stepped {
+                Some(true) => self.render(client),
+                Some(false) => {}
+                None => {
+                    self.turn_page(-1, client);
+                }
             }
         } else if selector == sel!(deleteForward:) {
             host::with(|h| h.engine.delete_forward());
@@ -144,10 +183,7 @@ impl YimaInputController {
             self.refresh(client);
         } else if selector == sel!(pageDown:) || selector == sel!(scrollPageDown:) {
             self.turn_page(1, client);
-        } else if selector == sel!(pageUp:)
-            || selector == sel!(scrollPageUp:)
-            || selector == sel!(insertBacktab:)
-        {
+        } else if selector == sel!(pageUp:) || selector == sel!(scrollPageUp:) {
             self.turn_page(-1, client);
         }
         true

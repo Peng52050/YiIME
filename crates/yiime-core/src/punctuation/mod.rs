@@ -10,6 +10,19 @@ pub(crate) use rime::{Rule as RimePunctuationRule, split_unquoted, strip_comment
 
 pub use pairs::{CustomPair, PRESET_PAIRS, PairEdit, Pairs};
 
+/// 空闲态「英文／数字后使用英文标点」的决策结果（对齐 Hime 标点暂存与双击纠正机制）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AlnumPunctAction {
+    /// 未命中英文/数字后暂存规则，按常规中文标点流程处理。
+    Normal,
+    /// 命中英文/数字后首个可纠正标点：以半角暂存为内嵌 Marked Text（如 `12:` 暂存 `:`）。
+    Hold(char),
+    /// 紧接着第二次按同一个暂存标点：改为提交对应的中文标点（覆盖 Marked Text，如 `12::` → `12：`）。
+    Correct(&'static str),
+    /// 命中英文/数字后不可纠正符号（如 `/` 或用户指定保持半角的符号）：直接透传半角。
+    PassAscii,
+}
+
 /// 这个半角字符是不是会转成全角标点的一员（`,` `.` `?` `!` 引号、括号这些）。
 /// 壳用它分流组句中的标点：会转的先把高亮候选上屏再补标点（`nihao,` 一气打完「你好，」），
 /// 其余（`-` `/` `@`）仍进英文直输段。数字后的 `.` 保持半角是 [`Punctuation::convert`] 的状态决定的，
@@ -98,6 +111,17 @@ impl Punctuation {
         Some(converted)
     }
 
+    /// 强制把半角字符转成中文全角标点，忽略 `after_digit` 状态（用于 `3..` 连续两次按 `.` 纠正为 `3。`）。
+    pub fn convert_forced(&mut self, c: char) -> Option<&'static str> {
+        self.after_digit = false;
+        self.convert(c)
+    }
+
+    /// 同步宿主光标前一个字符是否为数字（供空闲态上下文探测更新）。
+    pub fn set_after_digit(&mut self, after_digit: bool) {
+        self.after_digit = after_digit;
+    }
+
     pub(crate) fn after_ascii_digit(&self) -> bool {
         self.after_digit
     }
@@ -108,6 +132,10 @@ impl Punctuation {
 
     pub(crate) fn committed_pair_back(&mut self, text: &str) -> Option<usize> {
         self.pairs.committed_complete_pair_back(text)
+    }
+
+    pub(crate) fn closes_pair(&self, closer: char) -> bool {
+        self.pairs.closes(closer)
     }
 
     /// 壳把没有转换的字符原样交给应用后调用，用来记住「刚打了数字」。

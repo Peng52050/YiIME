@@ -42,6 +42,7 @@ pub mod voice;
 pub mod zhuyin;
 
 pub use custom_phrase::CustomPhrase;
+pub use punctuation::AlnumPunctAction;
 
 pub use calculation::{CalculationCompletion, calculation_completions, may_end_calculation};
 pub use candidate::{

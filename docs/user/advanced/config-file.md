@@ -58,6 +58,8 @@ description: 逸码的全部设置保存在一个文本配置文件里：位置�
 | `[general] shift_letter` | 输入法切换 → Shift + 字母 | `passthrough`（交给应用，缺省）或 `compose`（进组句） |
 | `[general] u_mode_stroke_hint` | 问字（`u` 模式）→ 候选旁的笔顺提示 | `true` / `false`，缺省 `true`：`u` 模式按笔顺找字时，候选旁的小字给出这个字的标准笔顺，打错一笔时可以对照着看。关掉后那行小字不出 |
 | `[general] punct_commits` | 输入法切换 → 标点先上屏候选 | `true` / `false` |
+| `[general] english_punct_after_alnum` | 输入法切换 → 英文／数字后使用英文标点 | `true`（缺省）/ `false`；macOS 支持半角暂存与双击改中文标点，Windows 直接输出半角，Linux 暂不支持 |
+| `[general] auto_space` | 输入法切换 → 中文与英文、数字之间自动加空格 | `true`（缺省）/ `false`；汉字与半角字母/数字交界自动补空格（macOS、Windows 用） |
 | `[general] menubar_indicator` | 输入法切换 → 菜单栏 → 显示中 / 英状态项 | `true`（缺省）/ `false`，隐藏菜单栏的「中 / 英」状态项（仅 macOS） |
 | `[general] preedit` | 外观 → 拼音显示位置 | `both`、`inline`、`window` |
 | `[general] page_keys` | 快捷键 → 翻页键 | `"[]"`、`",."`、`"-="` |
@@ -67,9 +69,9 @@ description: 逸码的全部设置保存在一个文本配置文件里：位置�
 | `[shortcut] toggle_punctuation` | 快捷键 → Ctrl + . 切换全半角标点 | 空串为关闭，`"ctrl+."` 为 Ctrl + 句号；也可写成修饰键加字母、数字或句号，如 `"ctrl+shift+."` |
 | `[shortcut] next_word` | 快捷键 → 按词跳快捷键 | 打长句时按它把首选整句的第一个词定下来，候选换成下一个词的，退格撤回；缺省 `"ctrl+v"`，空串为关闭，也可写成修饰键加字母或数字。只在打字时拿走这个组合，没在打字时照常交给应用。macOS、Windows 用 |
 | `[shortcut] syllable_jump` | 快捷键 → 按音节首字母跳光标 | `true`（缺省）/ `false`；打拼音时按 `Ctrl + 字母`（macOS 为 `⌃ + 字母`）跳到对应首字母音节前，连按循环；已配的快捷键优先，未匹配到音节时交还应用。macOS、Windows 用 |
-| `[shortcut] pick_char` | 快捷键 → 以词定字 | 组合键（如 `"ctrl+e"`），缺省空为关闭；按下取高亮候选的第一个字，带 `Shift` 取最后一个字，整段拼音随之结束；不能与翻页键相同。只有 Windows 用 |
-| `[shortcut] single_chars` | 快捷键 → 单字模式快捷键 | 打拼音时按它候选只列单字，再按一次恢复，上屏后自动恢复；缺省 `"ctrl+d"`，空串为关闭，也可写成修饰键加字母或数字。只在打字时拿走这个组合。只有 Windows 用 |
-| `[shortcut] toggle_traditional` | 快捷键 → Ctrl + Shift + F 切换简繁输出 | 空串为关闭（缺省），`"ctrl+shift+f"` 为 Ctrl + Shift + F；也可写成修饰键加字母或数字。只有 Windows 用 |
+| `[shortcut] pick_char` | 快捷键 → 以词定字 | 组合键（如 `"ctrl+e"`），缺省空为关闭；按下取高亮候选的第一个字，带 `Shift` 取最后一个字，整段拼音随之结束；不能与翻页键相同。macOS、Windows 用 |
+| `[shortcut] single_chars` | 快捷键 → 单字模式快捷键 | 打拼音时按它候选只列单字，再按一次恢复，上屏后自动恢复；缺省 `"ctrl+d"`，空串为关闭，也可写成修饰键加字母或数字。只在打字时拿走这个组合。macOS、Windows 用 |
+| `[shortcut] toggle_traditional` | 快捷键 → Ctrl + Shift + F 切换简繁输出 | 空串为关闭（缺省），`"ctrl+shift+f"` 为 Ctrl + Shift + F；也可写成修饰键加字母或数字。macOS、Windows 用 |
 | `[clipboard] enabled`、`edge` | 实验功能 → 逸输入法剪贴板 | `enabled` 缺省 `false`；`edge`：`top`、`bottom`（缺省）、`left`、`right` |
 | `[clipboard] history_limit` | 实验功能 → 最多保留 | 缺省 `1000`，超了删最旧的；改小会立刻删 |
 | `[clipboard] paused`、`excluded_apps` | 实验功能 → 暂停记录、不记录这些程序 | `paused` 缺省 `false`；`excluded_apps` 写程序名，不分大小写，缺省是常见的密码管理器 |
@@ -78,7 +80,7 @@ description: 逸码的全部设置保存在一个文本配置文件里：位置�
 | `[shortcut] clipboard` | 实验功能 → 呼出剪贴板 | 缺省 Windows 是 `"ctrl+alt+v"`，macOS 是 `"cmd+shift+v"`；至少两个修饰键（macOS、Windows） |
 | `[shortcut] translate_selection` | 快捷键 → 翻译选中文字 | 如 `"alt+shift+t"` |
 | `[shortcut] predict` | 快捷键 → 按需 AI 联想 | 完整的组合键，设置界面只改修饰键 |
-| `[shortcut] pronounce` | 快捷键 → 发音（朗读高亮的候选） | 缺省不绑定（关闭），建议 `"ctrl+alt+p"`；空串也关闭。只在组句且有候选时接管，其余时候这个组合照常交给应用。只有 Windows 发声 |
+| `[shortcut] pronounce` | 快捷键 → 发音（朗读高亮的候选） | 缺省不绑定（关闭），建议 `"ctrl+alt+p"`；空串也关闭。只在组句且有候选时接管，其余时候这个组合照常交给应用。macOS、Windows 发声 |
 | `[predict]` 一节 | 云服务 | 见下文 |
 | `[general] input_log` | 高级 → 记录输入日志 | `true` / `false` |
 

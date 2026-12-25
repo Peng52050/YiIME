@@ -12,17 +12,20 @@ pub fn init(mtm: MainThreadMarker, info: &BundleInfo) -> Result<(), HostError> {
     }
     let settings = Settings::load();
     let started = std::time::Instant::now();
-    // 打包过的 .qj 直接映射；没有就解析 TSV（样例词库）
-    let dictionary = Dictionary::from_path(
-        paths::resource("dict.qj").or_else(|_| paths::resource("dict.tsv"))?,
-    )?;
+    // 支持新版拆分单字底座（`dict-chars.yi`）、统一词库（`dict.yi` / `dict.qj`）及开发样例（`dict.tsv`）
+    let dict_path = paths::resource("dict-chars.yi")
+        .or_else(|_| paths::resource("dict.yi"))
+        .or_else(|_| paths::resource("dict.qj"))
+        .or_else(|_| paths::resource("dict.tsv"))?;
+    let dictionary = Dictionary::from_path(dict_path)?;
     let dictionary_ms = started.elapsed().as_millis();
     let languages: Vec<Language> = GLOSSARY_LANGUAGES
         .into_iter()
         .filter(|language| glossary_path(*language).is_ok())
         .collect();
-    // 写 off 就关；配置里的学习语言没有对应释义表时退回第一种有的，一种都没有也当关
+    // 写 off 就关；配置里的学习语言没有对应释义表或被用户开关禁掉时退回关
     let general = &settings.config().general;
+    let dicts_cfg = &settings.config().dictionaries;
     let learning_language = if general.learning_language_off() {
         None
     } else {
@@ -30,25 +33,35 @@ pub fn init(mtm: MainThreadMarker, info: &BundleInfo) -> Result<(), HostError> {
             .learning_language
             .parse::<Language>()
             .ok()
-            .filter(|language| languages.contains(language))
-            .or_else(|| languages.first().copied())
+            .filter(|language| {
+                languages.contains(language)
+                    && dicts_cfg.is_glossary_enabled(&format!("glossary-{}", language.code()))
+            })
+            .or_else(|| {
+                languages.iter().copied().find(|language| {
+                    dicts_cfg.is_glossary_enabled(&format!("glossary-{}", language.code()))
+                })
+            })
     };
     let glossary = learning_language.map(load_glossary).transpose()?;
     let learner = match paths::user_dirs() {
         Some(dirs) => load_learner(&dirs.learning()),
         None => FrequencyLearner::default(),
     };
-    // 英文词表可选：没有就不出英文候选；随包的是 .qj，样例词库只有 TSV
-    let english = paths::resource("english.qj")
+    // 英文词表可选：没有就不出英文候选；随包的是 .yi/.qj，样例词库只有 TSV
+    let english = paths::resource("english.yi")
+        .or_else(|_| paths::resource("english.qj"))
         .or_else(|_| paths::resource("english.tsv"))
         .ok()
         .map(WordList::from_path)
         .transpose()?;
-    let vietnamese_words = paths::resource("vietnamese.qj")
+    let vietnamese_words = paths::resource("vietnamese.yi")
+        .or_else(|_| paths::resource("vietnamese.qj"))
         .ok()
         .map(WordList::from_path)
         .transpose()?;
-    let vietnamese_glossary = paths::resource("vietnamese-chinese.qj")
+    let vietnamese_glossary = paths::resource("vietnamese-chinese.yi")
+        .or_else(|_| paths::resource("vietnamese-chinese.qj"))
         .ok()
         .map(|path| {
             let bundled = Glossary::from_path(Language::Chinese, path)?;
@@ -71,11 +84,13 @@ pub fn init(mtm: MainThreadMarker, info: &BundleInfo) -> Result<(), HostError> {
         "data loaded"
     );
     let mut engine = Engine::new(dictionary).with_learner(Box::new(learner));
+    engine.set_clipboard_source(std::sync::Arc::new(clipboard_source::SystemClipboard));
     if let Some(glossary) = glossary {
         engine = engine.with_translator(Box::new(glossary));
     }
-    // 输入统计（打了多少字）、生词本、面板用量记在 `records/`；没有数据目录就只在内存里数
-    if let Some(dir) = paths::user_dirs().map(|dirs| dirs.records()) {
+    // 输入统计（打了多少字）、生词本、面板用量、手动排序与自动造词记在用户目录
+    if let Some(dirs) = paths::user_dirs() {
+        let dir = dirs.records();
         // 词汇等级表（levels-en.tsv / levels-ja.tsv）随包可选：有就按级统计
         let mut vocabulary = VocabularyBook::open(dir.join(VOCABULARY_FILE));
         for language in GLOSSARY_LANGUAGES {
@@ -89,10 +104,16 @@ pub fn init(mtm: MainThreadMarker, info: &BundleInfo) -> Result<(), HostError> {
                 }
             }
         }
+        if settings.config().general.stats_enabled {
+            engine = engine
+                .with_usage_meter(Box::new(UsageStats::open(&dir)))
+                .with_panel_history(Box::new(PanelUsage::open(&dir)));
+        }
         engine = engine
-            .with_usage_meter(Box::new(UsageStats::open(&dir)))
-            .with_panel_history(Box::new(PanelUsage::open(&dir)))
+            .with_sequence_file(dir.join("sequence.tsv"))
+            .with_tips_dir(&dirs.root().join("schemes"))
             .with_vocabulary_tracker(Box::new(vocabulary));
+        engine.with_user_words_yaml(dirs.learning());
     }
     // 附加词库：随包的领域词库 + 用户导入的、设置里下载的
     let user_dicts = user_dict_dirs();
@@ -104,8 +125,14 @@ pub fn init(mtm: MainThreadMarker, info: &BundleInfo) -> Result<(), HostError> {
     ));
     engine.set_blocked_words(settings.config().dictionaries.blocked.clone());
     engine.set_base_words(settings.config().dictionaries.base);
-    // 英文候选的中文释义（英→中）可选：没有这张表英文候选右侧就留空
-    if let Some(glossary) = load_english_glossary() {
+    engine.set_base_phrases_enabled(settings.config().dictionaries.base);
+    // 英文候选的中文释义（英→中）可选：没有或被禁用时英文候选右侧留空
+    if settings
+        .config()
+        .dictionaries
+        .is_glossary_enabled("glossary-zh")
+        && let Some(glossary) = load_english_glossary()
+    {
         engine = engine.with_english_translator(Box::new(glossary));
     }
     if let Some(words) = english {
@@ -119,21 +146,25 @@ pub fn init(mtm: MainThreadMarker, info: &BundleInfo) -> Result<(), HostError> {
         tracing::info!(words = table.len(), "emoji table loaded");
         engine = engine.with_emoji(table);
     }
-    // 语言模型可选：没有就退化成一元词频整句；随包「含章·章句」三元模型
-    if let Ok(dir) = paths::resources_dir()
-        && let Some(files) = LanguageModelFiles::find(&dir)
-    {
-        let model = files.load()?;
-        let meta = model.metadata();
-        tracing::info!(
-            name = meta.map_or("raw", |m| m.name.as_str()),
-            version = meta.map_or("raw", |m| m.version.as_str()),
-            total_ms = started.elapsed().as_millis(),
-            "trigram language model loaded"
-        );
-        engine.set_phrase_model(Some(std::sync::Arc::clone(&model) as _));
-        engine = engine.with_language_model(Box::new(model));
-    }
+    // 静态语言模型（含章·章句三元 + 万象 .gram）：按 [general] sentence_input 与 [model] static_lm 装配
+    let init_static_lm = if settings.config().general.sentence_input {
+        settings.config().model.normalized_static_lm().to_owned()
+    } else {
+        "off".to_owned()
+    };
+    let init_octagram_dir = settings.config().model.octagram_dir.trim().to_owned();
+    let lm_files = paths::resources_dir()
+        .ok()
+        .and_then(|dir| LanguageModelFiles::find(&dir))
+        .or_else(|| paths::downloaded_models_dir().and_then(|dir| LanguageModelFiles::find(&dir)));
+    let oct_dir =
+        schemes::resolve_octagram_dir(&init_octagram_dir, paths::user_models_dir().as_deref());
+    schemes::install_static_language_models(
+        &mut engine,
+        lm_files.as_ref(),
+        &init_static_lm,
+        oct_dir.as_deref(),
+    );
     let window = CandidateWindow::new(mtm);
     window.set_click_handler(Box::new(crate::imk::click));
     window.set_panel_mouse_handler(Box::new(crate::imk::panel_mouse));
@@ -196,6 +227,23 @@ pub fn init(mtm: MainThreadMarker, info: &BundleInfo) -> Result<(), HostError> {
             predict_keys: KeyCombo::PREDICT_DEFAULT,
             translate_panel_keys: KeyCombo::TRANSLATE_PANEL_DEFAULT,
             next_word_keys: Some(KeyCombo::NEXT_WORD_DEFAULT),
+            commit_keys: CommitKeys::default(),
+            numpad_digit: NumpadDigit::default(),
+            toggle_traditional_keys: None,
+            single_chars_keys: None,
+            pick_char_keys: None,
+            pick_char_pair: None,
+            pronounce_keys: None,
+            switch_scheme_keys: None,
+            charset_filter_keys: None,
+            super_tips_toggle_keys: None,
+            toggle_ding_mode_keys: None,
+            commit_make_word_keys: None,
+            sequence_forward_keys: None,
+            sequence_backward_keys: None,
+            sequence_reset_keys: None,
+            sequence_pin_keys: None,
+            single_char_delimiter: None,
             syllable_jump: true,
             quick_select: QuickSelectKeys::default(),
             manual_prediction: None,
@@ -212,6 +260,8 @@ pub fn init(mtm: MainThreadMarker, info: &BundleInfo) -> Result<(), HostError> {
             layout: LayoutMode::default(),
             reverse_above: false,
             horizontal_grid: false,
+            vertical_grid: false,
+            tab_grid: false,
             grid_page_keys: false,
             highlight_keys: HighlightKeys::default(),
             extra_candidate_navigation: false,
@@ -222,9 +272,16 @@ pub fn init(mtm: MainThreadMarker, info: &BundleInfo) -> Result<(), HostError> {
             cloud_test: None,
             cloud_test_monitor: CloudTestMonitor::new(mtm),
             rescore: RescoreMonitor::new(mtm),
+            model_dirs: Host::build_model_dirs(),
             model_loader: None,
             applied_model: None,
             applied_model_stamp: Vec::new(),
+            applied_static_lm: init_static_lm,
+            applied_octagram_dir: init_octagram_dir,
+            applied_reverse_lookup: ReverseLookupConfig::default(),
+            tips_stamp: 0,
+            last_activity: std::time::Instant::now(),
+            model_hibernated: false,
             last_resolved_tier: None,
             _power_observer: PowerObserver::new(mtm),
             updates: paths::user_dirs().map(|dirs| {

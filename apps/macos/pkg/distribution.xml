@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- productbuild 的安装流程描述；@VERSION@ / @PKG_VERSION@（去掉 -dev 这类后缀的数字版本，pkg-ref 只认数字点号）/ @ARCH@ 由 scripts/bundle.sh 的 pkg 模式替换 -->
+<!-- productbuild 的安装流程描述；@VERSION@ / @PKG_VERSION@（仅数字点号）/ @HOST_ARCHS@（arm64 / x86_64 / arm64,x86_64）由 apps/macos/scripts/bundle.sh 替换 -->
 <installer-gui-script minSpecVersion="2">
-    <title>逸码输入法 @VERSION@</title>
+    <title>逸输入法 YiIME @VERSION@</title>
     <organization>app.yima</organization>
-    <!-- 装到 /Library/Input Methods（系统级，需要管理员密码）：macOS 输入法的惯例位置，所有用户都能看到 -->
+    <!-- 装到 /Library/Input Methods（系统级，需要管理员密码）：macOS 输入法的标准位置，所有用户可见 -->
     <domains enable_localSystem="true"/>
-    <options customize="never" require-scripts="true" rootVolumeOnly="true" hostArchitectures="@ARCH@"/>
+    <options customize="never" require-scripts="true" rootVolumeOnly="true" hostArchitectures="@HOST_ARCHS@"/>
     <allowed-os-versions>
         <os-version min="13.0"/>
     </allowed-os-versions>

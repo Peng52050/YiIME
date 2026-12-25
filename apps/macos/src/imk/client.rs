@@ -132,6 +132,37 @@ impl<'a> TextClient<'a> {
         })
     }
 
+    /// 探测无 Marked Text 时光标紧前方的一个 Unicode 字符，供 `auto_space` 与 `english_punct_after_alnum`
+    /// 感知 ABC 切回或移动光标后的上下文（对齐 Hime `syncContextChar`）。
+    /// - 返回 `None`：宿主不支持可靠文档读取（如终端、微信），调用方应保留 Rust 侧会话历史不变；
+    /// - 返回 `Some(None)`：宿主确认光标位于非空文档起点（无前文）；
+    /// - 返回 `Some(Some(ch))`：宿主确认光标前一个字符为 `ch`。
+    pub fn context_char_before_caret(&self) -> Option<Option<char>> {
+        let (marked, selected): (NSRange, NSRange) = unsafe {
+            (
+                msg_send![self.object, markedRange],
+                msg_send![self.object, selectedRange],
+            )
+        };
+        if marked.location != NSNotFound as usize && marked.length > 0 {
+            return None;
+        }
+        if selected.location == NSNotFound as usize {
+            return None;
+        }
+        if selected.location == 0 {
+            let doc_len: usize = unsafe { msg_send![self.object, length] };
+            return (doc_len != NSNotFound as usize && doc_len > 0).then_some(None);
+        }
+        // 取最多 2 个 UTF-16 码元，确保增补平面字符（如扩展区汉字 / emoji）不从代理对中间截断。
+        let probe_len = selected.location.min(2);
+        let range = NSRange::new(selected.location - probe_len, probe_len);
+        let text: Option<Retained<NSAttributedString>> =
+            unsafe { msg_send![self.object, attributedSubstringFromRange: range] };
+        let ch = text?.string().to_string().chars().last()?;
+        Some(Some(ch))
+    }
+
     /// 正在输入的应用的 bundle identifier（`com.apple.Terminal`），按应用改行为用；应用没给返回 `None`。
     pub fn bundle_identifier(&self) -> Option<String> {
         let bundle: Option<Retained<NSString>> =
@@ -140,12 +171,93 @@ impl<'a> TextClient<'a> {
     }
 
     /// 光标（marked text 起点）所在行在屏幕坐标系里的矩形，用来定位候选窗口。
-    /// 应用不支持时返回零矩形，窗口就会落在屏幕左下角，至少看得见。
+    ///
+    /// 按与 Hime macOS 端一致的三级回退取可用矩形：
+    /// 1. `attributesForCharacterIndex:0 lineHeightRectangle:`（IMKit 标准定位接口，锚定组字起点，窗口不随打字横跳）；
+    /// 2. `markedRange` 末尾与起点 `firstRectForCharacterRange:`；
+    /// 3. `selectedRange` 的 `firstRectForCharacterRange:`。
+    ///
+    /// 丢弃 Chromium/Electron 偶发返回的未初始化异常值（NaN、负高、数十万坐标）；全部不可用时返回零矩形。
     pub fn caret_rect(&self) -> NSRect {
         let mut rect = NSRect::ZERO;
         unsafe {
             let _: Option<Retained<NSDictionary>> = msg_send![self.object, attributesForCharacterIndex: 0usize, lineHeightRectangle: &mut rect];
         }
-        rect
+        if is_usable_caret_rect(rect) {
+            return rect;
+        }
+        let marked: NSRange = unsafe { msg_send![self.object, markedRange] };
+        if marked.location != NSNotFound as usize {
+            let end = NSRange::new(marked.location.saturating_add(marked.length), 0);
+            let rect = self.first_rect(end);
+            if is_usable_caret_rect(rect) {
+                return rect;
+            }
+            let head = self.first_rect(marked);
+            if is_usable_caret_rect(head) {
+                return head;
+            }
+        }
+        let selected: NSRange = unsafe { msg_send![self.object, selectedRange] };
+        if selected.location != NSNotFound as usize {
+            let rect = self.first_rect(selected);
+            if is_usable_caret_rect(rect) {
+                return rect;
+            }
+        }
+        NSRect::ZERO
+    }
+
+    fn first_rect(&self, range: NSRange) -> NSRect {
+        unsafe {
+            msg_send![
+                self.object,
+                firstRectForCharacterRange: range,
+                actualRange: std::ptr::null_mut::<NSRange>()
+            ]
+        }
+    }
+}
+
+/// 校验宿主返回的光标行矩形：坐标和尺寸必须有限、行高至少 1pt、且落在合理屏幕量级内。
+pub(crate) fn is_usable_caret_rect(rect: NSRect) -> bool {
+    rect.origin.x.is_finite()
+        && rect.origin.y.is_finite()
+        && rect.size.width.is_finite()
+        && rect.size.height.is_finite()
+        && rect.size.height >= 1.0
+        && rect.origin.x.abs() < 100_000.0
+        && rect.origin.y.abs() < 100_000.0
+}
+
+#[cfg(test)]
+mod tests {
+    use objc2_foundation::{NSPoint, NSRect, NSSize};
+
+    use super::is_usable_caret_rect;
+
+    #[test]
+    fn usable_caret_rect_rejects_zero_nan_negative_and_chromium_garbage() {
+        assert!(!is_usable_caret_rect(NSRect::ZERO));
+        assert!(!is_usable_caret_rect(NSRect::new(
+            NSPoint::new(100.0, 200.0),
+            NSSize::new(2.0, 0.0),
+        )));
+        assert!(!is_usable_caret_rect(NSRect::new(
+            NSPoint::new(100.0, 200.0),
+            NSSize::new(2.0, -18.0),
+        )));
+        assert!(!is_usable_caret_rect(NSRect::new(
+            NSPoint::new(f64::NAN, 200.0),
+            NSSize::new(2.0, 18.0),
+        )));
+        assert!(!is_usable_caret_rect(NSRect::new(
+            NSPoint::new(0.0, 500_000.0),
+            NSSize::new(1.0, 18.0),
+        )));
+        assert!(is_usable_caret_rect(NSRect::new(
+            NSPoint::new(-1200.0, 420.0),
+            NSSize::new(0.0, 18.0),
+        )));
     }
 }

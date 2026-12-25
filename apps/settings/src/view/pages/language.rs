@@ -127,6 +127,17 @@ pub fn language(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Render
         ));
     }
     rows.push(Branch::leaf(half_width_symbols(ui, page)?));
+    if Feature::EnglishPunctAfterAlnum.here() {
+        rows.push(Branch::leaf(toggle_info(
+            ui,
+            page,
+            tr("language.english_punct_after_alnum"),
+            Some(tr("language.english_punct_after_alnum_info")),
+            ("general", "english_punct_after_alnum"),
+            general.english_punct_after_alnum,
+            false,
+        )?));
+    }
     rows.push(Branch::leaf(toggle_info(
         ui,
         page,

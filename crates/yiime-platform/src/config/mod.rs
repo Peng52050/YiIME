@@ -470,8 +470,8 @@ emoji = 3
 kaomoji = 1
 # 候选后面一次最多配几个符号（yuedengyu → 约等于 ≈，alpha → α），0–3
 symbols = 1
-# 中西文之间自动补空格：汉字与半角字母 / 数字相邻时补一个空格，「用Go写了30行」上屏成「用 Go 写了 30 行」。缺省关；只有 macOS 用
-auto_space = false
+# 中英文/数字间自动加空格：汉字与半角字母 / 数字相邻时自动补一个空格，「用Go写了30行」上屏成「用 Go 写了 30 行」。缺省开
+auto_space = true
 # 中文模式下按住 Shift 敲的字母：passthrough 拼音原样上屏、字母交给应用（缺省，与以前一致）/ compose 收进组句
 # 缓冲区参与匹配，这样 Cpan 与 cpan 一样能出「C盘」。英文模式与英文直输段（no-Way）不受影响
 shift_letter = "passthrough"
@@ -509,6 +509,8 @@ pair_custom = []
 rime_punctuation = ""
 # 中文标点开着也保持半角的符号，几个连写；比如写 "`" 让 ` 键出反引号而不是间隔号 ·。缺省空
 half_width_symbols = ""
+# 英文／数字后使用英文标点：中文标点下紧跟字母或数字的首个可纠正标点以半角暂存（如 12:30、hello,），紧接着再按一次同一键改为中文标点（如 12:: → 12：）。缺省开
+english_punct_after_alnum = true
 # 组句中敲会转全角的标点（, . ? ! 等，翻页键除外）先把高亮候选上屏、再补该标点（nihao, 一气打完「你好，」）；
 # 缺省 false：标点进英文直输段，与以前一致
 punct_commits = false

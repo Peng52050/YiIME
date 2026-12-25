@@ -7,6 +7,7 @@
 
 mod aux_code;
 mod clipboard_process;
+mod clipboard_source;
 mod cloud;
 mod config;
 mod diagnostics;
@@ -15,8 +16,10 @@ mod init;
 mod mode;
 mod model;
 mod presenting;
+mod schemes;
 mod session;
 mod settings;
+pub mod speech;
 
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -34,10 +37,11 @@ use yiime_lm::LanguageModelFiles;
 use yiime_platform::extra_dictionaries;
 use yiime_platform::logs::CompositionTrace;
 use yiime_platform::{
-    Appearance, AppsConfig, AuxCodeConfig, CandidateRenderer, DEFAULT_ENGLISH_CANDIDATES_ON,
-    DictionariesConfig, GeneralConfig, HighlightKeys, KeyCombo, KeyHintMode, LEARNING_LANGUAGE_OFF,
-    LayoutMode, LocalModelConfig, LogLevel, Modifiers, PAGE_KEY_OPTIONS, PageKeys, PreeditMode,
-    QuickSelectKeys, Scheme, ShortcutConfig, UpdateChannel,
+    Appearance, AppsConfig, AuxCodeConfig, CandidateRenderer, CommitKeys,
+    DEFAULT_ENGLISH_CANDIDATES_ON, DictionariesConfig, GeneralConfig, HighlightKeys, KeyCombo,
+    KeyHintMode, LEARNING_LANGUAGE_OFF, LayoutMode, LocalModelConfig, LogLevel, Modifiers,
+    NumpadDigit, PAGE_KEY_OPTIONS, PageKeys, PreeditMode, QuickSelectKeys, ReverseLookupConfig,
+    Scheme, ShortcutConfig, UpdateChannel,
 };
 use yiime_predict::{API_USAGE_FILE, ConnectionTest, PredictConfig, PredictError};
 use yiime_translate::{
@@ -197,6 +201,51 @@ pub struct Host {
     /// 组句中按词跳的组合键（`[shortcut] next_word`），缺省 ⌃V，空串关闭。
     pub next_word_keys: Option<KeyCombo>,
 
+    /// 组句时上屏高亮候选与原样上屏字母的自定义键（`[shortcut] commit_candidate` / `commit_raw`）。
+    pub commit_keys: CommitKeys,
+
+    /// 中文组句中小键盘数字的用途（`[general] numpad_digit`）。
+    pub numpad_digit: NumpadDigit,
+
+    /// 简繁热切换快捷键（`[shortcut] toggle_traditional`）。
+    pub toggle_traditional_keys: Option<KeyCombo>,
+
+    /// 组句中切换单字模式快捷键（`[shortcut] single_chars`）。
+    pub single_chars_keys: Option<KeyCombo>,
+
+    /// 以词定字快捷键（`[shortcut] pick_char`）：不带 Shift 取首字，带 Shift 取尾字。
+    pub pick_char_keys: Option<KeyCombo>,
+
+    /// 以词定字内置键对（`[shortcut] pick_char_keys`）：前键取首字、后键取尾字。
+    pub pick_char_pair: Option<(char, char)>,
+
+    /// 朗读高亮候选快捷键（`[shortcut] pronounce`）。
+    pub pronounce_keys: Option<KeyCombo>,
+
+    /// 一键轮切方案快捷键（`[shortcut] switch_scheme`）。
+    pub switch_scheme_keys: Option<KeyCombo>,
+
+    /// 小字集 / 全字集切换快捷键（`[shortcut] charset_filter`）。
+    pub charset_filter_keys: Option<KeyCombo>,
+
+    /// 超级 Tips 开关快捷键（`[super_tips] toggle_shortcut`）。
+    pub super_tips_toggle_keys: Option<KeyCombo>,
+
+    /// 顶功 42顶 ↔ 3定 热切换快捷键（`[shortcut] toggle_ding_mode`）。
+    pub toggle_ding_mode_keys: Option<KeyCombo>,
+
+    /// 显式造词快捷键（`[shortcut] commit_make_word`）。
+    pub commit_make_word_keys: Option<KeyCombo>,
+
+    /// 手动排序（Super Sequence）快捷键（前移 / 后移 / 恢复默认 / 置顶）。
+    pub sequence_forward_keys: Option<KeyCombo>,
+    pub sequence_backward_keys: Option<KeyCombo>,
+    pub sequence_reset_keys: Option<KeyCombo>,
+    pub sequence_pin_keys: Option<KeyCombo>,
+
+    /// 连续输入临时单字优先间隔符（`[general] single_char_delimiter`）。
+    pub single_char_delimiter: Option<char>,
+
     /// 组句中按 `⌃ + 字母` 跳到对应首字母音节前（`[shortcut] syllable_jump`），缺省开。
     pub syllable_jump: bool,
 
@@ -245,6 +294,12 @@ pub struct Host {
     /// 横排时上下键展开成矩阵的开关（配置 `[general] horizontal_grid`，缺省关）。
     pub horizontal_grid: bool,
 
+    /// 竖排时光标在编码末尾按 `→` 展开多行矩阵（配置 `[general] vertical_grid`）。
+    pub vertical_grid: bool,
+
+    /// 按 `Tab` 直接展开多行矩阵（横排、竖排通用，配置 `[general] tab_grid`）。
+    pub tab_grid: bool,
+
     /// 横排时翻页键也把单行展开成矩阵（配置 `[general] grid_page_keys`，缺省关）。
     pub grid_page_keys: bool,
 
@@ -275,15 +330,33 @@ pub struct Host {
     /// 本地整句模型的防抖与轮询定时器。
     rescore: RescoreMonitor,
 
+    /// 本地神经模型三级搜索路径。
+    model_dirs: model::ModelDirs,
+
     /// 正在后台加载的模型；加载完接到 Engine 上就清掉。
-    model_loader:
-        Option<std::sync::mpsc::Receiver<Result<model::LoadedModel, yiime_neural::NeuralError>>>,
+    model_loader: Option<model::ModelLoader>,
 
     /// 上次套用的 `[model]`，变了才重载 / 卸载。
     applied_model: Option<LocalModelConfig>,
 
     /// 当前启用模型的目录文件快照：原地更新或补齐模型文件时自动热重载。
     applied_model_stamp: yiime_platform::ModelFilesStamp,
+
+    /// 上次套用的静态三元模型档位与万象 `.gram` 目录。
+    applied_static_lm: String,
+    applied_octagram_dir: String,
+
+    /// 上次套用的 `[reverse_lookup]` 配置。
+    applied_reverse_lookup: ReverseLookupConfig,
+
+    /// 上次扫描的超级 Tips 文件时间戳快照。
+    tips_stamp: u64,
+
+    /// 最近一次击键活动时刻，用于 `[model] idle_unload_minutes` 空闲休眠。
+    last_activity: std::time::Instant,
+
+    /// 本地神经模型当前是否处于空闲休眠状态（恢复击键时自动热唤醒）。
+    model_hibernated: bool,
 
     /// 上次按自动档解析并应用的知意实际档位：变化时才记日志，避免重复刷屏。
     last_resolved_tier: Option<yiime_core::ChoiceTier>,
@@ -345,4 +418,26 @@ pub fn with<R>(f: impl FnOnce(&mut Host) -> R) -> Option<R> {
             None
         }
     })
+}
+
+/// 120 Hz VSync 驱动回调入口：重入时静默跳过当前帧，避免打断 IMK 主流程。
+pub fn step_window_animation(timestamp: f64) {
+    HOST.with(|host| {
+        if let Ok(mut guard) = host.try_borrow_mut()
+            && let Some(host) = guard.as_mut()
+        {
+            host.window.step_frame(timestamp);
+        }
+    });
+}
+
+/// 动画静止后延迟回收透明扩容画布的回调入口。
+pub fn collapse_window_canvas() {
+    HOST.with(|host| {
+        if let Ok(mut guard) = host.try_borrow_mut()
+            && let Some(host) = guard.as_mut()
+        {
+            host.window.collapse_canvas_to_card();
+        }
+    });
 }

@@ -90,6 +90,12 @@ impl Host {
                 }
             }
             MenuAction::OpenDownload => open_with_system(&[yiime_update::DOWNLOAD_URL]),
+            MenuAction::ReloadConfig => {
+                self.settings.reload();
+                self.themes.refresh();
+                self.apply_config(true);
+                self.osd.show("已重载");
+            }
             // 要当前会话的文本客户端，控制器在 menuAction: 里先接走了
             MenuAction::OpenSymbolPanel => {}
         }
@@ -191,6 +197,10 @@ impl Host {
             }
             (Setting::PunctCommits, SettingValue::Bool(on)) => {
                 self.settings.set_bool("general", "punct_commits", on);
+            }
+            (Setting::EnglishPunctAfterAlnum, SettingValue::Bool(on)) => {
+                self.settings
+                    .set_bool("general", "english_punct_after_alnum", on);
             }
             (Setting::LearningLanguage, SettingValue::Index(index)) => {
                 // 菜单最后一项是「不显示译文」
