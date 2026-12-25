@@ -38,7 +38,7 @@ fn record_page_render_ms(elapsed_ms: f64) -> (f64, usize) {
         *cursor = cursor.wrapping_add(1);
         let mut sorted = buf.clone();
         sorted.sort_by(f64::total_cmp);
-        let idx = ((sorted.len() * 95 + 99) / 100).saturating_sub(1);
+        let idx = (sorted.len() * 95).div_ceil(100).saturating_sub(1);
         (sorted.get(idx).copied().unwrap_or(elapsed_ms), sorted.len())
     })
 }

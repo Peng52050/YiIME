@@ -22,7 +22,7 @@ use crate::message::{FieldId, Message, Popup};
 use crate::page_id::PageId;
 use crate::stats::language_name;
 use crate::view::Page;
-use crate::view::parts::branch::{branch, nested};
+use crate::view::parts::branch::nested;
 use crate::view::parts::controls::{select, toggle_info};
 use crate::view::parts::download::{DownloadStatus, labels, megabytes};
 use crate::view::parts::lists::{

@@ -424,7 +424,7 @@ impl Shortcut {
         #[cfg(test)]
         {
             let _ = candidate;
-            return None;
+            None
         }
         #[cfg(not(test))]
         {

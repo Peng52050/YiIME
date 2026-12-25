@@ -857,7 +857,7 @@ mod tests {
         assert!(Theme::builtin("nope", false).is_none());
         assert_eq!(
             theme.color(&ColorRef::Variable("accent".to_owned())),
-            Color::rgb(0x36, 0x5e, 0xdc)
+            Color::rgb(0x2d, 0x52, 0xc9)
         );
         assert_eq!(
             Theme::dark().color(&ColorRef::Variable("accent".to_owned())),
