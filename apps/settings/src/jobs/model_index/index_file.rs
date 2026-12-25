@@ -65,11 +65,8 @@ mod tests {
     fn picks_the_package_for_this_platform_and_installs_under_the_id() {
         let models = IndexFile::parse(TEXT.as_bytes()).unwrap();
         let target = models[0].target().unwrap();
-        let (tag, archive_dir, bytes) = if cfg!(windows) {
-            ("zhiyi-onnx-v1.0.0", "zhiyi-onnx", 5)
-        } else {
-            ("zhiyi-v1.0.0", "zhiyi", 10)
-        };
+        // 1.2.8（WBC.9）起统一走纯 Rust Candle 包，不再按平台在 Windows 上改用 ONNX Runtime。
+        let (tag, archive_dir, bytes) = ("zhiyi-v1.0.0", "zhiyi", 10);
         assert_eq!(target.tag, tag);
         assert_eq!(models[0].bytes(), bytes);
         assert_eq!(

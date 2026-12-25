@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "description": "逸输入法文档归档清单。字段与词库仓库 index.json 对齐：每项按 tag 发一个 Release，资源放在该 Release 下；下载 URL 见 README.md 的“下载 URL 约定”。",
+  "description": "Windows 便携版完整使用手册（v1.2.8）：精简版/全量版选择、零丢字管线与共享信号总线、输入页四组分区重排、模型包统一走纯 Rust Candle 与双哈希判新。详见仓库 docs/archive。",
   "repository": "https://github.com/Peng52050/YiIME",
   "docs": [
     {
@@ -8,11 +8,11 @@
       "name": "Windows 便携版使用说明",
       "kind": "guide",
       "language": "zh",
-      "version": "1.2.7",
-      "tag": "v1.2.7",
-      "file": "YiIME-1.2.7-portable-guide.md",
-      "bytes": 4076,
-      "sha256": "fbb0cdca4f395dd881eb1096ae9411d63f5eacf183b340ab94cd53f1383658de",
+      "version": "1.2.8",
+      "tag": "v1.2.8",
+      "file": "YiIME-1.2.8-portable-guide.md",
+      "bytes": 3544,
+      "sha256": "0d541cc79e1c046191bc8eae90e0bb4a278bc7609bac362cf1736ecae0a4ec7d",
       "license": "GPL-3.0-or-later",
       "description": "Windows 便携版完整使用手册（v1.2.7）：精简版/全量版选择、Wave BB 智能模型重排防误改与全模式内联隔离、模型适用方案标注及设置窗口瞬关优化。详见仓库 docs/archive。",
       "author": {

@@ -13,6 +13,14 @@
 
 `python3 tools/release/releases_json.py --check` 按这些写法检查全部版本。
 
+## 1.2.8 · 2026-12-25 · stable
+
+- **零丢字管线与共享信号总线（`WBC.1` / `WBC.2`）**（Windows / 全平台）：IPC 帧带单调请求序号，后台重排、云联想与鼠标点选回流的结果按序号对齐，不再抢走上一轮还没提交的组句；管道断开后 500ms 宽限窗口内同一应用重连直接无缝续接组句；候选窗吸附范围收窄，跟随时不再频繁抖动
+- **设置页「输入」页按四组分区重排（`WBC.10`）**（全平台）：「输入」页拆成「总览 / 音码 / 固定码 / 辅码」四组，顶部常驻「当前方案」总览卡，当前方案、快捷键与各组设置一眼看清；新增「固定码（Fixed）」分区
+- **模型包统一走纯 Rust Candle 与双哈希判新（`WBC.9`）**（Windows / 全平台）：知意模型不再区分 Windows 的 ONNX Runtime 与别处的 Candle，统一使用纯 Rust 包；模型是否过期改为扫 `user/models > downloads/models > data/{models,generated}` 三级目录，并按权重文件 SHA-256 双哈希判新
+- **版本升级**：`Cargo.toml`、`Cargo.lock` 与全工作区统一递增为 `1.2.8`
+- **双便携包校验信息**（Windows）：完整版 `YiIME-1.2.8-windows-x86_64-portable.zip`（`107,935,503` B，SHA-256 `d6a00323753767fcc68bfaa56d13e9401fe62b667f70ffc54053daf565237070`）；精简版 `YiIME-1.2.8-windows-x86_64-portable-lite.zip`（`29,937,747` B，SHA-256 `9188cebe6179f1637ea36ec80ff44b72f46ef99d2e286b31fd4c3e097e0016d7`）
+
 ## 1.2.7 · 2026-12-24 · stable
 
 - **智能模型重排防误改与全模式内联隔离（Wave BB：`WBB.1`–`WBB.5`）**（Windows / 全平台）：新增 `allows_neural_reranking()` 硬旁路（Rime / 符号引导 / 分号短语 / 自定义反查 / 算式 / 生僻字 / 原样输入），并将拼写纠错与中英混输跨读音对比切回静态打分，`Inline` / `Both` 纠错态保留原始键入回显，根治开启智能模型后字母被误改或卡死（如全拼 `shuru` 误拆卡在 `shu'ru`）；引入 `ChoiceModel::is_single_stage()` 与 `syllables_cover_keys()` 全长覆盖硬门禁，单阶段模型（微擎 4M / 25M）解耦 L1 64 槽页缓存并跳过双阶段 `hybrid` 升级，同档切换保留 `tables` / `marks_scored` 缓存且 `set_surrounding` 无变化短路；IPC `Frame` 新增 `async_pending` 标记，`Window` / `Inline` / `Both` 后台重排回流冻结内联 `preedit` / `cursor` / `typed_keys`，`Embedded` / `Blind` 通过 `follow_inline_preedit` 同步内联首选项；TSF 轮询超时放宽至 `120 ms`、支持 `< 3` 次瞬时超时容错不断连，非异步等待态空闲轮询降至 `160 ms`
