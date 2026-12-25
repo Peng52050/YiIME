@@ -53,14 +53,17 @@ impl Router {
                     if let Some(translation) = self.translation.as_mut() {
                         translation.result = Some(text);
                     }
+                    self.bump_async_frame_seq();
                 }
                 None => {
                     tracing::info!("翻译选中文字：云端没有给出译文");
                     self.translation = None;
+                    self.bump_async_frame_seq();
                 }
             }
             return;
         }
+        let mut updated_frame = false;
         if let Some(Composed::Candidates {
             layout,
             manual_sequence,
@@ -69,7 +72,9 @@ impl Router {
         {
             let manual = manual_sequence.take() == Some(prediction.sequence);
             self.sentence = prediction.sentence;
+            updated_frame = true;
             if self.navigated || self.highlight >= self.config.page_size {
+                self.bump_async_frame_seq();
                 return;
             }
             let words = prediction
@@ -82,6 +87,9 @@ impl Router {
             } else {
                 layout.set_cloud(words);
             }
+        }
+        if updated_frame {
+            self.bump_async_frame_seq();
         }
     }
 

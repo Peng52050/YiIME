@@ -747,32 +747,12 @@ pub(crate) fn downloads_for_shelf(
     Ok(out)
 }
 
-/// 渲染版本差异提示栏（纯页内状态展示，不提供外部网页跳转）。
+/// WBC.9：已由模型卡片基于真实 `weights_sha256` 哈希直亮「更新」按钮，不再渲染硬编码 `ZHIYI_BASELINE_VERSION` 文本差异栏。
 pub(crate) fn dual_source_diff_bar(
-    ui: &mut Ui<Message>,
-    page: &Page,
+    _ui: &mut Ui<Message>,
+    _page: &Page,
 ) -> Result<Vec<NodeId>, RenderError> {
-    let Some(latest) = &page.settings.update.zhiyi.latest else {
-        return Ok(Vec::new());
-    };
-    let theme = &page.theme;
-    let ahead = page.settings.update.zhiyi_available().is_some();
-    let msg = if ahead {
-        tr_args(
-            "scheme_favorites.dual_diff_ahead",
-            &[
-                ("zhiyi", &latest.version),
-                ("base", &yiime_update::ZHIYI_BASELINE_VERSION),
-            ],
-        )
-    } else {
-        tr_args(
-            "scheme_favorites.dual_diff_synced",
-            &[("zhiyi", &latest.version)],
-        )
-    };
-    let note = paragraph(ui, theme, &msg, None)?;
-    Ok(vec![toolbar(ui, theme, &[note])?])
+    Ok(Vec::new())
 }
 
 /// 按语言分组，组的先后照清单里第一次出现的顺序；只有一种语言时调用方不写组名。

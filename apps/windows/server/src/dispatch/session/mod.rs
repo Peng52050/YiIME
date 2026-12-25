@@ -152,4 +152,37 @@ mod tests {
         router.finalize_commit("私密".into());
         assert_eq!(router.last_committed.as_deref(), Some("公开"));
     }
+
+    #[test]
+    fn wbc2_parked_session_resumes_composition_within_500ms_grace() {
+        let engine = Engine::new(Dictionary::parse("你\tni\t100\n").unwrap());
+        let mut router = Router::new(engine, RouterConfig::default());
+        let s1 = SessionId(101);
+        let s2 = SessionId(102);
+        router.handle(ClientMessage::OpenSession {
+            session: s1,
+            app: Some("notepad.exe".into()),
+            protocol: PROTOCOL_VERSION,
+        });
+        router.ensure_focus(s1);
+        router.engine.push('y');
+        router.engine.push('i');
+        router.park_session(s1);
+        assert_eq!(router.engine.composition().text(), "yi");
+
+        // 同应用 500ms 内重连，无缝续接活跃组句
+        router.handle(ClientMessage::OpenSession {
+            session: s2,
+            app: Some("NOTEPAD.EXE".into()),
+            protocol: PROTOCOL_VERSION,
+        });
+        assert_eq!(router.focused, Some(s2));
+        assert_eq!(router.engine.composition().text(), "yi");
+
+        // 再次挂起后过期，组句应被清理
+        router.park_session(s2);
+        router.expire_parked_focus(std::time::Instant::now() + std::time::Duration::from_secs(1));
+        assert!(router.engine.composition().is_empty());
+        assert!(router.focused.is_none());
+    }
 }

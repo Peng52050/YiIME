@@ -422,17 +422,19 @@ impl ThemeFilter {
 pub enum InputTab {
     #[default]
     Phonetic,
-    Shape,
+    Fixed,
+    Ding,
     Aux,
 }
 
 impl InputTab {
-    pub const ALL: [Self; 3] = [Self::Phonetic, Self::Shape, Self::Aux];
+    pub const ALL: [Self; 4] = [Self::Phonetic, Self::Fixed, Self::Ding, Self::Aux];
 
     pub fn label(self) -> &'static str {
         match self {
             Self::Phonetic => crate::i18n::tr("input.tab_phonetic"),
-            Self::Shape => crate::i18n::tr("input.tab_shape"),
+            Self::Fixed => crate::i18n::tr("input.tab_fixed"),
+            Self::Ding => crate::i18n::tr("input.tab_ding"),
             Self::Aux => crate::i18n::tr("input.tab_aux"),
         }
     }

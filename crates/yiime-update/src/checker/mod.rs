@@ -188,12 +188,12 @@ fn check_once(
     let cache_path = state_path.with_extension("index.signed");
     let (index, fresh) = match fetch_index(current) {
         Ok((index, signed)) => {
-            if !signed.is_empty()
-                && let Err(error) = cache::save(&cache_path, &signed)
-            {
+            // Atom 弱提示（signed 为空）绝不锁定 24h checked_at，确保下次仍优先尝试已验签 releases.json（WBC.8）。
+            let verified_fresh = !signed.is_empty();
+            if verified_fresh && let Err(error) = cache::save(&cache_path, &signed) {
                 tracing::warn!(%error, "Could not save signed update index");
             }
-            (index, true)
+            (index, verified_fresh)
         }
         Err(UpdateError::Request(error)) if error.is_connect() || error.is_timeout() => {
             let index =
@@ -245,6 +245,7 @@ mod tests {
                 channel: channel.to_owned(),
                 date: String::new(),
                 notes: Vec::new(),
+                verified: true,
             }),
         }
     }

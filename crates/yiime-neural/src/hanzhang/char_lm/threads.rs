@@ -19,16 +19,41 @@ pub fn set_inference_threads(threads: Option<usize>) {
 fn default_max_threads(available: usize) -> usize {
     #[cfg(target_arch = "x86_64")]
     {
-        // x86_64 桌面/笔记本多带 SMT 超线程：按物理核估算（available / 2）并在 4..=8 之间取值，
-        // 既避免超线程争抢，又能吃满 AVX2 / AVX-512 VNNI 吞吐（10C/20T 实测 8 线程比 4 线程快 ~20%）。
-        (available / 2).clamp(4, 8).min(available)
+        // WBC.3: 预留至少 1 个物理核给 Router 按键主线程与宿主 UI 线程，自动上限收紧为 1..=3，
+        // 避免后台神经推理抢占 CPU 导致 TSF 轮询/击键超时。
+        let physical = if available >= 4 {
+            (available / 2).max(1)
+        } else {
+            available.max(1)
+        };
+        physical.saturating_sub(1).clamp(1, 3).min(available.max(1))
     }
     #[cfg(not(target_arch = "x86_64"))]
     {
-        // Apple Silicon 等大核 4 线程即饱和内存带宽，继续加线程易落到能效核反而抬高尾延迟。
-        available.min(4)
+        // Apple Silicon 等大核同样预留主线程核心，最多 3 线程。
+        available
+            .saturating_sub(1)
+            .clamp(1, 3)
+            .min(available.max(1))
     }
 }
+
+#[cfg(windows)]
+fn lower_current_thread_priority() {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetCurrentThread() -> *mut core::ffi::c_void;
+        fn SetThreadPriority(hThread: *mut core::ffi::c_void, nPriority: i32) -> i32;
+    }
+    const THREAD_PRIORITY_BELOW_NORMAL: i32 = -1;
+    // SAFETY: SetThreadPriority on the current thread handle is always safe.
+    unsafe {
+        let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+    }
+}
+
+#[cfg(not(windows))]
+fn lower_current_thread_priority() {}
 
 fn target_threads(available: usize) -> usize {
     let configured = OVERRIDE_THREADS.load(Ordering::Relaxed);
@@ -77,6 +102,7 @@ pub(crate) fn install<R: Send>(work: impl FnOnce() -> R + Send) -> R {
             ThreadPoolBuilder::new()
                 .num_threads(wanted)
                 .thread_name(|index| format!("neural-{index}"))
+                .start_handler(|_| lower_current_thread_priority())
                 .build()
                 .ok()
                 .map(|built| {

@@ -14,6 +14,10 @@ pub const FLAG_TSF_LOG: u32 = 1 << 4;
 pub const FLAG_VIETNAMESE: u32 = 1 << 5;
 pub const FLAG_CANTONESE: u32 = 1 << 6;
 
+/// 扩展标志位掩码（`WBC.2`）。
+pub const EXTRA_FLAG_UPDATE_AVAILABLE: u32 = 1 << 0;
+pub const EXTRA_FLAG_CLICK_COMMIT_PENDING: u32 = 1 << 1;
+
 /// 紧凑可见状态帧（固定 64 字节对齐，便于跨进程共享内存零拷贝读写）。
 #[repr(C, align(64))]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -31,8 +35,16 @@ pub struct VisibleStateSnapshot {
     /// 空缓冲 ASCII 吃键位图（0..64 与 64..128，供 TSF `OnTestKeyDown` 0ms 判吃键，对齐 `WAX.2`）。
     pub eat_bitmap_lo: u64,
     pub eat_bitmap_hi: u64,
-    /// 预留扩展槽（凑满 64 字节）。
-    pub _pad: [u8; 16],
+    /// 仅当后台重排/云联想/鼠标点选产出新帧时原子递增（供 TSF/Hook 零盲轮询，`WBC.2`）。
+    pub async_frame_seq: u32,
+    /// 仅当 `InputSettings` / 快捷键变更时原子递增（`WBC.2`）。
+    pub settings_seq: u32,
+    /// 当前活跃组句字符数（0 = 空闲，`WBC.2`）。
+    pub active_comp_len: u16,
+    /// 服务端心跳 tick（单调回绕，`WBC.2`）。
+    pub server_alive_tick: u16,
+    /// 扩展标志位（见 `EXTRA_FLAG_*`，`WBC.2`）。
+    pub extra_flags: u32,
 }
 
 const _: () = assert!(core::mem::size_of::<VisibleStateSnapshot>() == 64);
@@ -58,13 +70,38 @@ impl VisibleStateSnapshot {
             badge: buf,
             eat_bitmap_lo: 0,
             eat_bitmap_hi: 0,
-            _pad: [0; 16],
+            async_frame_seq: 0,
+            settings_seq: 0,
+            active_comp_len: 0,
+            server_alive_tick: 0,
+            extra_flags: 0,
         }
     }
 
     pub fn set_eat_bitmap(&mut self, lo: u64, hi: u64) {
         self.eat_bitmap_lo = lo;
         self.eat_bitmap_hi = hi;
+    }
+
+    #[inline]
+    pub fn set_signal_bus(
+        &mut self,
+        async_frame_seq: u32,
+        settings_seq: u32,
+        active_comp_len: u16,
+        server_alive_tick: u16,
+        extra_flags: u32,
+    ) {
+        self.async_frame_seq = async_frame_seq;
+        self.settings_seq = settings_seq;
+        self.active_comp_len = active_comp_len;
+        self.server_alive_tick = server_alive_tick;
+        self.extra_flags = extra_flags;
+    }
+
+    #[inline]
+    pub fn has_extra_flag(&self, mask: u32) -> bool {
+        (self.extra_flags & mask) != 0
     }
 
     #[inline]
@@ -106,7 +143,11 @@ impl VisibleStateSnapshot {
         out[16..32].copy_from_slice(&self.badge);
         out[32..40].copy_from_slice(&self.eat_bitmap_lo.to_le_bytes());
         out[40..48].copy_from_slice(&self.eat_bitmap_hi.to_le_bytes());
-        out[48..64].copy_from_slice(&self._pad);
+        out[48..52].copy_from_slice(&self.async_frame_seq.to_le_bytes());
+        out[52..56].copy_from_slice(&self.settings_seq.to_le_bytes());
+        out[56..58].copy_from_slice(&self.active_comp_len.to_le_bytes());
+        out[58..60].copy_from_slice(&self.server_alive_tick.to_le_bytes());
+        out[60..64].copy_from_slice(&self.extra_flags.to_le_bytes());
         out
     }
 
@@ -128,8 +169,11 @@ impl VisibleStateSnapshot {
         reserved.copy_from_slice(&bytes[13..16]);
         let eat_bitmap_lo = u64::from_le_bytes(bytes[32..40].try_into().ok()?);
         let eat_bitmap_hi = u64::from_le_bytes(bytes[40..48].try_into().ok()?);
-        let mut _pad = [0u8; 16];
-        _pad.copy_from_slice(&bytes[48..64]);
+        let async_frame_seq = u32::from_le_bytes(bytes[48..52].try_into().ok()?);
+        let settings_seq = u32::from_le_bytes(bytes[52..56].try_into().ok()?);
+        let active_comp_len = u16::from_le_bytes(bytes[56..58].try_into().ok()?);
+        let server_alive_tick = u16::from_le_bytes(bytes[58..60].try_into().ok()?);
+        let extra_flags = u32::from_le_bytes(bytes[60..64].try_into().ok()?);
         Some(Self {
             revision,
             flags,
@@ -138,7 +182,11 @@ impl VisibleStateSnapshot {
             badge,
             eat_bitmap_lo,
             eat_bitmap_hi,
-            _pad,
+            async_frame_seq,
+            settings_seq,
+            active_comp_len,
+            server_alive_tick,
+            extra_flags,
         })
     }
 }
@@ -220,6 +268,26 @@ mod tests {
         assert!(!snap.eats_ascii('?'));
         let decoded = VisibleStateSnapshot::from_bytes(&snap.to_bytes()).unwrap();
         assert_eq!(decoded, snap);
+        assert_eq!(core::mem::size_of::<VisibleStateSnapshot>(), 64);
+    }
+
+    #[test]
+    fn wbc2_signal_bus_roundtrips_within_64_bytes() {
+        let mut snap = VisibleStateSnapshot::new(10, FLAG_ENGLISH, "拼");
+        snap.set_signal_bus(
+            77,
+            13,
+            6,
+            4096,
+            EXTRA_FLAG_UPDATE_AVAILABLE | EXTRA_FLAG_CLICK_COMMIT_PENDING,
+        );
+        let decoded = VisibleStateSnapshot::from_bytes(&snap.to_bytes()).unwrap();
+        assert_eq!(decoded.async_frame_seq, 77);
+        assert_eq!(decoded.settings_seq, 13);
+        assert_eq!(decoded.active_comp_len, 6);
+        assert_eq!(decoded.server_alive_tick, 4096);
+        assert!(decoded.has_extra_flag(EXTRA_FLAG_UPDATE_AVAILABLE));
+        assert!(decoded.has_extra_flag(EXTRA_FLAG_CLICK_COMMIT_PENDING));
         assert_eq!(core::mem::size_of::<VisibleStateSnapshot>(), 64);
     }
 }

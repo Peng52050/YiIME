@@ -476,6 +476,28 @@ impl HookRuntime {
         Some(binding)
     }
 
+    /// 周期轮询类请求：偶发超时仅跳过本拍，不调用 `retire()`/`CloseSession` 误清活跃组句（`WBC.2`）。
+    fn request_poll(&mut self, binding: Binding, message: ClientMessage) -> Option<ServerMessage> {
+        let deadline = Instant::now() + ROUTER_TIMEOUT;
+        let (reply_tx, reply_rx) = mpsc::channel();
+        let guard = RequestGuard::new(binding, deadline);
+        if self
+            .work_tx
+            .send(Work::HookClient(message, guard, reply_tx))
+            .is_err()
+        {
+            return None;
+        }
+        if let Ok(Some(mut response)) =
+            reply_rx.recv_timeout(deadline.saturating_duration_since(Instant::now()))
+            && guard.current()
+            && *response.session_mut() == binding.session()
+        {
+            return Some(response);
+        }
+        None
+    }
+
     fn request(&mut self, binding: Binding, message: ClientMessage) -> Option<ServerMessage> {
         let deadline = Instant::now() + ROUTER_TIMEOUT;
         let (reply_tx, reply_rx) = mpsc::channel();
@@ -1013,7 +1035,7 @@ fn on_hook_timer() -> u32 {
                 commit,
                 caret,
                 ..
-            }) = rt.request(
+            }) = rt.request_poll(
                 binding,
                 ClientMessage::Poll {
                     session: binding.session(),

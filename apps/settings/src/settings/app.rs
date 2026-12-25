@@ -111,11 +111,14 @@ impl App for Settings {
             }
             Message::PageAtRow(page, title) => {
                 if page == crate::page_id::PageId::Input {
-                    self.input_tab = if title == "input.code"
-                        || title.starts_with("input.ding")
+                    self.input_tab = if title.starts_with("input.ding") {
+                        crate::message::InputTab::Ding
+                    } else if title == "input.code"
                         || title.starts_with("input.single_code")
+                        || title.starts_with("input.empty_action")
+                        || title == "input.key_hint"
                     {
-                        crate::message::InputTab::Shape
+                        crate::message::InputTab::Fixed
                     } else if title.starts_with("input.aux")
                         || title == "shortcut.aux_code_key"
                         || title == "input.import_code_table"

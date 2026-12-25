@@ -14,7 +14,7 @@
       "bytes": 22650362,
       "qj_format": 1,
       "license": "CC-BY-SA-4.0",
-      "description": "从自有语料挖掘的通用扩展词库（解压约 64 MB），独立主词库用户可按需跳过。",
+      "description": "收集于网络的通用扩展词库（解压约 64 MB），独立主词库用户可按需跳过。",
       "author": {
         "name": "逸输入法",
         "url": "https://github.com/Peng52050/YiIME"

@@ -91,6 +91,11 @@ impl PollTimer {
                     ticks: Cell::new(0),
                     client_id,
                     consecutive_timeouts: Cell::new(0),
+                    visible_state: RefCell::new(
+                        crate::com::visible_state::VisibleStateReader::default(),
+                    ),
+                    last_async_seq: Cell::new(0),
+                    last_settings_seq: Cell::new(0),
                 }),
             )
         });
@@ -182,6 +187,18 @@ fn poll_once(context: &PollContext) {
     if !translating && !context.shared.async_pending() && !tick.is_multiple_of(2) {
         return;
     }
+    // WBC.2：先读 64B 共享内存信号总线，若服务端未产出新异步帧且无待上屏点击则零 IPC 跳过本拍。
+    if !translating && let Some(snap) = context.visible_state.borrow_mut().read() {
+        let has_click = snap.has_extra_flag(yiime_ipc::EXTRA_FLAG_CLICK_COMMIT_PENDING);
+        if !has_click && snap.async_frame_seq == context.last_async_seq.get() {
+            if snap.settings_seq != context.last_settings_seq.get() {
+                context.last_settings_seq.set(snap.settings_seq);
+                sync_mode(context);
+            }
+            return;
+        }
+        context.last_async_seq.set(snap.async_frame_seq);
+    }
     let Ok(mut guard) = context.engine.try_borrow_mut() else {
         return;
     };
@@ -250,12 +267,15 @@ fn poll_once(context: &PollContext) {
                     if context.shared.has_composition()
                         && let Some(document) = context.shared.last_context()
                     {
+                        // WBC.2：断连重连收口时原样提交已有 preedit，严禁清空擦除已敲入的拼音。
+                        let raw = context.shared.preedit();
+                        let commit = (!raw.is_empty()).then_some(raw);
                         let _ = request_update(
                             &document,
                             context.client_id,
                             context.engine.clone(),
                             context.shared.clone(),
-                            None,
+                            commit,
                             String::new(),
                             None,
                         );
@@ -374,7 +394,7 @@ fn sync_mode(context: &PollContext) {
         super::service::on_reconnect_tick();
         return;
     };
-    let prev_timeout = client.stream().set_io_timeout_ms(30);
+    let prev_timeout = client.stream().set_io_timeout_ms(150);
     let res = client.sync_mode();
     client.stream().set_io_timeout_ms(prev_timeout);
     let reply = match res {

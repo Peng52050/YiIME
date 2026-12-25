@@ -24,6 +24,10 @@ pub enum Work {
     /// 同实例启停事件触发：立即有序退出服务循环。
     Stop,
 
+    /// 客户端命名管道异常断开：先挂起活跃组句 500ms 等待无缝重连，避免焦点抖动误丢输入。
+    #[cfg(windows)]
+    PipeDropped(yiime_platform::protocol::SessionId),
+
     /// Hook 使用不可信输入范围；必须在同一件活内打开会话并设置私密。
     #[cfg(windows)]
     HookOpen(crate::hook::Binding, Option<String>),

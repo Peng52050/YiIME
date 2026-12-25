@@ -18,8 +18,9 @@ pub use handled::Handled;
 use inbound::Inbound;
 pub use work::Work;
 pub use yiime_platform::protocol::{
-    CodecError, read_client_message, read_message, read_server_message, write_client_message,
-    write_message, write_server_message,
+    CodecError, read_client_envelope, read_client_message, read_message, read_server_envelope,
+    read_server_message, write_client_envelope, write_client_message, write_message,
+    write_server_envelope, write_server_message,
 };
 
 use std::io::{Read, Write};
@@ -54,7 +55,7 @@ fn pump<S: Read + Write>(
     mut dispatch: impl FnMut(ClientMessage) -> Handled,
     sessions: &mut ConnectionSessions,
 ) -> Result<(), CodecError> {
-    while let Some(message) = read_client_message(&mut *stream)? {
+    while let Some((req_id, message)) = read_client_envelope(&mut *stream)? {
         let (message, local) = match sessions.inbound(message) {
             Inbound::Forward { message, local } => (message, local),
             Inbound::Ignore => continue,
@@ -66,7 +67,11 @@ fn pump<S: Read + Write>(
         match dispatch(message) {
             Handled::Reply(Some(response)) => {
                 let response = ConnectionSessions::outbound(*response, local);
-                write_server_message(&mut *stream, &response)?;
+                if req_id == 0 {
+                    write_server_message(&mut *stream, &response)?;
+                } else {
+                    write_server_envelope(&mut *stream, req_id, &response)?;
+                }
             }
             Handled::Reply(None) => {}
             Handled::Stop => break,

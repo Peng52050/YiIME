@@ -14,6 +14,8 @@ pub enum CodeInputMode {
     Fixed3,
     /// 4 码定长：4 码唯一自动上屏，第 5 码顶前字上屏。
     Fixed4,
+    /// 5 码定长：5 码唯一自动上屏，第 6 码顶前字上屏（`WBC.6`）。
+    Fixed5,
     /// 《顶功·集萃》集合互斥顶功：按大码/小码集合与逐位模板（如 `ABBB`/`AUBB`/`AUBU`）触发顶字。
     DingSet,
     /// 稀疏/无前缀自动顶：缓冲内有候选且续敲 `c` 后无任何前缀命中时顶前字上屏并用 `c` 起头。
@@ -27,6 +29,7 @@ impl CodeInputMode {
         match raw.trim().to_ascii_lowercase().as_str() {
             "fixed_3" | "fixed3" => Self::Fixed3,
             "fixed_4" | "fixed4" => Self::Fixed4,
+            "fixed_5" | "fixed5" => Self::Fixed5,
             "ding_set" | "dingset" => Self::DingSet,
             "ding_sparse" | "dingsparse" => Self::DingSparse,
             "no_pattern" | "ding_no_pattern" | "nopattern" | "无格式顶功" => {
@@ -41,6 +44,7 @@ impl CodeInputMode {
             Self::Auto => "auto",
             Self::Fixed3 => "fixed_3",
             Self::Fixed4 => "fixed_4",
+            Self::Fixed5 => "fixed_5",
             Self::DingSet => "ding_set",
             Self::DingSparse => "ding_sparse",
             Self::DingNoPattern => "no_pattern",
@@ -51,8 +55,20 @@ impl CodeInputMode {
         match self {
             Self::Fixed3 => Some(3),
             Self::Fixed4 => Some(4),
+            Self::Fixed5 => Some(5),
             _ => None,
         }
+    }
+
+    pub fn is_fixed_family(self) -> bool {
+        matches!(
+            self,
+            Self::Auto | Self::Fixed3 | Self::Fixed4 | Self::Fixed5
+        )
+    }
+
+    pub fn is_ding_family(self) -> bool {
+        matches!(self, Self::DingSet | Self::DingSparse | Self::DingNoPattern)
     }
 }
 

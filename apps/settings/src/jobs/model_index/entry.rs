@@ -68,12 +68,10 @@ enum Runtime {
 }
 
 impl Engine {
-    /// 这台机器上这套代码用哪种包：Windows 的知意走 ONNX Runtime（GPU 用 DirectML），静态模型走 Static，别的走 candle。
+    /// 这台机器上这套代码用哪种包：静态模型走 Static，其余统一走纯 Rust Candle（`WBC.9`）。
     fn runtime(self) -> Runtime {
         if self == Self::StaticLm {
             Runtime::Static
-        } else if cfg!(windows) && self == Self::Zhiyi {
-            Runtime::Onnx
         } else {
             Runtime::Candle
         }
@@ -100,6 +98,10 @@ struct Variant {
     /// 单文件直下 SHA-256 校验值。
     #[serde(default)]
     sha256: Option<String>,
+
+    /// 核心权重文件 SHA-256（`model.safetensors` / `*.qjm` / `*.yim`，供双哈希直判更新，`WBC.9`）。
+    #[serde(default)]
+    weights_sha256: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -306,28 +308,57 @@ impl ModelEntry {
                 .is_some_and(|root| has_model_weights(&root.join("data/models").join(&self.id)))
     }
 
-    /// 已装到本地的模型是不是比清单里的旧（支持统一 `assets-models-v1` Tag 下按 `sha256`/`version` 判新，也支持 `StaticLm`）。
+    /// 已装到本地的模型是不是比清单里的旧（`WBC.9`：统一扫描 `user/models > downloads/models > data/{models,generated}` 三级目录，支持 `weights_sha256` 懒缓存比对）。
     /// 弃用模型不再提示更新。
     pub fn outdated(&self) -> bool {
         let dl_outdated = downloads_dir().is_some_and(|dir| self.outdated_in(&dir));
         if dl_outdated {
             return true;
         }
-        // 若下载目录未安装但 user/models/<id> 下有手动/离线安装版本，同样检测更新。
         if downloads_dir().is_some_and(|dir| self.install_path(&dir).exists()) {
             return false;
         }
-        let Some(user_root) = crate::system::paths::user_dir() else {
-            return false;
-        };
-        let user_path = user_root
-            .join("models")
-            .join(if self.engine == Engine::StaticLm {
-                format!("{}.yim", self.id)
+        if let Some(user_root) = crate::system::paths::user_dir() {
+            let user_path = user_root
+                .join("models")
+                .join(if self.engine == Engine::StaticLm {
+                    format!("{}.yim", self.id)
+                } else {
+                    self.id.clone()
+                });
+            if user_path.exists() {
+                return self.outdated_at_path(&user_path);
+            }
+        }
+        // 第三级：随包内置 `data/models/<id>` 或 `data/generated/<id>.yim`
+        let exe_root = std::env::current_exe().ok().and_then(|e| {
+            let dir = e.parent()?;
+            let root = if dir
+                .file_name()
+                .is_some_and(|n| n.eq_ignore_ascii_case("bin"))
+            {
+                dir.parent()?
             } else {
-                self.id.clone()
-            });
-        self.outdated_at_path(&user_path)
+                dir
+            };
+            Some(root.to_path_buf())
+        });
+        if let Some(root) = exe_root {
+            let bundled = if self.engine == Engine::StaticLm {
+                root.join("data/generated").join(format!("{}.yim", self.id))
+            } else {
+                root.join("data/models").join(&self.id)
+            };
+            if bundled.exists() {
+                return self.outdated_at_path(&bundled);
+            }
+        }
+        false
+    }
+
+    /// 卡片是否可直接点亮「更新」按钮（已安装、存在新版、未弃用且当前应用版本兼容，`WBC.9`）。
+    pub fn can_update(&self) -> bool {
+        self.installed() && self.outdated() && !self.deprecated && !self.needs_newer_app()
     }
 
     pub(super) fn outdated_in(&self, downloads: &Path) -> bool {
@@ -353,6 +384,24 @@ impl ModelEntry {
         let Some(variant) = self.variant() else {
             return false;
         };
+        // WBC.9：若清单携带 weights_sha256，优先比对本地权重文件的懒缓存哈希（`user/cache/model-hashes.json`）。
+        if let Some(remote_wsha) = variant
+            .weights_sha256
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            let target_file = if self.engine == Engine::StaticLm {
+                path.to_path_buf()
+            } else {
+                path.join("model.safetensors")
+            };
+            if target_file.is_file()
+                && let Some(local_wsha) = cached_file_sha256(&target_file)
+            {
+                return !local_wsha.eq_ignore_ascii_case(remote_wsha);
+            }
+        }
         // 优先比对 `.release-meta`（sha256 > version > tag），兼容统一 Tag `assets-models-v1`；
         // 旧版仅有 `.release-tag` 时回退按 tag 比对。
         if let Some(meta) = yiime_download::read_release_meta(path) {
@@ -535,4 +584,66 @@ fn plain_id(id: &str) -> bool {
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
         && id.chars().any(|c| c != '.')
+}
+
+/// 懒缓存计算本地权重文件 SHA-256（`user/cache/model-hashes.json`，按 `(路径, 大小, 修改秒)` 命中跳过重算，`WBC.9`）。
+fn cached_file_sha256(path: &Path) -> Option<String> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+
+    let meta = std::fs::metadata(path).ok()?;
+    let len = meta.len();
+    let mtime = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_secs());
+    let key = path.to_string_lossy().into_owned();
+    let cache_path = crate::system::paths::user_dirs().map(|d| d.cache().join("model-hashes.json"));
+    let mut cache: serde_json::Map<String, serde_json::Value> = cache_path
+        .as_ref()
+        .and_then(|p| std::fs::read(p).ok())
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default();
+
+    if let Some(entry) = cache.get(&key).and_then(|v| v.as_object())
+        && entry.get("len").and_then(|v| v.as_u64()) == Some(len)
+        && entry.get("mtime").and_then(|v| v.as_u64()) == Some(mtime)
+        && let Some(sha) = entry.get("sha256").and_then(|v| v.as_str())
+    {
+        return Some(sha.to_owned());
+    }
+
+    let mut file = std::fs::File::open(path).ok()?;
+    let mut hasher = Sha256::new();
+    let mut buf = vec![0u8; 256 * 1024];
+    loop {
+        let n = file.read(&mut buf).ok()?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    let sha: String = hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let mut rec = serde_json::Map::new();
+    rec.insert("len".to_owned(), serde_json::json!(len));
+    rec.insert("mtime".to_owned(), serde_json::json!(mtime));
+    rec.insert("sha256".to_owned(), serde_json::json!(sha));
+    cache.insert(key, serde_json::Value::Object(rec));
+    if let Some(p) = cache_path {
+        if let Some(parent) = p.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if let Ok(bytes) = serde_json::to_vec_pretty(&serde_json::Value::Object(cache)) {
+            let tmp = p.with_extension("json.tmp");
+            if std::fs::write(&tmp, bytes).is_ok() {
+                let _ = std::fs::rename(&tmp, &p);
+            }
+        }
+    }
+    Some(sha)
 }

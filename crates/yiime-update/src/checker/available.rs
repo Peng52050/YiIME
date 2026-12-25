@@ -12,4 +12,12 @@ pub struct Available {
 
     /// 更新日志，一行一条。
     pub notes: Vec<String>,
+
+    /// 是否已通过 Ed25519 签名验证（Atom 弱提示为 `false`，仅提示新版不直接提供安装，`WBC.8`）。
+    #[serde(default = "default_verified")]
+    pub verified: bool,
+}
+
+fn default_verified() -> bool {
+    true
 }

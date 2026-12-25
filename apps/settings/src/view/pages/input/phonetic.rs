@@ -426,8 +426,37 @@ pub(super) fn render(
         general.letter_guide_runv,
         false,
     )?));
+    if scheme == yiime_platform::Scheme::Zhuyin {
+        const LAYOUTS: [(&str, &str); 6] = [
+            ("daqian", "大千"),
+            ("eten", "倚天 41"),
+            ("eten26", "倚天 26"),
+            ("hsu", "许氏"),
+            ("ibm", "IBM"),
+            ("ginyieh", "精业"),
+        ];
+        let kb_labels: Vec<&str> = LAYOUTS.iter().map(|(_, l)| *l).collect();
+        let kb_sel = LAYOUTS
+            .iter()
+            .position(|(k, _)| k.eq_ignore_ascii_case(general.zhuyin_keyboard.trim()))
+            .unwrap_or(0);
+        let kb_ctrl = crate::view::parts::controls::pick(
+            ui,
+            page,
+            "zhuyin-keyboard",
+            (&kb_labels, kb_sel),
+            false,
+            |idx| Message::set("general", "zhuyin_keyboard", LAYOUTS[idx].0),
+        )?;
+        rows.push(Branch::leaf(
+            SettingRow::new(tr("input.zhuyin_keyboard"))
+                .info(tr("input.zhuyin_keyboard_info"))
+                .control(kb_ctrl)
+                .build(ui, theme)?,
+        ));
+    }
     if scheme.is_shuangpin() && Feature::KeyHint.here() {
-        rows.push(super::shape::key_hint(ui, page)?);
+        rows.push(super::fixed_shape::key_hint(ui, page)?);
     }
     out.push(section_title(ui, theme, tr("input.section_scheme"))?);
     out.push(nested(ui, page, rows)?);

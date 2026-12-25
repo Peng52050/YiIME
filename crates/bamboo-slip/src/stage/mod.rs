@@ -76,15 +76,20 @@ impl Stage {
         now: Instant,
     ) -> Result<Painted, RenderError> {
         let keyed = scene.keyed(root)?;
-        let transitions = self.transitions(&keyed, compat, scale, now);
+        // WBC.5：删除/收窄候选窗（content 变小）时立即收口，严禁旧帧 transition.from 撑大画布导致 Win11 亚克力模糊残影。
+        let shrinking = self.last.as_ref().is_some_and(|last| {
+            last.compat == compat
+                && last.scale == scale
+                && (content.0.ceil() < last.content.0 || content.1.ceil() < last.content.1)
+        });
+        let transitions = if shrinking {
+            Vec::new()
+        } else {
+            self.transitions(&keyed, compat, scale, now)
+        };
         let animated = scene.animated(root)?;
-        // 画出范围按起止两头的并算，循环动画按一轮里能到的最远处算：动画中途位图不变大小
+        // 画布严格对齐当前根节点范围（不再被旧 transition.from 外扩撑大），仅保留循环动画可达外扩。
         let mut extent = scene.extent(root)?;
-        for transition in &transitions {
-            let from = transition.from;
-            let reach = scene.reach(transition.node).unwrap_or(0.0);
-            extent.include((from.x, from.y, from.width, from.height), reach);
-        }
         for (node, keyframes) in &animated {
             let parent = scene.parent_origin(*node, root)?;
             let own = scene.subtree_extent(*node, parent.0, parent.1)?;

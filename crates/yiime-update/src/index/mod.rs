@@ -48,10 +48,11 @@ impl Index {
             .iter()
             .filter(|release| channel.includes(&release.channel))
             .filter(|release| {
-                release
-                    .assets
-                    .iter()
-                    .any(|asset| asset.platform == target.platform && asset.cpu == target.cpu)
+                release.unverified_hint
+                    || release
+                        .assets
+                        .iter()
+                        .any(|asset| asset.platform == target.platform && asset.cpu == target.cpu)
             })
             .filter_map(|release| Some((Version::parse(&release.version)?, release)))
             .filter(|(version, _)| version > current)
@@ -61,6 +62,7 @@ impl Index {
                 channel: release.channel.clone(),
                 date: release.date.clone(),
                 notes: release.notes.clone(),
+                verified: !release.unverified_hint,
             })
     }
 }
@@ -132,5 +134,29 @@ mod tests {
     fn unknown_schema_is_rejected() {
         let error = Index::parse(br#"{"schema_version": 2, "releases": []}"#).unwrap_err();
         assert!(matches!(error, UpdateError::UnsupportedSchema(2)));
+    }
+
+    #[test]
+    fn wbc8_unverified_atom_hint_surfaces_without_assets() {
+        let idx = Index {
+            schema_version: 1,
+            releases: vec![Release {
+                version: "1.2.9".into(),
+                date: "2026-12-25".into(),
+                channel: "stable".into(),
+                notes: vec!["[未验签提示] v1.2.9".into()],
+                assets: Vec::new(),
+                unverified_hint: true,
+            }],
+        };
+        let found = idx
+            .newest(
+                &Version::parse("1.2.8").unwrap(),
+                WINDOWS,
+                UpdateChannel::Stable,
+            )
+            .expect("atom hint must surface");
+        assert_eq!(found.version, "1.2.9");
+        assert!(!found.verified);
     }
 }

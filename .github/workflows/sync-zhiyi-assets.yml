@@ -1,9 +1,6 @@
-name: Sync Zhiyi Upstream Assets
+name: Sync Zhiyi Upstream Assets (Merged into sync-models.yml)
 
 on:
-  schedule:
-    # 每周日 UTC 02:00 自动检查知意输入法上游更新
-    - cron: '0 2 * * 0'
   workflow_dispatch:
     inputs:
       dry_run:

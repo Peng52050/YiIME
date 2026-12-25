@@ -19,4 +19,8 @@ pub struct Release {
 
     #[serde(default)]
     pub assets: Vec<Asset>,
+
+    /// Atom 弱提示记录（无已验签资产，但允许前端提示存在新 tag，`WBC.8`）。
+    #[serde(skip)]
+    pub unverified_hint: bool,
 }

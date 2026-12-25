@@ -189,9 +189,9 @@ fn english_letters_go_to_the_app_without_english_candidates() {
 }
 
 #[test]
-fn letters_are_eaten_only_in_chinese_mode_within_grace() {
+fn letters_are_never_silently_swallowed_without_server() {
     let (caps, english) = CHINESE;
-    assert!(eats_without_server(&key(0x41, caps, english), true)); // A
+    assert!(!eats_without_server(&key(0x41, caps, english), true)); // A
     assert!(!eats_without_server(&key(0x41, true, english), true)); // Caps 亮着是直通英文
     assert!(!eats_without_server(&key(0x41, caps, true), true)); // 英文模式
 }

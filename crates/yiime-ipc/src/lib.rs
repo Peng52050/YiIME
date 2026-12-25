@@ -12,8 +12,9 @@ pub mod pipe;
 pub mod protocol;
 pub mod visible_state;
 pub use visible_state::{
-    FLAG_CANTONESE, FLAG_CHINESE_PUNCT, FLAG_ENGLISH, FLAG_FULL_WIDTH, FLAG_TRADITIONAL,
-    FLAG_TSF_LOG, FLAG_VIETNAMESE, VisibleStateClock, VisibleStateSnapshot, visible_state_name,
+    EXTRA_FLAG_CLICK_COMMIT_PENDING, EXTRA_FLAG_UPDATE_AVAILABLE, FLAG_CANTONESE,
+    FLAG_CHINESE_PUNCT, FLAG_ENGLISH, FLAG_FULL_WIDTH, FLAG_TRADITIONAL, FLAG_TSF_LOG,
+    FLAG_VIETNAMESE, VisibleStateClock, VisibleStateSnapshot, visible_state_name,
     visible_state_name_for_session,
 };
 

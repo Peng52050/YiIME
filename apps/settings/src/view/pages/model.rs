@@ -501,6 +501,8 @@ fn card(ui: &mut Ui<Message>, page: &Page, entry: &ModelEntry) -> Result<Vec<Nod
     let version_label = format!("v{}", entry.version.trim_start_matches('v'));
     let status_label = if !installed {
         "未安装"
+    } else if entry.can_update() {
+        "可更新"
     } else if entry.outdated() {
         "有更新"
     } else if on {

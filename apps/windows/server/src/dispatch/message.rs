@@ -34,8 +34,48 @@ impl Router {
                         "DLL 与 Server 的协议版本不同（应用还没重启、用着旧 DLL？），照常服务"
                     );
                 }
-                // 同一会话重开（DLL 断线重连）：从干净状态起。
-                if self.focused == Some(session) {
+                // 同一会话重开（DLL 断线重连）或 500ms 宽限窗口内同应用重连：优先无缝续接挂起组句。
+                let now = Instant::now();
+                let resumed = if let Some((parked, parked_app, deadline)) = self.parked_focus.take()
+                {
+                    let same_app = parked_app.is_some()
+                        && parked_app
+                            .as_deref()
+                            .zip(app.as_deref())
+                            .is_some_and(|(a, b)| a.eq_ignore_ascii_case(b));
+                    if now <= deadline && same_app && self.focused == Some(parked) {
+                        self.focused = Some(session);
+                        if self.clicked.as_ref().is_some_and(|(s, _)| *s == parked)
+                            && let Some((_, text)) = self.clicked.take()
+                        {
+                            self.clicked = Some((session, text));
+                        }
+                        if self
+                            .clicked_caret
+                            .as_ref()
+                            .is_some_and(|(s, _)| *s == parked)
+                            && let Some((_, caret)) = self.clicked_caret.take()
+                        {
+                            self.clicked_caret = Some((session, caret));
+                        }
+                        tracing::debug!(
+                            ?parked,
+                            ?session,
+                            ?app,
+                            "500ms 宽限窗口内无缝续接活跃组句"
+                        );
+                        true
+                    } else {
+                        if self.focused == Some(parked) {
+                            self.reset_composition();
+                            self.focused = None;
+                        }
+                        false
+                    }
+                } else {
+                    false
+                };
+                if !resumed && self.focused == Some(session) {
                     self.reset_composition();
                     self.focused = None;
                 }

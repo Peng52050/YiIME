@@ -222,6 +222,9 @@ pub fn serve_pipe(
                 tracing::info!("Stopping service on same-instance launcher request");
                 break;
             }
+            Work::PipeDropped(session) => {
+                guarded("pipe_dropped", || router.park_session(session));
+            }
             Work::HookSync(reply) => {
                 let _ = reply.send(crate::hook::HookShortcuts::from_router(router));
             }
@@ -430,11 +433,8 @@ fn serve_connection(mut stream: File, sender: Sender<Work>, me: &UserSid) {
         tracing::warn!(%error, "Reading from the pipe client failed");
     }
     for session in sessions.drain() {
-        // 工人线程已经不在了就没人收，丢掉即可
-        let _ = sender.send(Work::Client(
-            ClientMessage::CloseSession { session },
-            reply_sender.clone(),
-        ));
+        // 管道意外断开时先挂起 500ms，给同一应用重连留出无缝续接窗口。
+        let _ = sender.send(Work::PipeDropped(session));
     }
     let _ = unsafe { DisconnectNamedPipe(HANDLE(stream.as_raw_handle())) };
     tracing::debug!("Pipe client disconnected");

@@ -2,8 +2,8 @@ name: Sync Upstream Models
 
 on:
   schedule:
-    # Weekly Sunday UTC 03:00 (11:00 CST)
-    - cron: '0 3 * * 0'
+    # Daily UTC 03:00 (11:00 CST) — WBC.9
+    - cron: '0 3 * * *'
   workflow_dispatch:
     inputs:
       model_id:

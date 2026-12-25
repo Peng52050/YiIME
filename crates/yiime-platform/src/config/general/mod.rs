@@ -325,6 +325,9 @@ pub struct GeneralConfig {
     /// 旧键（同上的 `[general] zhuyin`）：同上。
     pub zhuyin: Option<bool>,
 
+    /// 注音键盘布局：`daqian`（大千，缺省）/ `eten` / `eten26` / `hsu` / `ibm` / `ginyieh`（`WBC.6`）。
+    pub zhuyin_keyboard: String,
+
     /// 繁体输出：`off` / `taiwan` / `hongkong` / `standard`，空串为没写，读法见 [`Self::traditional`]。
     /// 词库与学习数据始终是简体，只在出 Core 时换（见 [`TraditionalVariant`]）。
     /// 用字符串不用枚举：配置里出现这一版不认识的写法（退回旧版本时）只让这一项回缺省，不让整个配置解析失败。
@@ -500,6 +503,7 @@ impl Default for GeneralConfig {
             wubi: None,
             shuangpin: None,
             zhuyin: None,
+            zhuyin_keyboard: "daqian".to_owned(),
             traditional_variant: TraditionalVariant::Off.key().to_owned(),
             traditional: None,
             last_traditional: String::new(),
@@ -733,6 +737,10 @@ impl GeneralConfig {
     /// 当前方案是不是大千注音。
     pub fn is_zhuyin(&self) -> bool {
         self.scheme() == Scheme::Zhuyin
+    }
+
+    pub fn zhuyin_keyboard(&self) -> yiime_core::zhuyin::ZhuyinKeyboard {
+        yiime_core::zhuyin::ZhuyinKeyboard::from_name(&self.zhuyin_keyboard).unwrap_or_default()
     }
 
     /// 形码侧选了哪套方案（id），关着为 `None`。这里只读配置，id 对应的方案在不在由壳去找。

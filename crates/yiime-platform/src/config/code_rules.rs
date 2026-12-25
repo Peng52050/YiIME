@@ -33,7 +33,7 @@ pub struct CodeRules {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clear_on_empty: Option<bool>,
 
-    /// 编码模式与顶功类型：`auto` / `fixed_3` / `fixed_4` / `ding_set` / `ding_sparse` / `no_pattern`。
+    /// 编码模式与顶功类型：`auto` / `fixed_3` / `fixed_4` / `fixed_5` / `ding_set` / `ding_sparse` / `no_pattern`。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mode: Option<String>,
 

@@ -458,4 +458,71 @@ mod tests {
         // 中途帧与终点帧不同（确实画了插值位置）
         assert_ne!(mid.pixmap, direct.pixmap);
     }
+
+    #[test]
+    fn wbc5_shrinking_root_snaps_without_inflating_pixmap() {
+        let Ok(library) = FontLibrary::system("zh-CN") else {
+            return;
+        };
+        let mut stage = Stage::new(library);
+        let start = Instant::now();
+
+        let make_sized = |w: f32, hl_w: f32| {
+            let mut scene = Scene::new();
+            let hl = scene
+                .node(
+                    Style {
+                        position: Position::Absolute,
+                        inset: Rect {
+                            left: LengthPercentageAuto::length(0.0),
+                            top: LengthPercentageAuto::length(0.0),
+                            right: LengthPercentageAuto::auto(),
+                            bottom: LengthPercentageAuto::auto(),
+                        },
+                        size: Size {
+                            width: Dimension::length(hl_w),
+                            height: Dimension::length(32.0),
+                        },
+                        ..Style::default()
+                    },
+                    Visual::solid(Color::rgba(100, 160, 255, 180), 6.0),
+                    &[],
+                )
+                .unwrap();
+            scene.set_transition(
+                hl,
+                "highlight".to_owned(),
+                Duration::from_millis(120),
+                Easing::EaseOut,
+            );
+            let root = scene
+                .node(
+                    Style {
+                        size: Size {
+                            width: Dimension::length(w),
+                            height: Dimension::length(40.0),
+                        },
+                        ..Style::default()
+                    },
+                    Visual::solid(Color::rgb(255, 255, 255), 8.0),
+                    &[hl],
+                )
+                .unwrap();
+            (scene, root)
+        };
+
+        let (mut wide, r_wide) = make_sized(400.0, 380.0);
+        let c_wide = wide.layout(r_wide, stage.text()).unwrap();
+        let wide_painted = stage.present(wide, r_wide, c_wide, 1, 1.0, start).unwrap();
+        assert_eq!(wide_painted.pixmap.width(), 400);
+
+        let (mut narrow, r_narrow) = make_sized(180.0, 160.0);
+        let c_narrow = narrow.layout(r_narrow, stage.text()).unwrap();
+        let shrunk = stage
+            .present(narrow, r_narrow, c_narrow, 1, 1.0, start)
+            .unwrap();
+        // 退格收窄必须瞬间对齐 180px，零残影、无旧过渡撑宽。
+        assert_eq!(shrunk.pixmap.width(), 180);
+        assert!(shrunk.next_frame.is_none());
+    }
 }

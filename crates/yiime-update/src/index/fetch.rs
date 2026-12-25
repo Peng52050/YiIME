@@ -7,12 +7,12 @@ use reqwest::{Client, StatusCode, header};
 use super::{Index, signature};
 use crate::UpdateError;
 
-/// 软件更新索引主源（仓库规范 5.1）：`main` 分支的 `assets/catalog/releases.json`，配套同路径 `.sig` 验签。
-/// 主源不可达时先回退同公钥验签的 GitHub Release 固定附件入口，再退回 Releases Atom 弱提示。
-const INDEX_URL: &str =
-    "https://raw.githubusercontent.com/Peng52050/YiIME/main/assets/catalog/releases.json";
+/// 软件更新索引主源（`WBC.8`）：优先 GitHub Release 固定附件入口（CDN 一致性强、不受 raw 缓存滞后影响），
+/// 再回退 `main` 分支 `releases.json`（带小时级 cache-bust 参数），最后回退 Releases Atom 弱提示。
 const RELEASES_LATEST_INDEX_URL: &str =
     "https://github.com/Peng52050/YiIME/releases/latest/download/releases.json";
+const INDEX_URL: &str =
+    "https://raw.githubusercontent.com/Peng52050/YiIME/main/assets/catalog/releases.json";
 const RELEASES_ATOM_URL: &str = "https://github.com/Peng52050/YiIME/releases.atom";
 pub(super) const MAX_INDEX_BYTES: usize = 2 * 1024 * 1024;
 pub(super) const MAX_SIGNATURE_BYTES: usize = 1024;
@@ -39,12 +39,15 @@ pub(crate) fn fetch_index(current_version: &str) -> Result<(Index, Vec<u8>), Upd
         if custom_url.is_some() {
             return fetch_from(&client, &url, signature::verify).await;
         }
-        // 优先拉取并验签完整版本索引 releases.json（主源 raw → GitHub Release 固定入口双通道验签）；
-        // 两者均不可达时再回退 releases.atom 弱提示。
-        match fetch_from(&client, &url, signature::verify).await {
+        // 优先拉取 GitHub Release 固定入口（避免 raw CDN 缓存滞后），再回退带小时级 cache-bust 的 raw 源；
+        // 两者均不可达时再回退 releases.atom 弱提示（不伪造平台资产，不锁 24h checked_at）。
+        let hour_bucket = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs() / 3600);
+        let raw_with_bust = format!("{INDEX_URL}?t={hour_bucket}");
+        match fetch_from(&client, RELEASES_LATEST_INDEX_URL, signature::verify).await {
             Ok(signed) => Ok(signed),
-            Err(_) => match fetch_from(&client, RELEASES_LATEST_INDEX_URL, signature::verify).await
-            {
+            Err(_) => match fetch_from(&client, &raw_with_bust, signature::verify).await {
                 Ok(signed) => Ok(signed),
                 Err(_) => fetch_github_releases_atom(&client, RELEASES_ATOM_URL).await,
             },
@@ -114,6 +117,7 @@ fn parse_releases_atom(xml: &str) -> Vec<super::Release> {
             date,
             notes,
             assets: Vec::new(),
+            unverified_hint: true,
         });
     }
     releases
@@ -152,7 +156,11 @@ async fn fetch_from(
     verify: impl Fn(&[u8], &str) -> Result<(), UpdateError>,
 ) -> Result<(Index, Vec<u8>), UpdateError> {
     let index = download(client, url, Payload::Index).await?;
-    let sig = download(client, &format!("{url}.sig"), Payload::Signature).await?;
+    let sig_url = match url.split_once('?') {
+        Some((base, query)) => format!("{base}.sig?{query}"),
+        None => format!("{url}.sig"),
+    };
+    let sig = download(client, &sig_url, Payload::Signature).await?;
     let normalized = std::str::from_utf8(&sig)
         .map_err(|_| UpdateError::MalformedSignature)?
         .trim();
@@ -182,7 +190,9 @@ impl Payload {
 
     fn accepts(self, value: &str) -> bool {
         let typ = value.split(';').next().unwrap_or("").trim();
-        typ.eq_ignore_ascii_case("application/octet-stream")
+        typ.is_empty()
+            || typ.eq_ignore_ascii_case("application/octet-stream")
+            || typ.eq_ignore_ascii_case("application/x-binary")
             || typ.eq_ignore_ascii_case("text/plain")
             || matches!(self, Self::Index) && typ.eq_ignore_ascii_case("application/json")
             || matches!(self, Self::Atom)
@@ -197,11 +207,11 @@ async fn download(client: &Client, url: &str, payload: Payload) -> Result<Vec<u8
     if response.status() != StatusCode::OK {
         return Err(UpdateError::UnexpectedStatus(response.status()));
     }
-    if !response
+    if let Some(content_type) = response
         .headers()
         .get(header::CONTENT_TYPE)
         .and_then(|value| value.to_str().ok())
-        .is_some_and(|value| payload.accepts(value))
+        && !payload.accepts(content_type)
     {
         return Err(UpdateError::UnexpectedContentType);
     }

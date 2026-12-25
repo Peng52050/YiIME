@@ -1,9 +1,9 @@
 use std::io::{Read, Write};
 
 use yiime_ipc::protocol::{
-    CaretEdit, ClientMessage, Frame, IndicatorCommand, InputPrivacy, InputSettings, KeyEvent,
-    PROTOCOL_VERSION, ScreenRect, ServerMessage, SessionId, read_message, read_server_message,
-    write_client_message, write_message,
+    CaretEdit, ClientMessage, CodecError, Frame, IndicatorCommand, InputPrivacy, InputSettings,
+    KeyEvent, PROTOCOL_VERSION, ScreenRect, ServerMessage, SessionId, read_message,
+    read_server_envelope, write_client_envelope, write_client_message, write_message,
 };
 
 use super::{KeyReply, KeyResponse, ModeSyncReply};
@@ -19,6 +19,12 @@ pub struct EngineClient<S> {
 
     /// 上次报给 Server 的三级隐私状态；`None` 是还没报过（Server 按密码隔离起算）。
     privacy: Option<InputPrivacy>,
+
+    /// 请求-应答单调序号（`WBC.1`：跳过超时残留的过期应答帧）。
+    next_req_id: u64,
+
+    /// 若流曾遭遇帧中截断或协议错位则标记污损，调用方须立即丢弃并重连。
+    tainted: bool,
 }
 
 impl<S: Read + Write> EngineClient<S> {
@@ -46,9 +52,15 @@ impl<S: Read + Write> EngineClient<S> {
                 stream,
                 session,
                 privacy: None,
+                next_req_id: 1,
+                tainted: false,
             },
             input,
         ))
+    }
+
+    pub fn is_tainted(&self) -> bool {
+        self.tainted
     }
 
     pub fn session(&self) -> SessionId {
@@ -259,8 +271,107 @@ impl<S: Read + Write> EngineClient<S> {
     }
 
     /// 一问一答；对端在帧边界关闭算 [`ClientError::Closed`]。
+    /// 使用单调 `req_id` 信封（`WBC.1`）：自动丢弃超时后迟到的旧应答帧；帧中截断标记 `tainted`。
     fn call(&mut self, message: &ClientMessage) -> Result<ServerMessage, ClientError> {
-        self.send(message)?;
-        read_server_message(&mut self.stream)?.ok_or(ClientError::Closed)
+        if self.tainted {
+            return Err(ClientError::Closed);
+        }
+        let req_id = self.next_req_id;
+        self.next_req_id = self.next_req_id.wrapping_add(1).max(1);
+        if let Err(err) = write_client_envelope(&mut self.stream, req_id, message) {
+            if matches!(err, CodecError::MidFrame(_)) {
+                self.tainted = true;
+            }
+            return Err(err.into());
+        }
+        loop {
+            match read_server_envelope(&mut self.stream) {
+                Ok(Some((resp_id, reply))) => {
+                    if resp_id == 0 || resp_id == req_id {
+                        return Ok(reply);
+                    }
+                    if resp_id < req_id {
+                        continue;
+                    }
+                    self.tainted = true;
+                    return Err(ClientError::Unexpected("server req_id ahead of client"));
+                }
+                Ok(None) => return Err(ClientError::Closed),
+                Err(err) => {
+                    if matches!(err, CodecError::MidFrame(_)) {
+                        self.tainted = true;
+                    }
+                    return Err(err.into());
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+    use yiime_ipc::protocol::write_server_envelope;
+
+    #[test]
+    fn wbc1_call_skips_stale_reply_and_marks_tainted_on_mid_frame() {
+        let mut wire = Vec::new();
+        // 先写入一条过期的 req_id=1 应答，再写入匹配的 req_id=2 应答。
+        write_server_envelope(
+            &mut wire,
+            1,
+            &ServerMessage::Committed {
+                session: SessionId(7),
+                text: Some("stale".into()),
+            },
+        )
+        .unwrap();
+        write_server_envelope(
+            &mut wire,
+            2,
+            &ServerMessage::Committed {
+                session: SessionId(7),
+                text: Some("fresh".into()),
+            },
+        )
+        .unwrap();
+
+        struct Duplex {
+            read: Cursor<Vec<u8>>,
+            write: Vec<u8>,
+        }
+        impl Read for Duplex {
+            fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+                self.read.read(buf)
+            }
+        }
+        impl Write for Duplex {
+            fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+                self.write.extend_from_slice(buf);
+                Ok(buf.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+
+        let mut client = EngineClient {
+            stream: Duplex {
+                read: Cursor::new(wire),
+                write: Vec::new(),
+            },
+            session: SessionId(7),
+            privacy: None,
+            next_req_id: 2,
+            tainted: false,
+        };
+        assert_eq!(client.commit().unwrap().as_deref(), Some("fresh"));
+        assert!(!client.is_tainted());
+
+        // 构造 4 字节截断帧头，触发 CodecError::MidFrame 并置 tainted=true。
+        client.stream.read = Cursor::new(vec![0x01, 0x02]);
+        assert!(client.commit().is_err());
+        assert!(client.is_tainted());
     }
 }

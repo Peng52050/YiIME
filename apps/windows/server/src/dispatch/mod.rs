@@ -246,6 +246,14 @@ pub struct Router {
     /// 切换方案 / 顶功模式后标记当帧需随 `KeyResult` 下发最新 `InputSettings`（消灭 TSF 250ms 盲窗，`WAX.2`）。
     pending_input_sync: bool,
 
+    /// 64B 共享信号总线单调序号（`WBC.2`：异步重排/云联想/点选提交时递增 `async_frame_seq`，设置变更递增 `settings_seq`）。
+    async_frame_seq: u32,
+    settings_seq: u32,
+    server_alive_tick: u16,
+
+    /// 管道异常断开时暂存的活跃会话（500ms 宽限窗口内同应用重连直接无缝续接组句，`WBC.2`）。
+    parked_focus: Option<(SessionId, Option<String>, Instant)>,
+
     /// 不可变表驱动 6 级键位映射（`WAX.1`：切方案原子替换，L2 编码键铁律不被 L4 抢占）。
     compiled_keymap: std::sync::Arc<yiime_core::CompiledKeymap>,
 
@@ -328,6 +336,10 @@ impl Router {
             last_activity: Instant::now(),
             idle_trimmed: false,
             pending_input_sync: false,
+            async_frame_seq: 0,
+            settings_seq: 0,
+            server_alive_tick: 0,
+            parked_focus: None,
             compiled_keymap: std::sync::Arc::new(yiime_core::CompiledKeymap::compile(
                 &yiime_core::KeymapSpec {
                     page_keys: Some(config.page_keys),
@@ -355,9 +367,56 @@ impl Router {
 
     pub(in crate::dispatch) fn mark_input_settings_dirty(&mut self) {
         self.pending_input_sync = true;
+        self.settings_seq = self.settings_seq.wrapping_add(1);
+        self.publish_visible_state();
     }
 
-    /// 推送当前可见状态标志、短标与 `CompiledKeymap` 空缓冲 `EatBitmap` 至 64B 共享内存页（`WAX.2`）。
+    pub(in crate::dispatch) fn bump_async_frame_seq(&mut self) {
+        self.async_frame_seq = self.async_frame_seq.wrapping_add(1);
+        self.publish_visible_state();
+    }
+
+    /// 管道异常断开：若当前聚焦会话正处于组句态，暂存 500ms 等待同应用无缝重连，避免吞键。
+    pub fn park_session(&mut self, session: SessionId) {
+        let info = self.sessions.remove(&session);
+        if self.mode_session == Some(session) {
+            self.mode_session = None;
+        }
+        let composing = !self.engine.composition().is_empty() || !self.vietnamese.is_empty();
+        if self.focused == Some(session) && composing {
+            let app = info.and_then(|i| i.app);
+            self.parked_focus = Some((session, app, Instant::now() + Duration::from_millis(500)));
+            tracing::debug!(?session, "管道断开，暂存活跃组句 500ms 等待同应用续接");
+            self.publish_visible_state();
+            return;
+        }
+        let _ = self.take_clicked(session);
+        let _ = self.take_clicked_caret(session);
+        if self.focused == Some(session) {
+            self.reset_composition();
+            self.focused = None;
+        }
+        self.schedule_learning_flush(LEARNING_CLOSE_FLUSH_MIN);
+    }
+
+    pub(in crate::dispatch) fn expire_parked_focus(&mut self, now: Instant) {
+        if let Some((parked, _, deadline)) = self.parked_focus.as_ref()
+            && now >= *deadline
+        {
+            let parked = *parked;
+            self.parked_focus = None;
+            let _ = self.take_clicked(parked);
+            let _ = self.take_clicked_caret(parked);
+            if self.focused == Some(parked) {
+                self.reset_composition();
+                self.focused = None;
+            }
+            self.schedule_learning_flush(LEARNING_CLOSE_FLUSH_MIN);
+            self.publish_visible_state();
+        }
+    }
+
+    /// 推送当前可见状态标志、短标、`EatBitmap` 与信号总线至 64B 共享内存页（`WAX.2` / `WBC.2`）。
     pub(in crate::dispatch) fn publish_visible_state(&mut self) {
         #[cfg(windows)]
         {
@@ -383,10 +442,39 @@ impl Router {
             if self.config.log_level.enables_tsf() {
                 flags |= yiime_platform::visible_state::FLAG_TSF_LOG;
             }
+            let mut extra_flags = 0u32;
+            if self.update_available() {
+                extra_flags |= yiime_platform::visible_state::EXTRA_FLAG_UPDATE_AVAILABLE;
+            }
+            if self.clicked.is_some() {
+                extra_flags |= yiime_platform::visible_state::EXTRA_FLAG_CLICK_COMMIT_PENDING;
+            }
+            let active_comp_len = if !self.vietnamese.is_empty() {
+                self.vietnamese.raw().len().min(u16::MAX as usize) as u16
+            } else {
+                self.engine
+                    .composition()
+                    .text()
+                    .len()
+                    .min(u16::MAX as usize) as u16
+            };
             let badge = self.scheme_name();
             let (eat_lo, eat_hi) = self.compiled_keymap.eat_bitmap();
+            let async_seq = self.async_frame_seq;
+            let settings_seq = self.settings_seq;
+            let alive_tick = self.server_alive_tick;
             if let Some(writer) = &mut self.visible_state {
-                writer.publish(flags, &badge, eat_lo, eat_hi);
+                writer.publish(
+                    flags,
+                    &badge,
+                    eat_lo,
+                    eat_hi,
+                    async_seq,
+                    settings_seq,
+                    active_comp_len,
+                    alive_tick,
+                    extra_flags,
+                );
             }
         }
     }
@@ -683,11 +771,19 @@ impl Router {
         if let Some((path, store, dirty)) = &mut self.profile_stats
             && *dirty
         {
-            if let Err(error) = store.save(path, yiime_platform::profile_stats::DEFAULT_KEEP_DAYS) {
-                tracing::debug!(%error, "profile_stats 落盘失败");
-            } else {
-                *dirty = false;
-            }
+            let path_clone = path.clone();
+            let mut snapshot = store.clone();
+            *dirty = false;
+            let _ = std::thread::Builder::new()
+                .name("yiime-stats-flush".into())
+                .spawn(move || {
+                    if let Err(error) = snapshot.save(
+                        &path_clone,
+                        yiime_platform::profile_stats::DEFAULT_KEEP_DAYS,
+                    ) {
+                        tracing::debug!(%error, "profile_stats 后台落盘失败");
+                    }
+                });
         }
         self.last_flush = Instant::now();
         self.pending_learning_flush = None;

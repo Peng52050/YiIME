@@ -86,6 +86,7 @@ impl Router {
         self.recompose();
         let shown = self.self_drawn_frame();
         self.reconcile_candidates(&shown);
+        self.bump_async_frame_seq();
     }
 
     /// 取走这个会话点击上屏、还没交出去的文本。
@@ -95,7 +96,9 @@ impl Router {
             .as_ref()
             .is_some_and(|(owner, _)| *owner == session)
         {
-            self.clicked.take().map(|(_, text)| text)
+            let taken = self.clicked.take().map(|(_, text)| text);
+            self.publish_visible_state();
+            taken
         } else {
             None
         }

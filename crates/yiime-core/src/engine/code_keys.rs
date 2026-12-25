@@ -379,7 +379,7 @@ impl Engine {
             return scheme.mixed_top && scope.len() >= scheme.effective_code_length();
         }
         let by_mode = match scheme.input_mode {
-            CodeInputMode::Fixed3 | CodeInputMode::Fixed4 => {
+            CodeInputMode::Fixed3 | CodeInputMode::Fixed4 | CodeInputMode::Fixed5 => {
                 scope.len() >= scheme.effective_code_length()
             }
             CodeInputMode::DingSet => {
@@ -436,7 +436,7 @@ impl Engine {
                 scheme.auto_commit
                     || matches!(
                         scheme.input_mode,
-                        CodeInputMode::Fixed3 | CodeInputMode::Fixed4
+                        CodeInputMode::Fixed3 | CodeInputMode::Fixed4 | CodeInputMode::Fixed5
                     )
             }
         };

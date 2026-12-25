@@ -52,6 +52,7 @@ impl ITfEditSession_Impl for UpdateSession_Impl {
             .shared
             .privacy_context_current(&self.context, self.focus_epoch)
             || self.focus_loss
+                && !self.shared.has_composition()
                 && self
                     .shared
                     .focus_loss_context_current(&self.context, self.focus_epoch))

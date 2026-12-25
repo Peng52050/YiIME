@@ -1,10 +1,12 @@
-//! 「输入」页：顶部三子标签「音码类 / 形码类 / 辅码类」，各模块严格 `<= 600` 行（`WBA.1`）。
+//! 「输入」页：顶部常驻「当前方案」总览卡 + 四正交子标签「音码类 / 定长类 / 顶功类 / 辅码类」（`WBC.10`）。
 
 mod aux_code;
 mod dict_semi;
+mod ding_shape;
+mod fixed_shape;
+mod overview;
 mod phonetic;
 mod phonetic_spelling;
-mod shape;
 
 use bamboo_slip::taffy::NodeId;
 use bamboo_slip::{RenderError, Segmented, Ui};
@@ -29,7 +31,8 @@ pub fn input_for_tab(
         })?;
     let key = ui.key(match tab {
         InputTab::Phonetic => "input-tab-phonetic",
-        InputTab::Shape => "input-tab-shape",
+        InputTab::Fixed => "input-tab-fixed",
+        InputTab::Ding => "input-tab-ding",
         InputTab::Aux => "input-tab-aux",
     });
     let body = ui.region(key, |ui| match tab {
@@ -39,10 +42,11 @@ pub fn input_for_tab(
             out.extend(phonetic_spelling::render(ui, page)?);
             Ok(out)
         }
-        InputTab::Shape => shape::render(ui, page),
+        InputTab::Fixed => fixed_shape::render(ui, page),
+        InputTab::Ding => ding_shape::render(ui, page),
         InputTab::Aux => aux_code::render(ui, page),
     })?;
-    let mut out = Vec::with_capacity(body.len() + 1);
+    let mut out = overview::render(ui, page)?;
     out.push(switcher);
     out.extend(body);
     Ok(out)

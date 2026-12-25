@@ -100,13 +100,32 @@ impl VisibleStateWriter {
         })
     }
 
-    pub(crate) fn publish(&mut self, flags: u32, badge: &str, eat_lo: u64, eat_hi: u64) {
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn publish(
+        &mut self,
+        flags: u32,
+        badge: &str,
+        eat_lo: u64,
+        eat_hi: u64,
+        async_frame_seq: u32,
+        settings_seq: u32,
+        active_comp_len: u16,
+        server_alive_tick: u16,
+        extra_flags: u32,
+    ) {
         // 奇偶 Seqlock：写入前先置奇数，写完其余 56 字节后再 Release 置偶数，彻底杜绝跨核撕裂读。
         let _ = self.clock.bump();
         let odd_seq = self.clock.bump() | 1;
         let even_seq = odd_seq.wrapping_add(1);
         let mut snap = VisibleStateSnapshot::new(even_seq, flags, badge);
         snap.set_eat_bitmap(eat_lo, eat_hi);
+        snap.set_signal_bus(
+            async_frame_seq,
+            settings_seq,
+            active_comp_len,
+            server_alive_tick,
+            extra_flags,
+        );
         let bytes = snap.to_bytes();
         // SAFETY: `self.view.Value` points to a valid 64-byte aligned writable mapped view.
         unsafe {
@@ -147,7 +166,17 @@ mod tests {
         let mut writer = VisibleStateWriter::create_named(&name).expect("create mapping failed");
         let lo = 1u64 << (b';' as u32);
         let hi = 1u64 << (b'a' as u32 - 64);
-        writer.publish(FLAG_CHINESE_PUNCT, "逸", lo, hi);
+        writer.publish(
+            FLAG_CHINESE_PUNCT,
+            "逸",
+            lo,
+            hi,
+            11,
+            22,
+            3,
+            44,
+            yiime_platform::visible_state::EXTRA_FLAG_UPDATE_AVAILABLE,
+        );
 
         let wide = HSTRING::from(name.as_str());
         let handle = unsafe { OpenFileMappingW(FILE_MAP_READ.0, false, &wide) }
@@ -168,5 +197,10 @@ mod tests {
         assert!(snap.eats_ascii(';'));
         assert!(snap.eats_ascii('a'));
         assert!(!snap.eats_ascii('z'));
+        assert_eq!(snap.async_frame_seq, 11);
+        assert_eq!(snap.settings_seq, 22);
+        assert_eq!(snap.active_comp_len, 3);
+        assert_eq!(snap.server_alive_tick, 44);
+        assert!(snap.has_extra_flag(yiime_platform::visible_state::EXTRA_FLAG_UPDATE_AVAILABLE));
     }
 }

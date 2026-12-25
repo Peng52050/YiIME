@@ -242,8 +242,7 @@ impl Router {
         let context = self.rescoring_context_for(&self.surrounding_before);
         self.engine.set_rescoring_context(context);
         if matches!(self.composed, Some(Composed::Candidates { .. })) {
-            // 查一次只为按新前文重新记下要打分的文本，候选顺序此刻不变
-            let _ = self.engine.query();
+            // WBC.2：不在 Surrounding 热路径同步重跑 engine.query() 阻塞工人线程，仅重新排程异步重排。
             self.schedule_rescoring();
         }
     }
@@ -289,6 +288,9 @@ impl Router {
             self.pending_learning_flush
                 .filter(|_| self.engine.composition().is_empty())
                 .map(|at| at.saturating_duration_since(Instant::now())),
+            self.parked_focus
+                .as_ref()
+                .map(|(_, _, at)| at.saturating_duration_since(Instant::now())),
         ]
         .into_iter()
         .flatten()
@@ -297,6 +299,8 @@ impl Router {
 
     /// 到点了：接上加载好的模型、推进重排、键位提示停顿到点就弹出、看一眼配置文件。工人循环超时与 DLL 的 `Poll` 都会调。
     pub fn tick(&mut self) {
+        self.server_alive_tick = self.server_alive_tick.wrapping_add(1);
+        self.expire_parked_focus(Instant::now());
         self.attach_loaded_model();
         self.advance_rescoring();
         self.advance_key_hint();
@@ -460,6 +464,7 @@ impl Router {
         }
         let frame = self.self_drawn_frame();
         self.reconcile_candidates(&frame);
+        self.bump_async_frame_seq();
         // 这次查询又记下了一批要算的（字分布回来后整句变了，新的一页还要选词打分；或者前文在结果回来之前换过）：
         // 用户还停着，不再等防抖，直接再来一轮
         if self.engine.rescoring_pending() && self.engine.request_rescoring() {

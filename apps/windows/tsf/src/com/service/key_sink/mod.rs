@@ -65,15 +65,15 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
             return Ok(FALSE);
         }
         let _ = self.ensure_foreground_from_keystroke();
-        // 点击不夺焦的悬浮状态条切中英不会触发宿主失/获焦，未组字首键按 250ms 节流补同步一次。
+        // WBC.2：OnTestKeyDown 严禁发起阻塞式 sync_mode_from_server() IPC，改用 0ms 共享内存快照同步模式位。
         if !self.shared.composing()
-            && self
-                .last_mode_sync
-                .get()
-                .is_none_or(|t| t.elapsed() >= std::time::Duration::from_millis(250))
-            && self.ensure_connected()
+            && let Some(snap) = self.visible_state.borrow_mut().read()
         {
-            self.sync_mode_from_server();
+            let remote_english = snap.has_flag(yiime_ipc::FLAG_ENGLISH);
+            if remote_english != self.mode_state.english() {
+                let remote_vi = snap.has_flag(yiime_ipc::FLAG_VIETNAMESE);
+                self.adopt_mode(remote_english, Some(remote_vi));
+            }
         }
         let event = self.key_event(vk, is_repeat(lparam));
         if self
@@ -936,13 +936,16 @@ impl TextService_Impl {
                 self.read_selection(pic, request);
                 true
             }
-            // Server 断线/超时兜底：已声明吃下的可打印字符由 TSF 自身直接插入，严禁静默吞键；
+            // Server 断线/超时兜底：保留已敲入的 preedit 并拼接当前可打印字符原样上屏，严禁静默吞键；
             // 功能键与带命令修饰键的组合仍交还宿主应用。
             (Next::Abort, Some(c)) if insertable => {
                 if passthrough_digit_to_app(c, None) {
                     return false;
                 }
-                self.update_document(&pic, Some(c.to_string()), String::new(), None);
+                let mut text = self.shared.preedit();
+                text.push(c);
+                self.update_document(&pic, Some(text), String::new(), None);
+                self.shared.end_composing();
                 true
             }
             (Next::Abort, _) => false,
@@ -1105,17 +1108,10 @@ fn passthrough_digit_to_app(c: char, commit: Option<&str>) -> bool {
     c.is_ascii_digit() && commit.is_none_or(|text| text.is_empty())
 }
 
-/// 连不上 Server 时这个键吃不吃。`grace_active` 是拉起宽限是否还在（见 [`Self::forward_key`] 的调用处）。
-///
-/// 只有「中文模式下可能是拼音」的字母要吃掉：漏进应用会变成一串字母，比什么都不出更难看——
-/// 但只在宽限期内吃：宽限说明自启拉起已在路上，一两秒内就该恢复。标点 / 数字（会话外本来就走
-/// Passthrough 交给应用）与英文模式、Caps 亮着时敲的字母都放行——一律吃掉会表现为「按了没反应」，
-/// 而且连日志都不留（这就是「中文模式按 `-` 偶发无反应」的成因：断连到重连成功之间的键全被吞了）。
-fn eats_without_server(event: &KeyEvent, grace_active: bool) -> bool {
-    grace_active
-        && !event.modifiers.has_command_key()
-        && is_letter(event.virtual_key)
-        && !(event.modifiers.caps || event.modifiers.english_mode)
+/// 连不上 Server 时一律不静默吞键（`WBC.2`）：
+/// 即使处于冷启动宽限期内，未连接时吞下字母会导致用户首键（如 `yi` 的 `y`）彻底消失。
+fn eats_without_server(_event: &KeyEvent, _grace_active: bool) -> bool {
+    false
 }
 
 /// Ctrl+A：面板停在翻译框时交给 Server 全选框里的字。

@@ -39,6 +39,7 @@ LOCK_PATH = REPO_ROOT / "assets" / "catalog" / "models" / "upstream-lock.json"
 
 QINGJIAN_INDEX_URL = "https://gitee.com/qingjian-team/qingjian-models/raw/main/index.json"
 ZHIYI_DEPS_URL = "https://raw.githubusercontent.com/dd1000001000/zhiyi_ime/main/scripts/deps.lock.json"
+ZHIYI_MODELS_RELEASES_API = "https://api.github.com/repos/dd1000001000/zhiyi_models/releases?per_page=20"
 HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 
 REQUIRED_FILES_BY_ENGINE = {
@@ -197,6 +198,9 @@ def check_contract() -> int:
                 errors.append(f"model {mid} variant invalid sha256: {sha!r}")
             if not isinstance(b, int) or b <= 0:
                 errors.append(f"model {mid} variant invalid bytes: {b!r}")
+            wsha = v.get("weights_sha256")
+            if wsha is not None and not HEX64_RE.match(str(wsha).lower()):
+                errors.append(f"model {mid} variant invalid weights_sha256: {wsha!r}")
             if v.get("runtime") == "onnx":
                 errors.append(f"model {mid} contains deprecated onnx variant")
             if mid in lock.get("models", {}):
@@ -346,6 +350,59 @@ def ensure_dict_convert_bin() -> Path:
     if not bin_path.is_file():
         raise FileNotFoundError(f"yiime-dict-convert binary not found after build: {bin_path}")
     return bin_path
+
+
+def inspect_zhiyi_neural_updates(
+    lock: dict[str, Any], target_id: str, force: bool, failed_sources: list[str] | None = None
+) -> list[dict[str, Any]]:
+    """Direct official source watch for zhiyi_models releases (WBC.9)."""
+    tracked = {
+        mid: meta
+        for mid, meta in lock.get("models", {}).items()
+        if meta.get("secondary_watch") and (target_id == "all" or mid == target_id)
+    }
+    if not tracked:
+        return []
+    try:
+        releases = fetch_json(ZHIYI_MODELS_RELEASES_API)
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+        msg = f"zhiyi_models ({ZHIYI_MODELS_RELEASES_API}): {exc}"
+        print(f"[WARN] Secondary source unreachable: {msg}", file=sys.stderr)
+        return []
+    if not isinstance(releases, list):
+        return []
+
+    updates: list[dict[str, Any]] = []
+    for mid, meta in tracked.items():
+        token = mid.replace("zhiyi-", "").lower()
+        locked_ver = str(meta.get("version", "")).strip()
+        locked_wsha = str(meta.get("weights_sha256", "")).strip().lower()
+        for rel in releases:
+            if rel.get("draft") or rel.get("prerelease"):
+                continue
+            tag = str(rel.get("tag_name", "")).strip()
+            pub_date = str(rel.get("published_at", ""))[:10]
+            if token not in tag.lower():
+                continue
+            assets = rel.get("assets") or []
+            digest_hint = ""
+            for asset in assets:
+                name = str(asset.get("name", "")).lower()
+                if name.endswith(".safetensors") and isinstance(asset.get("digest"), str):
+                    d = asset["digest"].removeprefix("sha256:").lower()
+                    if HEX64_RE.match(d):
+                        digest_hint = d
+                        break
+            if force or (digest_hint and digest_hint != locked_wsha) or (pub_date and pub_date > locked_ver):
+                updates.append({
+                    "id": mid,
+                    "source": "zhiyi-models-watch",
+                    "version": pub_date or tag,
+                    "tag": tag,
+                    "weights_sha256": digest_hint,
+                })
+                break
+    return updates
 
 
 def inspect_zhiyi_static_update(
@@ -636,6 +693,17 @@ def main() -> int:
     updates = inspect_qingjian_updates(lock, args.model_id, args.force, failed_sources)
     updates.extend(inspect_huggingface_updates(lock, args.model_id, args.force, failed_sources))
     updates.extend(inspect_zhiyi_static_update(lock, args.model_id, args.force, failed_sources))
+    # Direct watch against zhiyi_models only reports advisory drift unless already queued by primary source.
+    queued_ids = {u["id"] for u in updates}
+    for adv in inspect_zhiyi_neural_updates(lock, args.model_id, args.force, failed_sources):
+        if adv["id"] not in queued_ids:
+            print(
+                f"::notice title={adv['id']} zhiyi_models drift::"
+                f"Official upstream tag {adv['tag']} ({adv['version']}) detected "
+                f"(locked {lock['models'][adv['id']]['version']})."
+            )
+            if args.dry_run:
+                updates.append(adv)
 
     if failed_sources:
         print(
