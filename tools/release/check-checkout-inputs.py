@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Check literal Rust test-module/asset references and Linux CI test sources."""
+"""Check literal Rust test-module/asset references and Linux CI test sources.
+
+Also checks that the C++ Linux frontends send the same protocol version as the Rust side:
+the server drops the connection when the versions differ (apps/linux/server/src/ipc/connection.rs),
+so a bumped PROTOCOL_VERSION that the frontends do not follow breaks every Linux frontend.
+"""
 from pathlib import Path
 import re
 import subprocess
@@ -13,6 +18,8 @@ MODULE = re.compile(
 )
 INCLUDE = re.compile(r'^\s*[^/\n]*?include_(?:str|bytes)!\(\s*"([^"]+)"', re.MULTILINE)
 PATH_ATTR = re.compile(r'path\s*=\s*"([^"]+)"')
+PROTOCOL_VERSION = re.compile(r'pub const PROTOCOL_VERSION: u32 = (\d+);')
+CPP_PROTOCOL = re.compile(r'"protocol"\s*,\s*(\d+)')
 
 
 def main() -> int:
@@ -56,6 +63,21 @@ def main() -> int:
     else:
         missing.add('Cannot identify the Fcitx5 CMake test group')
     missing |= {name for name in required if not (ROOT / name).is_file()}
+
+    version_source = (ROOT / 'crates/yiime-ipc/src/protocol/mod.rs').read_text(encoding='utf-8')
+    version_match = PROTOCOL_VERSION.search(version_source)
+    if not version_match:
+        missing.add('crates/yiime-ipc/src/protocol/mod.rs: 找不到 PROTOCOL_VERSION')
+    else:
+        expected = int(version_match.group(1))
+        for path in sorted((ROOT / 'apps/linux').rglob('*')):
+            if path.suffix not in {'.cpp', '.h'} or not path.is_file():
+                continue
+            for match in CPP_PROTOCOL.finditer(path.read_text(encoding='utf-8')):
+                found = int(match.group(1))
+                if found != expected:
+                    name = path.relative_to(ROOT).as_posix()
+                    missing.add(f'{name}: 协议版本 {found} 与 PROTOCOL_VERSION {expected} 不一致')
     for name in sorted(missing):
         print(name, file=sys.stderr)
     if not missing:

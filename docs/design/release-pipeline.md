@@ -73,6 +73,11 @@
 13. **发布前 main 必须绿**，而且 `core` 作业里的 Fcitx5 面板 CTest 会偶发超时；
     若它成片失败，先看是不是服务端 IPC 改动引起的真回归（Linux 前端连不上服务端时表现为
     「服务端收到会话请求后断开管道」，几十个 C++ 用例一起红）。
+    1.2.8 就是这么查出来的真回归：服务端把 `PROTOCOL_VERSION` 从 11 升到 12，Linux 的 C++ 前端
+    （`apps/linux/fcitx5`、`apps/linux/fcitx4`）仍硬编码 11，服务端版本不一致就断连（
+    `apps/linux/server/src/ipc/connection.rs`），于是 Fcitx5 面板测试成片红。
+    **升 `PROTOCOL_VERSION` 一定要同步前端**：`tools/release/check-checkout-inputs.py` 现在会比对
+    C++ 源码里 `"protocol", N` 与 Rust 侧常量，不一致就在 CI 里报错。
 
 ## 只在 Windows 上开发，能不能简化发布流水线
 

@@ -19,7 +19,7 @@
 - **设置页「输入」页按四组分区重排（`WBC.10`）**（全平台）：「输入」页拆成「总览 / 音码 / 固定码 / 辅码」四组，顶部常驻「当前方案」总览卡，当前方案、快捷键与各组设置一眼看清；新增「固定码（Fixed）」分区
 - **模型包统一走纯 Rust Candle 与双哈希判新（`WBC.9`）**（Windows / 全平台）：知意模型不再区分 Windows 的 ONNX Runtime 与别处的 Candle，统一使用纯 Rust 包；模型是否过期改为扫 `user/models > downloads/models > data/{models,generated}` 三级目录，并按权重文件 SHA-256 双哈希判新
 - **版本升级**：`Cargo.toml`、`Cargo.lock` 与全工作区统一递增为 `1.2.8`
-- **已知问题**：本版起 Linux 的 Fcitx5 / Fcitx4 前端与服务端的 IPC 握手不兼容（服务端收到会话请求后断开管道，core job 的「Test Fcitx5 default panel」红）；本版只发布 Windows 便携包，Linux 前端待修
+- **已知问题**：本版起 Linux 的 Fcitx5 / Fcitx4 前端与服务端的 IPC 握手不兼容（服务端收到会话请求后断开管道，core job 的「Test Fcitx5 default panel」红）；本版只发布 Windows 便携包，Linux 前端待修（原因：服务端协议版本升到 12、C++ 前端仍是 11，主线已修好，下一版随附）
 - **双便携包校验信息**（Windows）：完整版 `YiIME-1.2.8-windows-x86_64-portable.zip`（`107,935,272` B，SHA-256 `22a1284174deefc622e67db6e47660ac7cbe1ec419bb718236cb9b7d204efefc`）；精简版 `YiIME-1.2.8-windows-x86_64-portable-lite.zip`（`29,937,515` B，SHA-256 `4a41d2666a1b47c881bd33dc6555d7105798fb60d894aaacb8e89ff90148c193`）
 
 ## 1.2.7 · 2026-12-24 · stable
