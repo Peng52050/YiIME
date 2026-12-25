@@ -134,6 +134,10 @@ impl Punctuation {
         self.pairs.committed_complete_pair_back(text)
     }
 
+    pub(crate) fn closes_pair(&self, closer: char) -> bool {
+        self.pairs.closes(closer)
+    }
+
     /// 壳把没有转换的字符原样交给应用后调用，用来记住「刚打了数字」。
     pub fn note_passthrough(&mut self, c: char) {
         self.after_digit = c.is_ascii_digit();

@@ -221,6 +221,20 @@ mod tests {
             engine.decide_alnum_punctuation(','),
             AlnumPunctAction::Normal
         );
+
+        // 自动补全的中文成对符号闭合（如 `（1）`）不被英文标点规则抢占
+        engine.set_pair_punctuation(true, false);
+        let opened = engine.punctuate('(').unwrap();
+        assert_eq!(opened, "（");
+        assert!(engine.pair_punctuation(opened, false).is_some());
+        engine.note_passthrough('1');
+        assert_eq!(
+            engine.decide_alnum_punctuation(')'),
+            AlnumPunctAction::Normal
+        );
+        assert!(!engine.should_pass_ascii_after_alnum(')'));
+        assert!(engine.should_pass_ascii_after_alnum(':'));
+        assert!(!engine.should_pass_ascii_after_alnum(' '));
     }
 
     #[test]

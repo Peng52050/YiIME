@@ -175,6 +175,12 @@ const LINKS: &[(PageId, &str, &str, &str)] = &[
     ),
     (
         PageId::Language,
+        "language.english_punct_after_alnum",
+        "input/punctuation",
+        "英文／数字后使用英文标点",
+    ),
+    (
+        PageId::Language,
         "language.punct_commits",
         "input/punctuation",
         "打拼音时敲标点",

@@ -1131,13 +1131,8 @@ impl Router {
         let lead = c.is_ascii_alphanumeric() && self.engine.auto_space_before(&c.to_string());
         if !codes::is_keypad(event.virtual_key)
             && !english
-            && !c.is_ascii_alphanumeric()
             && self.full_width_for(false)
-            && self.engine.english_punct_after_alnum()
-            && self
-                .engine
-                .previous_char()
-                .is_some_and(|ch| ch.is_ascii_alphanumeric())
+            && self.engine.should_pass_ascii_after_alnum(c)
         {
             self.engine.note_passthrough(c);
             return Effect::Passthrough;

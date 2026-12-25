@@ -41,7 +41,10 @@ impl Engine {
     /// - 紧跟字母/数字后的不可纠正符号（`/` 或配置为保持半角的符号）→ 原样透传半角。
     pub fn decide_alnum_punctuation(&mut self, c: char) -> crate::punctuation::AlnumPunctAction {
         use crate::punctuation::AlnumPunctAction;
-        if !self.english_punct_after_alnum || !self.full_width_punctuation {
+        if !self.english_punct_after_alnum
+            || !self.full_width_punctuation
+            || self.closes_active_pair(c)
+        {
             return AlnumPunctAction::Normal;
         }
         if self.pending_alnum_punct == Some(c) && self.is_correctable_punct(c) {
@@ -65,6 +68,17 @@ impl Engine {
         AlnumPunctAction::Normal
     }
 
+    /// 供暂未接入内嵌暂存的平台（如 Windows）判断：空闲中文标点下紧跟字母或数字的可纠正标点直接透传半角。
+    pub fn should_pass_ascii_after_alnum(&self, c: char) -> bool {
+        self.english_punct_after_alnum
+            && self.full_width_punctuation
+            && !self.closes_active_pair(c)
+            && self.is_correctable_punct(c)
+            && self
+                .previous_char()
+                .is_some_and(|ch| ch.is_ascii_alphanumeric())
+    }
+
     /// 落实（提交）当前暂存的半角标点：更新上文状态并返回需提交的 ASCII 字符。
     pub fn flush_pending_alnum_punct(&mut self) -> Option<char> {
         let held = self.pending_alnum_punct.take()?;
@@ -75,6 +89,23 @@ impl Engine {
     /// 丢弃当前暂存的半角标点（退格或 Esc），保留此前的字母/数字上文状态。
     pub fn discard_pending_alnum_punct(&mut self) -> bool {
         self.pending_alnum_punct.take().is_some()
+    }
+
+    /// 正在闭合已补全的中文成对符号（如 `（1）`、`“abc”`）时优先走成对跳过，不被英文标点规则抢占。
+    fn closes_active_pair(&self, c: char) -> bool {
+        if !self.pair_punctuation.0 {
+            return false;
+        }
+        let closer = match c {
+            ')' => '）',
+            ']' => '】',
+            '}' => '」',
+            '>' => '》',
+            '"' => '”',
+            '\'' => '’',
+            _ => return false,
+        };
+        self.punctuation.closes_pair(closer)
     }
 
     /// 判断 `c` 在当前配置下是否会映射成不同于自身 ASCII 的中文标点。

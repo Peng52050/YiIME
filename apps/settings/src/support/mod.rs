@@ -29,6 +29,8 @@ pub enum Feature {
     RememberModePerApp,
     /// 英文模式的全半角标点。
     EnglishPunctuation,
+    /// 英文／数字后使用英文标点。
+    EnglishPunctAfterAlnum,
     AutoSpace,
     StatusBar,
     /// macOS 菜单栏的「中 / 英」状态项。
@@ -102,7 +104,7 @@ pub enum Feature {
 
 impl Feature {
     #[cfg(test)]
-    pub const ALL: [Self; 47] = [
+    pub const ALL: [Self; 48] = [
         Self::AuxCode,
         Self::Schemes,
         Self::SchemeShortcodes,
@@ -113,6 +115,7 @@ impl Feature {
         Self::DefaultEnglish,
         Self::RememberModePerApp,
         Self::EnglishPunctuation,
+        Self::EnglishPunctAfterAlnum,
         Self::AutoSpace,
         Self::StatusBar,
         Self::MenubarIndicator,
@@ -182,6 +185,7 @@ impl Feature {
             Self::RememberModePerApp => [Yes, Yes, Todo],
             // macOS 英文模式一律半角
             Self::EnglishPunctuation => [No, Yes, Yes],
+            Self::EnglishPunctAfterAlnum => [Yes, Yes, Todo],
             // 要读应用里光标前的字
             Self::AutoSpace => [Yes, Yes, Todo],
             // macOS 看菜单栏图标，Linux 看 Fcitx5 的托盘
@@ -246,6 +250,7 @@ impl Feature {
             Self::DefaultEnglish => "默认英文模式",
             Self::RememberModePerApp => "按应用记住中英模式",
             Self::EnglishPunctuation => "英文标点全半角",
+            Self::EnglishPunctAfterAlnum => "英文／数字后使用英文标点",
             Self::AutoSpace => "中文与英文、数字之间自动加空格",
             Self::StatusBar => "悬浮状态条",
             Self::MenubarIndicator => "菜单栏中 / 英状态项",
@@ -305,6 +310,9 @@ impl Feature {
             Self::SwitchKeys => &[(PageId::Language, "language.switch_keys")],
             Self::DefaultEnglish => &[(PageId::Language, "language.default_english")],
             Self::RememberModePerApp => &[(PageId::Language, "language.remember_per_app")],
+            Self::EnglishPunctAfterAlnum => {
+                &[(PageId::Language, "language.english_punct_after_alnum")]
+            }
             Self::AutoSpace => &[(PageId::Language, "language.auto_space")],
             Self::MenubarIndicator => &[(PageId::Language, "language.menubar_indicator")],
             Self::ExtraPageKeys => &[(PageId::Shortcuts, "shortcuts.extra_page_keys")],
