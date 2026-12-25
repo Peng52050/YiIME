@@ -55,6 +55,12 @@ impl Engine {
         }
     }
 
+    /// 是否仍持有可用于成对退格/自动空格的近期上屏记录（`WBD.2` 供 64B 共享内存门禁读取）。
+    #[inline]
+    pub fn has_recent_commits(&self) -> bool {
+        !self.recent_commits.is_empty()
+    }
+
     /// 把攒着的直通字符写成一条输入日志。上屏、上文断开、会话记录前都调，保证日志里的顺序与真实顺序一致。
     pub(super) fn flush_passthrough(&mut self) {
         if self.passthrough_pending.is_empty() {

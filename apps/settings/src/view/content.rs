@@ -21,6 +21,28 @@ const TOOLBAR: f32 = 52.0;
 
 const TOOLBAR_FADE: f32 = 14.0;
 
+/// 64 样本环缓冲记录设置页渲染耗时并计算实时 P95（`WBD.17`）。
+fn record_page_render_ms(elapsed_ms: f64) -> (f64, usize) {
+    use std::cell::RefCell;
+    const CAP: usize = 64;
+    thread_local! {
+        static SAMPLES: RefCell<(Vec<f64>, usize)> = RefCell::new((Vec::with_capacity(CAP), 0));
+    }
+    SAMPLES.with(|cell| {
+        let (buf, cursor) = &mut *cell.borrow_mut();
+        if buf.len() < CAP {
+            buf.push(elapsed_ms);
+        } else {
+            buf[*cursor % CAP] = elapsed_ms;
+        }
+        *cursor = cursor.wrapping_add(1);
+        let mut sorted = buf.clone();
+        sorted.sort_by(f64::total_cmp);
+        let idx = ((sorted.len() * 95 + 99) / 100).saturating_sub(1);
+        (sorted.get(idx).copied().unwrap_or(elapsed_ms), sorted.len())
+    })
+}
+
 /// 内容区左右的边距（点）。
 pub fn padding(look: Look) -> f32 {
     match look {
@@ -136,7 +158,14 @@ pub fn content(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError>
     let render_started = std::time::Instant::now();
     children.extend(super::page_children(ui, page, page.settings.page)?);
     let elapsed_ms = render_started.elapsed().as_secs_f64() * 1000.0;
-    tracing::debug!(page = ?page.settings.page, elapsed_ms, "settings page rendered");
+    let (p95_ms, samples) = record_page_render_ms(elapsed_ms);
+    tracing::debug!(
+        page = ?page.settings.page,
+        elapsed_ms,
+        p95_ms,
+        samples,
+        "settings page rendered"
+    );
     children.extend(super::help::help(ui, page)?);
     let side = LengthPercentage::length(page.px(padding(look)));
     let top = match look {

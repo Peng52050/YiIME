@@ -630,6 +630,16 @@ impl Router {
         if let Some(af) = overlay.auto_frequency {
             self.engine.set_auto_frequency(af);
         }
+        if let Some(lr) = overlay.learn_records {
+            self.engine.set_learning(lr);
+        }
+        if let Some(aw) = overlay.auto_word {
+            self.engine.set_auto_word_mode(if aw {
+                yiime_core::AutoWordMode::Auto
+            } else {
+                yiime_core::AutoWordMode::ExplicitOnly
+            });
+        }
         if let Some(si) = overlay.sentence_input {
             self.engine.set_sentence_input(si);
         }
@@ -1976,6 +1986,42 @@ favorite_schemes = ["xiaohe"]
         router.stash_active_scheme_lexicon_lru_with_budget(100, size_fn);
         assert_eq!(router.scheme_dict_lru.len(), 1);
         assert_eq!(router.scheme_dict_lru[0].0, p_b);
+    }
+
+    #[test]
+    fn wbd14_scheme_overlay_splits_sort_learn_and_auto_word() {
+        let mut router = Router::new(
+            yiime_core::Engine::new(yiime_dictionary::Dictionary::parse("你\tni\t1000\n").unwrap()),
+            crate::dispatch::RouterConfig::default(),
+        );
+        let config = Config::default();
+        let overlay = yiime_platform::scheme_manifest::SchemeOverlay {
+            auto_frequency: Some(false),
+            learn_records: Some(false),
+            auto_word: Some(false),
+            ..Default::default()
+        };
+        router.apply_scheme_overlay(&config, &overlay);
+        assert!(!router.engine.auto_frequency());
+        assert!(!router.engine.learning_enabled());
+        assert_eq!(
+            router.engine.auto_word_mode(),
+            yiime_core::AutoWordMode::ExplicitOnly
+        );
+
+        let reenable = yiime_platform::scheme_manifest::SchemeOverlay {
+            auto_frequency: Some(true),
+            learn_records: Some(true),
+            auto_word: Some(true),
+            ..Default::default()
+        };
+        router.apply_scheme_overlay(&config, &reenable);
+        assert!(router.engine.auto_frequency());
+        assert!(router.engine.learning_enabled());
+        assert_eq!(
+            router.engine.auto_word_mode(),
+            yiime_core::AutoWordMode::Auto
+        );
     }
 }
 

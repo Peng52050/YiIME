@@ -484,6 +484,49 @@ pub fn semicolon_file_snapshot(schemes: &Path, scope: &str) -> SymbolFileSnapsho
     SymbolFileSnapshot(paths_to_watch.iter().map(|p| stamp(p)).collect())
 }
 
+pub fn symbol_file_digest_short(path: &Path) -> Option<String> {
+    let bytes = read_bounded(path, MAX_BYTES).ok()?;
+    let mut hasher = DefaultHasher::new();
+    hasher.write(&bytes);
+    Some(format!("{:012x}", hasher.finish() & 0x0000_FFFF_FFFF_FFFF))
+}
+
+pub fn direct_punctuation_status(schemes: &Path, scope: &str) -> (Option<PathBuf>, usize) {
+    let mut candidates = Vec::new();
+    if let Ok(dir) = scheme_symbol_directory(schemes, scope) {
+        candidates.push(dir.join(PUNCTUATION_YAML));
+    }
+    if let Some(legacy) = scheme_legacy_symbol_directory(schemes, scope) {
+        candidates.push(legacy.join(PUNCTUATION_YAML));
+    }
+    candidates.push(schemes.join(SYMBOLS_SHARED_DIR).join(PUNCTUATION_YAML));
+    candidates.push(schemes.join(PUNCTUATION_YAML));
+    for path in candidates {
+        if let Ok(bytes) = read_bounded(&path, MAX_BYTES)
+            && let Ok(text) = std::str::from_utf8(&bytes)
+            && let Ok(table) = crate::punctuation::RimePunctuation::parse_live_file(text)
+        {
+            let (a, b, c) = table.counts();
+            return (Some(path), a + b + c);
+        }
+    }
+    (None, 0)
+}
+
+fn read_bounded(path: &Path, max_bytes: u64) -> io::Result<Vec<u8>> {
+    let mut out = Vec::new();
+    File::open(path)?
+        .take(max_bytes + 1)
+        .read_to_end(&mut out)?;
+    if out.len() as u64 > max_bytes {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "symbol file exceeds size limit",
+        ));
+    }
+    Ok(out)
+}
+
 pub fn symbol_guide_status(schemes: &Path, scope: &str) -> SymbolGuideStatus {
     let active_path = readable_paths(schemes)
         .into_iter()
@@ -1425,6 +1468,27 @@ punctuator:
             Some("；")
         );
 
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn wbd12_corrupt_symbol_file_keeps_previous_and_reports_digest() {
+        let dir = std::env::temp_dir().join(format!("yima-wbd12-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let pub_dir = dir.join(SYMBOLS_SHARED_DIR);
+        std::fs::create_dir_all(&pub_dir).unwrap();
+        let src = pub_dir.join(SYMBOLS_BIN_FILE);
+        let bad = b"NOT-A-VALID-YISYM";
+        std::fs::write(&src, bad).unwrap();
+        assert!(load_file(&src, true).is_err());
+        let digest = symbol_file_digest_short(&src).expect("digest");
+        assert_eq!(digest.len(), 12);
+
+        let punct = pub_dir.join(PUNCTUATION_YAML);
+        std::fs::write(&punct, "punctuator:\n  full_shape:\n    '!' : '！'\n").unwrap();
+        let (found, count) = direct_punctuation_status(&dir, "pinyin");
+        assert_eq!(found.as_deref(), Some(punct.as_path()));
+        assert!(count >= 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

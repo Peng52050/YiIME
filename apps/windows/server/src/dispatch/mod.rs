@@ -504,6 +504,9 @@ impl Router {
             if self.clicked.is_some() {
                 extra_flags |= yiime_platform::visible_state::EXTRA_FLAG_CLICK_COMMIT_PENDING;
             }
+            if self.engine.has_recent_commits() {
+                extra_flags |= yiime_platform::visible_state::EXTRA_FLAG_HAS_RECENT_COMMITS;
+            }
             let active_comp_len = if !self.vietnamese.is_empty() {
                 self.vietnamese.raw().len().min(u16::MAX as usize) as u16
             } else {

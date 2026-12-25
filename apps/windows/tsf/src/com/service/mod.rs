@@ -155,9 +155,9 @@ pub struct TextService {
     /// `OnTestKeyDown` 预问 Server 后若要吃，缓存结果供紧接着的 `OnKeyDown` 直接应用，避免重查一次（数字直通、组句外直通与按音节首字母跳光标共用）。
     pending_preflight: RefCell<Option<next::Pending>>,
 
-    /// 组句外直通键最近一次已通知 Server 的消息指纹 `(vk, lparam, GetMessageTime)`：
+    /// 组句外直通键最近一次已通知 Server 的指纹 `(vk, lparam, focus_epoch)`（`WBD.2`：去 `GetMessageTime()`）：
     /// WinForms / `msctf` 可能对同一条 `WM_KEYDOWN` 调两次 `OnTestKeyDown`，去重避免退格被多扣一次。
-    last_passthrough_key: Cell<Option<(u32, isize, i32)>>,
+    last_passthrough_key: Cell<Option<(u32, isize, u64)>>,
 
     /// 64 字节跨进程共享内存可见状态读取端（`WAX.2`：0ms 查 `EatBitmap`）。
     visible_state: RefCell<super::visible_state::VisibleStateReader>,

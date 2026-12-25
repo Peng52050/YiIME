@@ -105,6 +105,51 @@ fn semicolon_guide_rows(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<Branch>
     } else {
         String::new()
     };
+    let (global_digest, scheme_digest, punct_summary) = crate::system::paths::user_dirs()
+        .map(|dirs| {
+            let schemes = dirs.schemes_dir(&page.settings.config.general.schemes_dir);
+            let gd = page
+                .settings
+                .semicolon_status
+                .as_ref()
+                .and_then(|s| s.global_path.as_deref())
+                .and_then(yiime_core::symbol_file_digest_short);
+            let sd = page
+                .settings
+                .semicolon_status
+                .as_ref()
+                .and_then(|s| s.scheme_path.as_deref())
+                .and_then(yiime_core::symbol_file_digest_short);
+            let (pp, pc) = yiime_core::direct_punctuation_status(&schemes, &scope);
+            let pd = pp.as_deref().and_then(yiime_core::symbol_file_digest_short);
+            let psum = match (pp, pd) {
+                (Some(p), Some(d)) => format!(
+                    "直出标点：{}（{pc} 条，摘要 #{d}）",
+                    p.file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or("punctuation.yaml")
+                ),
+                (Some(p), None) => format!(
+                    "直出标点：{}（{pc} 条）",
+                    p.file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or("punctuation.yaml")
+                ),
+                _ => "直出标点：内置默认标点规则".to_owned(),
+            };
+            (gd, sd, psum)
+        })
+        .unwrap_or((None, None, "直出标点：内置默认标点规则".to_owned()));
+    let global_digest_tag = global_digest
+        .map(|d| format!("，摘要 #{d}"))
+        .unwrap_or_default();
+    let scheme_digest_tag = scheme_digest
+        .map(|d| format!("，摘要 #{d}"))
+        .unwrap_or_default();
+    detail.push('\n');
+    detail.push_str(&format!(
+        "三域并列：系统共用（public/ {global_count} 条{global_digest_tag}）｜ 当前方案（{scope} {scheme_count} 条{scheme_digest_tag}）｜ {punct_summary}"
+    ));
     detail.push('\n');
     detail.push_str(&format!(
         "覆盖顺序：当前方案 build/ > 系统共用 public/ > 内置底座；{winning_scope}{shadow_note}。修改源表后需重新部署生效，只读或损坏时保留旧表。"

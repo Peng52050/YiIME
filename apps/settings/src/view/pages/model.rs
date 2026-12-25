@@ -502,13 +502,13 @@ fn card(ui: &mut Ui<Message>, page: &Page, entry: &ModelEntry) -> Result<Vec<Nod
     let status_label = if !installed {
         "未安装"
     } else if entry.can_update() {
-        "可更新"
+        "已安装 · 可更新"
     } else if entry.outdated() {
-        "有更新"
+        "已安装 · 有更新"
     } else if on {
-        "已就绪"
+        "已安装 · 已启用"
     } else {
-        "已停用"
+        "已安装 · 已停用"
     };
     let row = DownloadRow::new(&entry.name, state, labels())
         .detail(description(entry))

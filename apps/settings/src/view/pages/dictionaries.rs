@@ -175,14 +175,14 @@ pub fn dictionaries(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Re
     let has_char_base = crate::system::paths::bundled("data/generated/dict-chars.yi").is_some()
         || crate::system::paths::bundled("data/generated/dict.yi").is_some();
     let char_status = if has_char_base {
-        "已随包"
+        "已安装 · 已启用"
     } else {
-        "未检测到随包单字底座"
+        "未安装"
     };
     let phrase_status = if config.independent_main_dict {
-        "已按「独立主词库」跳过扩展词库"
+        "已安装 · 已停用（独立主词库已跳过）"
     } else if has_base_phrases {
-        "已就绪"
+        "已安装 · 已启用"
     } else {
         "未安装（可在上方「基础词组包」按需下载）"
     };

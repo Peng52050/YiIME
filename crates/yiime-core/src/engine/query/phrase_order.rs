@@ -6,7 +6,46 @@ use crate::{Candidate, CandidateKind, Engine, Segmentation};
 
 use crate::engine::{MAX_CANDIDATES, charset::is_common_char};
 
+/// 候选排序层级与规则诊断快照（`WBD.10`）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CandidateRankTrace {
+    pub origin: super::CandidateOrigin,
+    pub tier: &'static str,
+    pub shortcode_mode: crate::ShortcodePriority,
+    pub user_word_priority_top: bool,
+    pub auto_frequency: bool,
+}
+
 impl Engine {
+    /// 解释单个候选在当前引擎配置下的来源分类与排序优先级层级（`WBD.10` 只读诊断）。
+    pub fn explain_candidate_rank(&self, candidate: &Candidate) -> CandidateRankTrace {
+        let origin = self.candidate_origin(candidate);
+        let tier = match origin {
+            super::CandidateOrigin::ShortCode => "shortcode",
+            super::CandidateOrigin::CustomPhrase => "custom_phrase",
+            super::CandidateOrigin::UserPhrase => "user_phrase",
+            super::CandidateOrigin::SchemeDict => "scheme",
+            super::CandidateOrigin::UserDict => "personal_or_extra",
+            super::CandidateOrigin::AiWord => "ai_cloud",
+            super::CandidateOrigin::Sentence => "sentence",
+            super::CandidateOrigin::SystemWord => "system_word",
+            super::CandidateOrigin::System => {
+                if candidate.kind == CandidateKind::Code {
+                    "code"
+                } else {
+                    "base"
+                }
+            }
+        };
+        CandidateRankTrace {
+            origin,
+            tier,
+            shortcode_mode: self.shortcode_priority,
+            user_word_priority_top: self.user_word_priority_top,
+            auto_frequency: self.learner.auto_frequency(),
+        }
+    }
+
     pub(super) fn restore_phrase_source_order(
         &self,
         items: &mut Vec<Candidate>,
@@ -118,43 +157,41 @@ impl Engine {
         let scope = self.composition.scope();
         let scope_len = scope.len();
         let non_scheme_empty = self.lexicon.non_scheme().is_empty();
-        let non_scheme_bucket = |candidate: &Candidate| -> u8 {
+        // WBD.13：按音节切片缓存非方案词库查询结果，消除逐候选重复 lookup_exact 热点。
+        let mut non_scheme_cache: HashMap<Vec<String>, HashMap<String, u8>> = HashMap::new();
+        let mut non_scheme_bucket = |candidate: &Candidate| -> u8 {
             if non_scheme_empty || candidate.syllables.is_empty() {
                 return 6;
             }
-            let patterns: Vec<_> = candidate
-                .syllables
-                .iter()
-                .map(|s| yiime_dictionary::SyllablePattern::complete(s))
-                .collect();
-            if self
-                .lexicon
-                .base_chars()
-                .lookup_exact(&patterns)
-                .iter()
-                .any(|m| m.text == candidate.text)
-            {
-                return 6;
-            }
-            let mut best = None;
-            for dict in self.lexicon.active_non_scheme() {
-                if dict
-                    .lookup_exact(&patterns)
-                    .iter()
-                    .any(|m| m.text == candidate.text)
-                {
-                    let tier = dict.tier();
-                    best =
-                        Some(best.map_or(tier, |prev: yiime_dictionary::DictTier| prev.min(tier)));
-                }
-            }
-            match best {
-                Some(yiime_dictionary::DictTier::Personal) => 5,
-                Some(yiime_dictionary::DictTier::Base) => 6,
-                Some(yiime_dictionary::DictTier::General) => 7,
-                Some(yiime_dictionary::DictTier::Domain) => 8,
-                Some(yiime_dictionary::DictTier::Scheme) | None => 6,
-            }
+            let entry = non_scheme_cache
+                .entry(candidate.syllables.clone())
+                .or_insert_with(|| {
+                    let patterns: Vec<_> = candidate
+                        .syllables
+                        .iter()
+                        .map(|s| yiime_dictionary::SyllablePattern::complete(s))
+                        .collect();
+                    let mut map: HashMap<String, u8> = HashMap::new();
+                    for m in self.lexicon.base_chars().lookup_exact(&patterns) {
+                        map.entry(m.text.to_owned()).or_insert(6);
+                    }
+                    for dict in self.lexicon.active_non_scheme() {
+                        let bucket = match dict.tier() {
+                            yiime_dictionary::DictTier::Personal => 5,
+                            yiime_dictionary::DictTier::Base => 6,
+                            yiime_dictionary::DictTier::General => 7,
+                            yiime_dictionary::DictTier::Domain => 8,
+                            yiime_dictionary::DictTier::Scheme => 6,
+                        };
+                        for m in dict.lookup_exact(&patterns) {
+                            map.entry(m.text.to_owned())
+                                .and_modify(|prev| *prev = (*prev).min(bucket))
+                                .or_insert(bucket);
+                        }
+                    }
+                    map
+                });
+            entry.get(&candidate.text).copied().unwrap_or(6)
         };
         let mut tagged: Vec<_> = std::mem::take(items)
             .into_iter()
@@ -754,5 +791,45 @@ mod tests {
         let pos = |w: &str| texts.iter().position(|t| t == w).unwrap();
         assert!(pos("自定义词组") < pos("中"), "texts={texts:?}");
         assert!(pos("中") < pos("国"), "texts={texts:?}");
+    }
+
+    #[test]
+    fn wbd10_seven_source_ranking_and_explain_trace() {
+        let base = Dictionary::parse("底座词\tni hao\t50000\n").unwrap();
+        let mut personal = Dictionary::parse("个人库词\tni hao\t10\n").unwrap();
+        personal.set_tier(yiime_dictionary::DictTier::Personal);
+        let mut general = Dictionary::parse("通用扩展\tni hao\t90000\n").unwrap();
+        general.set_tier(yiime_dictionary::DictTier::General);
+        let mut domain = Dictionary::parse("领域词库\tni hao\t95000\n").unwrap();
+        domain.set_tier(yiime_dictionary::DictTier::Domain);
+        let scheme = Dictionary::parse("方案词条\tni hao\t5\n").unwrap();
+
+        let mut engine = Engine::new(base);
+        engine.set_extra_dictionaries_with_scheme_tail(vec![domain, general, personal, scheme], 1);
+        engine
+            .set_custom_phrases(vec![CustomPhrase::new("nihao", "自定义短语")])
+            .unwrap();
+        engine.set_shortcodes(ShortcodeTable::parse_text("nihao\t方案简码\n"));
+        engine.set_input("nihao");
+
+        let items = engine.query().unwrap().candidates.items;
+        let texts: Vec<&str> = items.iter().map(|c| c.text.as_str()).collect();
+        let pos = |w: &str| texts.iter().position(|t| *t == w).expect(w);
+
+        assert!(pos("方案简码") < pos("自定义短语"), "{texts:?}");
+        assert!(pos("自定义短语") < pos("方案词条"), "{texts:?}");
+        assert!(pos("方案词条") < pos("个人库词"), "{texts:?}");
+        assert!(pos("个人库词") < pos("底座词"), "{texts:?}");
+        assert!(pos("底座词") < pos("通用扩展"), "{texts:?}");
+        assert!(pos("通用扩展") < pos("领域词库"), "{texts:?}");
+
+        let sc_trace = engine.explain_candidate_rank(&items[pos("方案简码")]);
+        assert_eq!(sc_trace.tier, "shortcode");
+        let cp_trace = engine.explain_candidate_rank(&items[pos("自定义短语")]);
+        assert_eq!(cp_trace.tier, "custom_phrase");
+        let sch_trace = engine.explain_candidate_rank(&items[pos("方案词条")]);
+        assert_eq!(sch_trace.tier, "scheme");
+        let base_trace = engine.explain_candidate_rank(&items[pos("底座词")]);
+        assert_eq!(base_trace.tier, "base");
     }
 }
