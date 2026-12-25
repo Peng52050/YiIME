@@ -742,17 +742,40 @@ impl Router {
         self.rebuild_compiled_keymap(config);
     }
 
-    /// 零拷贝将当前方案多词库整包移入 LRU-2 热缓存（`WAZ.12`）。
+    /// 零拷贝将当前方案多词库整包移入 LRU-2 热缓存（`WAZ.12` + `WBD.13` 字节预算上限 128 MiB）。
     fn stash_active_scheme_lexicon_lru(&mut self) {
+        self.stash_active_scheme_lexicon_lru_with_budget(SCHEME_LRU_MAX_BYTES, scheme_bundle_bytes);
+    }
+
+    fn stash_active_scheme_lexicon_lru_with_budget(
+        &mut self,
+        max_bytes: u64,
+        size_of: impl Fn(&[PathBuf]) -> u64,
+    ) {
         let prev_paths = std::mem::take(&mut self.active_scheme_lexicon_paths);
         if prev_paths.is_empty() {
             return;
         }
         let taken = self.engine.take_scheme_dictionaries();
         if taken.len() == prev_paths.len() && !taken.is_empty() {
+            let new_bytes = size_of(&prev_paths);
+            if new_bytes > max_bytes {
+                tracing::debug!(
+                    new_bytes,
+                    max_bytes,
+                    "方案词库包超出 LRU 字节预算，跳过热缓存"
+                );
+                return;
+            }
             self.scheme_dict_lru.retain(|(p, _)| p != &prev_paths);
-            if self.scheme_dict_lru.len() >= 2 {
-                self.scheme_dict_lru.pop_front();
+            let mut total_bytes: u64 = self.scheme_dict_lru.iter().map(|(p, _)| size_of(p)).sum();
+            while self.scheme_dict_lru.len() >= 2
+                || (total_bytes.saturating_add(new_bytes) > max_bytes
+                    && !self.scheme_dict_lru.is_empty())
+            {
+                if let Some((evicted_paths, _)) = self.scheme_dict_lru.pop_front() {
+                    total_bytes = total_bytes.saturating_sub(size_of(&evicted_paths));
+                }
             }
             self.scheme_dict_lru.push_back((prev_paths, taken));
         }
@@ -1904,4 +1927,64 @@ favorite_schemes = ["xiaohe"]
         assert_eq!(router.scheme_dict_lru[0].0, p_b);
         assert_eq!(router.scheme_dict_lru[1].0, p_c);
     }
+
+    #[test]
+    fn wbd13_lru_evicts_by_byte_budget_and_skips_oversized_bundle() {
+        let mut router = Router::new(
+            yiime_core::Engine::new(yiime_dictionary::Dictionary::parse("你\tni\t1000\n").unwrap()),
+            crate::dispatch::RouterConfig::default(),
+        );
+        let make_dict = |text: &str, syl: &str| {
+            yiime_dictionary::Dictionary::parse(&format!("{text}\t{syl}\t500\n")).unwrap()
+        };
+        let size_fn = |paths: &[PathBuf]| -> u64 {
+            paths
+                .iter()
+                .map(|p| match p.to_str().unwrap_or("") {
+                    "small_a.yi" => 40,
+                    "small_b.yi" => 70,
+                    "huge.yi" => 120,
+                    _ => 0,
+                })
+                .sum()
+        };
+
+        let p_a = vec![PathBuf::from("small_a.yi")];
+        router.active_scheme_lexicon_paths = p_a.clone();
+        router
+            .engine
+            .replace_scheme_dictionaries(vec![make_dict("甲", "jia")]);
+        router.stash_active_scheme_lexicon_lru_with_budget(100, size_fn);
+        assert_eq!(router.scheme_dict_lru.len(), 1);
+
+        // 40 + 70 = 110 > 100，应淘汰 small_a.yi 仅保留 small_b.yi。
+        let p_b = vec![PathBuf::from("small_b.yi")];
+        router.active_scheme_lexicon_paths = p_b.clone();
+        router
+            .engine
+            .replace_scheme_dictionaries(vec![make_dict("乙", "yi")]);
+        router.stash_active_scheme_lexicon_lru_with_budget(100, size_fn);
+        assert_eq!(router.scheme_dict_lru.len(), 1);
+        assert_eq!(router.scheme_dict_lru[0].0, p_b);
+
+        // 单包 120 > 100，跳过热缓存且不误清现有合法缓存。
+        let p_huge = vec![PathBuf::from("huge.yi")];
+        router.active_scheme_lexicon_paths = p_huge;
+        router
+            .engine
+            .replace_scheme_dictionaries(vec![make_dict("丙", "bing")]);
+        router.stash_active_scheme_lexicon_lru_with_budget(100, size_fn);
+        assert_eq!(router.scheme_dict_lru.len(), 1);
+        assert_eq!(router.scheme_dict_lru[0].0, p_b);
+    }
+}
+
+/// 方案词库热缓存总字节预算上限（128 MiB），防多方案频繁切换抬高驻留内存。
+const SCHEME_LRU_MAX_BYTES: u64 = 128 * 1024 * 1024;
+
+fn scheme_bundle_bytes(paths: &[PathBuf]) -> u64 {
+    paths
+        .iter()
+        .map(|p| std::fs::metadata(p).map(|m| m.len()).unwrap_or(0))
+        .sum()
 }

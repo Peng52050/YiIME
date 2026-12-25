@@ -93,6 +93,22 @@ fn semicolon_guide_rows(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<Branch>
         detail.push('\n');
         detail.push_str(&line);
     }
+    let winning_scope = if scheme_count > 0 {
+        format!("当前生效：方案作用域（{scope}）")
+    } else if global_count > 0 {
+        "当前生效：系统共用（public/）".to_owned()
+    } else {
+        "当前生效：内置默认符号底座".to_owned()
+    };
+    let shadow_note = if scheme_count > 0 && global_count > 0 {
+        format!("；方案层已遮蔽系统共用层同码项（共用 {global_count} / 方案 {scheme_count}）")
+    } else {
+        String::new()
+    };
+    detail.push('\n');
+    detail.push_str(&format!(
+        "覆盖顺序：当前方案 build/ > 系统共用 public/ > 内置底座；{winning_scope}{shadow_note}。修改源表后需重新部署生效，只读或损坏时保留旧表。"
+    ));
 
     let import_global = Button::new(tr("language.semicolon_import_global")).build(
         ui,

@@ -172,13 +172,48 @@ pub fn dictionaries(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Re
     }
     out.push(group(ui, theme, &core_rows)?);
     let has_base_phrases = page.settings.has_base_phrases;
-    let phonetic_active = page.settings.config.general.code().is_none();
-    if phonetic_active && !has_base_phrases && !config.independent_main_dict {
+    let has_char_base = crate::system::paths::bundled("data/generated/dict-chars.yi").is_some()
+        || crate::system::paths::bundled("data/generated/dict.yi").is_some();
+    let char_status = if has_char_base {
+        "已随包"
+    } else {
+        "未检测到随包单字底座"
+    };
+    let phrase_status = if config.independent_main_dict {
+        "已按「独立主词库」跳过扩展词库"
+    } else if has_base_phrases {
+        "已就绪"
+    } else {
+        "未安装（可在上方「基础词组包」按需下载）"
+    };
+    out.push(paragraph(
+        ui,
+        theme,
+        &format!("底座分级：系统单字底座（dict-chars.yi）{char_status} ｜ 基础词组包（base-phrases.yi）{phrase_status}"),
+        Some(theme.colors.secondary),
+    )?);
+    let reserved_conflicts: Vec<String> = library
+        .dictionaries
+        .iter()
+        .chain(library.code_words.iter())
+        .filter(|entry| {
+            let stem = entry.stem.as_str();
+            matches!(
+                stem,
+                "dict" | "dict-chars" | "base-phrases" | "general" | "idioms"
+            ) || stem.starts_with("domain-")
+        })
+        .map(|entry| entry.stem.clone())
+        .collect();
+    if !reserved_conflicts.is_empty() {
         out.push(paragraph(
             ui,
             theme,
-            "当前仅随包纯单字读音底座（dict-chars.yi）；如需约 30 万基础词组，请在上方「基础词组包」按需下载。",
-            Some(theme.colors.secondary),
+            &format!(
+                "保留名冲突提示：{} 与系统保留词库同名，可能出现覆盖或遮蔽，建议改名后重新导入。",
+                reserved_conflicts.join("、")
+            ),
+            Some(theme.colors.accent),
         )?);
     }
 

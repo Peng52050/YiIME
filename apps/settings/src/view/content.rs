@@ -133,7 +133,10 @@ pub fn content(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError>
         children.push(paragraph(ui, &page.theme, text, None)?);
     }
     // 已移除全局顶部“缺少可选扩展资产”告警横幅：可选扩展资产统一归口在「词库管理」与「智能模型」页内按需勾选下载。
+    let render_started = std::time::Instant::now();
     children.extend(super::page_children(ui, page, page.settings.page)?);
+    let elapsed_ms = render_started.elapsed().as_secs_f64() * 1000.0;
+    tracing::debug!(page = ?page.settings.page, elapsed_ms, "settings page rendered");
     children.extend(super::help::help(ui, page)?);
     let side = LengthPercentage::length(page.px(padding(look)));
     let top = match look {

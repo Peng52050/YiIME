@@ -784,3 +784,29 @@ impl Engine {
         }
     }
 }
+
+#[cfg(test)]
+mod wbd14_chain_tests {
+    use super::*;
+
+    #[test]
+    fn wbd14_break_chain_and_take_raw_reset_context_and_recent_commits() {
+        let mut engine = Engine::new(
+            yiime_dictionary::Dictionary::parse("你\tni\t1000\n好\thao\t900\n").unwrap(),
+        );
+        engine.chain.advance("你", &["ni".into()], true);
+        engine.recent_commits.push(LastCommit::plain("你"));
+        assert_ne!(engine.chain.context(), crate::sentence::Context::START);
+        assert!(!engine.recent_commits.is_empty());
+
+        engine.break_chain();
+        assert_eq!(engine.chain.context(), crate::sentence::Context::START);
+        assert!(engine.recent_commits.is_empty());
+
+        engine.chain.advance("好", &["hao".into()], true);
+        engine.set_input("abc");
+        let raw = engine.take_raw();
+        assert_eq!(raw, "abc");
+        assert_eq!(engine.chain.context(), crate::sentence::Context::START);
+    }
+}

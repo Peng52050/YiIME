@@ -418,8 +418,47 @@ impl Shortcut {
         }
     }
 
+    fn active_scheme_overlay(
+        candidate: &Config,
+    ) -> Option<yiime_platform::scheme_manifest::SchemeOverlay> {
+        #[cfg(test)]
+        {
+            let _ = candidate;
+            return None;
+        }
+        #[cfg(not(test))]
+        {
+            let user_dirs = crate::system::paths::user_dirs()?;
+            let local_schemes = user_dirs.root().join("schemes");
+            let schemes = user_dirs.schemes_dir(&candidate.general.schemes_dir);
+            let manifest =
+                yiime_platform::scheme_manifest::SchemeManifest::load_with_local_overrides(
+                    &schemes,
+                    Some(&local_schemes),
+                );
+            if let Some(code_id) = candidate.general.code()
+                && let Some(overlay) = manifest.overlay_for(&code_id)
+            {
+                return Some(overlay.clone());
+            }
+            if candidate.general.scheme().is_on() {
+                let trimmed = candidate.general.scheme.trim();
+                let id = if trimmed.is_empty() {
+                    "pinyin"
+                } else {
+                    trimmed
+                };
+                if let Some(overlay) = manifest.overlay_for(id) {
+                    return Some(overlay.clone());
+                }
+            }
+            None
+        }
+    }
+
     pub(crate) fn check_conflicts(self, candidate: &Config) -> Result<(), String> {
-        self.check_conflicts_with_overlay(candidate, None)
+        let overlay = Self::active_scheme_overlay(candidate);
+        self.check_conflicts_with_overlay(candidate, overlay.as_ref())
     }
 
     pub(crate) fn check_conflicts_with_overlay(
