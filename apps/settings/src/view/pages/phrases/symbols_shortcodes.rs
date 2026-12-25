@@ -94,7 +94,7 @@ fn semicolon_guide_rows(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<Branch>
         detail.push_str(&line);
     }
     let winning_scope = if scheme_count > 0 {
-        tr_args("phrases.symbol_scope_scheme", &[("scope", scope)])
+        tr_args("phrases.symbol_scope_scheme", &[("scope", &scope)])
     } else if global_count > 0 {
         tr("phrases.symbol_scope_public").to_owned()
     } else {

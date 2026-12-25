@@ -500,5 +500,6 @@ fn dictionary_management(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId
 
 mod shelves;
 pub use shelves::downloads;
+pub(crate) use shelves::downloads_for_shelf;
 pub(crate) use shelves::dual_source_diff_bar;
-use shelves::{dict_row, notice, shelf_entries, status_text};
+use shelves::{blocked, both_shelves, dict_row, notice, shelf_entries, status_text};

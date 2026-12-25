@@ -266,7 +266,10 @@ impl Settings {
                     ("predict", "base_url", base_url.into()),
                     ("predict", "model", model.into()),
                 ];
-                if super::ollama::same_ollama_origin(base_url, &self.config.model.ollama_host) {
+                if crate::settings::ollama::same_ollama_origin(
+                    base_url,
+                    &self.config.model.ollama_host,
+                ) {
                     edits.push(("model", "ollama_model", model.into()));
                 }
                 if self.write_many(edits) {
@@ -294,7 +297,7 @@ impl Settings {
             | Message::PullOllamaModel
             | Message::RefreshOllamaStatus
             | Message::ProbeOllamaInference => {
-                use super::ollama::Operation;
+                use crate::settings::ollama::Operation;
                 let model = &self.config.model;
                 let (reachable, _, _) = self.ollama.status(&model.ollama_host, &model.ollama_model);
                 let operation = match message {
@@ -313,7 +316,7 @@ impl Settings {
                     self.notice = Some(("ollama", tr("ollama_runtime.confirm_management").into()));
                     return true;
                 }
-                let targets_prediction = super::ollama::same_ollama_origin(
+                let targets_prediction = crate::settings::ollama::same_ollama_origin(
                     &self.config.predict.base_url,
                     &model.ollama_host,
                 );
@@ -352,7 +355,7 @@ impl Settings {
                 {
                     let dir_str = dir.to_string_lossy().into_owned();
                     self.write("model", "ollama_dir", dir_str.clone());
-                    let msg = if super::ollama::resolve_ollama_bin(&dir_str).is_some() {
+                    let msg = if crate::settings::ollama::resolve_ollama_bin(&dir_str).is_some() {
                         tr_args("notice.ollama_dir_ok", &[("dir", &dir_str)])
                     } else {
                         tr_args("notice.ollama_dir_missing", &[("dir", &dir_str)])

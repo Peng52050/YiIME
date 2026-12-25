@@ -3,7 +3,11 @@
 use super::*;
 
 impl Settings {
-    pub(super) fn handle_system_message(&mut self, message: Message, armed: Option<Action>) {
+    pub(super) fn handle_system_message(
+        &mut self,
+        message: Message,
+        armed: Option<Action>,
+    ) -> bool {
         match message {
             Message::WebDav(action) => {
                 if !self.webdav.running() {
@@ -414,5 +418,6 @@ impl Settings {
             Message::UndoClear => self.undo_clear(),
             _ => {}
         }
+        false
     }
 }

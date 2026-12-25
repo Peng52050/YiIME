@@ -3,7 +3,7 @@
 use super::*;
 
 /// 下载、删除出错时的一句。
-fn notice(ui: &mut Ui<Message>, page: &Page) -> Result<Option<NodeId>, RenderError> {
+pub(super) fn notice(ui: &mut Ui<Message>, page: &Page) -> Result<Option<NodeId>, RenderError> {
     match &page.settings.notice {
         Some(("dicts_download", error)) => Ok(Some(paragraph(ui, &page.theme, error, None)?)),
         _ => Ok(None),
@@ -12,7 +12,7 @@ fn notice(ui: &mut Ui<Message>, page: &Page) -> Result<Option<NodeId>, RenderErr
 
 /// 两种原生外观：「更多分类词库（默认折叠）」「选配的释义表（含本地导入与格式范例）」。
 /// 核心词库（`base-phrases` / `general` / `component-reverse`）已上提合并至顶部「核心系统词库」。
-fn both_shelves(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderError> {
+pub(super) fn both_shelves(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderError> {
     let theme = &page.theme;
     let index = page.settings.dict_index.state();
     let more_dicts: Vec<&DictEntry> = shelf_entries(&index, Shelf::Dictionaries)
@@ -109,7 +109,7 @@ fn both_shelves(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Render
 }
 
 /// 清单里属于这一类的。
-fn shelf_entries(index: &IndexState, shelf: Shelf) -> Vec<&DictEntry> {
+pub(super) fn shelf_entries(index: &IndexState, shelf: Shelf) -> Vec<&DictEntry> {
     index
         .items
         .iter()
@@ -118,7 +118,7 @@ fn shelf_entries(index: &IndexState, shelf: Shelf) -> Vec<&DictEntry> {
 }
 
 /// 列表是什么时候取的、这次取得怎么样；取到了但一本也没有时写 `empty`。
-fn status_text(index: &IndexState, none: bool, empty: &str) -> String {
+pub(super) fn status_text(index: &IndexState, none: bool, empty: &str) -> String {
     let time = index.fetched_at.map(fetched_time);
     match (&index.status, &time) {
         (Status::Loading, Some(_)) => tr("dictionaries.list_refreshing").to_owned(),
@@ -169,7 +169,7 @@ fn shelf_groups(
 
 /// 竹青：分组标题下先一行「词库 ｜ 释义表」与「刷新」，再一行小字写列表是什么时候取的、这次取得怎么样；
 /// 再是选着那一类的卡片，一本一行。
-fn downloads(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderError> {
+pub(super) fn downloads(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderError> {
     downloads_for_shelf(ui, page, page.settings.dict_shelf)
 }
 
@@ -274,7 +274,11 @@ fn fetched_time(at: SystemTime) -> String {
 }
 
 /// 一本可下载的词库或释义表：一行下载项（见 [`DownloadRow`]），说明下面写作者（有主页的能点）、大小、许可。
-fn dict_row(ui: &mut Ui<Message>, page: &Page, entry: &DictEntry) -> Result<NodeId, RenderError> {
+pub(super) fn dict_row(
+    ui: &mut Ui<Message>,
+    page: &Page,
+    entry: &DictEntry,
+) -> Result<NodeId, RenderError> {
     let theme = &page.theme;
     let settings = page.settings;
     let id = entry.id.as_str();
@@ -410,7 +414,7 @@ fn caption(ui: &mut Ui<Message>, page: &Page, entry: &DictEntry) -> Result<NodeI
 ///
 /// 判定：候选文本里含有其中任何一个就整条不出 —— 挡 `优惠券` 也就挡掉了 `优惠券领取`。
 /// 自定义短语不受影响（那是用户自己写下的原文）。
-fn blocked(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError> {
+pub(super) fn blocked(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError> {
     let theme = &page.theme;
     let mut rows = Vec::new();
     // 输入框放在列表前面：词多了也不用翻到底才能加。用短语那套编辑字段（不存配置，提交时读文本清空）
