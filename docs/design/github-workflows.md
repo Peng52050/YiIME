@@ -53,7 +53,7 @@
 | --- | --- | --- |
 | assets | YIMA_INDEX_SIGNING_KEY，镜像令牌可选 | 手动运行 sign_only，四类索引验签通过。无变化时 Git 保持干净 |
 | windows-sign | YIIME_WINDOWS_PFX_BASE64、YIIME_WINDOWS_PFX_PASSWORD | 对可导出 PFX 的方案，核验安装程序和四个 PE 组件的有效签名和时间戳。如采用硬件或云签名服务，应替换签名步骤，保留回验 |
-| release | YIMA_INDEX_SIGNING_KEY 与人工审批规则 | 校验受信公钥、版本、资产摘要和草稿后才允许正式发布。另按 release.yml 准备 Android 签名等平台凭据 |
+| release | YIMA_INDEX_SIGNING_KEY 与人工审批规则 | 校验受信公钥、版本、资产摘要和草稿后才允许正式发布。release.yml 只发 Windows，Windows 代码签名证书配在 windows-sign 环境 |
 
 ## 五、验证记录与下一轮优先级
 

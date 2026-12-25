@@ -68,7 +68,7 @@
 - **默认末尾递增（patch 位 `+1`）**：后续版本迭代如用户未特别注明，一律按末尾数字递增（例如 `1.1.0` → `1.1.1` → `1.1.2`），不擅自跃升次版本号或主版本号；仅在用户明确指定时才调整前两位。
 - `crates/*` 与 `apps/*` 统一继承根 `Cargo.toml` 的 `version.workspace = true`（改动后执行 `cargo update --workspace --offline` 同步 `Cargo.lock`）。
 - 发版之间带 `-dev`（两端都是 `0.1.3-dev`），打包脚本再接 git 短哈希成 `0.1.3-dev-1a2b3c4`（脏加 `+`，Cargo.toml 里只写 `-dev`）。
-- 发版提交去掉 `-dev` 打标签 `v<版本>`（三个平台共用一个 Release；单平台补丁用 `macos-v` / `windows-v` / `linux-v<版本>`），标签后再改成下一个 `-dev`；带 `-dev` 的标签 CI 拒绝；pkg / Inno 只认数字点号。
+- 发版提交去掉 `-dev` 打标签 `v<版本>`（当前只发 Windows，共用一个 Release；单平台补丁用 `windows-v<版本>`），标签后再改成下一个 `-dev`；带 `-dev` 的标签 CI 拒绝；pkg / Inno 只认数字点号。
 
 ## 提交信息
 
@@ -112,7 +112,7 @@
 - 依赖方向由 `cargo deny check bans` 守着（规则写在 `deny.toml` 的 `[[bans.deny]] + wrappers`，只读清单，不编译）。
 - 依赖门禁分两处，同一份豁免清单：`cargo deny check` 在 `core` job 里当**合并门禁**（每个 PR 查许可证 / 来源 / 重复版本 / RustSec 漏洞 / yanked），
   `audit.yml` 的 `audit-check` 每周一次定时查漏洞并开 issue（没人提 PR 时也能发现新披露的）。两处的 `RUSTSEC-*` 清单由 CI 机械校验必须一致。
-- 发版：推 `<平台>-v<版本>` 标签触发 `release.yml`，门禁是版本号 = 标签且不带 -dev、标签在 main 上、产品数据按 SHA256SUMS 校验。
+- 发版：推 `v<版本>`（或 `windows-v<版本>`）标签触发 `release.yml`，门禁是版本号 = 标签且不带 -dev、标签在 main 上、产品数据按 SHA256SUMS 校验。流程与踩过的坑见 [design/release-pipeline.md](design/release-pipeline.md)。
 - CHANGELOG 手写、发版时由维护者统一改（PR 不动它）；`CHANGELOG.md` 只留未发布与最近一版，往期在 `docs/changelog/`。流程、写法与 Secrets 见 [notes/release.md](notes/release.md)。
 
 ## 外部 PR

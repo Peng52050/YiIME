@@ -334,7 +334,7 @@ if ((gh run view $BuildRun --repo $Repo --json headSha --jq '.headSha') -ne $Mai
 1. 核对 [Cargo.toml](Cargo.toml) 的 `workspace.package.version`。需要升级且用户未指定版本跨度时，按项目约定只递增末位。同步 [更新日志](CHANGELOG.md) 和 [便携说明](apps/windows/scripts/portable-readme.txt)。发布版本不能含 dev。
 2. 更改工作区版本后执行 `cargo update --workspace --offline`，审查 [Cargo.lock](Cargo.lock) 的实际差异。不要顺带升级无关依赖。
 3. 用第 3 至 7 节验证并合入版本提交。下载全量和精简包，分别完成实机测试。主线后来若有其他提交，应使用验收过的确切 SHA。
-4. 确认 GitHub 的 `windows-sign` 环境可提供 `YIIME_WINDOWS_PFX_BASE64`、`YIIME_WINDOWS_PFX_PASSWORD`，`release` 环境提供 `YIMA_INDEX_SIGNING_KEY` 且设置维护者审批。核对 Android 密钥库和其他发布平台凭据。环境存在不代表已配置保护规则。不可在本地索取或打印密钥值。
+4. 确认 GitHub 的 `windows-sign` 环境可提供 `YIIME_WINDOWS_PFX_BASE64`、`YIIME_WINDOWS_PFX_PASSWORD`，`release` 环境提供 `YIMA_INDEX_SIGNING_KEY` 且设置维护者审批。当前只发 Windows，没有别的平台凭据要配。环境存在不代表已配置保护规则。不可在本地索取或打印密钥值。
 
 ### 11. 标签触发与受保护审批
 
@@ -348,7 +348,7 @@ git merge-base --is-ancestor $MainSha origin/main
 $Version = (python -c 'import tomllib; print(tomllib.load(open("Cargo.toml","rb"))["workspace"]["package"]["version"])').Trim()
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw '这里仅发布稳定版' }
 $Tag = "v$Version"
-python tools/release/check-versions.py $Version windows macos linux android
+python tools/release/check-versions.py $Version windows
 python tools/release/releases_json.py --notes-for $Version
 python tools/release/test_release_gates.py
 python scripts/check_catalogs.py --github
@@ -356,15 +356,14 @@ if (git tag --list $Tag) { throw '标签已存在，请检查既有发布任务'
 if (git ls-remote --tags origin "refs/tags/$Tag") { throw '远端标签已存在' }
 ```
 
-**下面三行会触发真实发布。** 获得发版授权后，在同一会话执行。到达审批节点时给维护者提供草稿地址、提交号、安装验证结果和风险说明，等审批完成后继续跟踪。禁止用其他账号代批。
+**下面两行会触发真实发布。** 获得发版授权后，在同一会话执行。到达审批节点时给维护者提供草稿地址、提交号、安装验证结果和风险说明，等审批完成后继续跟踪。禁止用其他账号代批。
 
 ```powershell
 git tag -a $Tag $MainSha -m "YiIME $Version"
 git push origin "refs/tags/$Tag"
-$ReleaseRun = Wait-YiIMEWorkflow -Workflow 'release.yml' -Commit $MainSha
 ```
 
-[release.yml](.github/workflows/release.yml) 按标签核对版本和主线历史，创建草稿，构建 Windows、macOS、Linux、Android 包，汇总摘要和构建信息，验签后发布。只有 `vX.Y.Z` 允许成为 Latest。`windows-v*`、`macos-v*`、`linux-v*`、`android-v*` 为单平台通道。`clipboard-v*` 触发 [独立剪贴板流程](.github/workflows/clipboard-release.yml)，目标仓不同，不要用于 YiIME 主版本。
+推标签后 [release.yml](.github/workflows/release.yml) 核对版本和主线历史并创建草稿；它的 Windows 作业要代码签名证书与产品数据，没配齐就停在草稿，这一轮取消即可。正式的 Windows 便携包（未代码签名）由 [portable.yml](.github/workflows/portable.yml) 以标签为 ref、`profile=release` 手动触发产出，再用 [release-publish.yml](.github/workflows/release-publish.yml) 传产物、签索引、转正草稿并同步主线目录。完整顺序与踩过的坑见 [design/release-pipeline.md](docs/design/release-pipeline.md)。只有 `vX.Y.Z` 允许成为 Latest，`windows-v*` 为单平台通道。`clipboard-v*` 触发 [独立剪贴板流程](.github/workflows/clipboard-release.yml)，目标仓不同，不要用于 YiIME 主版本。
 
 ### 12. 上线后交叉验收
 

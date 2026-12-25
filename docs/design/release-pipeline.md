@@ -8,7 +8,7 @@
 | 流水线 | 触发 | 干什么 |
 | :--- | :--- | :--- |
 | `portable.yml` | push main / 手动 | Windows runner 编译并打两档便携包，产物作为 artifact。手动触发时用 `profile` 选档案：`qa`（测试验收包）或 `release`（正式未签名便携包，供 release-publish 转正） |
-| `release.yml` | 推 `v<版本>` 标签 | 建草稿 Release → 各平台打包 → 合并摘要 → 转正 → 生成并签发索引 → 更新主线的 `assets/catalog` → 触发官网构建 |
+| `release.yml` | 推 `v<版本>` 标签 | 建草稿 Release → Windows 打包（安装包 + 代码签名）→ 合并摘要 → 转正 → 生成并签发索引 → 更新主线的 `assets/catalog` → 触发官网构建。已收窄为只发 Windows，macOS / Linux / Android 的作业已移除 |
 | `release-publish.yml` | 手动 | 只做发版的后半段：取 `portable.yml` 的产物传上草稿、合并摘要、签索引、转正草稿、同步主线的目录 |
 
 ## Windows 单平台正式发版（当前实际在用的流程）
@@ -17,8 +17,8 @@
 2. 写 `CHANGELOG.md` 的本版条目（亮点、修、已知问题），**先不写便携包校验值**——见坑 7。
 3. 提交并推 main，等 CI。
 4. 推 `v<版本>` 标签：必须落在 main 上，且是 `v<数字>.<数字>.<数字>` 形式（`update_catalog.py` 只认这种）。
-   `release.yml` 的 prepare 会建出草稿；其余平台作业会失败、还会往同一个草稿里塞别的平台的产物，
-   **取消那一轮**（见坑 10）。
+   `release.yml` 的 prepare 会建出草稿；它的 Windows 作业要代码签名证书与产品数据，没配齐就停在草稿，
+   这一轮可以**取消**（草稿会留着给下一步用）。
 5. 用**标签**作 ref 手动触发 `portable.yml`，`profile=release`：产出「正式未签名便携包」档案（见坑 4、6）。
 6. 从该产物取两档包的字节数与 SHA-256，**回填** `CHANGELOG.md`（提交推 main），
    并用回填后的 `CHANGELOG.md` 重新生成发布说明、覆盖草稿正文。
@@ -62,8 +62,9 @@
    Linux 上会算出 `/.../D:/ProgramData/...` 这种非法路径，cargo 直接报错。
 8. **`release.yml` 的 Windows 作业要代码签名证书**，没配就停在那一步；它还要拉产品数据，
    上游资产 404 时会以「缺产品数据」失败。Windows 单平台发版可以不走它，走 `portable.yml` 的 release 档。
-9. **同一个草稿会被别的平台作业污染**：`release.yml` 的 macOS / Linux / Android 作业都往同一个标签的草稿上传产物。
-   Windows 单平台发版要在 prepare 之后取消那一轮，免得草稿里混入别的平台的包。
+9. **同一个草稿会被别的平台作业污染**（已处理）：`release.yml` 原来还有 macOS / Linux / Android 作业，
+   都往同一个标签的草稿上传产物，会污染正式包。现在 `release.yml` 只剩 Windows 一个平台作业，
+   别的平台作业已移除；要加回时记得别和别的平台共用同一份草稿。
 10. **主线会被资产签名流水线推进**：`assets.yml` 会往 main 提交签过名的目录，本地推送可能撞上非快进；
     先 `git fetch` 再 `rebase origin/main`。
 11. **索引私钥只存在于仓库 secret**：本机读不出来，「签索引」这一步只能由流水线做。
@@ -84,7 +85,7 @@
 - **代码签名证书仍然是硬门槛**。简化的是平台数量，不是签名。没有证书就发「正式未签名」档（`portable.yml` 的 `profile=release` ✓），包名不带 `UNSIGNED` 才能进正式更新目录 ✓。
 - **非 Windows 平台的回归会晚些才暴露**。core crate 是跨平台共享的，macOS 的 `Tone::Marker` 残留、Linux 的安装脚本路径这类问题，都是靠 macOS / Linux 的 CI 作业先发现的。开发集中在 Windows 不等于这些作业没有价值；它们是发布前的哨兵，不是发布流程本身。
 
-具体取舍建议：保留 `release.yml` 里的 Windows 作业与 `publish` 作业，去掉另外三个平台的作业（要留 Android / Linux 包时再加回来），CI 侧保留 Linux 的 core 作业（跨平台编译与测试最便宜），macOS 与 Android 作业按发版频率决定是否常驻。
+具体取舍建议：**已实施**——`release.yml` 保留 Windows 作业与 `publish` 作业，macOS / linux-packages / linux-appimage / android 四个作业已删除（要留 Android / Linux 包时再加回来），标签触发只剩 `v*` 与 `windows-v*`。CI 侧保留 Linux 的 core 作业（跨平台编译与测试最便宜），macOS 与 Android 作业按发版频率决定是否常驻。
 
 ## 给 AI 的指令
 
@@ -95,7 +96,7 @@
 
 1. 先确认 main 是绿的（ci.yml 七个 job 全 success），工作区干净。
 2. 在 main 上写 CHANGELOG 的本版条目并推 main，等 CI 绿。
-3. 推 v<版本> 标签；release.yml 建出草稿后取消那一轮（只发 Windows 便携包，别让别的平台作业往草稿里塞产物）。
+3. 推 v<版本> 标签；release.yml 建出草稿后取消那一轮（Windows 作业要代码签名证书，没配齐会停在草稿；便携包由 portable.yml 出）。
 4. 用标签作 ref 手动触发 portable.yml，profile=release，拿到正式发布档的两档便携包。
 5. 把这两档包的实际字节数与 SHA-256 回填 CHANGELOG 并提交推 main，用回填后的 CHANGELOG 重新生成发布说明覆盖草稿正文。
 6. 手动触发 release-publish.yml，填标签与第 4 步那次运行的 ID，让流水线传产物、签索引、转正 Release、同步主线的 assets/catalog。
