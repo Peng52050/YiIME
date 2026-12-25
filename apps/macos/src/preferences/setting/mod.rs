@@ -74,6 +74,9 @@ pub enum Setting {
     /// 默认中文标点模式。
     FullWidthPunctuation,
 
+    /// `[general] english_punct_after_alnum`，勾选框：英文／数字后使用英文标点。
+    EnglishPunctAfterAlnum,
+
     /// `[general] punct_commits`，勾选框：组句中会转全角的标点先把高亮候选上屏再补标点。
     PunctCommits,
 
@@ -300,6 +303,7 @@ impl Setting {
             Self::Renderer => 43,
             Self::Font => 44,
             Self::PunctCommits => 64,
+            Self::EnglishPunctAfterAlnum => 69,
             Self::SystemTextReplacements => 46,
             Self::Fuzzy(index) => FUZZY_TAG_BASE + index as NSInteger,
             Self::DictionaryEnabled(index) => DICTIONARY_ENABLED_TAG_BASE + index as NSInteger,
@@ -316,6 +320,7 @@ impl Setting {
             43 => Self::Renderer,
             44 => Self::Font,
             64 => Self::PunctCommits,
+            69 => Self::EnglishPunctAfterAlnum,
             5 => Self::ExpressionKey,
             6 => Self::QuestionKey,
             41 => Self::QuestionMark,
@@ -407,6 +412,7 @@ mod tests {
             Setting::Renderer,
             Setting::Font,
             Setting::PunctCommits,
+            Setting::EnglishPunctAfterAlnum,
             Setting::ExpressionKey,
             Setting::QuestionKey,
             Setting::CloudEnabled,

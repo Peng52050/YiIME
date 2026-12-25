@@ -55,10 +55,21 @@ pub fn register_main_bundle() -> Result<bool, String> {
     let bundle = NSBundle::mainBundle();
     let path = bundle.bundlePath().to_string();
     if !path.ends_with(".app") {
-        return Err(format!("不是从 .app 里运行的：{path}"));
+        return Err(format!("not running inside a .app bundle: {path}"));
     }
     let source_id = enabled_source_id(&bundle);
     register_and_enable(Path::new(&path), &source_id)
+}
+
+/// 注册指定路径的 `.app`（供 `--register-input-source <path>` 命令行调用，与 pkg postinstall / 开发安装一致）。
+pub fn register_bundle(path: &Path) -> Result<bool, String> {
+    if !path.is_dir() {
+        return Err(format!("bundle directory not found: {}", path.display()));
+    }
+    let bundle = NSBundle::bundleWithPath(&NSString::from_str(&path.to_string_lossy()))
+        .unwrap_or_else(NSBundle::mainBundle);
+    let source_id = enabled_source_id(&bundle);
+    register_and_enable(path, &source_id)
 }
 
 /// 要启用的输入源 ID：有输入模式就是第一个可见模式，否则是顶层 `TISInputSourceID`。

@@ -42,6 +42,28 @@ pub fn bundled_schemes_dir() -> Option<PathBuf> {
     dir.is_dir().then_some(dir)
 }
 
+/// 随包的反查词典目录 `Resources/reverse/`；包里没有是 `None`。
+pub fn bundled_reverse_dir() -> Option<PathBuf> {
+    let dir = resources_dir().ok()?.join("reverse");
+    dir.is_dir().then_some(dir)
+}
+
+/// 用户手放模型目录 `~/Library/Application Support/Yima/models`。
+pub fn user_models_dir() -> Option<PathBuf> {
+    user_data_dir().map(|dir| dir.join("models"))
+}
+
+/// 设置页下载的模型目录 `~/Library/Application Support/Yima/downloads/models`。
+pub fn downloaded_models_dir() -> Option<PathBuf> {
+    user_dirs().map(|dirs| dirs.models())
+}
+
+/// 随包模型目录 `Yima.app/Contents/Resources/models`。
+pub fn bundled_models_dir() -> Option<PathBuf> {
+    let dir = resources_dir().ok()?.join("models");
+    dir.is_dir().then_some(dir)
+}
+
 /// 配置文件：`~/Library/Application Support/Yima/config.toml`。
 pub fn config_file() -> Option<PathBuf> {
     user_data_dir().map(|dir| dir.join("config.toml"))
@@ -89,19 +111,29 @@ fn existing(dir: PathBuf) -> Option<PathBuf> {
     Some(dir)
 }
 
-/// 知意选词模型（safetensors 版的整个目录，设置的「实验功能」里下载）：配置里选的那一版，`downloads/models/<id>/`。
+/// 知意 / 微擎选词模型目录（`user/models > downloads/models > Resources/models`）。
 pub fn zhiyi_model_dir(model: &yiime_platform::LocalModelConfig) -> Option<PathBuf> {
-    let dir = model.zhiyi_dir(&user_dirs()?.models());
-    dir.join("model.safetensors").is_file().then_some(dir)
+    [
+        user_models_dir(),
+        downloaded_models_dir(),
+        bundled_models_dir(),
+    ]
+    .into_iter()
+    .flatten()
+    .map(|base| model.zhiyi_dir(&base))
+    .find(|dir| {
+        dir.join("model.safetensors").is_file() || dir.join("sentence-model.safetensors").is_file()
+    })
 }
 
-/// 含章·通变（P2C，带噪拼音 → 汉字）：设置的「实验功能」里下载到 `downloads/models/hanzhang-tongbian/`；
-/// 安装包不再带它，包里的同名目录只给开发时自己放的那份。
+/// 含章·通变（P2C，带噪拼音 → 汉字）：三级目录解析。
 pub fn p2c_model_path() -> Option<PathBuf> {
-    if let Some(found) = user_dirs()
-        .and_then(|dirs| yiime_neural::find_model(&dirs.models().join("hanzhang-tongbian")))
-    {
-        return Some(found);
-    }
-    yiime_neural::find_model(&resources_dir().ok()?.join("models/hanzhang-tongbian"))
+    [
+        user_models_dir(),
+        downloaded_models_dir(),
+        bundled_models_dir(),
+    ]
+    .into_iter()
+    .flatten()
+    .find_map(|base| yiime_neural::find_model(&base.join("hanzhang-tongbian")))
 }

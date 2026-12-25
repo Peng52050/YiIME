@@ -30,16 +30,21 @@ static FILTER: OnceLock<reload::Handle<EnvFilter, Registry>> = OnceLock::new();
 /// 环境变量 `RUST_LOG` 给了过滤器就以它为准，配置里的级别不再生效（开发时用）。
 static ENV_OVERRIDE: AtomicBool = AtomicBool::new(false);
 
-/// 返回的 guard 要活到进程结束，否则文件日志会丢尾巴。启动时按 info 记，配置加载后再按配置切。
+/// 返回的 guard 要活到进程结束，否则文件日志会丢尾巴。若配置文件已设为 `off` 且未设 `RUST_LOG`，不建日志目录也不落盘。
 pub fn init() -> Option<WorkerGuard> {
     let dir = log_dir()?;
-    std::fs::create_dir_all(&dir).ok()?;
-    prune(&dir, jiff::ZonedDateTime::now().date());
-    let (writer, guard) = tracing_appender::non_blocking(MaskingWriter::new(LogFile::new(dir)));
     let from_env = EnvFilter::try_from_default_env().ok();
     ENV_OVERRIDE.store(from_env.is_some(), Ordering::Relaxed);
+    let initial_level = initial_log_level();
+    if from_env.is_some() || initial_level != LogLevel::Off {
+        std::fs::create_dir_all(&dir).ok()?;
+        prune(&dir, jiff::ZonedDateTime::now().date());
+    } else if dir.is_dir() {
+        prune(&dir, jiff::ZonedDateTime::now().date());
+    }
+    let (writer, guard) = tracing_appender::non_blocking(MaskingWriter::new(LogFile::new(dir)));
     let (filter, handle) =
-        reload::Layer::new(from_env.unwrap_or_else(|| filter_for(LogLevel::Info)));
+        reload::Layer::new(from_env.unwrap_or_else(|| filter_for(initial_level)));
     tracing_subscriber::registry()
         .with(filter)
         .with(
@@ -50,6 +55,14 @@ pub fn init() -> Option<WorkerGuard> {
         .init();
     let _ = FILTER.set(handle);
     Some(guard)
+}
+
+/// 启动前先看一眼 `config.toml` 里的日志级别；文件不存在或读失败回退 `Info`，不阻断启动。
+fn initial_log_level() -> LogLevel {
+    super::paths::config_file()
+        .filter(|path| path.is_file())
+        .and_then(|path| yiime_platform::Config::load(&path).ok())
+        .map_or(LogLevel::Info, |config| config.general.log_level)
 }
 
 /// 切日志级别。`RUST_LOG` 环境变量在时不动。

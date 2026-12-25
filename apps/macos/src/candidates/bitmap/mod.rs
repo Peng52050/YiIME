@@ -12,7 +12,7 @@ pub use panel::PanelPainter;
 
 use objc2::AnyThread;
 use objc2::rc::Retained;
-use objc2_app_kit::{NSBitmapImageRep, NSCalibratedRGBColorSpace, NSCompositingOperation, NSImage};
+use objc2_app_kit::{NSBitmapImageRep, NSCalibratedRGBColorSpace, NSImage};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 use yiime_platform::LayoutMode;
 use yiime_render::{
@@ -104,6 +104,16 @@ impl BitmapPainter {
         })
     }
 
+    /// 开关系统材质支持（`[general] glass_backdrop`）。
+    pub fn set_material_support(&mut self, supported: bool) {
+        self.renderer.set_material_support(supported);
+    }
+
+    /// 玻璃态材质底色不透明度百分比（`[general] glass_opacity`）。
+    pub fn set_material_tint_opacity(&mut self, opacity_pct: Option<u8>) {
+        self.renderer.set_material_tint_opacity(opacity_pct);
+    }
+
     /// 换主题（浅色那一份）：加载它要的字体，用最近一帧当场重画。
     pub fn set_theme(&mut self, theme: Theme) {
         self.renderer
@@ -132,30 +142,6 @@ impl BitmapPainter {
         self.bounds
     }
 
-    /// 外观或倍数变了就重画一遍再贴。
-    pub fn draw(&mut self, dark: bool, scale: f32) {
-        if dark != self.dark || scale != self.scale {
-            self.dark = dark;
-            self.scale = scale;
-            self.repaint();
-        }
-        let Some(image) = &self.image else {
-            return;
-        };
-        let rect = NSRect::new(NSPoint::ZERO, self.bounds.size);
-        // SAFETY: hints 传 None，其余参数都是普通值；在 drawRect: 内调用，有当前图形上下文。
-        unsafe {
-            image.drawInRect_fromRect_operation_fraction_respectFlipped_hints(
-                rect,
-                NSRect::ZERO,
-                NSCompositingOperation::Copy,
-                1.0,
-                true,
-                None,
-            );
-        }
-    }
-
     /// 视图里一点（点，左上为原点）点中了哪个候选或哪条译词。
     pub fn hit(&self, point: NSPoint) -> Option<HitTarget> {
         let scale = f64::from(self.scale);
@@ -170,6 +156,34 @@ impl BitmapPainter {
     /// 最近一帧要垫的系统材质，圆角已换成点；`None` 是不透明窗口。
     pub fn material(&self) -> Option<MaterialBacking> {
         self.material
+    }
+
+    /// 最近一帧的位图副本（O(1) 引用计数克隆，用于尺寸形变时的残影交叉淡化与 GPU 图层展示）。
+    pub fn current_image(&self) -> Option<Retained<NSImage>> {
+        self.image.clone()
+    }
+
+    /// 卡片外圆角（点）：优先用系统材质圆角，其次用用户圆角覆盖或主题自身窗口圆角。
+    pub fn card_corner_radius(&self) -> f64 {
+        if let Some(material) = self.material {
+            return f64::from(material.radius);
+        }
+        f64::from(
+            self.theme
+                .corner_radius()
+                .unwrap_or_else(|| self.theme.window_radius()),
+        )
+    }
+
+    /// 外观或倍数变化时重画位图；返回是否重新生成了图像。
+    pub fn refresh_if_needed(&mut self, dark: bool, scale: f32) -> bool {
+        if dark == self.dark && (scale - self.scale).abs() < 0.01 && self.image.is_some() {
+            return false;
+        }
+        self.dark = dark;
+        self.scale = scale;
+        self.repaint();
+        true
     }
 
     /// 有动画在播时隔多久要下一帧。
@@ -202,13 +216,21 @@ impl BitmapPainter {
     fn repaint(&mut self) {
         let theme = self.theme.with_dark(self.dark);
         let started = std::time::Instant::now();
-        let rendered = match self
-            .renderer
-            .render(&self.frame, self.layout, &theme, self.scale)
-        {
-            Ok(rendered) => rendered,
-            Err(error) => {
-                tracing::warn!(%error, "候选窗渲染失败");
+        let rendered = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            self.renderer
+                .render(&self.frame, self.layout, &theme, self.scale)
+        })) {
+            Ok(Ok(rendered)) => rendered,
+            Ok(Err(error)) => {
+                tracing::warn!(%error, "candidate window render failed");
+                self.image = None;
+                self.hits.clear();
+                return;
+            }
+            Err(_) => {
+                tracing::error!(
+                    "external theme panicked while rendering candidate window; frame skipped"
+                );
                 self.image = None;
                 self.hits.clear();
                 return;

@@ -28,6 +28,7 @@ mod enter_translation;
 mod navigation;
 mod pairing;
 mod panel;
+mod shortcuts;
 mod text;
 mod trace;
 mod translate;
@@ -37,7 +38,7 @@ use digits::{digit_key, digit_offset};
 
 pub use click::{
     click, commit_pending_after_switch, menu_items, menu_pick, panel_mouse,
-    panel_translation_changed,
+    panel_translation_changed, poll_caret,
 };
 
 define_class!(
@@ -110,6 +111,7 @@ define_class!(
             let client = client.map(TextClient::new);
             let done = catch_panic("commitComposition", || {
                 if let Some(client) = client {
+                    self.flush_pending_alnum_punct(client);
                     self.commit_vietnamese(client);
                     self.commit_raw(client);
                 }
@@ -202,6 +204,7 @@ define_class!(
             }
             let done = catch_panic("deactivateServer", || {
                 if let Some(client) = client {
+                    self.flush_pending_alnum_punct(client);
                     self.commit_vietnamese(client);
                     self.commit_raw(client);
                 }
@@ -268,13 +271,77 @@ impl YimaInputController {
         }
         let down = event.modifierFlags().contains(NSEventModifierFlags::Shift);
         if host::with(|h| h.shift_event(key, down)).unwrap_or(false) {
+            self.flush_pending_alnum_punct(client);
             click::commit_raw_after_switch();
             self.commit_vietnamese(client);
         }
     }
 
+    /// 空闲且无暂存标点时从支持 `TSMDocumentAccess` 的宿主同步光标前字符。
+    pub(super) fn sync_context_char(&self, client: TextClient<'_>) {
+        if secure_input::enabled() {
+            return;
+        }
+        let wants = host::with(|h| {
+            h.engine.composition().is_empty()
+                && h.engine.pending_alnum_punct().is_none()
+                && (h.engine.auto_space() || h.engine.english_punct_after_alnum())
+        })
+        .unwrap_or(false);
+        if !wants {
+            return;
+        }
+        if let Some(ch) = client.context_char_before_caret() {
+            host::with(|h| h.engine.set_context_char(ch));
+        }
+    }
+
+    /// 落实当前以 Marked Text 暂存的半角标点（提交 ASCII 原字符并更新引擎上下文）。
+    pub(super) fn flush_pending_alnum_punct(&self, client: TextClient<'_>) {
+        if let Some(ch) = host::with(|h| h.engine.flush_pending_alnum_punct()).flatten() {
+            let mut buf = [0u8; 4];
+            client.insert_text(ch.encode_utf8(&mut buf));
+        }
+    }
+
+    /// 丢弃当前以 Marked Text 暂存的半角标点（退格 / Esc）。
+    pub(super) fn discard_pending_alnum_punct(&self, client: TextClient<'_>) -> bool {
+        if host::with(|h| h.engine.discard_pending_alnum_punct()).unwrap_or(false) {
+            client.set_marked_text("", 0);
+            return true;
+        }
+        false
+    }
+
     /// 一个按键事件的分发：只管按下；配置的组合键先处理，其他 Cmd / Ctrl 组合交给应用；命令键映射成选择器。
     fn dispatch_event(&self, event: &NSEvent, client: TextClient<'_>) -> bool {
+        // Caps Lock（中/英键，keyCode 57）：记录事件类型与灯位用于排查系统切换；
+        // 当系统接管中/英切换（未勾单击 Shift）且正在组句时，先按原文上屏结束组句，
+        // 随后返回 false 原样放行给系统（吞键会杀死 macOS 原生 Caps Lock ↔ ABC 切换）。
+        if event.keyCode() == 57 {
+            let caps_on = event
+                .modifierFlags()
+                .contains(NSEventModifierFlags::CapsLock);
+            let shift_switch = host::with(|h| h.mode_switch.enabled()).unwrap_or(false);
+            tracing::debug!(
+                event_type = event.r#type().0,
+                caps_on,
+                shift_switch,
+                "caps lock event"
+            );
+            if !self.in_login_window() {
+                self.flush_pending_alnum_punct(client);
+                if !shift_switch
+                    && host::with(|h| !h.engine.composition().is_empty()).unwrap_or(false)
+                {
+                    self.commit_raw(client);
+                }
+                if event.r#type() == NSEventType::FlagsChanged {
+                    self.handle_shift_event(event, client);
+                }
+            }
+            return false;
+        }
         // 修饰键事件（`recognizedEvents:` 声明了 flagsChanged 才有）：Shift 的按下 / 抬起在这里，
         // 是精确边沿。事件本身继续照常交给系统，不吞。
         if event.r#type() == NSEventType::FlagsChanged {
@@ -286,6 +353,7 @@ impl YimaInputController {
         if event.r#type() != NSEventType::KeyDown || self.in_login_window() {
             return false;
         }
+        host::with(|h| h.note_activity());
         let flags = event.modifierFlags();
         let (command, control, option, shift) = (
             flags.contains(NSEventModifierFlags::Command),
@@ -307,6 +375,7 @@ impl YimaInputController {
         // 第一下 Shift 还在等双击时用户已开始打字：先落实单击并清理切换前的 composition，
         // 再按新模式处理当前键。
         if host::with(|h| h.note_key(key)).unwrap_or(false) {
+            self.flush_pending_alnum_punct(client);
             self.commit_vietnamese(client);
             self.commit_raw(client);
         }
@@ -374,6 +443,24 @@ impl YimaInputController {
         let typed = event
             .charactersIgnoringModifiers()
             .map(|c| c.to_string().to_ascii_lowercase());
+        let typed_char = typed.as_deref().and_then(|t| t.chars().next());
+        let event_char = event
+            .characters()
+            .and_then(|c| c.to_string().chars().next());
+        let composing_now = host::with(|h| !h.engine.composition().is_empty()).unwrap_or(false);
+        if self.try_extended_shortcuts(
+            shortcuts::KeyInput {
+                key,
+                typed: typed_char,
+                character: event_char,
+                pressed,
+                repeat: event.isARepeat(),
+                composing: composing_now,
+            },
+            client,
+        ) {
+            return true;
+        }
         // 翻译组快捷键（不在组句中）：打开符号面板停在翻译组
         let translate_panel = host::with(|h| h.translate_panel_keys).unwrap_or_default();
         if pressed == translate_panel.modifiers
@@ -561,6 +648,8 @@ impl YimaInputController {
             return true;
         }
         if command || control {
+            self.flush_pending_alnum_punct(client);
+            host::with(|h| h.engine.set_context_char(None));
             return false;
         }
         let keypad = is_keypad_key(key);

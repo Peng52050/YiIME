@@ -29,6 +29,8 @@ pub enum Feature {
     RememberModePerApp,
     /// 英文模式的全半角标点。
     EnglishPunctuation,
+    /// 英文／数字后使用英文标点。
+    EnglishPunctAfterAlnum,
     AutoSpace,
     StatusBar,
     /// macOS 菜单栏的「中 / 英」状态项。
@@ -102,7 +104,7 @@ pub enum Feature {
 
 impl Feature {
     #[cfg(test)]
-    pub const ALL: [Self; 47] = [
+    pub const ALL: [Self; 48] = [
         Self::AuxCode,
         Self::Schemes,
         Self::SchemeShortcodes,
@@ -113,6 +115,7 @@ impl Feature {
         Self::DefaultEnglish,
         Self::RememberModePerApp,
         Self::EnglishPunctuation,
+        Self::EnglishPunctAfterAlnum,
         Self::AutoSpace,
         Self::StatusBar,
         Self::MenubarIndicator,
@@ -172,7 +175,7 @@ impl Feature {
         match self {
             Self::AuxCode => [Yes, Yes, Todo],
             Self::Schemes => [Yes, Yes, Yes],
-            Self::SchemeShortcodes => [Todo, Yes, Todo],
+            Self::SchemeShortcodes => [Yes, Yes, Todo],
             Self::AutoPhrase => [Yes, Yes, Yes],
             Self::SwitchKeys => [Yes, Yes, Yes],
             // macOS 只做了单击 Shift，Caps Lock 仍是系统那一套
@@ -182,6 +185,7 @@ impl Feature {
             Self::RememberModePerApp => [Yes, Yes, Todo],
             // macOS 英文模式一律半角
             Self::EnglishPunctuation => [No, Yes, Yes],
+            Self::EnglishPunctAfterAlnum => [Yes, Yes, Todo],
             // 要读应用里光标前的字
             Self::AutoSpace => [Yes, Yes, Todo],
             // macOS 看菜单栏图标，Linux 看 Fcitx5 的托盘
@@ -190,14 +194,13 @@ impl Feature {
             Self::MenubarIndicator => [Yes, No, No],
             Self::HorizontalGrid => [Yes, Yes, Todo],
             Self::GridPageKeys => [Yes, Yes, Todo],
-            // macOS 的空格走 insertText、回车走 insertNewline:，要另接
-            Self::CommitKeys => [Todo, Yes, Yes],
+            Self::CommitKeys => [Yes, Yes, Yes],
             Self::EnterTranslation => [Yes, Todo, Todo],
             Self::ExtraPageKeys => [Yes, Yes, Todo],
             Self::HighlightKeys => [Yes, Yes, Todo],
             Self::ExtraCandidateNavigation => [Yes, Todo, Todo],
             Self::TogglePunctuation => [Yes, Yes, Todo],
-            Self::ToggleTraditional => [Todo, Yes, Todo],
+            Self::ToggleTraditional => [Yes, Yes, Todo],
             // 系统的文本替换只有 macOS 有
             Self::SystemTextReplacements => [Yes, No, No],
             Self::ApiUsage => [Yes, Yes, Yes],
@@ -210,27 +213,25 @@ impl Feature {
             Self::ShowTones => [Yes, Yes, Todo],
             // Linux 用 Fcitx 自己的候选面板
             Self::CandidateDiffHighlight => [Yes, Yes, No],
-            // Windows、Linux 的服务进程还没接知意；没有 GPU 时 CPU 上打分要发烫，先只开 macOS（Metal）
             Self::ExperimentalModels => [Yes, Yes, Todo],
             Self::ZhiyiAutoTier => [Yes, Todo, Todo],
             Self::Clipboard => [Yes, Yes, Todo],
-            // 壳要注入读系统剪贴板的 `Source`，目前只有 Windows 接了
-            Self::VClipboardArg => [Todo, Yes, Todo],
-            // 朗读接的是 Windows 的 SAPI
-            Self::Pronounce => [Todo, Yes, Todo],
-            Self::NumpadDigit => [Todo, Yes, Todo],
+            Self::VClipboardArg => [Yes, Yes, Todo],
+            // macOS 走 /usr/bin/say 后台线程，Windows 走 SAPI
+            Self::Pronounce => [Yes, Yes, Todo],
+            Self::NumpadDigit => [Yes, Yes, Todo],
             // Fcitx 面板与应用里的行内拼音共用一串，还没分开
             Self::ShuangpinRawWindow => [Yes, Yes, Todo],
-            Self::SingleChars => [Todo, Yes, Todo],
+            Self::SingleChars => [Yes, Yes, Todo],
             Self::NextWord => [Yes, Yes, Todo],
             Self::SyllableJump => [Yes, Yes, Todo],
-            Self::PickChar => [Todo, Yes, Todo],
+            Self::PickChar => [Yes, Yes, Todo],
             // Linux 用 Fcitx 自己的候选面板
-            Self::CandidateFontWeight => [Todo, Yes, No],
+            Self::CandidateFontWeight => [Yes, Yes, No],
             Self::VerticalReverseAbove => [Yes, Yes, No],
             Self::PairPunctuation => [Yes, Yes, Todo],
             Self::GlassBackdrop => [Yes, Yes, No],
-            Self::GlassOpacity => [No, Yes, No],
+            Self::GlassOpacity => [Yes, Yes, No],
             Self::CompactPanel => [Yes, Yes, No],
         }
     }
@@ -249,6 +250,7 @@ impl Feature {
             Self::DefaultEnglish => "默认英文模式",
             Self::RememberModePerApp => "按应用记住中英模式",
             Self::EnglishPunctuation => "英文标点全半角",
+            Self::EnglishPunctAfterAlnum => "英文／数字后使用英文标点",
             Self::AutoSpace => "中文与英文、数字之间自动加空格",
             Self::StatusBar => "悬浮状态条",
             Self::MenubarIndicator => "菜单栏中 / 英状态项",
@@ -308,6 +310,9 @@ impl Feature {
             Self::SwitchKeys => &[(PageId::Language, "language.switch_keys")],
             Self::DefaultEnglish => &[(PageId::Language, "language.default_english")],
             Self::RememberModePerApp => &[(PageId::Language, "language.remember_per_app")],
+            Self::EnglishPunctAfterAlnum => {
+                &[(PageId::Language, "language.english_punct_after_alnum")]
+            }
             Self::AutoSpace => &[(PageId::Language, "language.auto_space")],
             Self::MenubarIndicator => &[(PageId::Language, "language.menubar_indicator")],
             Self::ExtraPageKeys => &[(PageId::Shortcuts, "shortcuts.extra_page_keys")],

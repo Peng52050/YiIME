@@ -31,13 +31,6 @@ impl CandidateView {
             .map(|painter| painter.set_frame(frame, dark, scale))
     }
 
-    pub(super) fn draw_panel(&self) {
-        let (dark, scale) = (self.is_dark(), self.backing_scale());
-        if let Some(painter) = &mut *self.ivars().panel.borrow_mut() {
-            painter.draw(dark, scale);
-        }
-    }
-
     /// 翻译框里按住拖动：选区从按下的地方拉到鼠标下面的字；挪到原文以外的地方时选区不变。
     pub(super) fn panel_dragged(&self, event: &NSEvent) {
         let Some(last) = self.ivars().drag.get() else {

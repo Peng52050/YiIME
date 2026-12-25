@@ -11,10 +11,11 @@ pub mod synthetic;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
+pub(crate) use client::is_usable_caret_rect;
 pub use client::{TextClient, take_inserted};
 pub use controller::{
     YimaInputController, click, commit_pending_after_switch, menu_items, menu_pick, panel_mouse,
-    panel_translation_changed,
+    panel_translation_changed, poll_caret,
 };
 
 /// 在 ObjC 运行时回调的边界拦住 panic。`define_class!` 生成的方法是系统直接调的，panic 穿过去整个进程就没了，

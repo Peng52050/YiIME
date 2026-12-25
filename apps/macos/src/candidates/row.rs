@@ -38,6 +38,9 @@ pub struct Row {
     /// 紧跟在候选词后面的辅码（`[rbm]`），开关关着或词没有码时为 `None`。
     pub code: Option<String>,
 
+    /// 候选来源标记（`[super_comment]`），交给 `yiime-render` 围绕正文绘制。
+    pub marker: Option<yiime_render::RowMarker>,
+
     /// 右侧 annotation，按顺序绘制；没有译文时为空。
     pub annotation: Vec<(String, Tone)>,
 
@@ -119,9 +122,47 @@ impl Row {
                 .as_ref()
                 .filter(|_| show_code)
                 .map(|code| format!("[{code}]")),
+            marker: None,
             annotation,
             cloud: false,
         }
+    }
+
+    /// 附加来源标记（`[super_comment]`）与本地模型重排星标（`✦`）。
+    pub fn with_marker(
+        mut self,
+        marker: &str,
+        position: &str,
+        scale: f32,
+        opacity: f32,
+        reranked: bool,
+    ) -> Self {
+        let marker_text = marker.trim();
+        if !marker_text.is_empty() {
+            let scale_pct = (scale * 100.0).round().clamp(40.0, 100.0) as u8;
+            let opacity_pct = (opacity * 100.0).round().clamp(20.0, 100.0) as u8;
+            let position = match position {
+                "prefix" => yiime_render::MarkerPosition::Prefix,
+                "suffix" => yiime_render::MarkerPosition::Suffix,
+                "superscript" => yiime_render::MarkerPosition::Superscript,
+                "subscript" => yiime_render::MarkerPosition::Subscript,
+                _ => yiime_render::MarkerPosition::Comment,
+            };
+            self.marker = Some(yiime_render::RowMarker {
+                text: marker_text.to_owned(),
+                position,
+                scale_pct,
+                opacity_pct,
+            });
+        }
+        if reranked {
+            if self.annotation.is_empty() {
+                self.annotation.push(("✦".to_owned(), Tone::Faint));
+            } else {
+                self.annotation.insert(0, ("✦ ".to_owned(), Tone::Faint));
+            }
+        }
+        self
     }
 }
 

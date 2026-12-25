@@ -8,6 +8,18 @@ impl YimaInputController {
         self.note_application(&client);
         let mut composing = host::with(|h| !h.engine.composition().is_empty()).unwrap_or(false);
         let english = host::with(|h| h.english_mode()).unwrap_or(false);
+        // 若正有「英文／数字后暂存的半角标点」：中文空闲态连按同一键将转中文标点，不先落实；
+        // 其他任意文本输入（数字、字母、空格、不同标点、英文模式）都先落实该半角标点再继续。
+        let pending_punct = host::with(|h| h.engine.pending_alnum_punct()).flatten();
+        let correcting_pending = pending_punct.is_some_and(|held| {
+            !composing && !english && text.len() == 1 && char::from(text.as_bytes()[0]) == held
+        });
+        if pending_punct.is_some() && !correcting_pending {
+            self.flush_pending_alnum_punct(client);
+        }
+        if !composing && !correcting_pending {
+            self.sync_context_char(client);
+        }
         // 不在白名单（`[apps] english_candidates_on`）里的应用，英文模式是纯直通
         let english_candidates = english
             && host::with(|h| h.english_candidates_in(client.bundle_identifier().as_deref()))
@@ -181,6 +193,43 @@ impl YimaInputController {
         }
         // 表达式模式（v 开头）：数字与运算符进缓冲区，不当选词 / 翻页键
         let expression = composing && host::with(|h| h.engine.expression_mode()).unwrap_or(false);
+        // 中文组句中小键盘数字设为直输（`[general] numpad_digit = "direct"`）：直接进缓冲区，不选词
+        if composing
+            && keypad
+            && c.is_ascii_digit()
+            && !expression
+            && !question
+            && !host::with(|h| h.engine.is_zhuyin_mode()).unwrap_or(false)
+            && host::with(|h| h.numpad_digit == yiime_platform::NumpadDigit::Direct)
+                .unwrap_or(false)
+        {
+            host::with(|h| {
+                h.engine.clear_aux();
+                h.engine.push(c);
+            });
+            self.refresh(client);
+            return true;
+        }
+        // 连续输入临时单字优先间隔符（`[general] single_char_delimiter`，如 `;`）
+        if composing
+            && !expression
+            && !question
+            && !aux
+            && host::with(|h| {
+                h.single_char_delimiter == Some(c)
+                    && !h.engine.raw_mode()
+                    && !h.engine.is_zhuyin_mode()
+                    && !h.engine.code_accepts_extra_key(c)
+            })
+            .unwrap_or(false)
+        {
+            host::with(|h| h.engine.enter_delimiter_single_first());
+            self.refresh(client);
+            return true;
+        }
+        // 30+ 键形码额外编码键（如 `; ' , . /`）：组句态优先让渡给形码，不被翻页/标点抢占
+        let extra_code_key = host::with(|h| h.engine.code_accepts_extra_key(c)).unwrap_or(false);
+        let page_step = if extra_code_key { None } else { page_step };
         // 英文直输段（缓冲区里已有 `-` 这类字符）：可见字符一律追加，空格 / 回车整段原样上屏
         let raw = composing && host::with(|h| h.engine.raw_mode()).unwrap_or(false);
         // 组句中敲 `-`：进入英文直输段（`no-way`）；配成翻页键（`[general] page_keys` 或 `[shortcut] extra_page_keys` 里的 `-=`）时才翻页
@@ -272,6 +321,7 @@ impl YimaInputController {
             host::with(|h| h.engine.clear());
         }
         if c.is_ascii_lowercase()
+            || extra_code_key
             || is_zhuyin_key
             || (composing && c == '\'')
             || semicolon
@@ -346,7 +396,7 @@ impl YimaInputController {
                     return self.commit_highlighted(client);
                 }
                 c if let Some(offset) = digit_offset(c) => {
-                    if let Some(index) = host::with(|h| h.session.index_on_page(offset)).flatten() {
+                    if let Some(index) = host::with(|h| h.view_slot_to_index(offset)).flatten() {
                         return self.commit_index(index, client);
                     }
                     // 这一页没有这一格（`gpt6` 只有三个候选）：数字当内容进缓冲区，成为英文直输段；
@@ -370,6 +420,29 @@ impl YimaInputController {
                 _ => {
                     self.commit_highlighted_then(client);
                 }
+            }
+        }
+        // 英文／数字后使用英文标点：紧跟字母或数字的首个可纠正标点以半角暂存为 Marked Text，
+        // 同一键紧接着再按一次改为中文标点（覆盖 Marked Text），不可纠正符号直接原样透传。
+        if !c.is_ascii_alphanumeric() {
+            match host::with(|h| h.engine.decide_alnum_punctuation(c))
+                .unwrap_or(yiime_core::AlnumPunctAction::Normal)
+            {
+                yiime_core::AlnumPunctAction::Hold(held) => {
+                    let mut buf = [0u8; 4];
+                    client.set_marked_text(held.encode_utf8(&mut buf), 1);
+                    return true;
+                }
+                yiime_core::AlnumPunctAction::Correct(full_width) => {
+                    if !self.apply_paired(full_width, false, client) {
+                        client.insert_text(full_width);
+                    }
+                    return true;
+                }
+                yiime_core::AlnumPunctAction::PassAscii => {
+                    return self.pass_through(c, client);
+                }
+                yiime_core::AlnumPunctAction::Normal => {}
             }
         }
         if self.apply_rime_punctuation(c, false, client) {

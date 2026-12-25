@@ -11,8 +11,9 @@ APP="$2"
 BUILD_NUMBER="$3"
 ICNS="$4"
 
-# 版本号来自 apps/clipboard/Cargo.toml；-dev 版接 git 短哈希（工作区有改动加 +），与输入法的规矩一致
+# 版本号来自 apps/clipboard/Cargo.toml；使用 workspace 继承时回退到根 Cargo.toml 的 [workspace.package]
 VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' "$ROOT/apps/clipboard/Cargo.toml" | head -1)"
+[[ -n "$VERSION" ]] || VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' "$ROOT/Cargo.toml" | head -1)"
 if [[ "$VERSION" == *-dev ]]; then
   REV="$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)"
   if [[ -n "$(git -C "$ROOT" status --porcelain 2>/dev/null)" ]]; then REV="${REV}+"; fi

@@ -186,7 +186,7 @@ pub struct GeneralConfig {
     /// 候选后面一次最多配几个符号（`yuedengyu` → 约等于 ≈），缺省 1。
     pub symbols: EmojiCount,
 
-    /// 中西文混排自动空格：汉字与半角字母 / 数字之间补一个空格（「用 Go 写了 30 行」）。缺省关；目前只有 macOS 用。
+    /// 中西文混排自动空格：汉字与半角字母 / 数字之间自动补一个空格（「用 Go 写了 30 行」、「明天 12 点」）。缺省开。
     pub auto_space: bool,
 
     /// 中文模式下按住 Shift 敲的字母：交给应用（缺省）还是收进组句缓冲区参与匹配。
@@ -259,6 +259,10 @@ pub struct GeneralConfig {
     /// 中文标点开着也保持半角的符号，几个字符连写（如 `` ` `` 让它出反引号而不是 `·`，#893）；缺省空。
     /// 只认会转全角的标点，别的字符忽略。
     pub half_width_symbols: String,
+
+    /// 英文／数字后使用英文标点：中文标点模式下紧跟字母或数字的首个可纠正标点以半角暂存为 Marked Text（如 `12:30`、`hello,`），
+    /// 同一键紧接着再按一次改为中文标点（如 `12::` → `12：`、`3..` → `3。`）。缺省开。
+    pub english_punct_after_alnum: bool,
 
     /// 组句中敲会转全角的标点（`,` `.` `?` `!` 等，翻页键除外）先把高亮候选上屏、再补该标点
     ///（`nihao,` 一气打完「你好，」）。缺省关：标点进英文直输段整段原样上屏，与以前一致。
@@ -470,7 +474,7 @@ impl Default for GeneralConfig {
             emoji: EmojiCount::default(),
             kaomoji: EmojiCount::new(1),
             symbols: EmojiCount::new(1),
-            auto_space: false,
+            auto_space: true,
             shift_letter: ShiftLetter::default(),
             slash_dynamic_time: true,
             letter_guide_runv: true,
@@ -493,6 +497,7 @@ impl Default for GeneralConfig {
             pair_custom: Vec::new(),
             rime_punctuation: String::new(),
             half_width_symbols: String::new(),
+            english_punct_after_alnum: true,
             punct_commits: false,
             aux_code_mode: "trigger".to_owned(),
             phrase_aux_enabled: true,

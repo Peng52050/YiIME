@@ -84,6 +84,12 @@ impl InputMenu {
             Some(MenuAction::OpenLogs),
             &target,
         ));
+        menu.addItem(&action_item(
+            mtm,
+            "重新载入配置与词库",
+            Some(MenuAction::ReloadConfig),
+            &target,
+        ));
         // 可点的条目只能放在这一组：放到下面两个纯展示条目之间，IMK 会在每次按键后停用再新建会话，打不了字
         let update = action_item(mtm, "", Some(MenuAction::OpenDownload), &target);
         update.setHidden(true);
@@ -94,7 +100,7 @@ impl InputMenu {
         error.setEnabled(false);
         error.setHidden(true);
         menu.addItem(&error);
-        let about = action_item(mtm, &format!("逸码 {version}"), None, &target);
+        let about = action_item(mtm, &format!("逸输入法 {version}"), None, &target);
         about.setEnabled(false);
         menu.addItem(&about);
 

@@ -13,7 +13,7 @@
 	<key>CFBundleName</key>
 	<string>YimaClipboard</string>
 	<key>CFBundleDisplayName</key>
-	<string>逸码剪贴板</string>
+	<string>逸输入法剪贴板</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleIconFile</key>

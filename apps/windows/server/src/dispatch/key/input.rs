@@ -1130,6 +1130,14 @@ impl Router {
         // 数字与字母的自动空格要在 punctuate 之前判：它转不了时清掉上屏记录，之后就不知道上文了
         let lead = c.is_ascii_alphanumeric() && self.engine.auto_space_before(&c.to_string());
         if !codes::is_keypad(event.virtual_key)
+            && !english
+            && self.full_width_for(false)
+            && self.engine.should_pass_ascii_after_alnum(c)
+        {
+            self.engine.note_passthrough(c);
+            return Effect::Passthrough;
+        }
+        if !codes::is_keypad(event.virtual_key)
             && self.full_width_for(english)
             && let Some(text) = self.engine.punctuate(c)
         {
