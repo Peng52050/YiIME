@@ -8,6 +8,18 @@ impl YimaInputController {
         self.note_application(&client);
         let mut composing = host::with(|h| !h.engine.composition().is_empty()).unwrap_or(false);
         let english = host::with(|h| h.english_mode()).unwrap_or(false);
+        // 若正有「英文／数字后暂存的半角标点」：中文空闲态连按同一键将转中文标点，不先落实；
+        // 其他任意文本输入（数字、字母、空格、不同标点、英文模式）都先落实该半角标点再继续。
+        let pending_punct = host::with(|h| h.engine.pending_alnum_punct()).flatten();
+        let correcting_pending = pending_punct.is_some_and(|held| {
+            !composing && !english && text.len() == 1 && char::from(text.as_bytes()[0]) == held
+        });
+        if pending_punct.is_some() && !correcting_pending {
+            self.flush_pending_alnum_punct(client);
+        }
+        if !composing && !correcting_pending {
+            self.sync_context_char(client);
+        }
         // 不在白名单（`[apps] english_candidates_on`）里的应用，英文模式是纯直通
         let english_candidates = english
             && host::with(|h| h.english_candidates_in(client.bundle_identifier().as_deref()))
@@ -408,6 +420,29 @@ impl YimaInputController {
                 _ => {
                     self.commit_highlighted_then(client);
                 }
+            }
+        }
+        // 英文／数字后使用英文标点：紧跟字母或数字的首个可纠正标点以半角暂存为 Marked Text，
+        // 同一键紧接着再按一次改为中文标点（覆盖 Marked Text），不可纠正符号直接原样透传。
+        if !c.is_ascii_alphanumeric() {
+            match host::with(|h| h.engine.decide_alnum_punctuation(c))
+                .unwrap_or(yiime_core::AlnumPunctAction::Normal)
+            {
+                yiime_core::AlnumPunctAction::Hold(held) => {
+                    let mut buf = [0u8; 4];
+                    client.set_marked_text(held.encode_utf8(&mut buf), 1);
+                    return true;
+                }
+                yiime_core::AlnumPunctAction::Correct(full_width) => {
+                    if !self.apply_paired(full_width, false, client) {
+                        client.insert_text(full_width);
+                    }
+                    return true;
+                }
+                yiime_core::AlnumPunctAction::PassAscii => {
+                    return self.pass_through(c, client);
+                }
+                yiime_core::AlnumPunctAction::Normal => {}
             }
         }
         if self.apply_rime_punctuation(c, false, client) {

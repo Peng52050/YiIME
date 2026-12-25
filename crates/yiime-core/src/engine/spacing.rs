@@ -6,6 +6,19 @@ use super::Engine;
 use crate::spacing::{needs_english_space, needs_space, needs_word_space, word_boundary_before};
 
 impl Engine {
+    /// 同步宿主光标前一个 Unicode 字符（仅空闲且无暂存标点时生效，组句期间忽略）。
+    /// 供支持文档读取的宿主（如 macOS `TSMDocumentAccess`）在切应用、移动光标或 ABC 切回后刷新上下文，
+    /// 让 `auto_space` 与 `english_punct_after_alnum` 跨应用、跨光标移动保持准确。
+    pub fn set_context_char(&mut self, ch: Option<char>) {
+        if !self.composition.is_empty() || self.pending_alnum_punct.is_some() {
+            return;
+        }
+        self.context_char = ch;
+        self.context_known_empty = ch.is_none();
+        self.punctuation
+            .set_after_digit(ch.is_some_and(|c| c.is_ascii_digit()));
+    }
+
     /// 壳把 `next` 交给应用之前调（上屏候选、原样上屏、直通字符都算）。与上文是中西文交界时把补的空格记成一次直通
     /// （退格撤销按它计数）并返回 true，壳在 `next` 前面插一个空格；没开自动空格、不知道上文时返回 false。
     pub fn auto_space_before(&mut self, next: &str) -> bool {
@@ -101,9 +114,15 @@ impl Engine {
         None
     }
 
-    /// 最近一条没被退格删掉的上屏的末字；还没上屏过时用组句开始时壳读到的应用前文。
-    /// 删了一半的上屏、焦点离开后（记录已清空）又不在组句时都不知道光标前是什么，返回 `None`。
-    fn previous_char(&self) -> Option<char> {
+    /// 光标前一个字符：优先采用宿主/会话同步的最新上下文；明确位于文首或刚被退格清空时返回 `None`；
+    /// 否则回退到最近上屏记录与组句开始时读到的前文。
+    pub fn previous_char(&self) -> Option<char> {
+        if let Some(ch) = self.context_char {
+            return Some(ch);
+        }
+        if self.context_known_empty {
+            return None;
+        }
         for commit in self.recent_commits.iter().rev() {
             match commit.erased {
                 0 => return commit.tail,
@@ -115,5 +134,121 @@ impl Engine {
             return None;
         }
         self.rescoring_before.as_deref()?.chars().last()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::Engine;
+    use crate::punctuation::AlnumPunctAction;
+    use yiime_dictionary::Dictionary;
+
+    fn test_engine() -> Engine {
+        let dict = Dictionary::parse("我\two\t100\n开发\tkai fa\t100\n").unwrap();
+        Engine::new(dict)
+    }
+
+    #[test]
+    fn english_punct_after_alnum_stages_corrects_flushes_and_discards() {
+        let mut engine = test_engine();
+        engine.set_full_width_punctuation(true);
+        engine.set_english_punct_after_alnum(true);
+
+        // `12:30`：数字后首个 `:` 暂存，敲 `3` 时落实为 ASCII `:`
+        engine.note_passthrough('1');
+        engine.note_passthrough('2');
+        assert_eq!(
+            engine.decide_alnum_punctuation(':'),
+            AlnumPunctAction::Hold(':')
+        );
+        assert_eq!(engine.pending_alnum_punct(), Some(':'));
+        assert_eq!(engine.flush_pending_alnum_punct(), Some(':'));
+        assert_eq!(engine.pending_alnum_punct(), None);
+        assert_eq!(engine.previous_char(), Some(':'));
+
+        // `12::`：连续两次按 `:` 纠正为中文 `：`
+        engine.note_passthrough('2');
+        assert_eq!(
+            engine.decide_alnum_punctuation(':'),
+            AlnumPunctAction::Hold(':')
+        );
+        assert_eq!(
+            engine.decide_alnum_punctuation(':'),
+            AlnumPunctAction::Correct("：")
+        );
+        assert_eq!(engine.pending_alnum_punct(), None);
+        assert_eq!(engine.previous_char(), Some('：'));
+
+        // `3..`：数字后连续两次按 `.` 纠正为中文 `。`（不被 after_digit 拦住）
+        engine.note_passthrough('3');
+        assert_eq!(
+            engine.decide_alnum_punctuation('.'),
+            AlnumPunctAction::Hold('.')
+        );
+        assert_eq!(
+            engine.decide_alnum_punctuation('.'),
+            AlnumPunctAction::Correct("。")
+        );
+
+        // 字母后退格丢弃暂存标点，保留字母上文，再按可再次暂存
+        engine.set_context_char(Some('o'));
+        assert_eq!(
+            engine.decide_alnum_punctuation(','),
+            AlnumPunctAction::Hold(',')
+        );
+        assert!(engine.discard_pending_alnum_punct());
+        assert_eq!(engine.previous_char(), Some('o'));
+        assert_eq!(
+            engine.decide_alnum_punctuation(','),
+            AlnumPunctAction::Hold(',')
+        );
+
+        // 不可纠正或已设保持半角的符号直接放行 ASCII
+        assert!(engine.discard_pending_alnum_punct());
+        engine.set_half_width_symbols("`");
+        assert_eq!(
+            engine.decide_alnum_punctuation('/'),
+            AlnumPunctAction::PassAscii
+        );
+        assert_eq!(
+            engine.decide_alnum_punctuation('`'),
+            AlnumPunctAction::PassAscii
+        );
+
+        // 汉字后不暂存，走常规中文标点
+        engine.set_context_char(Some('我'));
+        assert_eq!(
+            engine.decide_alnum_punctuation(','),
+            AlnumPunctAction::Normal
+        );
+    }
+
+    #[test]
+    fn auto_space_uses_host_context_char_and_ignores_it_while_composing() {
+        let mut engine = test_engine();
+        engine.set_auto_space(true);
+
+        // 宿主同步光标前是汉字，空闲敲数字或大写字母自动补前导空格
+        engine.set_context_char(Some('我'));
+        assert!(engine.auto_space_before("1"));
+        engine.note_passthrough('1');
+        assert!(!engine.auto_space_before("2"));
+
+        // 宿主同步光标前是英文字母，组句中忽略置空并给中文候选补前导空格
+        engine.set_context_char(Some('t'));
+        engine.push('k');
+        engine.push('a');
+        engine.push('i');
+        engine.push('f');
+        engine.push('a');
+        engine.set_context_char(None);
+        let list = engine.query().unwrap();
+        let candidate = list.candidates.items[0].clone();
+        assert_eq!(engine.commit(&candidate), " 开发");
+
+        // 宿主明确确认在文首（None），不误补前导空格
+        engine.set_context_char(None);
+        assert!(!engine.auto_space_before("1"));
+        assert!(!engine.auto_space_before("我"));
     }
 }

@@ -62,6 +62,9 @@ pub struct GeneralPage {
     /// 默认中文标点模式。
     punctuation: Retained<NSPopUpButton>,
 
+    /// 英文／数字后使用英文标点。
+    english_punct_after_alnum: Retained<NSButton>,
+
     /// 组句中会转全角的标点先把高亮候选上屏再补标点。
     punct_commits: Retained<NSButton>,
 }
@@ -164,6 +167,18 @@ impl GeneralPage {
             layout,
             mtm,
             "仅影响标点，字母和数字保持半角；自定义短语原样输出。设置会保存。 ",
+        );
+        let english_punct_after_alnum = checkbox(
+            mtm,
+            "英文／数字后使用英文标点",
+            Setting::EnglishPunctAfterAlnum,
+            target,
+        );
+        row_checkbox(layout, &english_punct_after_alnum);
+        note(
+            layout,
+            mtm,
+            "中文标点下紧跟字母或数字的首个标点先以半角暂存（如 12:30、hello,），同一键紧接着再按一次改为中文标点（如 12:: → 12：）。",
         );
         let punct_commits = checkbox(mtm, "组句中标点先上屏候选", Setting::PunctCommits, target);
         row_checkbox(layout, &punct_commits);
@@ -282,6 +297,7 @@ impl GeneralPage {
             shift_letter,
             languages: languages.to_vec(),
             punctuation,
+            english_punct_after_alnum,
             punct_commits,
         }
     }
@@ -291,6 +307,10 @@ impl GeneralPage {
         select(
             &self.punctuation,
             Some(usize::from(!general.full_width_punctuation)),
+        );
+        set_checked(
+            &self.english_punct_after_alnum,
+            general.english_punct_after_alnum,
         );
         set_checked(&self.punct_commits, general.punct_commits);
         select(

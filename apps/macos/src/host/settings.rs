@@ -198,6 +198,10 @@ impl Host {
             (Setting::PunctCommits, SettingValue::Bool(on)) => {
                 self.settings.set_bool("general", "punct_commits", on);
             }
+            (Setting::EnglishPunctAfterAlnum, SettingValue::Bool(on)) => {
+                self.settings
+                    .set_bool("general", "english_punct_after_alnum", on);
+            }
             (Setting::LearningLanguage, SettingValue::Index(index)) => {
                 // 菜单最后一项是「不显示译文」
                 let code = self

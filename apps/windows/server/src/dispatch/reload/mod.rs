@@ -619,6 +619,7 @@ pub fn apply_engine_settings(engine: &mut Engine, config: &Config) {
     engine.set_english_min_position(config.general.english_min_position());
     engine.set_shift_letter_compose(config.general.shift_letter.compose());
     engine.set_auto_space(config.general.auto_space);
+    engine.set_english_punct_after_alnum(config.general.english_punct_after_alnum);
     engine.set_half_width_symbols(&config.general.half_width_symbols);
     engine.set_letter_guide_runv(config.general.letter_guide_runv);
     engine.set_symbol_guide_key(config.general.symbol_guide_key());

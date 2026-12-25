@@ -111,6 +111,7 @@ define_class!(
             let client = client.map(TextClient::new);
             let done = catch_panic("commitComposition", || {
                 if let Some(client) = client {
+                    self.flush_pending_alnum_punct(client);
                     self.commit_vietnamese(client);
                     self.commit_raw(client);
                 }
@@ -203,6 +204,7 @@ define_class!(
             }
             let done = catch_panic("deactivateServer", || {
                 if let Some(client) = client {
+                    self.flush_pending_alnum_punct(client);
                     self.commit_vietnamese(client);
                     self.commit_raw(client);
                 }
@@ -269,9 +271,46 @@ impl YimaInputController {
         }
         let down = event.modifierFlags().contains(NSEventModifierFlags::Shift);
         if host::with(|h| h.shift_event(key, down)).unwrap_or(false) {
+            self.flush_pending_alnum_punct(client);
             click::commit_raw_after_switch();
             self.commit_vietnamese(client);
         }
+    }
+
+    /// 空闲且无暂存标点时从支持 `TSMDocumentAccess` 的宿主同步光标前字符。
+    pub(super) fn sync_context_char(&self, client: TextClient<'_>) {
+        if secure_input::enabled() {
+            return;
+        }
+        let wants = host::with(|h| {
+            h.engine.composition().is_empty()
+                && h.engine.pending_alnum_punct().is_none()
+                && (h.engine.auto_space() || h.engine.english_punct_after_alnum())
+        })
+        .unwrap_or(false);
+        if !wants {
+            return;
+        }
+        if let Some(ch) = client.context_char_before_caret() {
+            host::with(|h| h.engine.set_context_char(ch));
+        }
+    }
+
+    /// 落实当前以 Marked Text 暂存的半角标点（提交 ASCII 原字符并更新引擎上下文）。
+    pub(super) fn flush_pending_alnum_punct(&self, client: TextClient<'_>) {
+        if let Some(ch) = host::with(|h| h.engine.flush_pending_alnum_punct()).flatten() {
+            let mut buf = [0u8; 4];
+            client.insert_text(ch.encode_utf8(&mut buf));
+        }
+    }
+
+    /// 丢弃当前以 Marked Text 暂存的半角标点（退格 / Esc）。
+    pub(super) fn discard_pending_alnum_punct(&self, client: TextClient<'_>) -> bool {
+        if host::with(|h| h.engine.discard_pending_alnum_punct()).unwrap_or(false) {
+            client.set_marked_text("", 0);
+            return true;
+        }
+        false
     }
 
     /// 一个按键事件的分发：只管按下；配置的组合键先处理，其他 Cmd / Ctrl 组合交给应用；命令键映射成选择器。
@@ -291,6 +330,7 @@ impl YimaInputController {
                 "caps lock event"
             );
             if !self.in_login_window() {
+                self.flush_pending_alnum_punct(client);
                 if !shift_switch
                     && host::with(|h| !h.engine.composition().is_empty()).unwrap_or(false)
                 {
@@ -335,6 +375,7 @@ impl YimaInputController {
         // 第一下 Shift 还在等双击时用户已开始打字：先落实单击并清理切换前的 composition，
         // 再按新模式处理当前键。
         if host::with(|h| h.note_key(key)).unwrap_or(false) {
+            self.flush_pending_alnum_punct(client);
             self.commit_vietnamese(client);
             self.commit_raw(client);
         }
@@ -607,6 +648,8 @@ impl YimaInputController {
             return true;
         }
         if command || control {
+            self.flush_pending_alnum_punct(client);
+            host::with(|h| h.engine.set_context_char(None));
             return false;
         }
         let keypad = is_keypad_key(key);

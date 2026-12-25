@@ -221,6 +221,19 @@ pub struct Engine {
     /// 中文标点转换开关。
     full_width_punctuation: bool,
 
+    /// 英文／数字后使用英文标点（配置 `[general] english_punct_after_alnum`）：
+    /// 中文标点下紧跟字母/数字的首个可纠正标点以半角暂存为 Marked Text，同一键紧接着再按一次纠正为中文标点。
+    english_punct_after_alnum: bool,
+
+    /// 当前正以半角暂存在 Marked Text 中的标点键。
+    pending_alnum_punct: Option<char>,
+
+    /// 光标前一个字符（由最近上屏/透传自动更新，空闲态可由壳通过 `set_context_char` 同步宿主上下文）。
+    context_char: Option<char>,
+
+    /// 宿主明确确认光标位于文首或无上文（如 Cmd 快捷键后），避免 `previous_char` 回退读到旧上屏记录。
+    context_known_empty: bool,
+
     /// 中文标点开着也保持半角的符号（`[general] half_width_symbols`，#893）。
     half_width_symbols: Vec<char>,
 
@@ -828,6 +841,10 @@ impl Engine {
             english_mode: false,
             punctuation: Punctuation::default(),
             full_width_punctuation: true,
+            english_punct_after_alnum: false,
+            pending_alnum_punct: None,
+            context_char: None,
+            context_known_empty: false,
             half_width_symbols: Vec::new(),
             pair_punctuation: (true, false),
             rime_punctuation: crate::punctuation::RimePunctuation::default(),

@@ -28,6 +28,75 @@ impl Engine {
             self.passthrough_pending.push_str(text);
         } else {
             self.recent_commits.clear();
+            self.context_char = None;
+            self.context_known_empty = false;
+        }
+        self.chain.reset();
+        converted
+    }
+
+    /// 空闲态「英文／数字后使用英文标点」判定：
+    /// - 紧接着第二次按同一暂存键 → 转为中文全角标点（覆盖 Marked Text，含 `3..` → `3。`）；
+    /// - 紧跟 ASCII 字母或数字后的首个可纠正标点 → 以半角暂存为内嵌 Marked Text（如 `12:`、`hello,`）；
+    /// - 紧跟字母/数字后的不可纠正符号（`/` 或配置为保持半角的符号）→ 原样透传半角。
+    pub fn decide_alnum_punctuation(&mut self, c: char) -> crate::punctuation::AlnumPunctAction {
+        use crate::punctuation::AlnumPunctAction;
+        if !self.english_punct_after_alnum || !self.full_width_punctuation {
+            return AlnumPunctAction::Normal;
+        }
+        if self.pending_alnum_punct == Some(c) && self.is_correctable_punct(c) {
+            self.pending_alnum_punct = None;
+            if let Some(full) = self.punctuate_forced(c) {
+                return AlnumPunctAction::Correct(full);
+            }
+            return AlnumPunctAction::Normal;
+        }
+        if self.pending_alnum_punct.is_none()
+            && self
+                .previous_char()
+                .is_some_and(|ch| ch.is_ascii_alphanumeric())
+        {
+            if self.is_correctable_punct(c) {
+                self.pending_alnum_punct = Some(c);
+                return AlnumPunctAction::Hold(c);
+            }
+            return AlnumPunctAction::PassAscii;
+        }
+        AlnumPunctAction::Normal
+    }
+
+    /// 落实（提交）当前暂存的半角标点：更新上文状态并返回需提交的 ASCII 字符。
+    pub fn flush_pending_alnum_punct(&mut self) -> Option<char> {
+        let held = self.pending_alnum_punct.take()?;
+        self.note_passthrough(held);
+        Some(held)
+    }
+
+    /// 丢弃当前暂存的半角标点（退格或 Esc），保留此前的字母/数字上文状态。
+    pub fn discard_pending_alnum_punct(&mut self) -> bool {
+        self.pending_alnum_punct.take().is_some()
+    }
+
+    /// 判断 `c` 在当前配置下是否会映射成不同于自身 ASCII 的中文标点。
+    fn is_correctable_punct(&self, c: char) -> bool {
+        self.full_width_punctuation
+            && !self.half_width_symbols.contains(&c)
+            && crate::punctuation::converts(c)
+    }
+
+    /// 强制把 `c` 转为中文全角标点并记入上屏历史（用于连续两次敲同一标点时的纠正，绕开 `after_digit`）。
+    fn punctuate_forced(&mut self, c: char) -> Option<&'static str> {
+        self.aux_code = None;
+        self.phrase_aux = None;
+        let converted = if self.full_width_punctuation && !self.half_width_symbols.contains(&c) {
+            self.punctuation.convert_forced(c)
+        } else {
+            None
+        };
+        if let Some(text) = converted {
+            self.note_text(text);
+            self.remember_commit(LastCommit::plain(text));
+            self.passthrough_pending.push_str(text);
         }
         self.chain.reset();
         converted
@@ -71,6 +140,9 @@ impl Engine {
         self.chain.reset();
         self.punctuation.pairs().clear();
         self.recent_commits.clear();
+        self.pending_alnum_punct = None;
+        self.context_char = None;
+        self.context_known_empty = false;
         self.flush_passthrough();
         self.finish_examples();
         if self.committed_since_break {
@@ -169,6 +241,8 @@ impl Engine {
             .find(|c| !c.is_erased())
         else {
             self.recent_commits.clear();
+            self.context_char = None;
+            self.context_known_empty = true;
             self.chain.reset();
             return;
         };
@@ -177,6 +251,28 @@ impl Engine {
             // 刚上屏的词没了，它不再是下一个词的上文
             self.chain.reset();
         }
+        // 退格后按剩余最近上屏同步 context_char（删了一半时清空以免误补空格/误判标点）
+        let remaining_tail = self
+            .recent_commits
+            .iter()
+            .rev()
+            .find_map(|c| match c.erased {
+                0 => Some(c.tail),
+                erased if erased >= c.chars => None,
+                _ => Some(None),
+            });
+        match remaining_tail {
+            Some(Some(ch)) => {
+                self.context_char = Some(ch);
+                self.context_known_empty = false;
+                self.punctuation.set_after_digit(ch.is_ascii_digit());
+            }
+            _ => {
+                self.context_char = None;
+                self.context_known_empty = true;
+                self.punctuation.set_after_digit(false);
+            }
+        }
     }
 
     /// 记一次上屏到最近上屏列表，超出条数丢最早的。
@@ -184,6 +280,8 @@ impl Engine {
         if commit.chars == 0 {
             return;
         }
+        self.context_char = commit.tail;
+        self.context_known_empty = false;
         if self.recent_commits.len() >= RECENT_COMMITS {
             self.recent_commits.remove(0);
         }

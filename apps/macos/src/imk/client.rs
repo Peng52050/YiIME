@@ -132,6 +132,37 @@ impl<'a> TextClient<'a> {
         })
     }
 
+    /// 探测无 Marked Text 时光标紧前方的一个 Unicode 字符，供 `auto_space` 与 `english_punct_after_alnum`
+    /// 感知 ABC 切回或移动光标后的上下文（对齐 Hime `syncContextChar`）。
+    /// - 返回 `None`：宿主不支持可靠文档读取（如终端、微信），调用方应保留 Rust 侧会话历史不变；
+    /// - 返回 `Some(None)`：宿主确认光标位于非空文档起点（无前文）；
+    /// - 返回 `Some(Some(ch))`：宿主确认光标前一个字符为 `ch`。
+    pub fn context_char_before_caret(&self) -> Option<Option<char>> {
+        let (marked, selected): (NSRange, NSRange) = unsafe {
+            (
+                msg_send![self.object, markedRange],
+                msg_send![self.object, selectedRange],
+            )
+        };
+        if marked.location != NSNotFound as usize && marked.length > 0 {
+            return None;
+        }
+        if selected.location == NSNotFound as usize {
+            return None;
+        }
+        if selected.location == 0 {
+            let doc_len: usize = unsafe { msg_send![self.object, length] };
+            return (doc_len != NSNotFound as usize && doc_len > 0).then_some(None);
+        }
+        // 取最多 2 个 UTF-16 码元，确保增补平面字符（如扩展区汉字 / emoji）不从代理对中间截断。
+        let probe_len = selected.location.min(2);
+        let range = NSRange::new(selected.location - probe_len, probe_len);
+        let text: Option<Retained<NSAttributedString>> =
+            unsafe { msg_send![self.object, attributedSubstringFromRange: range] };
+        let ch = text?.string().to_string().chars().last()?;
+        Some(Some(ch))
+    }
+
     /// 正在输入的应用的 bundle identifier（`com.apple.Terminal`），按应用改行为用；应用没给返回 `None`。
     pub fn bundle_identifier(&self) -> Option<String> {
         let bundle: Option<Retained<NSString>> =
