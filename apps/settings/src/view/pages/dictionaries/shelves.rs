@@ -169,7 +169,7 @@ fn shelf_groups(
 
 /// 竹青：分组标题下先一行「词库 ｜ 释义表」与「刷新」，再一行小字写列表是什么时候取的、这次取得怎么样；
 /// 再是选着那一类的卡片，一本一行。
-pub(super) fn downloads(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderError> {
+pub fn downloads(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderError> {
     downloads_for_shelf(ui, page, page.settings.dict_shelf)
 }
 

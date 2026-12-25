@@ -590,7 +590,9 @@ impl App for Settings {
                 | Message::ClearOllamaDir) => {
                     let _ = self.handle_download_message(m, remove_armed, dict_remove_armed);
                 }
-                m => self.handle_system_message(m, armed),
+                m => {
+                    let _ = self.handle_system_message(m, armed);
+                }
             },
         }
         true
