@@ -488,6 +488,68 @@ fn cursor_frame(interaction: &mut Interaction<Message>) {
 }
 
 #[test]
+fn drag_2d_emits_start_move_end_phases() {
+    use crate::ui::DragPhase;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    let log: Rc<RefCell<Vec<(u8, u8, DragPhase)>>> = Rc::new(RefCell::new(Vec::new()));
+    let log_cb = Rc::clone(&log);
+
+    let mut interaction = Interaction::<()>::new();
+    let mut ui = Ui::new(&interaction);
+    let area = ui
+        .scene()
+        .node(
+            Style {
+                size: Size {
+                    width: Dimension::length(100.0),
+                    height: Dimension::length(100.0),
+                },
+                ..Style::default()
+            },
+            Visual::Group,
+            &[],
+        )
+        .unwrap();
+    let area_key = ui.key("area");
+    ui.interact(
+        area,
+        area_key,
+        Interact::new().on_drag_2d(move |fx, fy, phase| {
+            log_cb.borrow_mut().push((
+                (fx * 100.0).round() as u8,
+                (fy * 100.0).round() as u8,
+                phase,
+            ));
+            None
+        }),
+    );
+    let root = ui
+        .scene()
+        .node(Style::default(), Visual::Group, &[area])
+        .unwrap();
+    let (mut scene, elements) = ui.finish();
+    layout(&mut scene, root);
+    interaction.attach(&scene, root, elements).unwrap();
+
+    interaction.handle(&Event::PointerMoved { x: 20.0, y: 40.0 });
+    interaction.handle(&Event::PointerDown);
+    interaction.handle(&Event::PointerMoved { x: 80.0, y: 90.0 });
+    interaction.handle(&Event::PointerUp);
+
+    let phases: Vec<DragPhase> = log.borrow().iter().map(|e| e.2).collect();
+    assert_eq!(
+        phases,
+        vec![DragPhase::Start, DragPhase::Move, DragPhase::End]
+    );
+    assert_eq!(log.borrow()[0].0, 20);
+    assert_eq!(log.borrow()[0].1, 40);
+    assert_eq!(log.borrow()[1].0, 80);
+    assert_eq!(log.borrow()[1].1, 90);
+}
+
+#[test]
 fn cursor_comes_from_innermost_declaring_element() {
     let mut interaction = Interaction::new();
     cursor_frame(&mut interaction);

@@ -20,6 +20,7 @@ mod single_codes;
 pub use single_codes::SingleCodesAction;
 mod shortcuts;
 pub(crate) mod spelling;
+pub mod theme_studio;
 mod themes;
 mod transfer;
 mod vocabulary;
@@ -82,6 +83,7 @@ pub struct Settings {
     pub theme_view_mode: ThemeViewMode,
     pub theme_preview_id: Option<String>,
     pub theme_page: usize,
+    pub studio: theme_studio::ThemeStudioState,
 
     pub input_tab: InputTab,
 
@@ -366,6 +368,7 @@ impl Settings {
             theme_view_mode: ThemeViewMode::Cards,
             theme_preview_id: None,
             theme_page: 0,
+            studio: theme_studio::ThemeStudioState::default(),
             input_tab: InputTab::Phonetic,
             page: PageId::Input,
             back: Vec::new(),

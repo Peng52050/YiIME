@@ -293,6 +293,7 @@ impl App for Settings {
             Message::ExportPhrases => self.export_phrases(),
             Message::ImportTheme => self.import_theme(),
             Message::ResetThemeDefaults => self.reset_theme_defaults(),
+            Message::Studio(msg) => self.handle_studio_message(msg),
             Message::ImportConfig => self.import_config(),
             Message::ExportConfig => self.export_config(),
             Message::ToggleBackupLayer(idx) => {

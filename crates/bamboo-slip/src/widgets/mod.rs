@@ -11,6 +11,7 @@ mod chart;
 mod check_mark;
 mod checkbox;
 mod chevron;
+mod color_picker;
 mod colors;
 mod dialog;
 mod download_row;
@@ -50,6 +51,7 @@ pub use caption::{
 };
 pub use chart::{BarChart, Datum, Heatmap};
 pub use checkbox::Checkbox;
+pub use color_picker::{ColorSwatchPicker, HsvColor, hsv_to_rgb, rgb_to_hsv};
 pub use colors::WidgetColors;
 pub use dialog::dialog;
 pub use download_row::{DownloadLabels, DownloadRow, DownloadState};

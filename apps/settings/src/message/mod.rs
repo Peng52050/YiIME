@@ -3,10 +3,12 @@
 mod field_id;
 mod popup;
 mod size_kind;
+pub mod studio;
 
 pub use field_id::FieldId;
 pub use popup::Popup;
 pub use size_kind::SizeKind;
+pub use studio::*;
 
 use bamboo_slip::{Edit, KeyPress};
 use yiime_core::Language;
@@ -28,6 +30,7 @@ pub enum Message {
     ThemeViewMode(ThemeViewMode),
     ThemePreview(String),
     ThemePage(usize),
+    Studio(StudioMessage),
     /// 复制一个标记到剪贴板，配置保持不变。
     CopyMarker(&'static str),
     /// 辅码试打只更新预览，不保存配置。

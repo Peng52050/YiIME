@@ -36,9 +36,16 @@ pub use renderer::{
 };
 pub use theme::PanelCorners;
 pub use theme::{
-    CaretOverlapMode, GLASS_ALPHA_MAX, KeyboardColors, TextSizes, Theme, ThemeColorOverrides,
-    ThemeError, ThemeIndex, ThemeLibrary, ThemeMeta, WCAG_AA_CONTRAST, ZhiyiExpandedSpec,
-    ZhiyiSkinManifest, format_hex_color, glass_alpha_ok, is_safe_skin_rel_path,
-    jpeg_exif_orientation, parse_hex_color, patch_theme_jsonc_variables,
-    resolve_follow_system_skin, validate_skin_image_bytes, worst_case_contrast,
+    CaretOverlapMode, GLASS_ALPHA_MAX, GLASS_ALPHA_RECOMMENDED_DARK, GLASS_ALPHA_RECOMMENDED_LIGHT,
+    GRADIENT_SAMPLE_STEPS, GradientContrastReport, IndicatorPos, JsoncSyntaxError, KeyboardColors,
+    STUDIO_COLOR_GROUPS, StudioAdaptiveColor, StudioAppearance, StudioColorGroup, StudioCompanions,
+    StudioFontStyle, StudioGeometry, StudioKeyboard, StudioMaterial, StudioMenu, StudioMeta,
+    StudioPanel, StudioStatus, StudioText, TextSizes, Theme, ThemeColorOverrides, ThemeError,
+    ThemeIndex, ThemeLibrary, ThemeMeta, ThemeStudioModel, WCAG_AA_CONTRAST, ZhiyiExpandedSpec,
+    ZhiyiSkinManifest, apply_model_to_value, auto_fix_contrast, blank_theme_jsonc,
+    calibrate_glass_alpha, format_hex_color, glass_alpha_ok, gradient_worst_case_contrast,
+    is_safe_skin_rel_path, is_standard_color_var, jpeg_exif_orientation, parse_hex_color,
+    patch_jsonc_lossless, patch_theme_jsonc_variables, resolve_follow_system_skin,
+    save_user_theme_dir, slugify_theme_id, validate_jsonc_syntax, validate_skin_image_bytes,
+    worst_case_contrast,
 };

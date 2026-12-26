@@ -1,7 +1,7 @@
 //! 指针事件：移动更新悬停，按下捕获并给焦点，抬起时还在捕获的元素上就算一次点击；能拖动的元素按下与按住移动时都收到位置。
 
 use super::Interaction;
-use crate::ui::{Response, WindowRegion};
+use crate::ui::{DragPhase, Response, WindowRegion};
 
 impl<M: Clone> Interaction<M> {
     pub(super) fn pointer_moved(&mut self, pointer: Option<(f32, f32)>) -> Response<M> {
@@ -9,7 +9,7 @@ impl<M: Clone> Interaction<M> {
         let mut response = Response::new();
         response.changed = self.rehover();
         response.changed |= self.drag_scrollbar();
-        self.drag(&mut response);
+        self.drag(&mut response, DragPhase::Move);
         response
     }
 
@@ -31,6 +31,7 @@ impl<M: Clone> Interaction<M> {
             .find(|element| {
                 element.interact.click.is_some()
                     || element.interact.drag.is_some()
+                    || element.interact.drag_2d.is_some()
                     || element
                         .interact
                         .window_region
@@ -44,7 +45,7 @@ impl<M: Clone> Interaction<M> {
             .find(|element| element.interact.takes_focus())
             .map(|element| element.key);
         let moved = self.set_focus(focused, &mut response);
-        self.drag(&mut response);
+        self.drag(&mut response, DragPhase::Start);
         response.changed = self.pressed.is_some() || moved || self.focus_visible;
         self.focus_visible = false;
         response
@@ -52,6 +53,9 @@ impl<M: Clone> Interaction<M> {
 
     pub(super) fn pointer_up(&mut self) -> Response<M> {
         let mut response = Response::new();
+        if self.pressed.is_some() {
+            self.drag(&mut response, DragPhase::End);
+        }
         let Some(key) = self.pressed.take() else {
             return response;
         };
@@ -86,9 +90,9 @@ impl<M: Clone> Interaction<M> {
         response
     }
 
-    /// 捕获指针的元素能拖动时，按指针的横向位置要一条消息。
-    fn drag(&self, response: &mut Response<M>) {
-        let (Some(key), Some((x, _))) = (self.pressed, self.pointer) else {
+    /// 捕获指针的元素能拖动时，按指针位置派发 1D 或 2D 拖动消息。
+    fn drag(&self, response: &mut Response<M>, phase: DragPhase) {
+        let (Some(key), Some((x, y))) = (self.pressed, self.pointer) else {
             return;
         };
         let Some(element) = self
@@ -97,17 +101,25 @@ impl<M: Clone> Interaction<M> {
         else {
             return;
         };
-        let (left, _, width, _) = element.rect();
-        let fraction = if width > 0.0 {
+        let (left, top, width, height) = element.rect();
+        let fx = if width > 0.0 {
             ((x - left) / width).clamp(0.0, 1.0)
         } else {
             0.0
         };
-        if let Some(message) = element
-            .interact
-            .drag
-            .as_ref()
-            .and_then(|drag| drag(fraction))
+        let fy = if height > 0.0 {
+            ((y - top) / height).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        if let Some(drag_2d) = element.interact.drag_2d.as_ref()
+            && let Some(message) = drag_2d(fx, fy, phase)
+        {
+            response.messages.push(message);
+            response.changed = true;
+        }
+        if phase != DragPhase::End
+            && let Some(message) = element.interact.drag.as_ref().and_then(|drag| drag(fx))
         {
             response.messages.push(message);
             response.changed = true;

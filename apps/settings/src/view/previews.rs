@@ -204,6 +204,115 @@ impl Previews {
             sizes,
         )
     }
+
+    /// 渲染「主题自定义」实时真引擎预览（候选窗横/竖/单行条、悬浮状态条、符号面板、软键盘）。
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_studio(
+        &mut self,
+        theme: &Theme,
+        view: crate::message::studio::StudioPreviewView,
+        sample_idx: usize,
+        selected_candidate: usize,
+        scale: f32,
+    ) -> Option<Arc<Pixmap>> {
+        use crate::message::studio::StudioPreviewView;
+        let renderer = self.ensure_renderer()?;
+        renderer.load_theme_fonts(theme, |_| Vec::new());
+        renderer.forget();
+        let draw_theme = theme.with_animations(false);
+        let rendered = match view {
+            StudioPreviewView::CandidateVertical
+            | StudioPreviewView::CandidateHorizontal
+            | StudioPreviewView::CandidateStrip => {
+                let mut frame = studio_sample_frame(sample_idx);
+                if !frame.rows.is_empty() {
+                    frame.highlighted = Some(selected_candidate.min(frame.rows.len() - 1));
+                }
+                let layout = match view {
+                    StudioPreviewView::CandidateHorizontal => Layout::Horizontal,
+                    StudioPreviewView::CandidateStrip => Layout::Strip,
+                    _ => Layout::Vertical,
+                };
+                renderer.render(&frame, layout, &draw_theme, scale).ok()?
+            }
+            StudioPreviewView::Status => {
+                let cells = sample::status_cells();
+                let mode = yiime_render::Mode {
+                    input: "中".to_owned(),
+                    full_width: true,
+                    scheme: "逸码".to_owned(),
+                    ..yiime_render::Mode::default()
+                };
+                return renderer
+                    .render_status(&cells, &mode, &draw_theme, scale)
+                    .ok()
+                    .map(|r| Arc::new(r.pixmap));
+            }
+            StudioPreviewView::Panel => {
+                let panel = sample::panel();
+                renderer.render_panel(&panel, &draw_theme, scale).ok()?
+            }
+            StudioPreviewView::Keyboard => {
+                let kb = sample::xiaohe_after_zh();
+                renderer
+                    .render_keyboard(&kb, &draw_theme, scale, 0.72)
+                    .ok()?
+            }
+        };
+        Some(Arc::new(rendered.pixmap))
+    }
+}
+
+/// 5 组测试语料（常规拼音 / 英文释义 / 新词+云候选+纠错混排 / 长句整句 / 竹简竖排样例）。
+fn studio_sample_frame(idx: usize) -> Frame {
+    use yiime_render::{Preedit, Row, Tone};
+    match idx % 5 {
+        0 => {
+            let mut f = sample::nihao();
+            f.rows.truncate(5);
+            f
+        }
+        1 => sample::nihao_with_sentence(),
+        2 => {
+            let mut f = sample::nihao();
+            f.rows = vec![
+                sample::annotated(0, "逸输入法", &[("新词", Tone::Fresh)], false),
+                sample::annotated(1, "云端候选", &[("cloud", Tone::Gloss)], true),
+                sample::annotated(2, "纠错建议", &[("typo", Tone::Pos)], false),
+                sample::annotated(3, "主题配色", &[("theme", Tone::Gloss)], false),
+                sample::annotated(4, "流畅输入", &[("phr.", Tone::Fresh)], false),
+            ];
+            f
+        }
+        3 => Frame {
+            preedit: Some(Preedit::plain("yi'shu'ru'fa'zhu'ti'zi'ding'yi", 30)),
+            rows: vec![
+                Row::plain(1, "逸输入法主题自定义"),
+                Row::plain(2, "输入法主题自定义"),
+                Row::plain(3, "主题自定义"),
+                Row::plain(4, "逸输入法"),
+                Row::plain(5, "自定义"),
+            ],
+            highlighted: Some(0),
+            footer: Some("1/3".to_owned()),
+            next_page: true,
+            ..Frame::default()
+        },
+        _ => Frame {
+            preedit: Some(Preedit::plain("zhu'jian", 8)),
+            rows: vec![
+                sample::annotated(0, "竹简竖排", &[("classic", Tone::Gloss)], false),
+                sample::annotated(1, "逐字成列", &[("layout", Tone::Fresh)], false),
+                sample::annotated(2, "清风明月", &[], false),
+                sample::annotated(3, "砚池墨香", &[], false),
+                sample::annotated(4, "松窗听雨", &[], false),
+            ],
+            highlighted: Some(0),
+            footer: Some("1/2".to_owned()),
+            next_page: true,
+            ..Frame::default()
+        },
+    }
 }
 
 /// 示例帧截短到最多 `rows` 条候选，并按 `preedit_in_window` 同步行内模式底端翻页预览（`WBD.17`）。

@@ -25,7 +25,7 @@ pub use builder::Ui;
 pub use cursor::Cursor;
 pub use elements::Elements;
 pub use event::{Event, KeyCode, KeyPress, Modifiers, TextInput};
-pub use interact::Interact;
+pub use interact::{DragPhase, Interact};
 pub use interaction::Interaction;
 pub use key::Key;
 pub use response::Response;

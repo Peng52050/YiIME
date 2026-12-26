@@ -13,6 +13,17 @@ type TextHandler<M> = Box<dyn Fn(&TextInput) -> Option<M>>;
 /// 拖动：指针在元素里的横向位置（0 为左边、1 为右边，出界夹到两头）。
 type DragHandler<M> = Box<dyn Fn(f32) -> Option<M>>;
 
+/// 二维拖拽阶段：按下 Start、移动 Move、抬起 End（供颜色面板合并撤销历史）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DragPhase {
+    Start,
+    Move,
+    End,
+}
+
+/// 二维拖动：指针归一化坐标 `(fx, fy)`（0.0..=1.0）及拖拽阶段。
+type Drag2dHandler<M> = Box<dyn Fn(f32, f32, DragPhase) -> Option<M>>;
+
 /// 右键：指针在根坐标里的位置（像素）。
 type SecondaryHandler<M> = Box<dyn Fn((f32, f32)) -> M>;
 
@@ -27,6 +38,8 @@ pub struct Interact<M> {
     pub(super) text: Option<TextHandler<M>>,
 
     pub(super) drag: Option<DragHandler<M>>,
+
+    pub(super) drag_2d: Option<Drag2dHandler<M>>,
 
     /// 焦点离开它时的消息。
     pub(super) blur: Option<M>,
@@ -74,6 +87,7 @@ impl<M> Interact<M> {
             key: None,
             text: None,
             drag: None,
+            drag_2d: None,
             blur: None,
             focusable: false,
             autofocus: false,
@@ -142,6 +156,14 @@ impl<M> Interact<M> {
     pub fn on_drag(self, handler: impl Fn(f32) -> Option<M> + 'static) -> Self {
         Self {
             drag: Some(Box::new(handler)),
+            ..self
+        }
+    }
+
+    /// 二维按住拖动（拾色器画布 / 色相条 / Alpha 条），携带 `Start` / `Move` / `End` 阶段。
+    pub fn on_drag_2d(self, handler: impl Fn(f32, f32, DragPhase) -> Option<M> + 'static) -> Self {
+        Self {
+            drag_2d: Some(Box::new(handler)),
             ..self
         }
     }
@@ -216,7 +238,7 @@ impl<M> Interact<M> {
     }
 
     pub(super) fn draggable(&self) -> bool {
-        self.drag.is_some() && !self.disabled
+        (self.drag.is_some() || self.drag_2d.is_some()) && !self.disabled
     }
 
     pub(super) fn takes_focus(&self) -> bool {

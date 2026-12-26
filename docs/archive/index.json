@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "description": "Windows 便携版完整使用手册（v1.3.0）：精简版/全量版选择、TSF 与 Hook 零丢字底座、前瞻反查引导与反查控制中心、效率与外观专项及内置主题竖排对齐修复。详见仓库 docs/archive。",
+  "description": "Windows 便携版完整使用手册（v1.3.1）：精简版/全量版选择、原生主题自定义（Theme Studio）、双向无损补丁与 WCAG 对比度仪、2D HSV 拾色器与真引擎多态预览。详见仓库 docs/archive。",
   "repository": "https://github.com/Peng52050/YiIME",
   "docs": [
     {
@@ -8,13 +8,13 @@
       "name": "Windows 便携版使用说明",
       "kind": "guide",
       "language": "zh",
-      "version": "1.3.0",
-      "tag": "v1.3.0",
-      "file": "YiIME-1.3.0-portable-guide.md",
-      "bytes": 4967,
-      "sha256": "81c2e02b3f0a845082bee9f0d4ec1bf616fe75d0cc1dc46bffec5c545bf962f0",
+      "version": "1.3.1",
+      "tag": "v1.3.1",
+      "file": "YiIME-1.3.1-portable-guide.md",
+      "bytes": 4279,
+      "sha256": "07288fd6311ca34730149ded6e8f23bbb0eca1a7ab0766a2f211cdcc608f0fd3",
       "license": "GPL-3.0-or-later",
-      "description": "Windows 便携版完整使用手册（v1.3.0）：精简版/全量版选择、Wave BI 零丢字底座与前瞻反查引导、反查控制中心、Wave BH 效率与外观专项、内置主题竖排对齐修复、模型管理、自定义方案与实战范例。详见仓库 docs/archive。",
+      "description": "Windows 便携版完整使用手册（v1.3.1）：精简版/全量版选择、Wave BJ 原生主题自定义（Theme Studio）、无损补丁与 WCAG 对比度仪、2D HSV 拾色器与真引擎多态预览、模型管理、自定义方案与实战范例。详见仓库 docs/archive。",
       "author": {
         "name": "逸输入法",
         "url": "https://github.com/Peng52050/YiIME"

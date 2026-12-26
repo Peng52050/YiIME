@@ -8,9 +8,11 @@ mod font;
 mod jsonc;
 mod keyboard;
 mod library;
+mod menu;
 mod overrides;
 mod skin_toml;
 pub mod skin_zhiyi;
+pub mod studio;
 mod surface_files;
 mod text_sizes;
 mod validate;
@@ -40,16 +42,13 @@ pub use skin_zhiyi::{
     CaretOverlapMode, ZhiyiExpandedSpec, ZhiyiSkinManifest, is_safe_skin_rel_path,
     jpeg_exif_orientation, resolve_follow_system_skin, validate_skin_image_bytes,
 };
+pub use studio::*;
 pub use text_sizes::TextSizes;
 
 use assets::Assets;
 use file::{ColorRef, FontRef, LockedAppearance, SCHEMA, ThemeFile};
-
-mod menu;
-
 /// 内置主题编进程序的图片：主题里写的路径与文件内容。
 type EmbeddedFiles = &'static [(&'static str, &'static [u8])];
-
 /// 内置主题：id、源文件与图片，按设置界面列出的顺序；第一个是缺省主题。
 const BUILTINS: [(&str, &str, EmbeddedFiles); 15] = [
     (
