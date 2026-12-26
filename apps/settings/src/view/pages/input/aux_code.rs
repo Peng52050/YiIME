@@ -1,7 +1,6 @@
 //! 「输入 → 辅码类」辅码设置、码表试打与多路反查区。
 
 use crate::i18n::tr;
-use crate::i18n::tr_args;
 use crate::library::Kind;
 use crate::message::FieldId;
 use crate::message::Message;
@@ -20,6 +19,7 @@ use crate::view::parts::lists::import_row;
 use crate::view::parts::lists::with_actions;
 use bamboo_slip::RenderError;
 use bamboo_slip::SettingRow;
+use bamboo_slip::TextField;
 use bamboo_slip::Ui;
 use bamboo_slip::group;
 use bamboo_slip::paragraph;

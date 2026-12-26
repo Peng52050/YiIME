@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static contract checks for Wave BD input reliability invariants (WBD.1-WBD.5)."""
+"""Static contract checks for Wave BD/BI input reliability invariants (WBD.1-WBD.5, WBI.1-WBI.4)."""
 
 import pathlib
 import unittest
@@ -29,7 +29,10 @@ class InputReliabilityContractTests(unittest.TestCase):
         update = (ROOT / "apps/windows/tsf/src/com/edit/update.rs").read_text("utf-8")
         key_sink = (ROOT / "apps/windows/tsf/src/com/service/key_sink/mod.rs").read_text("utf-8")
         self.assertIn("terminated_if_current", sink)
-        self.assertIn("allow_focus_loss_commit", update)
+        # WBI.3 用两级准入（commit_only_fallback + apply_commit_only）取代旧 allow_focus_loss_commit，
+        # 保证非空 commit 跨子焦点微抖动必达写入
+        self.assertIn("commit_only_fallback", update)
+        self.assertIn("apply_commit_only", update)
         self.assertIn("stale_unflushed", key_sink)
 
     def test_wbd4_hook_and_shift_pending_safety(self):
