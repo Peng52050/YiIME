@@ -357,7 +357,7 @@ impl Settings {
             StudioMessage::Text(edit) => self.apply_studio_text(edit),
             StudioMessage::Geometry(edit) => self.apply_studio_geometry(edit),
             StudioMessage::Companion(edit) => self.apply_studio_companion(edit),
-            StudioMessage::EditSource(edit) => self.studio.source_edit.apply(&edit),
+            StudioMessage::EditSource(edit) => drop(self.studio.source_edit.apply(&edit)),
             StudioMessage::ApplySource => {
                 let raw = self.studio.source_edit.text().to_owned();
                 match validate_jsonc_syntax(&raw) {

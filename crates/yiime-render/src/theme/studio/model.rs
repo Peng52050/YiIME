@@ -635,7 +635,7 @@ fn extract_geometry(root: &Value) -> StudioGeometry {
                 .and_then(|a| a.get(1))
                 .and_then(Value::as_f64)
                 .is_some();
-        let is_bottom = inset_arr.and_then(|a| a.get(0)).and_then(Value::as_str) == Some("auto")
+        let is_bottom = inset_arr.and_then(|a| a.first()).and_then(Value::as_str) == Some("auto")
             && ind.get("height").is_some();
         let pos = if is_bottom {
             IndicatorPos::Bottom
