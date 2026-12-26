@@ -20,6 +20,7 @@
 - **反查开关体系全面修正与控制中心（`WBI.8`–`WBI.9`）**（Windows / 设置页）：`rebuild_compiled_keymap` 统一读取已启用的全 5 路反查前缀，关开关立即清零 `EatBitmap`；拆出独立 `reverse_panel.rs` 统一反查控制中心，提供实时生效/冲突状态徽章、纯音码下置灰形码单键快查、聚合 `?` 与 `R/U/N/V` 引导开关、清空前缀双向联动关闭子开关、导入 `.yirev` 不再暗改总开关
 - **效率与外观专项（Wave BH：`WBH.1`–`WBH.5`）**（Windows / 全平台）：退格删词重打改选同步强化新词权重（隐私模式与关闭学习不写入）；本地零延迟一键续写与 `Tab`/`Shift+Tab` 两级采纳；可选光标旁 1 秒瞬态模式切换气泡（`[status_bar] transient_mode_bubble`）；免黑名单自动游戏通道（`EnumProcessModulesEx` 检测缺失 `yiime_tsf.dll`）、15 秒布防状态机与 `SendInput` 受阻 `WM_CHAR` 兜底；非破坏性主题配色覆写（`user/theme-overrides/<theme>.toml`）、最坏黑白桌面 WCAG 对比度仪与无损 JSONC 补丁导出（含外观页 `color_tweaks.rs`）
 - **内置主题竖排对齐修复（`WEXT.5`）**（全平台）：4 套内置主题（`yima`、`glass`、`shuishan-glass`、`slate`）将 `hl_indicator` 移入 `highlight.children` 内部，根治竖排表格首选右移一列与左侧指示竖条穿字；同步 7 语种语言包
+- **双便携包校验信息**（Windows）：完整版 `YiIME-1.3.0-windows-x86_64-portable.zip`（`108,049,726` B，SHA-256 `ce6a175cc821a37eeca74b99790d1c84fcb7c1f64322061411bfbb278bfd30ad`）；精简版 `YiIME-1.3.0-windows-x86_64-portable-lite.zip`（`30,051,963` B，SHA-256 `1c7b71f5227ba18f3223f9f6d46cb2505a796ac28e6ef3babc5d86e2244980cd`）
 
 ## 1.2.9 · 2026-12-25 · stable
 
