@@ -19,6 +19,7 @@
 - **双向全定义投影与无损补丁（`WBJ.1`）**（全平台）：新增 `crates/yiime-render/src/theme/studio/`（`model` / `patcher` / `contrast` / `export`），非破坏式探针 100% 保留未知自定义 `components` 节点，纯改色原位字节区间补丁完整保留 JSONC 注释与排版；提供 129 点渐变黑白双桌面 WCAG 对比度仪、一键对比度修复与 `surface.a <= 236` 毛玻璃门禁校准
 - **原生 2D HSV 拾色器与拖拽合批（`WBJ.2`）**（全平台）：`bamboo-slip` 扩展 `DragPhase::{Start, Move, End}` 与 `on_drag_2d`，新增纯 CPU `ColorSwatchPicker`（棋盘格色块、2D 饱和度-明度画布、色相条与 Alpha 渐变条）
 - **真引擎多态预览与六维全定义编辑（`WBJ.3`–`WBJ.7`）**（设置页）：直接调用 `yiime-render` 实时光栅化「竖排/横排/单行条候选窗｜悬浮状态条｜符号面板｜软键盘」四视图预览，配备山景/纯白/纯黑三底板、浅深双态同屏、原版对照、5 组样例、1–5 候选点选与全角色校样条；支持 32+ 通道 6+1 分组双态调色（含自定义 `@var` 增删与 `accent` 填充两端）、120 步拖拽合批 Undo/Redo、材质与字体描边辉光、窗口/高亮胶囊/`hl_indicator` 指示条几何、配套子窗口参数、JSONC 源码直编行列校验、内置主题沙盒覆写/派生另存及 `.json`/`.zip` 导出与批量导入；同步 7 语种语言包
+- **双便携包校验信息**（Windows）：完整版 `YiIME-1.3.1-windows-x86_64-portable.zip`（`108,381,132` B，SHA-256 `904e6b9063dc951087324e0939f96109cfb7f0e7d2589a2fa5df8e59248c5494`）；精简版 `YiIME-1.3.1-windows-x86_64-portable-lite.zip`（`30,383,380` B，SHA-256 `871463292c61a32b805828973783bcda33a601f4962a22a3b73a20319da3c078`）
 
 ## 1.3.0 · 2026-12-26 · stable
 
