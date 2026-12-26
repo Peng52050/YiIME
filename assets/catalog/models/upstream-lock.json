@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "updated_at": "2026-12-24",
+  "updated_at": "2026-12-26",
   "target_repo": "Peng52050/YiIME",
   "models": {
     "msime-reranker-4m": {
