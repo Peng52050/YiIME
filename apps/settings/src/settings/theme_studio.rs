@@ -20,7 +20,6 @@ use crate::message::studio::{
 };
 use crate::system::paths;
 use crate::view::pages::appearance::studio::history::StudioHistory;
-
 const SLOT: &str = "studio";
 
 pub struct ThemeStudioState {
@@ -317,10 +316,12 @@ impl Settings {
             StudioMessage::SetMaterialKind(kind) => self.apply_studio_material_kind(kind),
             StudioMessage::ToggleNineSlice => {
                 if let Some(m) = &mut self.studio.model
-                    && let StudioMaterial::Image { nine_slice, .. } = &mut m.material
+                    && matches!(m.material, StudioMaterial::Image { .. })
                 {
                     self.studio.history.record_snapshot(m);
-                    *nine_slice = !*nine_slice;
+                    if let StudioMaterial::Image { nine_slice, .. } = &mut m.material {
+                        *nine_slice = !*nine_slice;
+                    }
                     m.mark_structure_dirty();
                     self.studio.dirty = true;
                 }
