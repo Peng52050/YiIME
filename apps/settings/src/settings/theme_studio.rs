@@ -6,10 +6,10 @@ use std::{collections::HashMap, fs, io::Write, path::Path};
 
 use bamboo_slip::{Color, DragPhase, TextEdit};
 use yiime_render::{
-    JsoncSyntaxError, STUDIO_COLOR_GROUPS, StudioAdaptiveColor, StudioMaterial,
-    ThemeColorOverrides, ThemeLibrary, ThemeStudioModel, WCAG_AA_CONTRAST, auto_fix_contrast,
-    blank_theme_jsonc, calibrate_glass_alpha, gradient_worst_case_contrast, parse_hex_color,
-    save_user_theme_dir, slugify_theme_id, validate_jsonc_syntax,
+    JsoncSyntaxError, StudioAdaptiveColor, StudioMaterial, ThemeColorOverrides, ThemeLibrary,
+    ThemeStudioModel, WCAG_AA_CONTRAST, auto_fix_contrast, blank_theme_jsonc,
+    calibrate_glass_alpha, gradient_worst_case_contrast, parse_hex_color, save_user_theme_dir,
+    slugify_theme_id, validate_jsonc_syntax,
 };
 
 use super::Settings;
@@ -93,7 +93,7 @@ impl ThemeStudioState {
         self.meta_name_edit = TextEdit::new(&model.meta.name);
         self.meta_author_edit = TextEdit::new(&model.meta.author);
         self.meta_license_edit = TextEdit::new(&model.meta.license);
-        self.family_edit = TextEdit::new(&model.text.families.join(", "));
+        self.family_edit = TextEdit::new(model.text.families.join(", "));
         self.source_edit = TextEdit::multiline(model.to_jsonc());
         self.source_error = None;
         self.hex_edits.clear();
@@ -792,9 +792,4 @@ fn write_studio_zip(
     }
     writer.finish().map_err(|e| e.to_string())?;
     Ok(())
-}
-
-/// 辅助：返回 6 大语义分组列表（供 `tab_colors.rs` 复用）。
-pub fn studio_color_groups() -> &'static [yiime_render::StudioColorGroup] {
-    STUDIO_COLOR_GROUPS
 }

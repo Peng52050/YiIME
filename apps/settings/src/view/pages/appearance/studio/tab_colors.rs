@@ -151,7 +151,7 @@ fn build_color_row(
         .hex_edits
         .get(name)
         .cloned()
-        .unwrap_or_else(|| bamboo_slip::TextEdit::new(&st.current_hex_text(name)));
+        .unwrap_or_else(|| bamboo_slip::TextEdit::new(st.current_hex_text(name)));
     let n1 = name.to_owned();
     let n2 = name.to_owned();
     let n3 = name.to_owned();
