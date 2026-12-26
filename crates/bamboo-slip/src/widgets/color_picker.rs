@@ -352,7 +352,7 @@ fn premul_pixel(c: Color) -> [u8; 4] {
 }
 
 fn blend_over_checker(x: u32, y: u32, fg: Color) -> [u8; 4] {
-    let cell = ((x / 5) + (y / 5)) % 2 == 0;
+    let cell = ((x / 5) + (y / 5)).is_multiple_of(2);
     let bg = if cell { 232u8 } else { 196u8 };
     let a = f32::from(fg.a) / 255.0;
     let mix = |f: u8| (f32::from(f) * a + f32::from(bg) * (1.0 - a)).round() as u8;

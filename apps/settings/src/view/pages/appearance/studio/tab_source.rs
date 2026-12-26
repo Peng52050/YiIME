@@ -144,14 +144,11 @@ pub(super) fn render(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, R
         theme,
         tr("appearance.studio_section_lifecycle"),
     )?);
-    nodes.push(group(
-        ui,
-        theme,
-        &[SettingRow::new(tr("appearance.studio_lifecycle_info"))
-            .stacked()
-            .control(life_bar)
-            .build(ui, theme)?],
-    )?);
+    let life_row = SettingRow::new(tr("appearance.studio_lifecycle_info"))
+        .stacked()
+        .control(life_bar)
+        .build(ui, theme)?;
+    nodes.push(group(ui, theme, &[life_row])?);
 
     Ok(nodes)
 }

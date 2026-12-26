@@ -6,7 +6,7 @@ mod help;
 pub mod icons;
 pub mod look;
 mod page;
-mod pages;
+pub(crate) mod pages;
 pub mod palette;
 mod parts;
 pub mod previews;

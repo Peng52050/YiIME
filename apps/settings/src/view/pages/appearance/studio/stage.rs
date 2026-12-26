@@ -357,6 +357,16 @@ fn render_proof_strip(
     for (name, sample) in tokens {
         let c = model.var_color(name, dark, Color::rgb(128, 128, 128));
         let label = format!("{sample} {name} {}", format_hex_color(c));
+        let text = super::small_text(
+            ui,
+            &page.theme,
+            &label,
+            if luminance_fast(c) > 0.55 {
+                Color::rgb(20, 20, 20)
+            } else {
+                Color::rgb(245, 245, 245)
+            },
+        )?;
         let chip = ui.scene().node(
             Style {
                 padding: Rect {
@@ -372,16 +382,7 @@ fn render_proof_strip(
                 border: Some((1.0, page.theme.colors.line)),
                 radius: page.px(4.0),
             }),
-            &[super::small_text(
-                ui,
-                &page.theme,
-                &label,
-                if luminance_fast(c) > 0.55 {
-                    Color::rgb(20, 20, 20)
-                } else {
-                    Color::rgb(245, 245, 245)
-                },
-            )?],
+            &[text],
         )?;
         chips.push(chip);
     }

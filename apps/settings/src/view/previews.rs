@@ -246,7 +246,7 @@ impl Previews {
                 return renderer
                     .render_status(&cells, &mode, &draw_theme, scale)
                     .ok()
-                    .map(|r| Arc::new(r.pixmap));
+                    .map(|r| Arc::new(r.rendered.pixmap));
             }
             StudioPreviewView::Panel => {
                 let panel = sample::panel();

@@ -2,10 +2,7 @@
 //! 支持沙盒草稿防误改、120 步拖拽合批 Undo/Redo、轻量覆写保存、派生独立主题、
 //! 无损 `theme.json` 导出、`.zip` 主题包打包与批量导入，并即时热推 `YiIMEServer`。
 
-use std::collections::HashMap;
-use std::fs;
-use std::io::Write;
-use std::path::Path;
+use std::{collections::HashMap, fs, io::Write, path::Path};
 
 use bamboo_slip::{Color, DragPhase, TextEdit};
 use yiime_render::{
@@ -286,7 +283,9 @@ impl Settings {
                     self.studio.dirty = true;
                 }
             }
-            StudioMessage::EditCustomVarName(edit) => self.studio.custom_var_edit.apply(&edit),
+            StudioMessage::EditCustomVarName(edit) => {
+                drop(self.studio.custom_var_edit.apply(&edit))
+            }
             StudioMessage::AddCustomVar => {
                 let name = slugify_theme_id(self.studio.custom_var_edit.text()).replace('-', "_");
                 if !name.is_empty()
@@ -702,6 +701,7 @@ impl Settings {
         };
         let slug = slugify_theme_id(&m.meta.id);
         let raw = m.to_jsonc();
+        let theme_name = m.meta.name.clone();
         let assets: Vec<(&str, &[u8])> = self
             .studio
             .extra_assets
@@ -717,7 +717,7 @@ impl Settings {
                 self.studio.dirty = false;
                 self.studio.status_msg = Some(tr_args(
                     "appearance.studio_saved_theme",
-                    &[("name", &m.meta.name)],
+                    &[("name", &theme_name)],
                 ));
             }
             Err(err) => {
