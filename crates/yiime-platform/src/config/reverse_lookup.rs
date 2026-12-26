@@ -132,7 +132,7 @@ impl ReverseLookupConfig {
 }
 
 fn normalize_prefix(raw: &str) -> String {
-    let trimmed = raw.trim().to_ascii_lowercase();
+    let trimmed = raw.trim();
     if trimmed.is_empty() || !trimmed.chars().all(|c| c.is_ascii_graphic()) {
         return String::new();
     }

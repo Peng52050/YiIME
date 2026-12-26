@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "description": "Windows 便携版完整使用手册（v1.2.8）：精简版/全量版选择、零丢字管线与共享信号总线、输入页四组分区重排、模型包统一走纯 Rust Candle 与双哈希判新。详见仓库 docs/archive。",
+  "description": "Windows 便携版完整使用手册（v1.3.0）：精简版/全量版选择、TSF 与 Hook 零丢字底座、前瞻反查引导与反查控制中心、效率与外观专项及内置主题竖排对齐修复。详见仓库 docs/archive。",
   "repository": "https://github.com/Peng52050/YiIME",
   "docs": [
     {
@@ -8,13 +8,13 @@
       "name": "Windows 便携版使用说明",
       "kind": "guide",
       "language": "zh",
-      "version": "1.2.9",
-      "tag": "v1.2.9",
-      "file": "YiIME-1.2.9-portable-guide.md",
-      "bytes": 4187,
-      "sha256": "7c07c475fb4b621e3898727c26a2f9cb234bacc539a86c424e13336b76949687",
+      "version": "1.3.0",
+      "tag": "v1.3.0",
+      "file": "YiIME-1.3.0-portable-guide.md",
+      "bytes": 4967,
+      "sha256": "81c2e02b3f0a845082bee9f0d4ec1bf616fe75d0cc1dc46bffec5c545bf962f0",
       "license": "GPL-3.0-or-later",
-      "description": "Windows 便携版完整使用手册（v1.2.9）：精简版/全量版选择、Wave BD 零丢字账本协议、Wave BE–BG 发布/签名闭环与主题/设置页优化、模型管理、自定义方案与实战范例。详见仓库 docs/archive。",
+      "description": "Windows 便携版完整使用手册（v1.3.0）：精简版/全量版选择、Wave BI 零丢字底座与前瞻反查引导、反查控制中心、Wave BH 效率与外观专项、内置主题竖排对齐修复、模型管理、自定义方案与实战范例。详见仓库 docs/archive。",
       "author": {
         "name": "逸输入法",
         "url": "https://github.com/Peng52050/YiIME"

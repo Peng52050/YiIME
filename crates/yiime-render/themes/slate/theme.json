@@ -60,8 +60,10 @@
       "children": [
         { "type": "frame", "id": "highlight", "transition": { "duration": 100, "easing": "ease-out" },
           "when": "highlighted", "span": "row", "margin": [0, 0, 0, 0], "fill": { "linear": 180, "stops": ["@hl_bg_top", "@hl_bg_bottom"] }, "border": { "width": 1, "color": "@hl_border" }, "radius": 0,
-          "effects": [{ "type": "inner-shadow", "x": 0, "y": 1, "blur": 0, "color": "@hl_shine" }] },
-        { "type": "frame", "id": "hl_indicator", "when": "highlighted", "position": "absolute", "inset": [2, "auto", 2, 1], "width": 3, "radius": 0, "fill": "@hl_indicator" },
+          "effects": [{ "type": "inner-shadow", "x": 0, "y": 1, "blur": 0, "color": "@hl_shine" }],
+          "children": [
+            { "type": "frame", "id": "hl_indicator", "when": "highlighted", "position": "absolute", "inset": [2, "auto", 2, 1], "width": 3, "radius": 0, "fill": "@hl_indicator" }
+          ] },
         { "type": "text", "bind": "index", "font": "index", "margin": [2, 0, 0, 5],
           "color": { "if": "highlighted", "then": "@hl_faint", "else": "@faint" } },
         { "type": "use", "component": "word", "margin": [0, 0, 0, 4] },

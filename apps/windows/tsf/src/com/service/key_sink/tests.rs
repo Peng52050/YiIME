@@ -251,6 +251,14 @@ fn passthrough_digits_go_to_the_app_not_ime_insert() {
 }
 
 #[test]
+fn abort_fallback_covers_wakeup_letters() {
+    assert_eq!(super::should_insert_on_abort(Some('y'), false), Some('y'));
+    assert_eq!(super::should_insert_on_abort(Some('z'), false), Some('z'));
+    assert_eq!(super::should_insert_on_abort(Some('3'), false), None);
+    assert_eq!(super::should_insert_on_abort(Some('y'), true), None);
+}
+
+#[test]
 fn pronounce_shortcut_is_forwarded_only_while_composing() {
     let ctrl_alt = KeyModifiers {
         ctrl: true,

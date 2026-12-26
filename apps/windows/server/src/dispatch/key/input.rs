@@ -228,8 +228,7 @@ impl Router {
                 None => Effect::Navigated,
             };
         }
-        // Rime 多选标点态优先路由：避开以词定字（`[,]`）、自定义上屏键与手动调序劫持，
-        // 保证空格 / 回车 / 数字 1–9 直上屏高亮符号（含 `"〔〕"` 等多字符符号）。
+        // Rime 多选标点态优先路由，避免劫持空格/回车/数字直上屏。
         if self.engine.in_rime_choices()
             && !event.modifiers.has_command_key()
             && let Some(effect) = self.route_rime_choice_key(event)
@@ -640,8 +639,7 @@ impl Router {
 
     /// 退格 / Esc / 回车 / Tab / 方向键；没在组句时都交还应用。
     fn apply_function_key(&mut self, event: &KeyEvent) -> Effect {
-        // 退格先问 Core：组句刚被删空之后那一记重复要吞在输入法里（issue #932），
-        // 别让它接着删掉应用里已经上屏的字；Core 说 `Released` 才真的交给应用。
+        // 退格先问 Core，Released 才交给应用。
         if event.virtual_key == codes::BACK {
             return match self.engine.backspace(event.repeat) {
                 Backspace::Released => {
@@ -711,21 +709,23 @@ impl Router {
             codes::TAB if event.modifiers.shift => {
                 if self.grid.is_some() {
                     self.move_cells(-1);
+                    Effect::Navigated
+                } else if let Some(t) = self.try_accept_tab_continuation(true) {
+                    Effect::Changed(Some(t))
                 } else {
                     self.page(-1);
+                    Effect::Navigated
                 }
-                Effect::Navigated
             }
             codes::TAB if self.engine.english_mode() => {
                 Effect::Changed(Some(self.commit_highlighted()))
             }
-            // 中文模式 Tab：矩阵展开时逐个候选往后走；未展开时有整句补全先接受，否则横竖排同构直接展开（关掉矩阵开关则翻页）。
             codes::TAB => {
                 if self.grid.is_some() {
                     self.move_cells(1);
                     Effect::Navigated
-                } else if let Some(sentence) = self.sentence.take() {
-                    Effect::Changed(Some(self.engine.accept_prediction(&sentence)))
+                } else if let Some(t) = self.try_accept_tab_continuation(false) {
+                    Effect::Changed(Some(t))
                 } else if self.candidate_count() > 0 && self.config.tab_grid {
                     self.move_rows(0);
                     Effect::Navigated
@@ -740,7 +740,6 @@ impl Router {
                 Effect::Navigated
             }
             codes::DOWN => {
-                // 仅横排且开启展开开关（或矩阵已展开）时 ↓ 展开/往下换行；竖排 ↓ 始终选下一个候选
                 if self.grid.is_some()
                     || (self.config.layout == yiime_platform::LayoutMode::Horizontal
                         && self.grid_keys())
@@ -820,7 +819,7 @@ impl Router {
             let effect = self.apply_punctuation(c, event);
             return with_prefix(Some(committed), effect, c);
         }
-        // 辅码态下若当前辅码码表声明了非字母扩展键（如 `` ` ``、`/`、`\`），直接进辅码段
+        // 辅码态下扩展键直接进辅码段。
         if self.engine.in_aux()
             && !codes::is_keypad(event.virtual_key)
             && self.engine.aux_accepts_extra_key(c)
@@ -828,16 +827,15 @@ impl Router {
         {
             return Effect::Changed(None);
         }
-        // 多路反查态（`` ` `` / `` `b `` / `` `x `` / `` `y ``）：直接收进反查缓冲，不被形码/顶功劫持
-        if self.engine.in_custom_reverse()
+        // 多路反查态（`` ` `` / `` `b `` / `` `x `` / `` `y `` / 大写 `Y`）：直接收进反查缓冲，不被形码/顶功劫持
+        if (self.engine.in_custom_reverse() || self.engine.reverse_lookahead_switches(c))
             && self.engine.accepts_reverse_char(c)
             && !codes::is_keypad(event.virtual_key)
         {
             self.engine.push(c);
             return Effect::Changed(None);
         }
-        // 已进入引导符号表 / 分号符号引导态时，字母与符号键直接留在符号检索内，不被形码/顶功劫持；
-        // `/` 引导下如 `/1`、`/10` 在符号表中存在时，数字键同样收进缓冲区（未用方向键切到选词态前）。
+        // 符号引导/分号引导下字母与符号键留在检索态。
         if (self.engine.in_symbol_guide() || self.engine.in_semicolon_phrase())
             && c.is_ascii_graphic()
             && (!c.is_ascii_digit()
@@ -858,8 +856,7 @@ impl Router {
             self.engine.push(c);
             return Effect::Changed(None);
         }
-        // 组句态或空闲态下，若「当前输入 + 标点」命中全局或方案简码表的带标点编码前缀（如 `a'`、`a,`、`,a`），
-        // 将其作为编码键收进缓冲区（空闲态 `/` 与 `;` 引导符仍优先由其专属引导表处理，除非未启用该引导）。
+        // 组句态或空闲态下命中带标点简码前缀时收进缓冲区。
         if !codes::is_keypad(event.virtual_key)
             && c.is_ascii_punctuation()
             && !self.engine.in_aux()
@@ -903,6 +900,13 @@ impl Router {
             return Effect::Changed(self.push_letter(c));
         }
         if c.is_ascii_uppercase() {
+            if !self.composing()
+                && !codes::is_keypad(event.virtual_key)
+                && self.engine.reverse_starts_with_key(c)
+            {
+                self.engine.push(c);
+                return Effect::Changed(None);
+            }
             if !self.composing()
                 && self.engine.letter_guide_runv_enabled()
                 && matches!(c, 'R' | 'U' | 'N' | 'V')
@@ -1244,10 +1248,7 @@ impl Router {
         with_prefix(committed, effect, c)
     }
 
-    /// 组句中的可打印键：数字选当前页第 N 个（没有这一格就进直输段），翻页键翻页，空格上屏高亮，
-    /// 会转全角的标点上屏高亮候选再补标点，其余符号进英文直输段；已在直输段里就一律追加。
-    /// 表达式模式（`v1+2`）里数字和运算符进算式；问字模式敲的还可能是码点（`u4e00`、`u+1f600`），数字与 `+` 进缓冲区；
-    /// 微软 / 搜狗双拼的 `;` 是 ing 键，末尾有落单声母时进缓冲区。
+    // 表达式/问字/双拼分号/聚拢键直收缓冲区；其余符号进直输段。
     fn apply_printable(&mut self, c: char, event: &KeyEvent) -> Effect {
         let expression = self.engine.expression_mode();
         if self.engine.expression_input(c)
@@ -1311,10 +1312,13 @@ impl Router {
             self.engine.enter_delimiter_single_first();
             return Effect::Changed(None);
         }
-        // 一条候选都没有（拼音切得动、词库没词）时，辅码态里空格 / 标点 / 数字都不上屏原始拼音，
-        // 吞掉停在辅码态等退格。码段本身只改次序、不筛候选，所以这不再是「码敲错一个字母」的后果。
+        // WBI.6: 0 候选辅码态不再吞死空格，按空格清辅码段并上屏高亮主候选；其余键留待退格/Esc。
         if self.engine.in_aux() && !self.engine.aux_code().is_empty() && self.candidate_count() == 0
         {
+            if c == ' ' {
+                self.engine.clear_aux();
+                return Effect::Changed(Some(self.commit_highlighted()));
+            }
             return Effect::Changed(None);
         }
         if let Some(digit) = codes::digit(event)
@@ -1388,11 +1392,7 @@ impl Router {
             }
             return Effect::Changed(Some(self.commit_highlighted()));
         }
-        // 表达式 / 问字模式下的其他字符不进缓冲区（与 macOS 壳一致），辅码态里敲标点同理（码段随之清空）；
-        // 普通拼音组句里的标点也一样——会转全角的（`,` `.` `?` `!` 引号、括号这些）先把高亮候选上屏再补标点
-        //（`nihao,` 一气打完「你好，」），翻页键已在前面上方拦走，数字后的 `.` 是否保持半角由 Core 判断；
-        // 这条上屏行为由 `[general] punct_commits` 控制（缺省关：标点进英文直输段），单用形码时总是上屏（五笔的习惯）。
-        // 不会转的符号（`-` `/` `@`）仍进英文直输段；`'` 是隔音符，任何模式都进缓冲区。
+        // 会转全角的标点（非隔音符）先把高亮候选上屏再补标点（`punct_commits` 或纯形码/形码高亮）。
         let code_highlighted = self
             .layout_candidate(self.highlight)
             .is_some_and(|cand| cand.kind == CandidateKind::Code);

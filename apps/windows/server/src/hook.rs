@@ -1,9 +1,6 @@
-//! 无管理员权限「临时免注册模式」前端：
-//! 在 `YiIMEServer.exe --hook-mode` 下启动一个独立的 Win32 `WH_KEYBOARD_LL` 低级键盘钩子线程，
-//! 直接通过 `Work::Client(ClientMessage, reply_tx)` 对接现有 `Router`，复用全部词库、方案、语言模型与候选窗，
-//! 并使用 `SendInput(KEYEVENTF_UNICODE)` + `dwExtraInfo` 防重入完成文本上屏。
-
+//! 无管理员权限「临时免注册模式」前端（`WH_KEYBOARD_LL` + `SendInput`/`WM_CHAR` 上屏）。
 pub(crate) mod binding;
+pub mod game_channel;
 
 pub use self::binding::{Binding, RequestGuard};
 use self::binding::{FocusTarget, invalidate};
@@ -46,7 +43,7 @@ use yiime_platform::protocol::{
 use crate::dispatch::RouterConfig;
 use crate::ipc::Work;
 
-/// 标记本进程通过 `SendInput` 注入的 Unicode 事件，钩子回调识别后立即放行，防止重入死循环。
+/// 标记本进程注入的 Unicode 事件防重入。
 const YIMA_INJECTED_EXTRA_INFO: usize = 0x5949_4D41_484F_4F4B;
 
 /// Router 回复超时上限：必须远低于 Windows 默认 `LowLevelHooksTimeout`（约 300ms），超时直接放行。
@@ -707,10 +704,13 @@ fn inject_unicode(binding: Binding, text: &str) {
             },
         });
     }
-    // SendInput 没有目标 HWND 参数，尽可能贴近提交重新核对窗口、控件与代次。
-    if !inputs.is_empty() && !stopping() && binding.current() {
-        // SAFETY: `inputs` is a valid stack slice matching `size_of::<INPUT>()` passed to `SendInput`.
-        unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) };
+    // WBI.4 / WBH.4: 校验同进程 + 同顶级窗口（`GA_ROOT`）；SendInput 被拦截时自动回退 WM_CHAR。
+    if !inputs.is_empty() && !stopping() && binding.same_top_window() {
+        game_channel::send_unicode_with_wm_char_fallback(
+            binding.target().control_hwnd(),
+            &inputs,
+            text,
+        );
     }
 }
 

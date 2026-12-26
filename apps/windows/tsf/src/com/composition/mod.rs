@@ -3,6 +3,7 @@
 
 mod caret;
 mod control;
+pub(crate) mod ledger;
 mod shared;
 mod sink;
 
@@ -113,6 +114,9 @@ pub(crate) fn apply(
     };
     if let Err(error) = inline {
         super::log::log(&format!("inline preedit failed, candidates go on: {error}"));
+        shared.clear_flushed_inline();
+    } else {
+        shared.set_flushed_inline(preedit);
     }
     shared.set_preedit(preedit);
     if let Some(InputContext { privacy, before }) = input
@@ -241,6 +245,16 @@ fn context_window(context: &ITfContext) -> u64 {
     }
 }
 
+/// 仅落盘必达 `commit` 文本（`WBI.3`：异步会话跨 `focus_epoch` 抖动时不触碰新焦点的 preedit/隐私）。
+pub(crate) fn apply_commit_only(
+    shared: &Rc<Shared>,
+    context: &ITfContext,
+    ec: u32,
+    text: &str,
+) -> Result<()> {
+    commit_text(shared, context, ec, text)
+}
+
 /// 有组句就把组句范围替换成 `text` 再结束组句，否则在选区插入。
 fn commit_text(shared: &Shared, context: &ITfContext, ec: u32, text: &str) -> Result<()> {
     let utf16: Vec<u16> = text.encode_utf16().collect();
@@ -251,6 +265,7 @@ fn commit_text(shared: &Shared, context: &ITfContext, ec: u32, text: &str) -> Re
             move_selection_to_end(context, ec, &range)?;
             unsafe { composition.EndComposition(ec)? };
             shared.set_composition(None);
+            shared.clear_flushed_inline();
             shared.clear_anchor_tracker();
         }
         None => {
@@ -300,6 +315,7 @@ fn end_composition(shared: &Shared, ec: u32) -> Result<()> {
         unsafe { range.SetText(ec, 0, &[])? };
         unsafe { composition.EndComposition(ec)? };
     }
+    shared.clear_flushed_inline();
     shared.clear_anchor_tracker();
     Ok(())
 }

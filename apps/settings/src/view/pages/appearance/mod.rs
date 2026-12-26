@@ -1,5 +1,6 @@
 //! 「外观」页：预览卡，外观（外观、主题），排布（排布、拼音显示位置），文字（渲染引擎、字体、两个字号、候选字粗细），动效。
 
+mod color_tweaks;
 mod themes;
 
 use bamboo_slip::taffy::NodeId;
@@ -366,8 +367,18 @@ pub fn appearance(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
         ("general", "animations"),
         general.animations,
     )?;
+    let mode_bubble = toggle_info(
+        ui,
+        page,
+        tr("appearance.transient_mode_bubble"),
+        Some(tr("appearance.transient_mode_bubble_info")),
+        ("status_bar", "transient_mode_bubble"),
+        page.settings.config.status_bar.transient_mode_bubble,
+        false,
+    )?;
     out.push(section_title(ui, theme, tr("appearance.section_motion"))?);
-    out.push(group(ui, theme, &[animations])?);
+    out.push(group(ui, theme, &[animations, mode_bubble])?);
+    out.extend(color_tweaks::render(ui, page)?);
     Ok(out)
 }
 

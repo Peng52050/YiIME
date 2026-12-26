@@ -336,9 +336,19 @@ impl Settings {
             | FieldId::ReverseShapePrefix
             | FieldId::ReverseStandalonePinyinPrefix
             | FieldId::ReversePinyinPrefix => {
-                let norm = text.trim().to_ascii_lowercase();
+                // WBI.5 / WBI.9: 保留大小写（允许大写 Y/Z 无冲突反查）；清空前缀同步关闭对应子开关。
+                let norm = text.trim();
+                let toggle_key = match id {
+                    FieldId::ReverseChaiziPrefix => "chaizi_enabled",
+                    FieldId::ReverseStrokePrefix => "stroke_enabled",
+                    FieldId::ReverseShapePrefix => "shape_enabled",
+                    FieldId::ReverseStandalonePinyinPrefix => "standalone_pinyin_enabled",
+                    FieldId::ReversePinyinPrefix => "pinyin_enabled",
+                    _ => unreachable!(),
+                };
                 if norm.is_empty() {
                     self.write("reverse_lookup", id.key(), "");
+                    self.write("reverse_lookup", toggle_key, false);
                     self.notice = Some((
                         "reverse_lookup",
                         tr("notice.rev_prefix_disabled").to_owned(),
@@ -347,7 +357,8 @@ impl Settings {
                     self.notice =
                         Some(("reverse_lookup", tr("notice.rev_prefix_invalid").to_owned()));
                 } else {
-                    self.write("reverse_lookup", id.key(), norm.as_str());
+                    self.write("reverse_lookup", id.key(), norm);
+                    self.write("reverse_lookup", toggle_key, true);
                     self.notice = Some((
                         "reverse_lookup",
                         tr_args("notice.rev_prefix_saved", &[("prefix", &norm)]),

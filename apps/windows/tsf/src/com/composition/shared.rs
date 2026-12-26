@@ -58,7 +58,11 @@ pub(crate) struct Shared {
     composition: RefCell<Option<ITfComposition>>,
 
     /// 最近一次写进文档的组句文字；符号面板翻译组的译文靠轮询送来，对比它才知道要不要补写。
+    /// 当前组句中期望的拼音行（不一定已落盘）；实际写入宿主的行内文本记在 `ledger`（`WBI.1`）。
     preedit: RefCell<String>,
+
+    /// 实际已成功写入宿主文档的行内预编辑账本（`WBI.1`）。
+    ledger: RefCell<super::ledger::DocPreeditLedger>,
 
     /// Server 上次回的帧非空；决定 `OnTestKeyDown` 要不要吃功能键。
     composing: Cell<bool>,
@@ -166,6 +170,7 @@ impl Shared {
         Rc::new(Self {
             composition: RefCell::new(None),
             preedit: RefCell::new(String::new()),
+            ledger: RefCell::new(super::ledger::DocPreeditLedger::default()),
             composing: Cell::new(false),
             emptied_backspace: Cell::new(false),
             anchor: Cell::new(None),
@@ -312,6 +317,18 @@ impl Shared {
 
     pub(crate) fn set_preedit(&self, text: &str) {
         text.clone_into(&mut self.preedit.borrow_mut());
+    }
+
+    pub(crate) fn flushed_inline(&self) -> String {
+        self.ledger.borrow().flushed().to_owned()
+    }
+
+    pub(crate) fn set_flushed_inline(&self, text: &str) {
+        self.ledger.borrow_mut().set_flushed(text);
+    }
+
+    pub(crate) fn clear_flushed_inline(&self) {
+        self.ledger.borrow_mut().clear();
     }
 
     pub(crate) fn composing(&self) -> bool {
@@ -665,6 +682,7 @@ impl Shared {
     pub(crate) fn reset(&self) {
         self.set_composition(None);
         self.set_preedit("");
+        self.clear_flushed_inline();
         self.set_last_context(None);
         self.clear_recent_commits();
         self.recent_injected_lefts.borrow_mut().clear();

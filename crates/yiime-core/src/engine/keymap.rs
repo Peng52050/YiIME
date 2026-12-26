@@ -276,4 +276,18 @@ mod tests {
         assert!(km.eats_ascii(';'));
         assert!(!km.notices().is_empty());
     }
+
+    #[test]
+    fn wbi8_disabled_reverse_clears_eat_bitmap_and_uppercase_prefix_sets_bit() {
+        let km_off = CompiledKeymap::compile(&KeymapSpec::default());
+        assert!(!km_off.eats_ascii('`'));
+        assert!(!km_off.eats_ascii('Y'));
+
+        let km_upper = CompiledKeymap::compile(&KeymapSpec {
+            reverse_starts: vec!['Y', '`'],
+            ..KeymapSpec::default()
+        });
+        assert!(km_upper.eats_ascii('Y'));
+        assert!(km_upper.eats_ascii('`'));
+    }
 }

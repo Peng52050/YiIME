@@ -7,6 +7,7 @@ mod fixed_shape;
 mod overview;
 mod phonetic;
 mod phonetic_spelling;
+mod reverse_panel;
 
 use bamboo_slip::taffy::NodeId;
 use bamboo_slip::{RenderError, Segmented, Ui};
@@ -44,7 +45,11 @@ pub fn input_for_tab(
         }
         InputTab::Fixed => fixed_shape::render(ui, page),
         InputTab::Ding => ding_shape::render(ui, page),
-        InputTab::Aux => aux_code::render(ui, page),
+        InputTab::Aux => {
+            let mut out = aux_code::render(ui, page)?;
+            out.extend(reverse_panel::render(ui, page)?);
+            Ok(out)
+        }
     })?;
     let mut out = overview::render(ui, page)?;
     out.push(switcher);

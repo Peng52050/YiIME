@@ -68,6 +68,11 @@ impl FocusTarget {
         HWND(self.foreground as *mut std::ffi::c_void)
     }
 
+    #[cfg(windows)]
+    pub(crate) fn control_hwnd(self) -> HWND {
+        HWND(self.control as *mut std::ffi::c_void)
+    }
+
     /// Hook 模式下通过控件样式 `ES_PASSWORD` (0x0020) 识别传统密码输入框。
     #[cfg(windows)]
     pub(crate) fn control_is_password(self) -> bool {
@@ -123,6 +128,40 @@ impl Binding {
     pub(crate) fn session(self) -> SessionId {
         // TSF 管道的会话号从低位分配，Hook 使用独立号段。
         SessionId(self.session_number())
+    }
+
+    /// WBI.4: 投递已出栈文本时放宽为同进程 PID + 同顶级窗口（`GA_ROOT`），防止自动补全子控件焦点抖动吞整词。
+    #[cfg(windows)]
+    pub(crate) fn same_top_window(self) -> bool {
+        let Some(current) = FocusTarget::current() else {
+            return false;
+        };
+        let root_of = |h: isize| {
+            let hwnd = HWND(h as *mut std::ffi::c_void);
+            if hwnd.is_invalid() {
+                return 0isize;
+            }
+            let root = unsafe {
+                windows::Win32::UI::WindowsAndMessaging::GetAncestor(
+                    hwnd,
+                    windows::Win32::UI::WindowsAndMessaging::GA_ROOT,
+                )
+            };
+            if root.is_invalid() {
+                h
+            } else {
+                root.0 as isize
+            }
+        };
+        self.matches_top_window(
+            current.process,
+            root_of(current.foreground),
+            root_of(self.target.foreground),
+        )
+    }
+
+    fn matches_top_window(self, cur_pid: u32, cur_root: isize, bound_root: isize) -> bool {
+        cur_pid == self.target.process && cur_root != 0 && cur_root == bound_root
     }
 
     #[cfg(windows)]
@@ -186,6 +225,9 @@ mod tests {
             generation: 7,
         };
         assert!(binding.matches(Some(target), 7));
+        assert!(binding.matches_top_window(12, 10, 10));
+        assert!(!binding.matches_top_window(99, 10, 10));
+        assert!(!binding.matches_top_window(12, 20, 10));
         assert!(!binding.matches(
             Some(FocusTarget {
                 control: 14,

@@ -43,9 +43,10 @@ impl Engine {
             text: last.text.clone(),
             chosen: text.to_owned(),
         });
-        // 退格删掉误上屏词并在同一输入串下改选另一候选时，记录轻量个人混淆惩罚，将该误选词顺延一格
+        // WBH.1: 退格删掉误上屏词并在同一输入串下改选另一候选时，记录轻量个人混淆惩罚，并巩固改选词 B 的同码首选权重
         if !self.learner.muted() && !text.is_empty() && !last.input.is_empty() {
             self.learner.demote(&last.input, &last.text);
+            self.recent_picks.note(&last.input, text);
         }
         if let Some(chosen) = &last.chosen {
             self.learner.unrecord(chosen);
@@ -198,6 +199,35 @@ mod tests {
         engine.set_input("wode");
         let second = engine.query().unwrap().candidates.items[1].clone();
         let _ = engine.commit(&second);
+
+        engine.set_input("wode");
+        let after: Vec<String> = engine
+            .query()
+            .unwrap()
+            .candidates
+            .items
+            .into_iter()
+            .map(|c| c.text)
+            .collect();
+        assert_eq!(&after[..2], ["沃德", "我的"]);
+    }
+
+    #[test]
+    fn unrelated_backspace_does_not_demote_previous_commit() {
+        let mut engine = test_engine();
+        engine.set_input("wode");
+        let first = engine.query().unwrap().candidates.items[0].clone();
+        let _ = engine.commit(&first);
+        engine.note_backspace();
+        engine.set_input("ni");
+        let _ = engine.commit(&Candidate {
+            text: "你".to_owned(),
+            kind: crate::candidate::CandidateKind::Chinese,
+            syllables: vec!["ni".to_owned()],
+            reading: None,
+            translation: None,
+            aux_code: None,
+        });
 
         engine.set_input("wode");
         let after: Vec<String> = engine

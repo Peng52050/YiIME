@@ -12,27 +12,19 @@ use crate::view::Page;
 use crate::view::parts::actions::with_notice;
 use crate::view::parts::branch::branch;
 use crate::view::parts::branch::nested;
-use crate::view::parts::controls::pick;
 use crate::view::parts::controls::select;
-use crate::view::parts::controls::switch;
 use crate::view::parts::controls::toggle_info;
 use crate::view::parts::controls::toggle_with;
 use crate::view::parts::lists::entry_row;
 use crate::view::parts::lists::import_row;
 use crate::view::parts::lists::with_actions;
-use bamboo_slip::Button;
 use bamboo_slip::RenderError;
 use bamboo_slip::SettingRow;
-use bamboo_slip::TextField;
 use bamboo_slip::Ui;
-use bamboo_slip::Visual;
 use bamboo_slip::group;
 use bamboo_slip::paragraph;
 use bamboo_slip::section_title;
-use bamboo_slip::taffy::FlexDirection;
-use bamboo_slip::taffy::FlexWrap;
 use bamboo_slip::taffy::NodeId;
-use bamboo_slip::taffy::Style;
 use yiime_platform::Scheme;
 use yiime_platform::code_tables;
 
@@ -41,7 +33,6 @@ pub(super) fn render(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, R
     if Feature::AuxCode.here() {
         out.extend(aux_code(ui, page)?);
     }
-    out.extend(reverse_lookup_section(ui, page)?);
     Ok(out)
 }
 
@@ -297,261 +288,4 @@ fn aux_scheme(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError> 
     SettingRow::new(tr("input.aux_scheme"))
         .control(control)
         .build(ui, &page.theme)
-}
-
-/// 万象式统一多路反查（`user/reverse/` 公共反查池 + 拆字/笔画/形码/拼音反查与双向回显）。
-fn reverse_lookup_section(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderError> {
-    let theme = &page.theme;
-    let rev = &page.settings.config.reverse_lookup;
-    let mut rows = Vec::new();
-
-    rows.push(toggle_info(
-        ui,
-        page,
-        tr("input.reverse_enabled"),
-        Some(tr("input.reverse_enabled_info")),
-        ("reverse_lookup", "enabled"),
-        rev.enabled,
-        false,
-    )?);
-    rows.push(toggle_info(
-        ui,
-        page,
-        tr("input.reverse_show_main_code"),
-        Some(tr("input.reverse_show_main_code_info")),
-        ("reverse_lookup", "show_main_code"),
-        rev.show_main_code,
-        !rev.enabled,
-    )?);
-    rows.push(toggle_info(
-        ui,
-        page,
-        tr("input.reverse_show_toned_pinyin"),
-        Some(tr("input.reverse_show_toned_pinyin_info")),
-        ("reverse_lookup", "show_toned_pinyin"),
-        rev.show_toned_pinyin,
-        !rev.enabled,
-    )?);
-
-    // WAX.3: 反查音码方案下拉（全拼 + 用户设定的常用/已启用音码方案）。
-    {
-        let mut options: Vec<(String, String)> = vec![(
-            "pinyin".to_owned(),
-            tr("input.rev_scheme_pinyin").to_owned(),
-        )];
-        let builtin_sp = [
-            ("xiaohe", tr("input.rev_scheme_xiaohe")),
-            ("ziranma", tr("input.rev_scheme_ziranma")),
-            ("microsoft", tr("input.rev_scheme_microsoft")),
-            ("sogou", tr("input.rev_scheme_sogou")),
-            ("abc", tr("input.rev_scheme_abc")),
-            ("xiaolang", tr("input.rev_scheme_xiaolang")),
-            ("shoudao", tr("input.rev_scheme_shoudao")),
-            ("jiajia", tr("input.rev_scheme_jiajia")),
-            ("ziguang", tr("input.rev_scheme_ziguang")),
-        ];
-        let general = &page.settings.config.general;
-        for (id, label) in builtin_sp {
-            if general.is_scheme_favorite(id)
-                || general.is_scheme_enabled(id)
-                || rev.pinyin_scheme == id
-            {
-                options.push((id.to_owned(), label.to_owned()));
-            }
-        }
-        let labels: Vec<&str> = options.iter().map(|(_, l)| l.as_str()).collect();
-        let selected = options
-            .iter()
-            .position(|(id, _)| id == rev.pinyin_scheme.trim())
-            .unwrap_or(0);
-        let ids: Vec<&'static str> = options
-            .iter()
-            .map(|(id, _)| match id.as_str() {
-                "xiaohe" => "xiaohe",
-                "ziranma" => "ziranma",
-                "microsoft" => "microsoft",
-                "sogou" => "sogou",
-                "abc" => "abc",
-                "xiaolang" => "xiaolang",
-                "shoudao" => "shoudao",
-                "jiajia" => "jiajia",
-                "ziguang" => "ziguang",
-                _ => "pinyin",
-            })
-            .collect();
-        let control = pick(
-            ui,
-            page,
-            "reverse-pinyin-scheme",
-            (&labels, selected),
-            !rev.enabled,
-            move |idx| {
-                Message::Set(
-                    "reverse_lookup",
-                    "pinyin_scheme",
-                    ids.get(idx).copied().unwrap_or("pinyin").into(),
-                )
-            },
-        )?;
-        rows.push(
-            SettingRow::new(tr("input.reverse_pinyin_scheme_label"))
-                .info(tr("input.reverse_pinyin_scheme_info"))
-                .control(control)
-                .build(ui, theme)?,
-        );
-        // WAX.3: z 占码方案动态冲突提示。
-        let active_code = page.settings.config.general.code().unwrap_or_default();
-        if rev.enabled
-            && rev.pinyin_enabled
-            && rev.pinyin_prefix.trim() == "z"
-            && !active_code.is_empty()
-        {
-            rows.push(
-                SettingRow::new(tr("input.reverse_z_conflict_title"))
-                    .info(&tr_args(
-                        "input.reverse_z_conflict_info",
-                        &[("active_code", &active_code)],
-                    ))
-                    .build(ui, theme)?,
-            );
-        }
-    }
-
-    // WAX.1: 显式「开启音形混输」开关（开启后支持方案切换快捷键直接轮切进出）。
-    rows.push(toggle_info(
-        ui,
-        page,
-        tr("input.mixed_enabled_title"),
-        Some(tr("input.mixed_enabled_info")),
-        ("general", "mixed_enabled"),
-        page.settings.config.general.mixed_enabled,
-        false,
-    )?);
-
-    for (id, toggle_key, route_on, title, info, placeholder) in [
-        (
-            FieldId::ReverseChaiziPrefix,
-            "chaizi_enabled",
-            rev.chaizi_enabled,
-            tr("input.reverse_chaizi_prefix"),
-            tr("input.reverse_chaizi_prefix_info"),
-            "`",
-        ),
-        (
-            FieldId::ReverseStrokePrefix,
-            "stroke_enabled",
-            rev.stroke_enabled,
-            tr("input.reverse_stroke_prefix"),
-            tr("input.reverse_stroke_prefix_info"),
-            "`b",
-        ),
-        (
-            FieldId::ReverseShapePrefix,
-            "shape_enabled",
-            rev.shape_enabled,
-            tr("input.reverse_shape_prefix"),
-            tr("input.reverse_shape_prefix_info"),
-            "`x",
-        ),
-        (
-            FieldId::ReverseStandalonePinyinPrefix,
-            "standalone_pinyin_enabled",
-            rev.standalone_pinyin_enabled,
-            tr("input.reverse_standalone_pinyin_prefix"),
-            tr("input.reverse_standalone_pinyin_prefix_info"),
-            "`y",
-        ),
-        (
-            FieldId::ReversePinyinPrefix,
-            "pinyin_enabled",
-            rev.pinyin_enabled,
-            tr("input.reverse_pinyin_prefix"),
-            tr("input.reverse_pinyin_prefix_info"),
-            "z",
-        ),
-    ] {
-        if let Some(edit) = page.settings.fields.get(&id) {
-            let input = TextField::new(edit)
-                .placeholder(placeholder)
-                .width(84.0)
-                .disabled(!rev.enabled || !route_on)
-                .build(
-                    ui,
-                    theme,
-                    ("field", id),
-                    move |edit| Message::Edit(id, edit),
-                    Some(Message::Commit(id)),
-                    Some(Message::Cancel(id)),
-                )?;
-            let toggle = switch(page, route_on).disabled(!rev.enabled).build(
-                ui,
-                theme,
-                ("toggle", "reverse_lookup", toggle_key),
-                Message::Set("reverse_lookup", toggle_key, (!route_on).into()),
-            )?;
-            let pair = ui.scene().node(
-                Style {
-                    flex_direction: FlexDirection::Row,
-                    align_items: bamboo_slip::taffy::AlignItems::CENTER,
-                    gap: page.gap(10.0),
-                    ..Style::default()
-                },
-                Visual::Group,
-                &[input, toggle],
-            )?;
-            rows.push(
-                SettingRow::new(title)
-                    .info(info)
-                    .control(pair)
-                    .build(ui, theme)?,
-            );
-        }
-    }
-
-    let (global_count, scheme_count) = page.settings.reverse_counts();
-    let scope = page.settings.config.shortcode_scope();
-    let pool_info = tr_args(
-        "input.reverse_import_scope_help",
-        &[
-            ("global", &global_count),
-            ("scheme", &scheme_count),
-            ("scope", &scope),
-        ],
-    );
-    let import_global_btn = Button::new(tr("input.reverse_import_global")).build(
-        ui,
-        theme,
-        "import-reverse-global-btn",
-        Message::ImportReverse { global: true },
-    )?;
-    let import_scheme_btn = Button::new(tr("input.reverse_import_scheme")).build(
-        ui,
-        theme,
-        "import-reverse-scheme-btn",
-        Message::ImportReverse { global: false },
-    )?;
-    let import_actions = ui.scene().node(
-        Style {
-            flex_direction: FlexDirection::Row,
-            flex_wrap: FlexWrap::Wrap,
-            gap: page.gap(8.0),
-            ..Style::default()
-        },
-        Visual::Group,
-        &[import_global_btn, import_scheme_btn],
-    )?;
-    rows.push(with_notice(
-        ui,
-        page,
-        SettingRow::new(tr("input.reverse_import_title"))
-            .detail(&pool_info)
-            .stacked()
-            .control(import_actions),
-        "reverse_lookup",
-    )?);
-
-    Ok(vec![
-        section_title(ui, theme, tr("input.reverse_section"))?,
-        group(ui, theme, &rows)?,
-    ])
 }

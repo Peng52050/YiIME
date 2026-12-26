@@ -547,13 +547,12 @@ impl Router {
                 }
             }
         }
+        // WBI.8: 统一从 to_core_settings().active_prefixes() 读取已启用的全 5 路反查起手键（含大写 ASCII），
+        // 彻底杜绝关闭总开关/子开关后 EatBitmap 仍继续吃键的泄漏问题。
         let mut reverse_starts = Vec::new();
-        for prefix in [
-            config.reverse_lookup.chaizi_prefix.as_str(),
-            config.reverse_lookup.pinyin_prefix.as_str(),
-            config.reverse_lookup.standalone_pinyin_prefix.as_str(),
-        ] {
-            if let Some(ch) = prefix.trim().chars().next()
+        let rev_settings = config.reverse_lookup.to_core_settings();
+        for prefix in rev_settings.active_prefixes() {
+            if let Some(ch) = prefix.chars().next()
                 && ch.is_ascii()
                 && !reverse_starts.contains(&ch)
             {

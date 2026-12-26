@@ -94,6 +94,7 @@ impl Engine {
             || self.in_custom_reverse()
             || self.in_symbol_guide()
             || self.wubi_temp_pinyin(self.composition.text()).is_some()
+            || (self.composition.is_empty() && self.is_idle_single_reverse_key(c))
         {
             return false;
         }

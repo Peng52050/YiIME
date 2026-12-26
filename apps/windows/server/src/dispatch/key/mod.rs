@@ -3,6 +3,7 @@
 
 mod click;
 mod codes;
+mod continuation;
 mod effect;
 mod input;
 mod menu;

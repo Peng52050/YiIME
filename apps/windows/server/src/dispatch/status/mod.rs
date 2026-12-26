@@ -4,6 +4,7 @@
 //! 状态条上的点击经 [`StatusEvent`] 回到这里：
 //! 切模式改当前应用或全局模式，各 DLL 下一拍取走；切标点 / 拖动写回配置文件（热加载会再读回来）。
 
+mod bubble;
 mod event;
 mod indicator_menu;
 mod sink;
@@ -80,6 +81,7 @@ impl Router {
                     }
                 }
                 self.remember_mode();
+                self.show_mode_bubble(if self.english { "英文" } else { "中文" });
                 tracing::debug!(english = self.english, "status bar toggled input mode");
             }
             StatusEvent::SetMode { english } => {
@@ -106,6 +108,11 @@ impl Router {
                     "full_width_punctuation"
                 };
                 tracing::debug!(english, full_width, "toggled full-width punctuation");
+                self.show_mode_bubble(if full_width {
+                    "中文标点"
+                } else {
+                    "英文标点"
+                });
                 self.persist("general", key, full_width);
             }
             StatusEvent::ToggleStatusBar => {
@@ -389,6 +396,11 @@ impl Router {
         self.engine.set_traditional(next);
         edits.push(("general", "traditional_variant", next.key().into()));
         self.persist_many(edits);
+        self.show_mode_bubble(if next == TraditionalVariant::Off {
+            "简体输出"
+        } else {
+            "繁体输出"
+        });
         tracing::debug!(traditional = next.key(), "切换简繁输出");
     }
 

@@ -14,7 +14,7 @@ use windows::core::{Error, Result, implement};
 
 use yiime_ipc::protocol::CaretEdit;
 
-use crate::com::composition::{Shared, apply, apply_pair_backspace};
+use crate::com::composition::{Shared, apply, apply_commit_only, apply_pair_backspace};
 use crate::com::log::log;
 use crate::com::service::SharedClient;
 
@@ -48,33 +48,42 @@ pub(crate) struct UpdateSession {
 
 impl ITfEditSession_Impl for UpdateSession_Impl {
     fn DoEditSession(&self, ec: u32) -> Result<()> {
-        // WBD.3: 失焦提交只要目标仍是原文档上下文且携带非空 commit，不得因瞬时焦点往返或
-        // `has_composition()` 尚未清零而静默丢弃（消除 `jianru` / `y` 吞字死锁）。
-        let allow_focus_loss_commit = self.focus_loss
+        let current = self
+            .shared
+            .privacy_context_current(&self.context, self.focus_epoch);
+        let focus_loss_ok = self.focus_loss
+            && self
+                .shared
+                .focus_loss_context_current(&self.context, self.focus_epoch);
+        // WBI.3: 只要目标仍指向原文档上下文且携带非空 commit，即使 focus_epoch 因宿主自动补全微抖动
+        // 也不得丢弃已出栈的顶字 / 自动上屏 / 选词 / 代插字符；视图层（preedit/隐私/前文）继续严守 focus_epoch。
+        let commit_only_fallback = !current
+            && !focus_loss_ok
             && self.commit.as_deref().is_some_and(|t| !t.is_empty())
             && self.shared.has_context(&self.context);
-        if !(self
-            .shared
-            .privacy_context_current(&self.context, self.focus_epoch)
-            || allow_focus_loss_commit
-            || self.focus_loss
-                && self
-                    .shared
-                    .focus_loss_context_current(&self.context, self.focus_epoch))
-        {
+        if !current && !focus_loss_ok && !commit_only_fallback {
             return Ok(());
         }
         // 从框架的 C++ 调进来：panic 不能越过 FFI。
         let result = catch_unwind(AssertUnwindSafe(|| {
-            apply(
-                &self.shared,
-                &self.engine,
-                &self.context,
-                (ec, self.focus_epoch),
-                self.commit.as_deref(),
-                &self.preedit,
-                self.caret,
-            )
+            if commit_only_fallback {
+                apply_commit_only(
+                    &self.shared,
+                    &self.context,
+                    ec,
+                    self.commit.as_deref().unwrap_or_default(),
+                )
+            } else {
+                apply(
+                    &self.shared,
+                    &self.engine,
+                    &self.context,
+                    (ec, self.focus_epoch),
+                    self.commit.as_deref(),
+                    &self.preedit,
+                    self.caret,
+                )
+            }
         }));
         match result {
             Ok(Ok(())) => Ok(()),

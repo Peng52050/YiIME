@@ -9,6 +9,7 @@
 mod cloud_word;
 mod fuzzy;
 mod kind;
+mod local_continue;
 mod pending;
 mod policy;
 mod predictor;
@@ -20,6 +21,7 @@ mod script;
 pub use cloud_word::CloudWord;
 pub use fuzzy::{mismatch_count, tolerance};
 pub use kind::PredictionKind;
+pub use local_continue::first_word_continuation;
 pub use policy::PredictionPolicy;
 pub use predictor::{NoPredictor, Predictor};
 pub use question::restates_question;

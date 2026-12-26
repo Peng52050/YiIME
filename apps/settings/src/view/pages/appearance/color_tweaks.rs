@@ -1,0 +1,72 @@
+//! 「外观」页可视化配色微调与实时 WCAG 对比度仪（`WBH.5`，纯 `bamboo-slip`，零 WebView）。
+
+use bamboo_slip::taffy::NodeId;
+use bamboo_slip::{RenderError, SettingRow, Ui, group, section_title};
+use yiime_render::{
+    ThemeColorOverrides, WCAG_AA_CONTRAST, format_hex_color, glass_alpha_ok, worst_case_contrast,
+};
+
+use crate::i18n::{tr, tr_args};
+use crate::message::Message;
+use crate::view::Page;
+
+pub(super) fn render(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderError> {
+    let theme = &page.theme;
+    let general = &page.settings.config.general;
+    let active_id = general.theme_id();
+    let preview_id = settings_preview_id(page, active_id);
+    let active_theme = page
+        .settings
+        .theme(preview_id)
+        .with_dark(page.settings.candidate_dark());
+
+    let user_dir = yiime_platform::dirs::user_dir();
+    let overrides = user_dir
+        .as_deref()
+        .map(|dir| ThemeColorOverrides::load_for_theme(dir, preview_id))
+        .unwrap_or_default();
+    let effective = active_theme.with_color_overrides(&overrides);
+
+    let [surface, highlight, accent, text] =
+        effective.swatch_colors(page.settings.candidate_dark());
+    let contrast = worst_case_contrast(text, surface);
+    let contrast_label = if contrast >= WCAG_AA_CONTRAST {
+        tr_args(
+            "appearance.color_tweaks_contrast_ok",
+            &[("ratio", &format!("{contrast:.1}"))],
+        )
+    } else {
+        tr_args(
+            "appearance.color_tweaks_contrast_warn",
+            &[("ratio", &format!("{contrast:.1}"))],
+        )
+    };
+    let glass_note = if glass_alpha_ok(surface) {
+        format!("α={}", surface.a)
+    } else {
+        format!("α={} (>236)", surface.a)
+    };
+    let summary = format!(
+        "surface {} ({glass_note}) · highlight {} · accent {} · text {}",
+        format_hex_color(surface),
+        format_hex_color(highlight),
+        format_hex_color(accent),
+        format_hex_color(text),
+    );
+    let row = SettingRow::new(&contrast_label)
+        .info(&summary)
+        .detail(tr("appearance.color_tweaks_info"))
+        .build(ui, theme)?;
+
+    Ok(vec![
+        section_title(ui, theme, tr("appearance.color_tweaks_section"))?,
+        group(ui, theme, &[row])?,
+    ])
+}
+
+fn settings_preview_id<'a>(page: &'a Page, active_id: &'a str) -> &'a str {
+    page.settings
+        .theme_preview_id
+        .as_deref()
+        .unwrap_or(active_id)
+}

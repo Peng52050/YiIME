@@ -237,6 +237,12 @@ impl Engine {
         } else if !c.is_ascii_lowercase() && !self.aux_accepts_extra_key(c) {
             return false;
         }
+        // WBI.6: 26 键辅码达默认上限（2 码）后再敲字母自动脱出辅码态回归主缓冲，杜绝无限吞字母黑洞。
+        let max_len = if self.aux_alphabet.is_empty() { 2 } else { 4 };
+        if self.aux_code.as_deref().is_some_and(|s| s.len() >= max_len) {
+            self.clear_aux();
+            return false;
+        }
         let Some(code) = self.aux_code.as_mut() else {
             return false;
         };

@@ -354,14 +354,16 @@ impl Settings {
                     match yiime_core::compile_reverse_to_bin(&src, &dst) {
                         Ok(count) => {
                             self.reverse_pool.invalidate();
-                            self.write("reverse_lookup", "enabled", true);
+                            // WBI.9: 导入反查库时不暗自篡改用户已关闭的总开关，改为提示开启。
                             self.notify_server_reload();
+                            let key = if self.config.reverse_lookup.enabled {
+                                "notice.import_reverse_scope_ok"
+                            } else {
+                                "notice.import_reverse_scope_ok_disabled"
+                            };
                             self.notice = Some((
                                 "reverse_lookup",
-                                tr_args(
-                                    "notice.import_reverse_scope_ok",
-                                    &[("count", &count), ("path", &rel_path)],
-                                ),
+                                tr_args(key, &[("count", &count), ("path", &rel_path)]),
                             ));
                         }
                         Err(err) => {

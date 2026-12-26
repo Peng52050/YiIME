@@ -41,6 +41,10 @@ pub struct StatusBarConfig {
     #[serde(default)]
     pub taskbar_scheme_badge: bool,
 
+    /// 是否在切换中英、标点、简繁时于光标旁轻闪 1 秒极简语义气泡（`WBH.3`，缺省关）。
+    #[serde(default)]
+    pub transient_mode_bubble: bool,
+
     /// 自定义状态关键字覆盖表（优先级最高）：键如 `"en"` / `"zh_hans"` / `"zh_hant"` / `"yue"` / `"scheme:xiaohe"`。
     /// 支持 1–4 个字符（中文、英文如 `EN`、符号或 Emoji）。
     pub badges: BTreeMap<String, String>,
@@ -56,6 +60,7 @@ impl Default for StatusBarConfig {
             badge_style: BadgeStyle::default(),
             tray_icon: false,
             taskbar_scheme_badge: false,
+            transient_mode_bubble: false,
             badges: BTreeMap::new(),
         }
     }

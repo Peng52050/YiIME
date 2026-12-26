@@ -36,7 +36,9 @@ pub use renderer::{
 };
 pub use theme::PanelCorners;
 pub use theme::{
-    CaretOverlapMode, KeyboardColors, TextSizes, Theme, ThemeError, ThemeIndex, ThemeLibrary,
-    ThemeMeta, ZhiyiExpandedSpec, ZhiyiSkinManifest, is_safe_skin_rel_path, jpeg_exif_orientation,
-    resolve_follow_system_skin, validate_skin_image_bytes,
+    CaretOverlapMode, GLASS_ALPHA_MAX, KeyboardColors, TextSizes, Theme, ThemeColorOverrides,
+    ThemeError, ThemeIndex, ThemeLibrary, ThemeMeta, WCAG_AA_CONTRAST, ZhiyiExpandedSpec,
+    ZhiyiSkinManifest, format_hex_color, glass_alpha_ok, is_safe_skin_rel_path,
+    jpeg_exif_orientation, parse_hex_color, patch_theme_jsonc_variables,
+    resolve_follow_system_skin, validate_skin_image_bytes, worst_case_contrast,
 };

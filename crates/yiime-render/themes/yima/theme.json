@@ -160,8 +160,10 @@
           "effects": [
             { "type": "inner-shadow", "x": 0, "y": 1, "blur": 0, "color": "@hl_shine" },
             { "type": "drop-shadow", "x": 0, "y": 1.5, "blur": 2.5, "color": "@hl_glow" }
+          ],
+          "children": [
+            { "type": "frame", "id": "hl_indicator", "when": "highlighted", "position": "absolute", "inset": [4, "auto", 4, 2.5], "width": 3, "radius": 1.5, "fill": "@hl_indicator" }
           ] },
-        { "type": "frame", "id": "hl_indicator", "when": "highlighted", "position": "absolute", "inset": [4, "auto", 4, 2.5], "width": 3, "radius": 1.5, "fill": "@hl_indicator" },
         { "type": "text", "bind": "index", "font": "index", "margin": [2, 0, 0, 5],
           "color": { "if": "highlighted", "then": "@hl_faint", "else": "@faint" } },
         { "type": "use", "component": "word", "margin": [0, 0, 0, 4] },

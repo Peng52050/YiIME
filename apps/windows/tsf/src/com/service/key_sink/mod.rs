@@ -510,7 +510,7 @@ impl TextService_Impl {
             && window.bottom >= screen.bottom
     }
 
-    /// WAX.2: 0ms 无锁直读服务端 64B 共享内存 `EatBitmap`，提前吃下 30 键形码扩展符号键。
+    /// WAX.2 / WBI.8: 0ms 无锁直读 `EatBitmap`，提前吃下 30 键扩展符号键及大写 ASCII 反查起手键。
     fn shared_eat_bitmap_hit(&self, event: &KeyEvent) -> bool {
         if self.mode_state.english()
             || self.shared.composing()
@@ -521,7 +521,7 @@ impl TextService_Impl {
         }
         let Some(c) = event
             .character
-            .filter(|ch| ch.is_ascii() && !ch.is_ascii_alphabetic())
+            .filter(|ch| ch.is_ascii() && !ch.is_ascii_lowercase())
         else {
             return false;
         };
@@ -733,36 +733,37 @@ impl TextService_Impl {
 
     /// 把按键送给 Server 并按结果更新文档；返回吃不吃。
     fn forward_key(&self, pic: Ref<ITfContext>, event: KeyEvent) -> bool {
-        // 没连上 Server（没起、刚重启、转发失败后的退避期）：只在「拉起宽限期」内吃「可能是在打拼音」的键，
-        // 别让拼音字母漏进应用；宽限一过（Server 迟迟不来）就全放行——死键盘比漏字母难看，
-        // 而且一律吃掉会表现为「按了没反应」（连不上时按 `-`、数字都没反应）。
         if !self.ensure_connected() {
             let grace = match self.launch_grace_until.get() {
                 Some(until) if Instant::now() < until => true,
                 Some(_) => {
                     if !self.launch_grace_logged.get() {
                         self.launch_grace_logged.set(true);
-                        log(
-                            "server still not ready after the launch grace period: letters pass through until it connects",
-                        );
+                        log("server not ready after grace period: fallback insert");
                     }
                     false
                 }
                 None => false,
             };
-            let eat = eats_without_server(&event, grace);
-            if eat {
-                log(&format!(
-                    "server not connected, key swallowed: {}",
-                    key_label(event.virtual_key, event.character)
-                ));
-            }
-            return eat;
+            return self.fallback_insert_printable(&pic, &event)
+                || eats_without_server(&event, grace);
         }
-        let Some(next) = self.query_key(&pic, event) else {
-            return true;
+        match self.query_key(&pic, event) {
+            Some(next) => self.apply_key_outcome(pic, &event, next),
+            None => self.fallback_insert_printable(&pic, &event),
+        }
+    }
+
+    fn fallback_insert_printable(&self, pic: &Ref<ITfContext>, event: &KeyEvent) -> bool {
+        let Some(c) = should_insert_on_abort(event.character, event.modifiers.has_command_key())
+        else {
+            return false;
         };
-        self.apply_key_outcome(pic, &event, next)
+        let mut text = self.shared.flushed_inline();
+        text.push(c);
+        self.update_document(pic, Some(text), String::new(), None);
+        self.shared.end_composing();
+        true
     }
 
     /// 向 Server 问一次按键，在引擎借用里做完；调用方再按 [`Next`] 更新文档。
@@ -804,22 +805,22 @@ impl TextService_Impl {
         }
         let mut guard = self.engine.borrow_mut();
         let client = guard.as_mut()?;
-        // 组句被应用终止过：先向 Server 取回残留缓冲；仅当本机已把该前缀写进宿主时才丢弃，
-        // 若异步 EditSession 尚未把首键写入文档（如行内快速连击 `yi` 吞 `y`），则保留未落盘文本合并上屏（`WBD.3`）。
+        // WBI.1: 宿主强终时若未落盘任何行内字符，严禁 client.commit() 强拆首键上屏，直接拼合。
         let mut stale_unflushed: Option<String> = None;
+        let is_continue = event.character.is_some_and(|c| c.is_ascii_alphabetic())
+            && !event.modifiers.has_command_key();
         let response = client.set_privacy(self.shared.privacy()).and_then(|_| {
             if self.shared.take_server_stale() {
-                let server_left = client.commit()?;
-                let applied = self.shared.preedit();
-                if let Some(left) = server_left
-                    && !left.is_empty()
-                    && left.chars().count() > applied.chars().count()
-                {
-                    let skip = applied.chars().count();
-                    let suffix: String = left.chars().skip(skip).collect();
-                    if !suffix.is_empty() {
-                        stale_unflushed = Some(suffix);
-                    }
+                let flushed = self.shared.flushed_inline();
+                if !crate::com::composition::ledger::should_keep_server_buffer(
+                    &flushed,
+                    is_continue,
+                ) {
+                    let server_left = client.commit()?;
+                    stale_unflushed = server_left.as_deref().and_then(|left| {
+                        crate::com::composition::ledger::unflushed_suffix(left, &flushed)
+                    });
+                    self.shared.clear_flushed_inline();
                 }
             }
             client.key(event)
@@ -972,7 +973,6 @@ impl TextService_Impl {
     }
 }
 
-#[cfg(test)]
 fn should_insert_on_abort(character: Option<char>, has_command_key: bool) -> Option<char> {
     let c = character.filter(|c| !c.is_control())?;
     (!has_command_key && !passthrough_digit_to_app(c, None)).then_some(c)

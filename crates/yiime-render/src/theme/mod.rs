@@ -1,9 +1,4 @@
-//! 主题：一份 `theme.json`（图层树 + 组件 + 颜色变量 + 文字样式）加当前外观（浅色 / 深色）。格式见 `docs/design/theme.md`；
-//! 文件可以写注释与尾逗号（见 `jsonc.rs`）。
-//!
-//! 内置主题随 crate 编进来（`themes/<id>/theme.json`），第一次用到时解析一次；用户主题用 [`Theme::from_json`]。
-//! 主题可以 `"extends": "<内置主题 id>"`，只写要改的部分（见 `extends.rs`）。
-//! 渲染时引用不到的颜色、样式退回缺省值，加载时 [`validate`] 先把这类问题记成警告。
+//! 主题：`theme.json`（含 JSONC 注释/尾逗号）+ 浅/深外观，支持 `"extends"` 与用户覆写（`overrides.rs`）。
 
 mod assets;
 mod error;
@@ -13,6 +8,7 @@ mod font;
 mod jsonc;
 mod keyboard;
 mod library;
+mod overrides;
 mod skin_toml;
 pub mod skin_zhiyi;
 mod surface_files;
@@ -36,6 +32,10 @@ pub use error::ThemeError;
 use font::FontFamilies;
 pub use keyboard::KeyboardColors;
 pub use library::{ThemeIndex, ThemeLibrary, ThemeMeta};
+pub use overrides::{
+    GLASS_ALPHA_MAX, ThemeColorOverrides, WCAG_AA_CONTRAST, format_hex_color, glass_alpha_ok,
+    parse_hex_color, patch_theme_jsonc_variables, worst_case_contrast,
+};
 pub use skin_zhiyi::{
     CaretOverlapMode, ZhiyiExpandedSpec, ZhiyiSkinManifest, is_safe_skin_rel_path,
     jpeg_exif_orientation, resolve_follow_system_skin, validate_skin_image_bytes,

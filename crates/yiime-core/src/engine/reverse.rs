@@ -645,7 +645,7 @@ impl super::Engine {
         self.reverse_tables.len()
     }
 
-    fn reverse_routes(&self) -> [(&str, ReverseCategory); 4] {
+    pub(in crate::engine) fn reverse_routes(&self) -> [(&str, ReverseCategory); 4] {
         [
             (&self.reverse_cfg.stroke_prefix, ReverseCategory::Stroke),
             (&self.reverse_cfg.shape_prefix, ReverseCategory::ShapeCode),
@@ -657,7 +657,7 @@ impl super::Engine {
         ]
     }
 
-    fn route_usable(&self, pfx: &str, cat: ReverseCategory) -> bool {
+    pub(in crate::engine) fn route_usable(&self, pfx: &str, cat: ReverseCategory) -> bool {
         if pfx.is_empty() {
             return false;
         }
@@ -667,7 +667,7 @@ impl super::Engine {
         true
     }
 
-    /// 检测 `keys` 是否命中多路反查专用前缀（默认 `` ` `` / `` `b `` / `` `x `` / `` `y ``，最长前缀优先）。
+    /// 检测 `keys` 是否命中多路反查专用前缀（最长前缀优先；精确按当前方案首码占用表判定冲突，`WBI.5`）。
     pub(in crate::engine) fn custom_reverse_route<'a>(
         &'a self,
         keys: &'a str,
@@ -676,7 +676,6 @@ impl super::Engine {
             || self.zhuyin
             || self.has_custom_phrase()
             || self.has_shortcode(keys)
-            || self.has_shortcode_punct_prefix(keys)
             || keys.is_empty()
         {
             return None;
@@ -684,14 +683,12 @@ impl super::Engine {
         let mut routes = self.reverse_routes();
         routes.sort_by_key(|route| std::cmp::Reverse(route.0.len()));
 
-        let avoid_lowercase = self.code_only() || self.shuangpin.is_some() || self.mixed();
         let shifted_u = (self.shuangpin.is_some() || self.mixed()) && keys.starts_with('U');
-
         for (pfx, cat) in routes {
             if !self.route_usable(pfx, cat) {
                 continue;
             }
-            if avoid_lowercase && pfx.bytes().next().is_some_and(|b| b.is_ascii_lowercase()) {
+            if self.reverse_prefix_conflicts(pfx) {
                 if shifted_u
                     && let Some(rest_pfx) = pfx.strip_prefix('u')
                     && !rest_pfx.is_empty()
@@ -708,18 +705,9 @@ impl super::Engine {
         None
     }
 
-    /// 空缓冲区时敲符号 `c` 是否可直接起手多路反查（如默认 `` ` ``）。
+    /// 空缓冲区时敲字符 `c` 是否可直接起手多路反查（支持符号、大写字母及 25 键形码闲置单字母，`WBI.5`）。
     pub fn reverse_accepts_start(&self, c: char) -> bool {
-        if !self.reverse_cfg.enabled
-            || self.zhuyin
-            || self.has_custom_phrase()
-            || c.is_ascii_alphanumeric()
-        {
-            return false;
-        }
-        self.reverse_routes()
-            .into_iter()
-            .any(|(pfx, cat)| self.route_usable(pfx, cat) && pfx.starts_with(c))
+        self.reverse_starts_with_key(c)
     }
 
     /// 缓冲区仅含刚敲下的反查起始标点（还没输入正文检索码），退回标点或继续跟字母分流用。
@@ -855,7 +843,9 @@ impl super::Engine {
             ReverseCategory::StandalonePinyin => {
                 let mut merged = Vec::new();
                 if !body.is_empty() {
-                    if let Ok(q) = self.query_phonetic_plain(body, rest.clone(), start) {
+                    let mut decoded_buf = String::new();
+                    let query_body = self.decode_reverse_pinyin(body, &mut decoded_buf);
+                    if let Ok(q) = self.query_phonetic_plain(query_body, rest.clone(), start) {
                         for cand in q.candidates.items {
                             if matches!(
                                 cand.kind,
@@ -948,6 +938,16 @@ impl super::Engine {
                 self.external_reverse_candidates(category, body, REVERSE_LIMIT)
             }
         };
+        if items.is_empty() && body.is_empty() {
+            items.push(crate::Candidate {
+                text: Self::reverse_guide_hint(category).to_owned(),
+                kind: crate::CandidateKind::Shortcut,
+                syllables: Vec::new(),
+                reading: None,
+                translation: None,
+                aux_code: None,
+            });
+        }
         self.annotate_reverse_echo(&mut items);
         crate::Query {
             segmentations: Vec::new(),

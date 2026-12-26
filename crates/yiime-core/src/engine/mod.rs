@@ -1,7 +1,4 @@
-//! Engine：Core 对外的唯一门面。
-//!
-//! 平台层只跟这里打交道：喂按键、拿候选、上屏。翻译与学习通过 trait 注入，
-//! 默认实现都是空操作，所以单元测试和 CLI 不需要真实词典也能跑。
+//! Engine：Core 对外唯一门面，平台层仅经此喂按键、取候选与上屏（默认空实现便于单测与 CLI）。
 
 mod alignment;
 mod annotation;
@@ -52,6 +49,7 @@ mod raw;
 mod reading;
 mod rescoring;
 mod reverse;
+mod reverse_guide;
 pub use reverse::{
     ReverseCategory, ReverseSettings, ReverseTable, compile_reverse_to_bin, load_or_compile_reverse,
 };

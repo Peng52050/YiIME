@@ -56,6 +56,25 @@ impl TextService_Impl {
             }
         };
         if stale {
+            let flushed = self.shared.flushed_inline();
+            let missing = text
+                .as_deref()
+                .and_then(|left| crate::com::composition::ledger::unflushed_suffix(left, &flushed));
+            self.shared.clear_flushed_inline();
+            let Some(missing) = missing else {
+                self.shared.end_composing();
+                return;
+            };
+            self.shared.end_composing();
+            if let Some(context) = self.shared.last_context() {
+                let _ = request_focus_loss_commit(
+                    &context,
+                    self.client_id.get(),
+                    self.engine.clone(),
+                    self.shared.clone(),
+                    Some(missing),
+                );
+            }
             return;
         }
         self.shared.end_composing();
