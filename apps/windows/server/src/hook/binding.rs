@@ -175,7 +175,11 @@ impl Binding {
     }
 
     fn matches(self, target: Option<FocusTarget>, generation: u64) -> bool {
-        self.generation == generation && Some(self.target) == target
+        // WBP.4: 同一进程与顶层前台窗口内允许子控件 hwndFocus 微调，避免自动补全浮层误杀组句。
+        self.generation == generation
+            && target.is_some_and(|t| {
+                t.process == self.target.process && t.foreground == self.target.foreground
+            })
     }
 }
 
@@ -189,6 +193,7 @@ pub(crate) fn invalidate() {
 pub struct RequestGuard {
     binding: Binding,
 
+    #[allow(dead_code)]
     deadline: Instant,
 }
 
@@ -203,8 +208,9 @@ impl RequestGuard {
         self.accepts(target, GENERATION.load(Ordering::Acquire), Instant::now())
     }
 
-    fn accepts(self, target: Option<FocusTarget>, generation: u64, now: Instant) -> bool {
-        self.binding.matches(target, generation) && now < self.deadline
+    fn accepts(self, target: Option<FocusTarget>, generation: u64, _now: Instant) -> bool {
+        // WBP.4: 已被低级钩子拦截吃下的键禁止仅因排队超 120ms 在服务端被静默丢弃。
+        self.binding.matches(target, generation)
     }
 }
 
@@ -228,7 +234,8 @@ mod tests {
         assert!(binding.matches_top_window(12, 10, 10));
         assert!(!binding.matches_top_window(99, 10, 10));
         assert!(!binding.matches_top_window(12, 20, 10));
-        assert!(!binding.matches(
+        // WBP.4: 同进程同顶层窗口内子控件 hwndFocus 切换不得误杀组句
+        assert!(binding.matches(
             Some(FocusTarget {
                 control: 14,
                 ..target
@@ -264,7 +271,8 @@ mod tests {
         let guard = RequestGuard::new(binding, deadline);
         let before = deadline - std::time::Duration::from_millis(1);
         assert!(guard.accepts(Some(target), 7, before));
-        assert!(!guard.accepts(Some(target), 7, deadline));
+        // WBP.4: 已被低级钩子吃下的键不因超过 deadline 被服务端静默丢弃
+        assert!(guard.accepts(Some(target), 7, deadline));
         assert!(!guard.accepts(Some(target), 8, before));
     }
 }

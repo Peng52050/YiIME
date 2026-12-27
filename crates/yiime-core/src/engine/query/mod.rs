@@ -87,12 +87,10 @@ impl Engine {
             && self.allows_neural_reranking()
             && self.sentence_scorer.is_none()
             && self.rescorer.is_none();
+        // WBP.6: 无论是否挂载多阶段神经模型/重排器，L0 分页缓存常驻启用，确保首帧词典候选 < 0.3ms 秒出。
         if scope.is_empty()
             || self.aux_filter().is_some()
             || (self.direct_aux_active() && scope.len() >= 3)
-            || (self.choice.is_some() && self.allows_neural_reranking() && !l1_choice_only)
-            || self.sentence_scorer.is_some()
-            || self.rescorer.is_some()
             || self.in_rime_choices()
             || (self.has_semicolon_phrases() && scope.starts_with(';'))
             || (self.has_symbol_guide() && self.symbol_guide.is_active(scope))

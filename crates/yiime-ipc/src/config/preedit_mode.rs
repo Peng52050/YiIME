@@ -5,13 +5,13 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "lowercase")]
 pub enum PreeditMode {
     /// 行内 marked text 与候选窗口顶部都显示。
-    #[default]
     Both,
 
     /// 只在行内（应用里的 marked text），候选窗口不带拼音行。
     Inline,
 
-    /// 只在候选窗口顶部，应用里不放 marked text。
+    /// 只在候选窗口顶部，应用里不放 marked text（`WBP.1`：默认模式，杜绝宿主强行终止行内组句竞态）。
+    #[default]
     Window,
 
     /// 内嵌：行内直接显示首选项，候选窗口隐藏顶部统计/拼音行，且从原第 2 候选起展示并重编号为 1..N。

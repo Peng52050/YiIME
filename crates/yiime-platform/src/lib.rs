@@ -17,9 +17,11 @@ mod i18n;
 pub mod input_indicator;
 pub mod language_queue;
 pub mod logs;
+pub mod mcp_words;
 #[cfg(windows)]
 pub use yiime_ipc::pipe;
 pub mod plugin_pack;
+pub mod privacy_redact;
 pub mod profile_stats;
 pub mod pronunciations;
 pub use yiime_ipc::protocol;

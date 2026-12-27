@@ -754,20 +754,13 @@ impl TextService_Impl {
         }
     }
 
-    /// WBK.3 / M-02: 超时/断连兜底严禁将 `preedit`/`flushed_inline` 原始缓冲直塞宿主文档！
-    /// 仅在非组句态且为普通可打印键时放行单字符，组句态保持安全降级并记录告警。
-    fn fallback_insert_printable(&self, pic: &Ref<ITfContext>, event: &KeyEvent) -> bool {
+    /// WBP.2 / P0-2: 超时/断连兜底严禁将原始缓冲直塞宿主文档，也严禁「写单字符后又返回 false 交给宿主」双写！
+    /// 组句态保持安全降级并拦截（待重连恢复）；非组句态纯返回 `false` 交给宿主原生处理。
+    fn fallback_insert_printable(&self, _pic: &Ref<ITfContext>, _event: &KeyEvent) -> bool {
         if self.shared.composing() || !self.shared.preedit().is_empty() {
-            log("server unavailable while composing: holding buffer (degraded hint, no raw dump)");
+            log("server unavailable while composing: holding buffer (degraded hold, no raw dump)");
             return true;
         }
-        let Some(c) = should_insert_on_abort(event.character, event.modifiers.has_command_key())
-        else {
-            return false;
-        };
-        let mut text = String::with_capacity(c.len_utf8());
-        text.push(c);
-        self.update_document(pic, Some(text), String::new(), None);
         false
     }
 
@@ -776,7 +769,9 @@ impl TextService_Impl {
         let Ok(context) = pic.ok() else {
             return Some(Next::Abort);
         };
-        if !self.ensure_foreground_from_keystroke() {
+        // WBP.2: EatDecision == ForwardDecision——微失焦宽限期内（GraceParked）仍允许已吃按键转发，
+        // 杜绝 OnTestKeyDown 吃掉 'i','n','g' 后 query_key 却 Abort 吞键。
+        if !self.ensure_foreground_from_keystroke() && !self.shared.is_grace_parked() {
             return Some(Next::Abort);
         }
         self.shared.set_last_context(Some(context.clone()));
@@ -882,11 +877,12 @@ impl TextService_Impl {
             }
             Err(error) => {
                 log(&format!(
-                    "forwarding the key failed, passing it through and reconnecting on the next key: {error}"
+                    "forwarding the key failed, holding composing state for reconnect: {error}"
                 ));
                 *guard = None;
                 self.last_connect_failure.set(None);
-                self.shared.end_composing();
+                // WBP.2: 严禁在返回 Next::Abort 前调用 end_composing()！
+                // 否则 preedit="window" 模式下 apply_key_outcome 会误判为非组句态而把首字母 'j' 自动上屏。
                 Next::Abort
             }
         })

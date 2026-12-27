@@ -74,10 +74,12 @@ impl Engine {
             let choice = &phrase.choice;
             if phrase.created {
                 self.learner.forget(&choice.text);
-                // 先从待批写队列移除尚未落盘的自动造词，避免稍后 flush 时复活。
+                // 先从待批写队列精准移除尚未落盘的同词同码自动造词（WBR.6 / E03），避免误删同词双编码。
                 self.pending_auto_words
                     .borrow_mut()
-                    .retain(|(_, word, _)| word != &choice.text);
+                    .retain(|(_, word, code)| {
+                        !(word == &choice.text && (phrase.key.is_empty() || code == &phrase.key))
+                    });
                 if let Some(path) = &self.user_words_yaml
                     && let Err(error) =
                         super::super::user_words_yaml::remove_user_word_yaml(path, &choice.text)

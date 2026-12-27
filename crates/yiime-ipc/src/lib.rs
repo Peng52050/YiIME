@@ -10,6 +10,7 @@ pub mod logs;
 #[cfg(windows)]
 pub mod pipe;
 pub mod protocol;
+pub mod shm_journal;
 pub mod visible_state;
 pub use visible_state::{
     EXTRA_FLAG_CLICK_COMMIT_PENDING, EXTRA_FLAG_UPDATE_AVAILABLE, FLAG_CANTONESE,

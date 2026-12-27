@@ -14,23 +14,23 @@
   // 3) 候选高亮为全行深曜石圆角胶囊（#0f172a），云端/AI 候选自动切换蓝紫高亮胶囊；
   // 4) 翻页器紧凑内嵌于顶部栏右侧，最大化候选词在面板中的显示占比。
   "variables": {
-    "text": { "light": "#11161f", "dark": "#f4f7fb" },
-    "gloss": { "light": "#374151", "dark": "#d1dae6" },
-    "faint": { "light": "#475569", "dark": "#b8c5d6" },
+    "text": { "light": "#161a20", "dark": "#f4f7fb" },
+    "gloss": { "light": "#454c59", "dark": "#cbd5e1" },
+    "faint": { "light": "#3f4d5e", "dark": "#b6c2d2" },
     "dim": { "light": "#9ca3af55", "dark": "#64748b55" },
     "fresh": { "light": "#9e3600", "dark": "#fe9a4c" },
     "cloud": { "light": "#3348cf", "dark": "#a1adff" },
     "diff": { "light": "#b50210", "dark": "#fe9592" },
-    "surface": { "light": "#fafcfffa", "dark": "#141820fa" },
-    "edge": { "light": "#cbd5e1", "dark": "#2e3748" },
-    "divider": { "light": "#e2e8f0", "dark": "#ffffff17" },
+    "surface": { "light": "#ffffffea", "dark": "#181b22ea" },
+    "edge": { "light": "#8b94a0", "dark": "#63666b" },
+    "divider": { "light": "#e5e7eb", "dark": "#ffffff1a" },
     "accent": { "light": "#2d52c9", "dark": "#415fcd" },
-    "hl_bg_top": { "light": "#234dc9", "dark": "#284fc4" },
-    "hl_bg_bottom": { "light": "#1a3ea8", "dark": "#1e3fa3" },
-    "hl_border": { "light": "#1a3ea8", "dark": "#4d73e6" },
+    "hl_bg_top": { "light": "#2e54cf", "dark": "#3856c3" },
+    "hl_bg_bottom": { "light": "#2648b8", "dark": "#2e4cbf" },
+    "hl_border": { "light": "#264bb8", "dark": "#6b84ee" },
     "hl_shine": { "light": "#ffffff38", "dark": "#ffffff36" },
     "hl_glow": { "light": "#365edc38", "dark": "#4d6de648" },
-    "hl_indicator": { "light": "#bfdbfe", "dark": "#93c5fd" },
+    "hl_indicator": { "light": "#dce8ff", "dark": "#dce8ff" },
     "accent_cloud": { "light": "#5b6cf9", "dark": "#6366f1" },
     "status_accent": { "light": "#074cd1", "dark": "#7cb6ff" },
 
@@ -98,13 +98,13 @@
         {
           "type": "frame",
           "align_self": "stretch",
-          "padding": [0, 3, 2, 3],
+          "padding": [0, 2, 1.5, 2],
           "gap": 4,
           "children": [
             {
               "type": "preedit",
               "when": "preedit",
-              "font": { "base": "annotation", "size": 15.5, "line_height": 19.0 },
+              "font": { "base": "annotation", "size": 15.0, "line_height": 18.0 },
               "typed": "@preedit_typed",
               "rest": "@gloss",
               "struck": "@gloss",
@@ -151,7 +151,7 @@
           "align_self": "stretch",
           "height": 1,
           "fill": "@divider",
-          "margin": [0, 3, 2, 3]
+          "margin": [0, 2, 1.5, 2]
         }
       ]
     },
@@ -165,13 +165,13 @@
         {
           "type": "frame",
           "align_self": "stretch",
-          "padding": [0, 3, 2, 3],
-          "gap": 5,
+          "padding": [0, 2, 1.5, 2],
+          "gap": 4,
           "children": [
             {
               "type": "preedit",
               "when": "preedit",
-              "font": { "base": "annotation", "size": 15.5, "line_height": 19.0 },
+              "font": { "base": "annotation", "size": 15.0, "line_height": 18.0 },
               "typed": "@preedit_typed",
               "rest": "@gloss",
               "struck": "@gloss",
@@ -213,7 +213,7 @@
           "align_self": "stretch",
           "height": 1,
           "fill": "@divider",
-          "margin": [0, 1, 1, 1]
+          "margin": [0, 2, 1.5, 2]
         }
       ]
     },
@@ -267,7 +267,9 @@
               "when": "highlighted",
               "font": { "base": "candidate", "weight": "semibold" },
               "color": "@hl_cloud",
-              "diff": "@hl_diff"
+              "diff": "@hl_diff",
+              "stroke": { "width": 0.25, "color": "@hl_text_stroke" },
+              "effects": [{ "type": "drop-shadow", "x": 0, "y": 0, "blur": 1.5, "color": "@hl_text_glow" }]
             },
             {
               "type": "text",
@@ -298,7 +300,9 @@
               "when": "highlighted",
               "font": { "base": "candidate", "weight": "semibold" },
               "color": "@hl_text",
-              "diff": "@hl_diff"
+              "diff": "@hl_diff",
+              "stroke": { "width": 0.25, "color": "@hl_text_stroke" },
+              "effects": [{ "type": "drop-shadow", "x": 0, "y": 0, "blur": 1.5, "color": "@hl_text_glow" }]
             },
             {
               "type": "text",
@@ -309,6 +313,14 @@
               "diff": "@diff"
             }
           ]
+        },
+        {
+          "type": "frame",
+          "when": "highlighted",
+          "width": 13,
+          "height": 13,
+          "margin": [2, 0, 0, 2],
+          "fill": { "image": "images/sparkle.svg" }
         },
         {
           "type": "text",
@@ -336,35 +348,23 @@
             "dark": { "linear": 180, "stops": ["@hl_bg_top", "@hl_bg_bottom"] }
           },
           "border": { "width": 1, "color": "@hl_border" },
-          "radius": 4.5,
+          "radius": 5.5,
           "effects": [
             { "type": "inner-shadow", "x": 0, "y": 1, "blur": 0, "color": "@hl_shine" },
             { "type": "drop-shadow", "x": 0, "y": 1.5, "blur": 2.5, "color": "@hl_glow" }
-          ],
-          "children": [
-            {
-              "type": "frame",
-              "id": "hl_indicator",
-              "when": "highlighted",
-              "position": "absolute",
-              "inset": [4.5, "auto", 4.5, 2],
-              "width": 2.5,
-              "radius": 1.25,
-              "fill": "@hl_indicator"
-            }
           ]
         },
         {
           "type": "text",
           "bind": "index",
           "font": "index",
-          "margin": [2, 0, 0, 6],
-          "color": { "if": "highlighted", "then": "@hl_faint", "else": "@faint" }
+          "margin": [1.5, 0, 0, 4],
+          "color": { "if": "highlighted", "then": "@hl_text", "else": "@text" }
         },
         {
           "type": "use",
           "component": "word",
-          "margin": [0, 0, 0, 3]
+          "margin": [0, 0, 0, 2.5]
         },
         {
           "type": "annotation",
@@ -374,14 +374,14 @@
           "gloss": { "if": "highlighted", "then": "@hl_gloss", "else": "@gloss" },
           "fresh": { "if": "highlighted", "then": "@hl_fresh", "else": "@fresh" },
           "faint": { "if": "highlighted", "then": "@hl_faint", "else": "@faint" },
-          "margin": [2.5, 4, 0, 4]
+          "margin": [2, 4, 0, 3.5]
         }
       ]
     },
 
     "item": {
       "type": "frame",
-      "padding": [1, 3.5, 1, 3.5],
+      "padding": [0.5, 3, 0.5, 3],
       "children": [
         {
           "type": "frame",
@@ -395,28 +395,18 @@
             "dark": { "linear": 180, "stops": ["@hl_bg_top", "@hl_bg_bottom"] }
           },
           "border": { "width": 1, "color": "@hl_border" },
-          "radius": 4.5,
+          "radius": 5.5,
           "effects": [
             { "type": "inner-shadow", "x": 0, "y": 1, "blur": 0, "color": "@hl_shine" },
             { "type": "drop-shadow", "x": 0, "y": 1.5, "blur": 2.5, "color": "@hl_glow" }
           ]
         },
         {
-          "type": "frame",
-          "id": "hl_indicator",
-          "when": "highlighted",
-          "position": "absolute",
-          "inset": ["auto", 5, 1, 5],
-          "height": 2,
-          "radius": 1,
-          "fill": "@hl_indicator"
-        },
-        {
           "type": "text",
           "bind": "index",
           "font": "index",
-          "margin": [2, 2.5, 0, 0],
-          "color": { "if": "highlighted", "then": "@hl_faint", "else": "@faint" }
+          "margin": [1.5, 2, 0, 0],
+          "color": { "if": "highlighted", "then": "@hl_text", "else": "@text" }
         },
         {
           "type": "use",
@@ -430,17 +420,17 @@
     "vertical": {
       "type": "frame",
       "direction": "column",
-      "padding": [4, 5, 4, 5],
+      "padding": [3, 4, 3, 4],
       "fill": "@surface",
-      "radius": 6,
+      "radius": 8,
       "border": { "width": 1, "color": "@edge" },
-      "effects": [{ "type": "drop-shadow", "y": 2.5, "blur": 7, "color": "#0000001e" }],
+      "effects": [{ "type": "drop-shadow", "y": 3, "blur": 8, "color": "#00000022" }],
       "children": [
         { "type": "use", "component": "header_line" },
         {
           "type": "frame",
           "when": "candidates",
-          "table": { "row_height": 25.5 },
+          "table": { "row_height": 23.0 },
           "align_self": "stretch",
           "children": [{ "type": "repeat", "bind": "candidates", "component": "row" }]
         },
@@ -450,19 +440,19 @@
     "horizontal": {
       "type": "frame",
       "direction": "column",
-      "padding": [4, 5, 4, 5],
-      "min_width": 112,
+      "padding": [3, 4, 3, 4],
+      "min_width": 96,
       "fill": "@surface",
-      "radius": 6,
+      "radius": 8,
       "border": { "width": 1, "color": "@edge" },
-      "effects": [{ "type": "drop-shadow", "y": 2.5, "blur": 7, "color": "#0000001e" }],
+      "effects": [{ "type": "drop-shadow", "y": 3, "blur": 8, "color": "#00000022" }],
       "children": [
         { "type": "use", "component": "header_line" },
         {
           "type": "frame",
           "when": "candidates",
           "align_self": "stretch",
-          "gap": 0.5,
+          "gap": 0,
           "children": [
             { "type": "repeat", "bind": "candidates", "component": "item" }
           ]
@@ -475,7 +465,7 @@
           "gloss": "@gloss",
           "fresh": "@fresh",
           "faint": "@faint",
-          "margin": [2, 3, 0, 3],
+          "margin": [1, 3, 0, 3],
           "padding": 0
         },
         { "type": "use", "component": "footer_pager", "when": "!preedit" }
@@ -485,7 +475,7 @@
 
   "status": {
     "padding": 4,
-    "radius": 6,
+    "radius": 7,
     "separator": "@divider",
     "emphasized": "@status_accent",
     "gear_size": 14,

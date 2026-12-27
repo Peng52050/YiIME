@@ -126,9 +126,6 @@ impl TextService_Impl {
         {
             return;
         }
-        if let Some(text) = commit.as_deref() {
-            self.shared.note_committed(text);
-        }
         let Ok(context) = pic.ok() else {
             log(&format!(
                 "no context, update dropped: commit_len={} preedit_len={}",
@@ -137,7 +134,8 @@ impl TextService_Impl {
             ));
             return;
         };
-        if let Err(error) = request_update(
+        let committed_text = commit.clone();
+        match request_update(
             context,
             self.client_id.get(),
             self.engine.clone(),
@@ -146,9 +144,17 @@ impl TextService_Impl {
             preedit,
             caret,
         ) {
-            log(&format!(
-                "requesting the composition update failed: {error}"
-            ));
+            Ok(()) => {
+                // WBP.2: 仅在编辑会话成功受理后记账近期上屏，避免拒绝路径污染状态。
+                if let Some(text) = committed_text.as_deref() {
+                    self.shared.note_committed(text);
+                }
+            }
+            Err(error) => {
+                log(&format!(
+                    "requesting the composition update failed: {error}"
+                ));
+            }
         }
     }
 }

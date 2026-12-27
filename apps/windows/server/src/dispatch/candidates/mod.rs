@@ -35,6 +35,7 @@ impl Router {
             }
         } else if let Some(rect) = self
             .last_rect
+            .or_else(caret_or_window_fallback_rect)
             .or_else(|| word_notice_only.then(cursor_fallback_rect).flatten())
         {
             let mode = self.input_mode();
@@ -107,6 +108,73 @@ impl Router {
         let frame = self.self_drawn_frame();
         self.reconcile_candidates(&frame);
     }
+}
+
+#[cfg(windows)]
+fn caret_or_window_fallback_rect() -> Option<ScreenRect> {
+    use windows::Win32::Foundation::POINT;
+    use windows::Win32::Graphics::Gdi::ClientToScreen;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GUITHREADINFO, GetForegroundWindow, GetGUIThreadInfo, GetWindowRect,
+        GetWindowThreadProcessId,
+    };
+    let fg = unsafe { GetForegroundWindow() };
+    if fg.is_invalid() {
+        return None;
+    }
+    let tid = unsafe { GetWindowThreadProcessId(fg, None) };
+    if tid != 0 {
+        let mut info = GUITHREADINFO {
+            cbSize: std::mem::size_of::<GUITHREADINFO>() as u32,
+            ..Default::default()
+        };
+        if unsafe { GetGUIThreadInfo(tid, &mut info) }.is_ok() {
+            let r = info.rcCaret;
+            if r.right > r.left || r.bottom > r.top {
+                let target = if !info.hwndCaret.is_invalid() {
+                    info.hwndCaret
+                } else {
+                    fg
+                };
+                let mut tl = POINT {
+                    x: r.left,
+                    y: r.top,
+                };
+                let mut br = POINT {
+                    x: r.right.max(r.left + 1),
+                    y: r.bottom.max(r.top + 18),
+                };
+                if unsafe { ClientToScreen(target, &mut tl) }.as_bool()
+                    && unsafe { ClientToScreen(target, &mut br) }.as_bool()
+                {
+                    return Some(ScreenRect {
+                        left: tl.x,
+                        top: tl.y,
+                        right: br.x,
+                        bottom: br.y,
+                    });
+                }
+            }
+        }
+    }
+    let mut win = windows::Win32::Foundation::RECT::default();
+    if unsafe { GetWindowRect(fg, &mut win) }.is_ok()
+        && win.right > win.left
+        && win.bottom > win.top
+    {
+        return Some(ScreenRect {
+            left: win.left + 24,
+            top: (win.bottom - 96).max(win.top + 24),
+            right: win.left + 25,
+            bottom: (win.bottom - 76).max(win.top + 44),
+        });
+    }
+    None
+}
+
+#[cfg(not(windows))]
+fn caret_or_window_fallback_rect() -> Option<ScreenRect> {
+    None
 }
 
 #[cfg(windows)]

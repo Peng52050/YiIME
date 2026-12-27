@@ -245,12 +245,33 @@ impl SchemeSlot {
         *self = prepared.slot;
     }
 
-    /// 原子快照切换方案：先校验目标配置，失败时完整回滚并保持旧方案不变，绝不落入半加载态（`WBM.8` / `M-32`）。
+    /// 原子快照切换方案：先校验目标配置与请求形码是否缺失（`WBR.1` / `S01`），
+    /// 失败时完整回滚并保持旧方案不变，绝不卸载旧表或落入半加载态（`WBM.8` / `M-32`）。
     pub fn apply_prepared_atomic(
         &mut self,
         engine: &mut Engine,
         prepared: PreparedScheme,
     ) -> Result<(), String> {
+        self.apply_prepared_atomic_for(engine, None, prepared)
+    }
+
+    /// 带请求形码 ID 校验的原子快照切换（`WBR.1` / `S01`）：
+    /// 明确区分「主动关闭形码（`requested_code == None`）」与「请求的形码 ID 缺失/加载失败（`Some(id)` 但 `prepared.slot.code == None`）」。
+    pub fn apply_prepared_atomic_for(
+        &mut self,
+        engine: &mut Engine,
+        requested_code: Option<&str>,
+        prepared: PreparedScheme,
+    ) -> Result<(), String> {
+        if let Some(id) = requested_code
+            && prepared.slot.code.is_none()
+        {
+            tracing::error!(
+                id = %id,
+                "目标形码方案缺失或加载失败，已拒绝卸载并保持原方案"
+            );
+            return Err(format!("code scheme '{id}' unavailable or failed to load"));
+        }
         if let Some((entry, _)) = &prepared.slot.code
             && let Err(err) = entry.validate_ding()
         {
@@ -344,4 +365,34 @@ fn stamp(entry: &CodeSchemeEntry) -> Stamp {
             })
             .collect(),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wbr1_missing_code_scheme_preserves_previous_slot() {
+        let mut engine = Engine::new(yiime_dictionary::Dictionary::parse("").unwrap());
+        let mut slot = SchemeSlot::default();
+        let missing = PreparedScheme {
+            slot: SchemeSlot::default(),
+            pinyin: Scheme::Off,
+            code: None,
+        };
+        let err = slot
+            .apply_prepared_atomic_for(&mut engine, Some("shape-gone"), missing)
+            .expect_err("missing requested code scheme must fail");
+        assert!(err.contains("shape-gone"));
+        // 主动关闭形码（requested_code = None）仍允许成功。
+        let closed = PreparedScheme {
+            slot: SchemeSlot::default(),
+            pinyin: Scheme::Pinyin,
+            code: None,
+        };
+        assert!(
+            slot.apply_prepared_atomic_for(&mut engine, None, closed)
+                .is_ok()
+        );
+    }
 }

@@ -79,7 +79,13 @@ impl Router {
                     .as_deref()
                     .zip(app.as_deref())
                     .is_some_and(|(a, b)| a.eq_ignore_ascii_case(b))
-                && (privacy == entry.privacy || entry.privacy == InputPrivacy::Standard)
+                // WBP.7: 新建连接 OpenSession 初始隐私态为 Password；验明同一 resume_token + session_key + app 后，
+                // 允许无缝续接正在输入的 Standard / Incognito 内存组句（隐私分级仍严格约束落盘学习与云请求）。
+                && (privacy == entry.privacy
+                    || matches!(
+                        entry.privacy,
+                        InputPrivacy::Standard | InputPrivacy::Incognito
+                    ))
         }) else {
             return;
         };
@@ -505,5 +511,75 @@ mod tests {
         let cid = router.record_commit_id(s, 1);
         assert!(router.ack_commit_id(cid, 1));
         assert!(!router.ack_commit_id(cid, 1));
+    }
+
+    #[test]
+    fn wbp8_adversarial_fast_typing_and_incognito_resume() {
+        use yiime_platform::protocol::{KeyEvent, KeyModifiers, PROTOCOL_VERSION, SessionKey};
+        let engine = Engine::new(
+            Dictionary::parse(
+                "进入\tjingru\t100\n应\tying\t100\n智能\tzhineng\t100\n吃\tchi\t100\n",
+            )
+            .unwrap(),
+        );
+        let mut router = Router::new(engine, RouterConfig::default());
+        let s_inc = SessionId(88);
+        let key_ctx = SessionKey::new(std::process::id(), 0x8888, 1);
+        router.handle(ClientMessage::OpenSession {
+            session: s_inc,
+            app: Some("notepad.exe".into()),
+            protocol: PROTOCOL_VERSION,
+        });
+        router.handle(ClientMessage::SetSessionKey {
+            session: s_inc,
+            key: key_ctx,
+            token: 0xBEEF_8888,
+        });
+        router.handle(ClientMessage::PrivacyLevel {
+            session: s_inc,
+            level: InputPrivacy::Incognito,
+        });
+        for ch in ['j', 'i'] {
+            router.handle(ClientMessage::Key {
+                session: s_inc,
+                event: KeyEvent::new(
+                    ch.to_ascii_uppercase() as u32,
+                    Some(ch),
+                    KeyModifiers::default(),
+                ),
+            });
+        }
+        assert_eq!(router.engine.composition().text(), "ji");
+        router.park_session(s_inc);
+        assert!(router.engine.composition().is_empty());
+
+        let s_new = SessionId(89);
+        router.handle(ClientMessage::OpenSession {
+            session: s_new,
+            app: Some("notepad.exe".into()),
+            protocol: PROTOCOL_VERSION,
+        });
+        router.handle(ClientMessage::SetSessionKey {
+            session: s_new,
+            key: key_ctx,
+            token: 0xBEEF_8888,
+        });
+        assert_eq!(router.engine.composition().text(), "ji");
+
+        // WBP.8: 独立校验单键 'c'、连打 'chi'、'zhineng'、'jingru'、'ying' 与刻意双字母 'zz'/'cc'。
+        for word in ["c", "chi", "zhineng", "jingru", "ying", "zz", "cc"] {
+            router.reset_composition();
+            for ch in word.chars() {
+                router.handle(ClientMessage::Key {
+                    session: s_new,
+                    event: KeyEvent::new(
+                        ch.to_ascii_uppercase() as u32,
+                        Some(ch),
+                        KeyModifiers::default(),
+                    ),
+                });
+            }
+            assert_eq!(router.engine.composition().text(), word);
+        }
     }
 }

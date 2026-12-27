@@ -21,12 +21,13 @@ fn wbk4_terminated_if_current_clears_buffers_and_fences_edit_seq() {
     assert_eq!(shared.focus_epoch(), epoch_before);
     assert!(shared.is_edit_seq_fresh(stale_seq));
 
-    // 当前 comp_gen 终止必须原子清零并递增 focus_epoch / edit_seq_floor
+    // 当前 comp_gen 终止必须冻结 flushed_inline 为 baked_orphan、保持 focus_epoch 不变并推进 edit_seq_floor（WBP.3）
     shared.terminated_if_current(comp_gen);
     assert_eq!(shared.preedit(), "");
     assert_eq!(shared.flushed_inline(), "");
+    assert_eq!(shared.baked_orphan_text().as_deref(), Some("ji"));
     assert_eq!(shared.last_selection_utf16(), None);
-    assert_eq!(shared.focus_epoch(), epoch_before.wrapping_add(1));
+    assert_eq!(shared.focus_epoch(), epoch_before);
     assert!(!shared.is_edit_seq_fresh(stale_seq));
     let fresh_seq = shared.next_edit_seq();
     assert!(shared.is_edit_seq_fresh(fresh_seq));

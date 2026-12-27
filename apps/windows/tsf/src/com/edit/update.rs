@@ -57,6 +57,14 @@ impl ITfEditSession_Impl for UpdateSession_Impl {
             && self
                 .shared
                 .privacy_context_current(&self.context, self.focus_epoch);
+        // WBP.3: 同一代次内纯预编辑仅允许较新序号覆盖，防止迟到第 2 帧倒退覆盖第 7 帧。
+        if current
+            && self.commit.is_none()
+            && self.caret.is_none()
+            && !self.shared.accept_preedit_seq(self.edit_seq)
+        {
+            return Ok(());
+        }
         let focus_loss_ok = self.focus_loss
             && self
                 .shared

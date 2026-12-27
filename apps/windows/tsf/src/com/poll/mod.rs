@@ -173,10 +173,9 @@ fn poll_once(context: &PollContext) {
     super::service::on_shift_tick();
     let tick = context.ticks.get().wrapping_add(1);
     context.ticks.set(tick);
-    // WBK.5: 若微失焦宽限期（120ms）到期，触发安全收口而非抢先上屏。
+    // WBP.2: 若微失焦宽限期（120ms）真正到期，统一经单一 expire_and_flush 入口原子落定并收场。
     if context.shared.focus_expire_grace(std::time::Instant::now()) {
-        context.shared.end_composing();
-        super::service::on_composing_keys_changed();
+        super::service::on_focus_grace_expired();
         return;
     }
     let translating = context.shared.translating();

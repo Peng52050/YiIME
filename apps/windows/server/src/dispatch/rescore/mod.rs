@@ -371,27 +371,8 @@ impl Router {
             return;
         }
         if self.rescore.debounce_elapsed() {
-            let single_stage = self.engine.choice_model_is_single_stage();
-            let upgrade_due = !single_stage && self.rescore.is_hybrid_pause_upgrade_due();
-            if upgrade_due {
-                if self.navigated
-                    || self.highlight >= self.config.page_size
-                    || !self.engine.has_choice_model()
-                {
-                    self.rescore.stop();
-                    self.apply_choice_tier();
-                    return;
-                }
-                self.engine.set_choice_tier(ChoiceTier::Accurate);
-                let _ = self.engine.query();
-            } else if !single_stage
-                && self.rescore.is_hybrid()
-                && self.rescore.hybrid_target_tier() == ChoiceTier::Accurate
-                && self.engine.has_choice_model()
-            {
-                self.engine.set_choice_tier(ChoiceTier::Accurate);
-                let _ = self.engine.query();
-            }
+            // WBP.6: 仅在真正停顿到期且无新键打断时发起异步重排请求，避免在单线程 Wake 上
+            // 同步执行 ChoiceTier::Accurate 全量无缓存 engine.query() 阻塞高速连击。
             if self.engine.request_rescoring() {
                 self.rescore.start_polling();
             } else {

@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "description": "Windows 便携版完整使用手册（v1.3.2）：精简版/全量版选择、YiIPC v2 协议治本与高速键入可靠性、跨端一致性与主题工作台加固、macOS/Android 多端对齐。详见仓库 docs/archive。",
+  "description": "Windows 便携版完整使用手册（v1.4.0）：精简版/全量版选择、高速键入底层治本（Wave BP）、方案切换原子性与界面可读性修复（Wave BR）、隐私脱敏与 MCP 造词（Wave BQ）。详见仓库 docs/archive。",
   "repository": "https://github.com/Peng52050/YiIME",
   "docs": [
     {
@@ -8,13 +8,13 @@
       "name": "Windows 便携版使用说明",
       "kind": "guide",
       "language": "zh",
-      "version": "1.3.2",
-      "tag": "v1.3.2",
-      "file": "YiIME-1.3.2-portable-guide.md",
-      "bytes": 4716,
-      "sha256": "c651dd9114aa1fe83e4af7751d282a849d24a84a2da959ac1630945f373cf7a2",
+      "version": "1.4.0",
+      "tag": "v1.4.0",
+      "file": "YiIME-1.4.0-portable-guide.md",
+      "bytes": 4408,
+      "sha256": "f9dcacecaac6d348f124c16ef9ed70e984ef59532a4c46a5c8666150e92f364f",
       "license": "GPL-3.0-or-later",
-      "description": "Windows 便携版完整使用手册（v1.3.2）：精简版/全量版选择、Wave BK YiIPC v2 协议与高速键入可靠性、Wave BL–BN 跨端一致性与主题工作台加固、Wave BO macOS/Android 多端对齐、模型管理、自定义方案与实战范例。详见仓库 docs/archive。",
+      "description": "Windows 便携版完整使用手册（v1.4.0）：精简版/全量版选择、Wave BP 高速键入底层治本、Wave BR 方案切换原子性与可读性、Wave BQ 隐私脱敏与 MCP 造词、模型管理、自定义方案与实战范例。详见仓库 docs/archive。",
       "author": {
         "name": "逸输入法",
         "url": "https://github.com/Peng52050/YiIME"

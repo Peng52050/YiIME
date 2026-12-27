@@ -182,8 +182,9 @@ pub(crate) struct ConfigReload {
     /// 当前挂载的方案是否声明了 `independent_dict`（异步基础词库重载完成时不回填基础附加词库）。
     pub(in crate::dispatch) independent_scheme_dict: bool,
 
-    /// 组字期间收到 `ReloadBinaries` IPC 时置位，待上屏/清空后再执行热重载。
+    /// 组字期间收到 `ReloadBinaries` IPC 时置位，待上屏/清空后再执行热重载（保留强制重读语义，`WBR.3`）。
     pub(in crate::dispatch) pending_binary_reload: bool,
+    pub(in crate::dispatch) pending_force_config: bool,
 
     /// 诊断计数器：累计词库重载触发次数（单测断言仅改 `[code.<id>]` 顶功参数时为 0）。
     #[cfg(test)]
@@ -253,6 +254,7 @@ impl ConfigReload {
         force_config: bool,
     ) -> (Option<yiime_platform::Config>, Option<String>) {
         self.pending_binary_reload = false;
+        self.pending_force_config = false;
         let path = self.config_path.clone();
         let current_mtime = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
         if !force_config && current_mtime == self.last_mtime {

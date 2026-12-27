@@ -391,12 +391,15 @@ impl Engine {
     /// 把学习数据与输入日志落盘。壳在停用输入法时调，激活期间也可以定时调（进程被杀时少丢）：
     /// 按目标 YAML 路径合并增量单次原子落盘，失败保留未确认项等待下次重试且不记录明文用户词。
     pub fn flush_learning(&mut self) {
+        const MAX_PENDING_AUTO_WORDS: usize = 512;
         let pending = std::mem::take(self.pending_auto_words.get_mut());
         if !pending.is_empty() {
             let mut by_path: Vec<(std::path::PathBuf, Vec<(String, String)>)> = Vec::new();
             for (path, word, code) in pending {
                 if let Some((_, entries)) = by_path.iter_mut().find(|(p, _)| *p == path) {
-                    entries.push((word, code));
+                    if !entries.iter().any(|(w, c)| w == &word && c == &code) {
+                        entries.push((word, code));
+                    }
                 } else {
                     by_path.push((path, vec![(word, code)]));
                 }
@@ -409,7 +412,7 @@ impl Engine {
                     tracing::warn!(
                         error_kind = ?err.kind(),
                         failed_count = entries.len(),
-                        "批量落盘自动造词 YAML 失败，已保留待重试队列"
+                        "批量落盘自动造词 YAML 失败，已保留有界重试队列"
                     );
                     for (word, code) in entries {
                         failed.push((path.clone(), word, code));
@@ -419,6 +422,16 @@ impl Engine {
             if !failed.is_empty() {
                 let queue = self.pending_auto_words.get_mut();
                 failed.append(queue);
+                // WBR.6 / E02: 只读/满盘场景下限制重试队列上限，绝不无限增长内存。
+                if failed.len() > MAX_PENDING_AUTO_WORDS {
+                    let drop_count = failed.len() - MAX_PENDING_AUTO_WORDS;
+                    failed.drain(..drop_count);
+                    tracing::warn!(
+                        dropped = drop_count,
+                        cap = MAX_PENDING_AUTO_WORDS,
+                        "自动造词失败重试队列达到上限，已丢弃最旧条目"
+                    );
+                }
                 *queue = failed;
             }
         }

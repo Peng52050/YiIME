@@ -421,17 +421,24 @@ impl TextService_Impl {
             self.set_thread_focus(true);
             return;
         }
-        // WBK.5 / M-06: 微失焦进入 GraceParked(120ms)，不抢先同步 commit_pending()；
-        // 由轮询或下次键入/停用检查超期后原子 commit_pending()。
-        self.shared.focus_on_loss(now);
-        self.set_thread_focus(false);
+        // WBP.2: 微失焦进入 GraceParked(120ms) 时保持 foreground/focus_epoch 与在途缓冲稳定，
+        // 严禁抢先 set_thread_focus(false) 导致 OnTestKeyDown 吃键而 query_key Abort 吞键。
+        // 非组句态直接切失焦；组句态等轮询超期经 on_focus_grace_expired 原子落定并失焦。
+        if self.shared.composing() {
+            self.shared.focus_on_loss(now);
+            self.sync_poll_timer();
+        } else {
+            self.shared.focus_on_loss(now);
+            self.set_thread_focus(false);
+        }
     }
 
-    /// 宽限期满后原子上屏并转入 `Terminated`（`WBK.5`）。
-    #[allow(dead_code)]
+    /// 宽限期满后原子上屏并转入 `Terminated`（`WBP.2`）。
+    #[cfg(test)]
     pub(super) fn flush_expired_focus_grace(&self, now: Instant) -> bool {
         if self.shared.focus_expire_grace(now) {
             self.commit_pending();
+            self.set_thread_focus(false);
             return true;
         }
         false

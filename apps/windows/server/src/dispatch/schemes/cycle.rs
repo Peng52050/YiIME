@@ -64,24 +64,24 @@ impl Router {
                 _ => {}
             }
         }
+        // WBR.4 / S05: 使用已叠加方案覆写后的生效翻页键 `self.config.page_keys`，而非旧全局翻页键校验辅码键。
+        let effective_page_keys = self.config.page_keys;
         if let Some(key) = overlay
             .aux_code_key
             .as_deref()
             .and_then(|s| s.trim().chars().next())
         {
-            self.engine
-                .set_aux_code_key(key, config.general.page_keys());
+            self.engine.set_aux_code_key(key, effective_page_keys);
             self.config.aux_code_key = self.engine.aux_code_key();
         }
         if let Some(raw) = &overlay.aux_code_gather_key {
             let trimmed = raw.trim();
             if trimmed.is_empty() {
-                self.engine
-                    .set_aux_gather_key(None, config.general.page_keys());
+                self.engine.set_aux_gather_key(None, effective_page_keys);
             } else {
                 let mut keys = trimmed.chars();
                 if let (Some(key), None) = (keys.next(), keys.next())
-                    && yiime_core::is_valid_aux_code_key(key, config.general.page_keys())
+                    && yiime_core::is_valid_aux_code_key(key, effective_page_keys)
                 {
                     let conflict = yiime_platform::validate_key_bindings(config, Some(overlay))
                         .into_iter()
@@ -96,7 +96,7 @@ impl Router {
                         );
                     } else {
                         self.engine
-                            .set_aux_gather_key(Some(key), config.general.page_keys());
+                            .set_aux_gather_key(Some(key), effective_page_keys);
                     }
                 }
             }
@@ -129,6 +129,14 @@ impl Router {
         self.config.themes_stamp = themes_stamp;
 
         self.engine.set_base_words(config.dictionaries.base);
+        // WBR.2 / S02: 轮切回基线时全量还原调频 / 学习 / 构词 / 整句 4 项状态，根除跨方案串味。
+        self.engine
+            .set_auto_frequency(config.general.auto_frequency);
+        self.engine.set_learning(config.general.learning);
+        self.engine
+            .set_auto_word_mode(config.general.auto_word_mode_value());
+        self.engine
+            .set_sentence_input(config.general.sentence_input);
         self.engine.set_aux_mode(config.general.aux_code_mode());
         self.engine.set_aux_gather_key(
             config.general.aux_code_gather_key(),
@@ -469,7 +477,13 @@ impl Router {
         }
         self.reset_composition();
         self.restore_scheme_baseline(&new_cfg, user_dirs);
-        self.apply_prepared_scheme(&new_cfg, Some(&custom), prepared);
+        let requested_code = new_cfg.general.code();
+        let _ = self.apply_prepared_scheme(
+            &new_cfg,
+            Some(&custom),
+            requested_code.as_deref(),
+            prepared,
+        );
         self.activate_scheme_pipeline(&new_cfg, Some(user_dirs), Some(next.id.trim()), true, true);
         // WAX.2: 标记当帧随 KeyResult 立即回传 updated_input，消灭 TSF 250ms 旧键位盲窗。
         self.mark_input_settings_dirty();

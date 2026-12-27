@@ -46,8 +46,9 @@ impl TextService_Impl {
         let reserved = self.always_on_preserved_combos(&input);
         let alt_desired = desired_alt_composing_keys(active, &input);
         self.sync_alt_composing_keys(&alt_desired);
-        let desired =
-            desired_composing_keys(active, &input, self.shared.syllable_jump_mask(), &reserved);
+        // WBP.5: 消除 0 ↔ 1 组句切换时的 26× PreserveKey COM RPC 风暴！
+        // 普通 Ctrl+<letter> 音节跳由 OnTestKeyDown 零 IPC 读取位图拦截，不再在首键动态注册/注销 26 个保留键。
+        let desired = desired_composing_keys(active, &input, 0, &reserved);
         let current = ComposingKeysPlan {
             single_chars: self.single_chars_preserved.get(),
             next_word: self.next_word_preserved.get(),

@@ -182,6 +182,7 @@ impl Router {
             scheme_dicts_active: config.general.custom_shuangpin().is_some(),
             independent_scheme_dict: false,
             pending_binary_reload: false,
+            pending_force_config: false,
             scheme_sources: SchemeSources::default(),
             applied_scheme_config: config.clone(),
             tips_stamp,
@@ -204,10 +205,11 @@ impl Router {
         if !self.engine.composition().is_empty() {
             return;
         }
-        // 若组字期间收到了延迟的 `ReloadBinaries` IPC，在空闲瞬间补执行一次。
+        // 若组字期间收到了延迟的 `ReloadBinaries` IPC，在空闲瞬间保留强制标志补执行一次（`WBR.3`）。
         if reload.pending_binary_reload {
             reload.pending_binary_reload = false;
-            let _ = self.reload_all_binaries(false);
+            let force = std::mem::take(&mut reload.pending_force_config);
+            let _ = self.reload_all_binaries(force);
             return;
         }
         // 非阻塞接收后台异步预载完成的附加词库（CoW 切换，不阻塞按键热路径）。
@@ -410,7 +412,8 @@ impl Router {
         };
         if !self.engine.composition().is_empty() {
             reload.pending_binary_reload = true;
-            tracing::debug!("组字进行中，延后执行二进制资源热重载");
+            reload.pending_force_config |= force_config;
+            tracing::debug!(force_config, "组字进行中，延后执行二进制资源热重载");
             return Ok(());
         }
         let (loaded_config, config_err) = reload.load_config_for_ipc_reload(force_config);
@@ -424,30 +427,30 @@ impl Router {
                 .replace_user_and_domain_dictionaries(reload.load_dictionaries());
             reload.dictionary_files = files;
         }
-        // WAX.6: 单字底座与英文/音标/emoji 变更免重启热替换。
+        // WBR.3 / D07: 仅在基础单字底座成功打开后推进 stamp，失败保持旧表待重试。
         let next_base_stamp = reload.base_dict_path.as_deref().map(file_stamp);
-        if reload.base_dict_path.is_some() && next_base_stamp != reload.base_dict_stamp {
-            reload.base_dict_stamp = next_base_stamp;
-            if let Some(base_path) = reload.base_dict_path.as_deref()
-                && let Ok(dict) = yiime_dictionary::Dictionary::open_qj(base_path)
-            {
+        if let Some(base_path) = reload.base_dict_path.as_deref()
+            && next_base_stamp != reload.base_dict_stamp
+        {
+            if let Ok(dict) = yiime_dictionary::Dictionary::open_qj(base_path) {
+                reload.base_dict_stamp = next_base_stamp;
                 self.engine.replace_base_dictionary(dict);
                 tracing::info!(path = %base_path.display(), "基础单字底座已热替换");
+            } else {
+                tracing::warn!(path = %base_path.display(), "基础单字底座热替换失败，保持旧表待重试");
             }
         }
-        let mut eng_stamp = Vec::new();
-        if let Some(p) = &reload.english_assets.0 {
-            let (m, l) = file_stamp(p);
-            eng_stamp.push((p.clone(), m, l));
-        }
-        if let Some(p) = &reload.english_assets.1 {
-            let (m, l) = file_stamp(p);
-            eng_stamp.push((p.clone(), m, l));
-        }
-        for p in &reload.english_assets.2 {
-            let (m, l) = file_stamp(p);
-            eng_stamp.push((p.clone(), m, l));
-        }
+        let eng_stamp: Vec<_> = reload
+            .english_assets
+            .0
+            .iter()
+            .chain(reload.english_assets.1.iter())
+            .chain(reload.english_assets.2.iter())
+            .map(|p| {
+                let (m, l) = file_stamp(p);
+                (p.clone(), m, l)
+            })
+            .collect();
         if !eng_stamp.is_empty() && eng_stamp != reload.english_assets_stamp {
             reload.english_assets_stamp = eng_stamp;
             let eng = reload
@@ -514,12 +517,12 @@ impl Router {
             self.apply_config(config);
         }
         self.reload_aux_codes(&effective_config);
-        self.activate_scheme_pipeline(&effective_config, None, None, reload_aux, true);
-        tracing::info!("已按 IPC 指令完成全部二进制资源热重载");
-        match config_err {
-            Some(err) => Err(err),
-            None => Ok(()),
+        let scheme_err = self.reload_schemes_checked(&effective_config).err();
+        if scheme_err.is_none() {
+            self.activate_scheme_pipeline(&effective_config, None, None, reload_aux, true);
         }
+        tracing::info!("已按 IPC 指令完成全部二进制资源热重载");
+        config_err.or(scheme_err).map_or(Ok(()), Err)
     }
 
     /// 登记单字底座与英文/音标/emoji 资产路径供 `ReloadBinaries` 热替换（`WAX.6`）。

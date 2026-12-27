@@ -48,7 +48,7 @@ impl Router {
         user_dirs: Option<&yiime_platform::UserDirs>,
     ) {
         self.bundled_schemes = bundled_schemes;
-        self.reload_schemes_in(config, user_dirs);
+        let _ = self.reload_schemes_in(config, user_dirs);
         let scope = config.shortcode_scope();
         self.activate_scheme_pipeline(config, user_dirs, Some(scope.as_str()), true, true);
     }
@@ -91,14 +91,18 @@ impl Router {
 
     /// 热加载：按新配置的两条轴重新装配；方案与码表都没变时不重读码表。
     pub(super) fn reload_schemes(&mut self, config: &Config) {
-        self.reload_schemes_in(config, None);
+        let _ = self.reload_schemes_in(config, None);
     }
 
-    fn reload_schemes_in(&mut self, config: &Config, user_dirs: Option<&yiime_platform::UserDirs>) {
-        if let Some(reload) = &mut self.reload {
-            reload.scheme_sources.clear_state();
-            reload.applied_scheme_config = config.clone();
-        }
+    pub(super) fn reload_schemes_checked(&mut self, config: &Config) -> Result<(), String> {
+        self.reload_schemes_in(config, None)
+    }
+
+    fn reload_schemes_in(
+        &mut self,
+        config: &Config,
+        user_dirs: Option<&yiime_platform::UserDirs>,
+    ) -> Result<(), String> {
         let custom = user_dirs
             .cloned()
             .or_else(|| self.resolve_user_dirs())
@@ -109,15 +113,33 @@ impl Router {
             self.bundled_schemes.as_deref(),
             self.engine.code_scheme().is_some(),
         );
-        self.apply_prepared_scheme(config, custom.as_deref(), prepared);
+        let requested_code = config.general.code();
+        let res = self.apply_prepared_scheme(
+            config,
+            custom.as_deref(),
+            requested_code.as_deref(),
+            prepared,
+        );
+        if res.is_ok()
+            && let Some(reload) = &mut self.reload
+        {
+            reload.scheme_sources.clear_state();
+            reload.applied_scheme_config = config.clone();
+        }
+        res
     }
 
     fn apply_prepared_scheme(
         &mut self,
         config: &Config,
         custom: Option<&Path>,
+        requested_code: Option<&str>,
         prepared: yiime_platform::PreparedScheme,
-    ) {
+    ) -> Result<(), String> {
+        let was_shape_only = self.engine.uses_shape_only();
+        // WBR.1 / S01: 先做带目标形码 ID 校验的原子替换，失败时绝不卸载旧表或覆写简码/短语。
+        self.scheme_slot
+            .apply_prepared_atomic_for(&mut self.engine, requested_code, prepared)?;
         if let Some(root) = custom {
             config.apply_shortcodes(&mut self.engine, root);
             self.engine
@@ -126,11 +148,10 @@ impl Router {
             self.engine
                 .set_shortcodes(yiime_core::ShortcodeTable::default());
         }
-        let was_shape_only = self.engine.uses_shape_only();
-        self.scheme_slot.apply_prepared(&mut self.engine, prepared);
         if was_shape_only != self.engine.uses_shape_only() {
             self.sync_scheme_local_model();
         }
+        Ok(())
     }
 
     /// 若当前方案选了 `user/schemes/<id>` 下的 Rime `;` 辅码方案（如 `pinyin_simp`），

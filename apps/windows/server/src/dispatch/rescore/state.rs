@@ -107,6 +107,7 @@ impl RescoreState {
         self.trigger_mode == TriggerMode::Hybrid
     }
 
+    #[allow(dead_code)]
     pub(super) fn is_hybrid_pause_upgrade_due(&self) -> bool {
         self.trigger_mode == TriggerMode::Hybrid
             && self.hybrid_stage == HybridStage::WaitPauseUpgrade
@@ -144,6 +145,7 @@ impl RescoreState {
     }
 
     /// 当前阶段要触发重排时应使用的知意档位（仅 `hybrid` 模式覆写）。
+    #[allow(dead_code)]
     pub(super) fn hybrid_target_tier_at(&self, now: Instant) -> ChoiceTier {
         match self.hybrid_stage {
             HybridStage::QuickSaver => {
@@ -160,6 +162,7 @@ impl RescoreState {
         }
     }
 
+    #[allow(dead_code)]
     pub(super) fn hybrid_target_tier(&self) -> ChoiceTier {
         self.hybrid_target_tier_at(Instant::now())
     }

@@ -21,8 +21,7 @@ pub(crate) struct Shared {
     /// 当前活动的组句，跨按键存活。
     composition: RefCell<Option<ITfComposition>>,
 
-    /// 最近一次写进文档的组句文字；符号面板翻译组的译文靠轮询送来，对比它才知道要不要补写。
-    /// 当前组句中期望的拼音行（不一定已落盘）；实际写入宿主的行内文本记在 `ledger`（`WBI.1`）。
+    /// 最近一次写进文档的期望拼音行；实际落盘串记在 `ledger`（`WBI.1`）。
     preedit: RefCell<String>,
 
     /// 实际已成功写入宿主文档的行内预编辑账本（`WBI.1`）。
@@ -31,10 +30,7 @@ pub(crate) struct Shared {
     /// Server 上次回的帧非空；决定 `OnTestKeyDown` 要不要吃功能键。
     composing: Cell<bool>,
 
-    /// 上一记退格刚把组句删空（Server 回 `Deleted`、`composing` 随之变 false）。
-    ///
-    /// 只有这个状态为真时，自动重复的退格才该被吃下来交给 Server 判 ——
-    /// 否则会把系统自己的自动重复打断，没在组句时长按退格就只删得掉一个字（issue #932）。
+    /// 上一记退格是否刚把组句删空（issue #932）。
     emptied_backspace: Cell<bool>,
 
     /// 这一段最近报给 Server 的候选窗锚点：之后量不到光标时沿用它，不追着鼠标走。组句结束时清掉。
@@ -369,6 +365,7 @@ impl Shared {
         self.ledger.borrow().flushed().to_owned()
     }
 
+    #[allow(dead_code)]
     pub(crate) fn flushed_inline_utf16_len(&self) -> u32 {
         self.ledger.borrow().flushed_utf16_len()
     }
@@ -383,6 +380,25 @@ impl Shared {
 
     pub(crate) fn clear_flushed_inline(&self) {
         self.ledger.borrow_mut().clear();
+    }
+
+    pub(crate) fn baked_orphan_text(&self) -> Option<String> {
+        self.ledger.borrow().baked_orphan().map(|b| b.text.clone())
+    }
+
+    pub(crate) fn take_baked_orphan_text(&self) -> Option<String> {
+        self.ledger.borrow_mut().take_baked_orphan().map(|b| b.text)
+    }
+
+    pub(crate) fn accept_preedit_seq(&self, seq: u64) -> bool {
+        self.ledger.borrow_mut().accept_preedit_seq(seq)
+    }
+
+    pub(crate) fn is_grace_parked(&self) -> bool {
+        matches!(
+            self.focus_machine.get().state(),
+            super::focus_state::FocusState::GraceParked { .. }
+        )
     }
 
     pub(crate) fn composing(&self) -> bool {
@@ -487,6 +503,7 @@ impl Shared {
         self.async_pending.get()
     }
 
+    #[allow(dead_code)]
     pub(crate) fn syllable_jump_mask(&self) -> u32 {
         self.syllable_jump_mask.get()
     }
@@ -745,28 +762,22 @@ impl Shared {
         self.end_composing();
     }
 
-    /// 组句被应用强行终止：仅当回调属于当前活跃 `comp_gen` 时生效（忽略旧组句迟到回调），
-    /// 原子清空 `preedit` / `flushed_inline` / 选区缓存，并递增 `focus_epoch` 与 `edit_seq_floor`
-    /// 栅栏以拦截任何迟到 `DoEditSession` 重建旧组句（`WBK.4` / `M-04`）。
+    /// 组句被应用强行终止：冻结 `flushed_inline` 至 `baked_orphan`，并推进 `edit_seq_floor`。
     pub(crate) fn terminated_if_current(&self, comp_gen: u64) {
         if comp_gen != 0 && comp_gen != self.comp_gen.get() {
             return;
         }
+        let seq = self.edit_seq.get();
+        let mut ledger = self.ledger.borrow_mut();
+        let _ = ledger.freeze_orphan(seq);
+        ledger.reset_preedit_seq();
+        drop(ledger);
         self.set_composition(None);
         self.set_preedit("");
-        self.clear_flushed_inline();
         self.set_last_selection_utf16(None);
-        self.focus_epoch.set(self.focus_epoch.get().wrapping_add(1));
-        self.edit_seq_floor.set(self.edit_seq.get());
+        self.edit_seq_floor.set(seq);
         self.focus_terminate();
         self.end_composing();
-        self.server_stale.set(true);
-    }
-
-    /// 组句被应用强行终止：本地清掉，并记下 Server 的缓冲还没清。
-    #[allow(dead_code)]
-    pub(super) fn terminated(&self) {
-        self.reset();
         self.server_stale.set(true);
     }
 }

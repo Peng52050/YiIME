@@ -248,6 +248,14 @@ pub(super) fn on_composing_keys_changed() {
     with_active(TextService_Impl::sync_composing_preserved_keys);
 }
 
+/// 微失焦宽限期（120ms）真正到期：统一经单一 `flush_expired_focus_grace` 原子落定并释放焦点（`WBP.2`）。
+pub(super) fn on_focus_grace_expired() {
+    with_active(|service| {
+        service.commit_pending();
+        service.set_thread_focus(false);
+    });
+}
+
 impl TextService {
     #[allow(clippy::new_without_default)] // 有 lock_module 副作用
     pub fn new() -> Self {
