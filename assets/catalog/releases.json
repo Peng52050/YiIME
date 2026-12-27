@@ -2,6 +2,48 @@
   "schema_version": 1,
   "releases": [
     {
+      "version": "1.4.0",
+      "date": "2026-12-27",
+      "channel": "stable",
+      "notes": [
+        "**高速键入底层治本（Wave BP：`WBP.1`–`WBP.8`）**（Windows / 全平台）：默认预编辑切至 `PreeditMode::Window` 杜绝行内终止竞态；彻底移除 `80ms` 超时盲目重发 `Key`（根治 `70/70` 重复首字母与 `18/18` 丢空格提交）；新增 `yiime-ipc::shm_journal` 无锁 SPSC 击键日志环与 `KeySeqDeduper` 幂等原语；TSF 修复 `GraceParked` 微失焦脑裂、异常分支提前 `end_composing` 漏写首字母、`fallback_insert_printable` 双写与写前记账，并将 `OnCompositionTerminated` 改为冻结 `baked_orphan` 对账；`ledger` 改为严格真实前缀匹配（含非 BMP）并防同代次乱序帧倒退；移除组句进出期 `26× PreserveKey` 动态 COM 风暴；`--hook-mode` 按同进程顶层窗口归一且禁超时丢键；候选窗补齐 `rcCaret` / 窗口安全锚点兜底；L0 分页缓存常驻开启、移除单线程同步 `Accurate` 阻塞并打通 `Incognito` 断管重连续接",
+        "**方案切换原子性与界面可读性修复（Wave BR：`WBR.1`–`WBR.3` / `WBR.7`）**（Windows / 全平台）：`SchemeSlot::apply_prepared_atomic_for` 严格区分主动关闭与目标形码缺失，缺表/坏表拒绝卸载旧表并返回错误；`restore_scheme_baseline` 轮切全量还原调频 / 学习 / 构词 / 整句 4 项状态；延后重载保留强制重读标志，基础单字底座仅在成功打开后推进时间戳；校准 Windows GDI 候选序号及辅助文字对比度（普通与选中底色均 `>= 4.5:1`）",
+        "**竞品净室能力补齐（Wave BQ：`WBQ.3`–`WBQ.4`）**（全平台）：新增零正则依赖线性时间本机隐私脱敏网关（`privacy_redact`，外发云端前遮盖代码块 / Bearer Token / API Key / URL / 本地路径并可逆还原）与轻量 `MCP (stdio)` 批量造词安全校验契约（`mcp_words`，密码态一律拒绝）"
+      ],
+      "mirrors": [],
+      "commit": "f4dc85dc30408488b35feb89757acb9935094aee",
+      "built_at": "2026-12-27T09:03:40Z",
+      "toolchain": "rustc 1.100.0 (x86_64-pc-windows-gnu)",
+      "assets": [
+        {
+          "platform": "windows",
+          "arch": "x64 portable",
+          "cpu": "x86_64",
+          "file": "YiIME-1.4.0-windows-x86_64-portable.zip",
+          "url": "https://github.com/Peng52050/YiIME/releases/download/v1.4.0/YiIME-1.4.0-windows-x86_64-portable.zip",
+          "size": 108472283,
+          "sha256": "95d23878d8b3161e2e7d2a979b41063d5c9393db0809a985d89159f014eab57a",
+          "name": "YiIME-1.4.0-windows-x86_64-portable.zip",
+          "bytes": 108472283,
+          "tag": "v1.4.0",
+          "variant": "portable"
+        },
+        {
+          "platform": "windows",
+          "arch": "x64 portable lite",
+          "cpu": "x86_64",
+          "file": "YiIME-1.4.0-windows-x86_64-portable-lite.zip",
+          "url": "https://github.com/Peng52050/YiIME/releases/download/v1.4.0/YiIME-1.4.0-windows-x86_64-portable-lite.zip",
+          "size": 30474523,
+          "sha256": "8e78ba997a1e90ecbf4e8c54936d4d59c8b71e559f482e58cc9b87bcaff1104f",
+          "name": "YiIME-1.4.0-windows-x86_64-portable-lite.zip",
+          "bytes": 30474523,
+          "tag": "v1.4.0",
+          "variant": "portable-lite"
+        }
+      ]
+    },
+    {
       "version": "1.3.2",
       "date": "2026-12-27",
       "channel": "stable",
@@ -679,6 +721,6 @@
       ]
     }
   ],
-  "latest": "1.3.2",
-  "generated": "2026-12-27T03:26:36Z"
+  "latest": "1.4.0",
+  "generated": "2026-12-27T09:29:51Z"
 }
