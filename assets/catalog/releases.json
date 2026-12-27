@@ -2,6 +2,49 @@
   "schema_version": 1,
   "releases": [
     {
+      "version": "1.3.2",
+      "date": "2026-12-27",
+      "channel": "stable",
+      "notes": [
+        "**`YiIPC v2` 协议治本与高速键入可靠性（Wave BK：`WBK.1`–`WBK.8`）**（Windows）：引入 `SessionKey { client_pid, context_id, focus_epoch }`、单调 `edit_seq` 与 `commit_id` 幂等对账（协议升至 v13），接通 `ReconcileTerminatedV2` / `CommitAckV2` 并修复 `should_keep_server_buffer` 误清服务端缓冲；管道超时降至 `80ms` 快重试并移除直塞原始串；落地四态焦点机（`120ms` 微失焦宽限）、`Router` 快慢通道解耦、`SetSelection` 去重与纯形码切换 HUD，新增 5 类故障注入回归测试（1,000 组 `jian`/`ying` 零提前/零重复上屏）",
+        "**跨端一致性、热路径优化与主题工作台加固（Wave BL–BN）**（全平台）：Theme Studio 原子写入、`.bak`/`.orig` 双备份、词法级 `JsoncPatcher` 与共享 36 帧 LRU 缓存；新增 `DensityPreset::UltraCompact` 并修复内置/展示主题对比度与分页条；以声明式能力标志替换硬编码方案 ID、跨端对齐 `[scheme.overlay]` 与 `apply_prepared_atomic` 原子切换；热路径去分配、二进制帧 `KeyResult`、`PrefetchVirtualMemory` `4 MiB` 上限；补齐单源目录 YAML 校验、插件 v2 Manifest 声明式沙箱与 FFI 预探测",
+        "**macOS / Android 多端远端打包与功能对齐（Wave BO：`WBO.1`–`WBO.8`）**（macOS / Android / 全平台）：新增无凭据 QA 构建工作流（`macos-qa.yml` / `android-qa.yml`）与可选正式签名发版工作流（`macos-release.yml` / `android-release.yml`），扩展 `release-publish.yml` 合并多端校验信息；macOS 同步 `WBH.1`/`WBH.2`/`UltraCompact`/`ThemeColorOverrides`/`apply_prepared_atomic`、启用英文标点切换并根治 `#190` 登录界面误进组句；Android 打通 `[scheme.overlay]` JNI、多形码与自定义方案/辅码/反查、外部主题导入与物理键盘极简候选条；新增跨端 `user/` 同步包（`LAN P2P` 指纹 + `WebDAV` 兜底）与纯 Rust `SHA-256` 目录校验器",
+        "**内置主题精修（`WBK.0`）**（全平台）：内置 10 套主题完成紧凑化与光学对比度校准（`zhiyi` 深海蓝渐变高亮去宽跳、`yima` 补边框、毛玻璃 `surface.a <= 236`）"
+      ],
+      "mirrors": [],
+      "commit": "4780e96961d1b6f7b35f1e18b4e1e091c1240ae7",
+      "built_at": "2026-12-27T03:01:59Z",
+      "toolchain": "rustc 1.100.0 (x86_64-pc-windows-gnu)",
+      "assets": [
+        {
+          "platform": "windows",
+          "arch": "x64 portable",
+          "cpu": "x86_64",
+          "file": "YiIME-1.3.2-windows-x86_64-portable.zip",
+          "url": "https://github.com/Peng52050/YiIME/releases/download/v1.3.2/YiIME-1.3.2-windows-x86_64-portable.zip",
+          "size": 108466826,
+          "sha256": "8f97ae3f1c2738fe0cfa939105e2b565b843b477d569705ae33607a74bb33826",
+          "name": "YiIME-1.3.2-windows-x86_64-portable.zip",
+          "bytes": 108466826,
+          "tag": "v1.3.2",
+          "variant": "portable"
+        },
+        {
+          "platform": "windows",
+          "arch": "x64 portable lite",
+          "cpu": "x86_64",
+          "file": "YiIME-1.3.2-windows-x86_64-portable-lite.zip",
+          "url": "https://github.com/Peng52050/YiIME/releases/download/v1.3.2/YiIME-1.3.2-windows-x86_64-portable-lite.zip",
+          "size": 30469065,
+          "sha256": "1acda2a2571214dcfa88ba3e4b6d82bdbbc0994f1f4055b9176e239cb8fec990",
+          "name": "YiIME-1.3.2-windows-x86_64-portable-lite.zip",
+          "bytes": 30469065,
+          "tag": "v1.3.2",
+          "variant": "portable-lite"
+        }
+      ]
+    },
+    {
       "version": "1.3.1",
       "date": "2026-12-26",
       "channel": "stable",
@@ -636,6 +679,6 @@
       ]
     }
   ],
-  "latest": "1.3.1",
-  "generated": "2026-12-26T15:52:28Z"
+  "latest": "1.3.2",
+  "generated": "2026-12-27T03:26:36Z"
 }
