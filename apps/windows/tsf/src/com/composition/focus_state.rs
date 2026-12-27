@@ -7,18 +7,15 @@ use std::time::{Duration, Instant};
 
 pub(crate) const FOCUS_GRACE_DURATION: Duration = Duration::from_millis(120);
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum FocusState {
     Focused,
-    GraceParked { since: Instant },
+    GraceParked {
+        since: Instant,
+    },
+    #[default]
     Terminated,
     Reconciling,
-}
-
-impl Default for FocusState {
-    fn default() -> Self {
-        Self::Terminated
-    }
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]

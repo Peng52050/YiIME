@@ -24,9 +24,9 @@ pub use downloads::{DownloadItem, DownloadPage, DownloadRequest, DownloadState, 
 pub use learning::{clear as clear_learning, export_files};
 pub use phrases::{PhrasePage, PhraseRequest, PhraseRules, phrase_rules, phrases};
 pub use schemes::{
-    LanSchemeOverlay, LanSchemePayload, SchemeEntry, SchemeManifest, SchemeOpResult,
-    find_scheme_table, import_lan_scheme_payload, import_scheme_file, list_schemes,
-    load_scheme_manifest, load_scheme_shortcodes, remove_scheme, save_scheme_shortcodes,
+    LanSchemePayload, SchemeEntry, SchemeManifest, SchemeOpResult, find_scheme_table,
+    import_lan_scheme_payload, import_scheme_file, list_schemes, load_scheme_manifest,
+    load_scheme_shortcodes, remove_scheme,
 };
 pub use settings::{Choice, SettingChoices, setting_choices};
 pub use shuangpin::{ShuangpinChoice, ShuangpinKeycap, shuangpin_choices, shuangpin_keycaps};

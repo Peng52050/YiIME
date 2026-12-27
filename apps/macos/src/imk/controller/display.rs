@@ -172,7 +172,7 @@ impl YimaInputController {
     /// 接受组句中的云端整句补全或本地零延迟续写（`WBH.2`）：
     /// - `Tab`（`shift == false`）：云端整句优先，否则采纳本地完整续写；
     /// - `Shift+Tab`（`shift == true`）：无云端整句时仅采纳首个本地续写词。
-    /// `accept_prediction` 内部同步触发 `WBH.1` 退格重打撤回自学习。
+    ///   `accept_prediction` 内部同步触发 `WBH.1` 退格重打撤回自学习。
     pub(super) fn accept_continuation(&self, shift: bool, client: TextClient<'_>) -> bool {
         use super::continuation::{ContinuationDecision, decide_tab_continuation};
 

@@ -10,9 +10,8 @@ use yiime_render::{Color, TextSizes, Theme};
 
 pub use self::entry::ThemeEntry;
 pub use self::external::{
-    ThemeOverridesJson, apply_appearance_layers, clear_overrides, import_theme_json,
-    load_overrides, parse_density, resolve_theme, sanitize_theme_id, save_overrides,
-    themes_with_user, validate_theme_zip_entries,
+    apply_appearance_layers, clear_overrides, import_theme_json, load_overrides, parse_density,
+    resolve_theme, save_overrides, themes_with_user, validate_theme_zip_entries,
 };
 pub use self::palette::KeyboardPalette;
 pub use self::preview::preview;

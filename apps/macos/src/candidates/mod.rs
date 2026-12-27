@@ -22,8 +22,6 @@ pub use frame::Frame;
 pub use panel::PanelMouse;
 pub use preedit::Preedit;
 pub use row::Row;
-pub use theme::{
-    ThemeOverrideStamp, apply_render_overrides, resolve_density_preset, theme_overrides_stamp,
-};
+pub use theme::{ThemeOverrideStamp, apply_render_overrides, theme_overrides_stamp};
 pub use view::MenuHandlers;
 pub use window::CandidateWindow;

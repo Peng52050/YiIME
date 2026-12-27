@@ -4,7 +4,6 @@ use std::path::Path;
 
 use yiime_render::{
     DensityPreset, FontLibrary, Frame as RenderFrame, Layout, Mode, Rendered, Renderer, Theme,
-    ThemeColorOverrides,
 };
 
 use super::{StripHit, StripMeta, has_emoji, preedit, rows};
@@ -71,7 +70,7 @@ impl StripPainter {
         let density = appearance::parse_density(density_name);
         let overrides = user_dir
             .map(|dir| appearance::load_overrides(dir, theme_id).to_render())
-            .unwrap_or_else(ThemeColorOverrides::default);
+            .unwrap_or_default();
         let sized = |dark: bool| {
             let base = appearance::resolve_theme(user_dir, theme_id, dark);
             let layered = appearance::apply_appearance_layers(base, density, &overrides);
