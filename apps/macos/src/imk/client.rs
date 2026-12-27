@@ -2,7 +2,7 @@
 //!
 //! objc2-input-method-kit 没有为 IMKTextInput 生成绑定，这里用 `msg_send!` 直接发消息。
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
 use objc2::msg_send;
 use objc2::rc::Retained;
@@ -13,12 +13,21 @@ use objc2_foundation::{
 };
 use yiime_core::SurroundingText;
 
+use super::marked_text::{MarkedAction, MarkedTextBoundary};
+
 /// `{NSNotFound, 0}`：不替换任何已有文本，插到当前位置。
 const NO_REPLACEMENT: NSRange = NSRange::new(NSNotFound as usize, 0);
 
 thread_local! {
     /// 上次 [`take_inserted`] 以来交给应用的字数，组句结束的日志用（见 `host::CompositionTrace`）。
     static INSERTED: Cell<usize> = const { Cell::new(0) };
+    /// 当前活跃会话的 marked text 边界镜像（去重 + 防止 insertText 后多余清屏 + UTF-16 光标钳制）。
+    static MARKED_BOUNDARY: RefCell<MarkedTextBoundary> = RefCell::new(MarkedTextBoundary::default());
+}
+
+/// 会话激活 / 失焦或切换宿主时重置 marked text 边界状态，避免跨应用状态污染。
+pub fn reset_marked_text_boundary() {
+    MARKED_BOUNDARY.with(|boundary| boundary.borrow_mut().reset());
 }
 
 /// 取走并清零上屏字数。
@@ -37,10 +46,16 @@ impl<'a> TextClient<'a> {
         Self { object }
     }
 
-    /// 设置 marked text（未上屏文本），光标放在第 `cursor` 个字符处。空串等于清除。
+    /// 设置 marked text（未上屏文本），光标放在第 `cursor` 个 Unicode 字符处（内部转换为 UTF-16 码元）。空串等于清除。
+    /// 经 [`MarkedTextBoundary`] 过滤冗余更新与 `insertText` 后的重复清屏，避免 Safari / Chrome / VS Code 误提交。
     pub fn set_marked_text(&self, text: &str, cursor: usize) {
+        let MarkedAction::Send { cursor_utf16 } =
+            MARKED_BOUNDARY.with(|boundary| boundary.borrow_mut().decide_set_marked(text, cursor))
+        else {
+            return;
+        };
         let string = NSString::from_str(text);
-        let cursor = NSRange::new(cursor.min(text.chars().count()), 0);
+        let cursor = NSRange::new(cursor_utf16, 0);
         unsafe {
             let style = NSNumber::new_i32(0);
             // 显式提供预编辑样式；宿主仍可能绘制自己的组句下划线。
@@ -59,8 +74,11 @@ impl<'a> TextClient<'a> {
         }
     }
 
-    /// 上屏。
+    /// 上屏。空串跳过，非空串会同步清除 marked text 边界镜像。
     pub fn insert_text(&self, text: &str) {
+        if !MARKED_BOUNDARY.with(|boundary| boundary.borrow_mut().decide_insert(text)) {
+            return;
+        }
         INSERTED.with(|inserted| inserted.set(inserted.get() + text.chars().count()));
         let string = NSString::from_str(text);
         unsafe {

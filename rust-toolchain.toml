@@ -1,3 +1,13 @@
+# Cross-platform pinned Rust toolchain (do NOT add a Windows-only triple here:
+# Linux, macOS, and Android CI jobs share this file).
+#
+# Windows toolchain conventions (kept aligned with `.cargo/config.toml` and CI):
+# - Portable 64-bit executables / server / settings / 64-bit TSF DLL:
+#     `1.100.0-x86_64-pc-windows-gnu` (static MinGW CRT via rust-lld, no VC++ runtime)
+# - 32-bit TSF DLL (for 32-bit host apps like WPS/WeCom) and optional MSVC builds:
+#     `rustup toolchain install 1.100.0-x86_64-pc-windows-msvc --target i686-pc-windows-msvc`
+# - Local Windows dev override example (PowerShell):
+#     `$env:RUSTUP_TOOLCHAIN = 'stable-x86_64-pc-windows-gnu'` (or `'1.100.0-x86_64-pc-windows-gnu'`)
 [toolchain]
 channel = "1.100.0"
 components = ["rustfmt", "clippy"]

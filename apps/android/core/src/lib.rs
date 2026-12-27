@@ -20,16 +20,18 @@ pub use cloud::{CloudSettings, test_connection};
 pub use error::AndroidError;
 pub use frame::{Frame, FrameCandidate, FrameSense};
 pub use options::InputOptions;
-pub use session::Session;
+pub use session::{SchemeOverlayFlags, Session};
 pub use store::{
     CatalogSection, Choice, ClipboardItem, ClipboardRequest, CodeView, DictionaryEntry,
     DictionaryPage, DictionaryRequest, DownloadItem, DownloadPage, DownloadRequest, DownloadState,
-    HistoryReplica, PhrasePage, PhraseRequest, PhraseRules, SettingChoices, ShuangpinChoice,
-    ShuangpinKeycap, StatsCount, StatsDay, StatsDetail, StatsLevel, StatsSummary, StatsVocabulary,
-    VocabularyChange, VocabularyFilter, VocabularyPage, VocabularyRequest, VocabularyWord, catalog,
-    clear_learning, clipboard, clipboard_add_image, code_view, dictionaries, downloads,
-    export_files, phrase_rules, phrases, setting_choices, shuangpin_choices, shuangpin_keycaps,
-    stats, stats_detail, vocabulary,
+    HistoryReplica, LanSchemePayload, PhrasePage, PhraseRequest, PhraseRules, SchemeEntry,
+    SchemeManifest, SchemeOpResult, SettingChoices, ShuangpinChoice, ShuangpinKeycap, StatsCount,
+    StatsDay, StatsDetail, StatsLevel, StatsSummary, StatsVocabulary, VocabularyChange,
+    VocabularyFilter, VocabularyPage, VocabularyRequest, VocabularyWord, catalog, clear_learning,
+    clipboard, clipboard_add_image, code_view, dictionaries, downloads, export_files,
+    import_lan_scheme_payload, import_scheme_file, list_schemes, phrase_rules, phrases,
+    remove_scheme, setting_choices, shuangpin_choices, shuangpin_keycaps, stats, stats_detail,
+    vocabulary,
 };
 pub use strip::{StripHit, StripMeta, StripPainter};
 pub use voice::{VoiceSettings, test_voice};

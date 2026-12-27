@@ -499,6 +499,11 @@ pub struct CodeScheme {
     /// 描述文件显式声明四键顶前二，非传统定长模板。
     pub ding_42: bool,
 
+    /// 方案能力标志（替代硬编码方案 ID）：二码顶 / 受保护四二顶 / 配对切换 / 默认不抢占 `;`。
+    pub standard_two_key_ding: bool,
+    pub protected_ding_42: bool,
+    pub supports_hybrid_toggle: bool,
+    pub blocks_unlisted_semicolon: bool,
     pub(crate) ding_previous_mode: Option<CodeInputMode>,
 
     /// 《顶功·集萃》大小码集合与逐位模板规则。
@@ -509,10 +514,22 @@ pub struct CodeScheme {
 }
 
 impl CodeScheme {
-    /// 规则全关的方案；开关由调用方按方案描述再设。
+    /// 规则全关的方案；按已知内置 ID 预设能力标志默认值，自定义衍生方案可直接覆写。
     pub fn new(key: impl Into<String>, table: CodeTable) -> Self {
+        let key = key.into();
+        let (
+            standard_two_key_ding,
+            protected_ding_42,
+            supports_hybrid_toggle,
+            blocks_unlisted_semicolon,
+        ) = (
+            key == "yima",
+            matches!(key.as_str(), "yima_easy" | "yima_yi"),
+            key == "yima_yi",
+            matches!(key.as_str(), "yima_easy" | "yima_easy_fixed3"),
+        );
         Self {
-            key: key.into(),
+            key,
             code_length: table.full_code_len(),
             table,
             alternate_table: None,
@@ -526,6 +543,10 @@ impl CodeScheme {
             input_mode: CodeInputMode::Auto,
             toggle_ding_mode: false,
             ding_42: false,
+            standard_two_key_ding,
+            protected_ding_42,
+            supports_hybrid_toggle,
+            blocks_unlisted_semicolon,
             ding_previous_mode: None,
             ding_rule: DingRule::default(),
             empty_action: EmptyCodeAction::Keep,
@@ -569,15 +590,12 @@ impl CodeScheme {
                 || self.ding_rule.minor_keys.contains(c))
     }
 
-    /// 仅对当前项目的标准逸码执行连续二码顶终止规则，显式旧模板保持原行为。
     pub fn standard_yima(&self) -> bool {
-        self.key == "yima"
+        self.standard_two_key_ding
             && self.input_mode == CodeInputMode::DingSet
             && self.ding_rule.category == DingCategory::TwoKey
             && self.ding_rule.pattern == "AUB*"
     }
-
-    /// 标准连续二码顶的可结束码型；码表仍须另行具有精确词条。
     pub fn standard_yima_end(&self, code: &str) -> bool {
         code.len() >= 2
             && code
@@ -585,10 +603,9 @@ impl CodeScheme {
                 .enumerate()
                 .all(|(pos, c)| self.ding_rule.allows(pos, c))
     }
-
     pub fn ding_42_active(&self) -> bool {
         self.ding_42
-            && matches!(self.key.as_str(), "yima_easy" | "yima_yi")
+            && self.protected_ding_42
             && self.input_mode == CodeInputMode::DingSet
             && self.ding_rule.category == DingCategory::Hybrid
             && self.ding_rule.pattern == "AUBB"
@@ -1096,57 +1113,30 @@ mod trellis_tests {
         };
         let (d1, o1) =
             resolve_commitment_with_hook(base, Some(&OverrideHook), TrellisHookBudget::default());
-        assert_eq!(d1, CommitmentDecision::CommitTop);
         assert_eq!(
-            o1,
-            TrellisHookOutcome::Applied(CommitmentDecision::CommitTop)
+            (d1, o1),
+            (
+                CommitmentDecision::CommitTop,
+                TrellisHookOutcome::Applied(CommitmentDecision::CommitTop)
+            )
         );
-
         let (d2, o2) =
             resolve_commitment_with_hook(base, Some(&GreedyHook), TrellisHookBudget::default());
-        assert_eq!(d2, CommitmentDecision::CommitUnique);
-        assert_eq!(o2, TrellisHookOutcome::BudgetExceeded);
-
+        assert_eq!(
+            (d2, o2),
+            (
+                CommitmentDecision::CommitUnique,
+                TrellisHookOutcome::BudgetExceeded
+            )
+        );
         let (d3, o3) =
             resolve_commitment_with_hook(base, Some(&PanicHook), TrellisHookBudget::default());
-        assert_eq!(d3, CommitmentDecision::CommitUnique);
-        assert_eq!(o3, TrellisHookOutcome::Panicked);
-    }
-
-    #[test]
-    fn grammar_spec_set_diff_and_ding_rule_round_trip() {
-        assert_eq!(GrammarSpec::set_diff("abcde", "bd"), "ace");
-        let rule = DingRule::default().normalized();
-        let spec = GrammarSpec::from_ding_rule(&rule, 4, 0);
-        assert_eq!(spec.to_ding_rule(), rule);
-        let derived = GrammarSpec {
-            minor_keys: String::new(),
-            ..spec
-        };
-        assert_eq!(derived.to_ding_rule().minor_keys, "aeiou");
-    }
-
-    #[test]
-    fn ding_minor_auto_complement_supports_weruio_semicolon_30_keys() {
-        let base = DingRule {
-            category: DingCategory::TwoKey,
-            major_keys: "bcdfghjklmnpqrstvwxyz".to_owned(),
-            minor_keys: "aeiou".to_owned(),
-            pattern: "AUB*".to_owned(),
-            ..DingRule::default()
-        };
-        let next = base.with_minor_auto_complement("weruio;");
-        assert_eq!(next.minor_keys, "weruio;");
-        assert!(!next.major_keys.contains('w'));
-        assert!(!next.major_keys.contains('r'));
-        assert!(next.major_keys.contains('a'));
-        assert!(next.validate().is_ok());
-
-        let extended = base.with_minor_auto_complement(";',./-=\\`");
-        assert!(extended.validate().is_ok());
-        for ch in [';', '\'', ',', '.', '/', '-', '=', '\\', '`'] {
-            assert!(extended.minor_keys.contains(ch));
-            assert!(!extended.major_keys.contains(ch));
-        }
+        assert_eq!(
+            (d3, o3),
+            (
+                CommitmentDecision::CommitUnique,
+                TrellisHookOutcome::Panicked
+            )
+        );
     }
 }

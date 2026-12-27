@@ -166,6 +166,18 @@ pub(crate) fn calendar_forms(input: &str, now: &ZonedDateTime) -> Option<Vec<Str
         .map(|(_, forms)| forms(now))
 }
 
+/// 输入是否可能触发需要读取系统时钟的快捷候选（日历缩写或表达式模式）。
+pub fn needs_clock(input: &str, expression: char) -> bool {
+    let key = input.trim_end_matches('\'');
+    CALENDAR_FORMS.iter().any(|(name, _)| *name == key)
+        || (expression != '\0' && input.starts_with(expression))
+}
+
+/// 候选词文本是否命中「日期 / 时间 / 星期」关键词快捷表（无时钟调用）。
+pub fn has_keyword_shortcut(word: &str) -> bool {
+    KEYWORD_FORMS.iter().any(|(name, _)| *name == word)
+}
+
 /// 快捷写法包成候选。
 pub(crate) fn as_candidates(texts: Vec<String>) -> Vec<Candidate> {
     as_candidates_with(texts.into_iter().map(|text| (text, None)).collect())

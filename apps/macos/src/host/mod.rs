@@ -114,6 +114,9 @@ pub struct Host {
     /// 内置主题与用户主题目录里的主题；激活期间随配置定时器一起看目录有没有变。
     pub themes: yiime_render::ThemeLibrary,
 
+    /// 上次应用主题时的 `theme-overrides/<theme_id>.toml` 快照，支持热重载配色覆写与密度预设。
+    applied_theme_overrides_stamp: Option<crate::candidates::ThemeOverrideStamp>,
+
     /// 上次把学习数据落盘的时间；激活期间的定时器按 [`LEARNING_FLUSH_INTERVAL`] 再刷一次。
     pub last_flush: std::time::Instant,
 

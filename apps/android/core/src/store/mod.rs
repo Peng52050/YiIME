@@ -8,6 +8,7 @@ pub(crate) mod dictionaries;
 pub(crate) mod downloads;
 pub(crate) mod learning;
 mod phrases;
+pub(crate) mod schemes;
 mod settings;
 mod shuangpin;
 pub(crate) mod stats;
@@ -22,6 +23,11 @@ pub use dictionaries::{DictionaryEntry, DictionaryPage, DictionaryRequest, dicti
 pub use downloads::{DownloadItem, DownloadPage, DownloadRequest, DownloadState, downloads};
 pub use learning::{clear as clear_learning, export_files};
 pub use phrases::{PhrasePage, PhraseRequest, PhraseRules, phrase_rules, phrases};
+pub use schemes::{
+    LanSchemeOverlay, LanSchemePayload, SchemeEntry, SchemeManifest, SchemeOpResult,
+    find_scheme_table, import_lan_scheme_payload, import_scheme_file, list_schemes,
+    load_scheme_manifest, load_scheme_shortcodes, remove_scheme, save_scheme_shortcodes,
+};
 pub use settings::{Choice, SettingChoices, setting_choices};
 pub use shuangpin::{ShuangpinChoice, ShuangpinKeycap, shuangpin_choices, shuangpin_keycaps};
 pub use stats::{

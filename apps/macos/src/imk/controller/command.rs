@@ -28,6 +28,7 @@ impl YimaInputController {
                 return match verdict {
                     Backspace::Released => {
                         self.pair_backspace_forward_delete(repeat, client);
+                        // WBH.1：通知内核空闲退格已删去前次上屏字数，同码重打改选另一候选时自动触发撤回与混淆纠错学习。
                         host::with(|h| h.engine.note_backspace());
                         false
                     }
@@ -103,11 +104,11 @@ impl YimaInputController {
             });
             self.refresh(client);
         } else if selector == sel!(insertTab:) {
-            // 英文模式 Tab 选中高亮的词；中文模式有整句补全时接受它；
+            // 英文模式 Tab 选中高亮的词；中文模式优先采纳云端整句或本地零延迟完整续写（WBH.2）；
             // 开启 tab_grid 时展开多行网格（展开后 Tab 逐项后移），否则翻页。
             if host::with(|h| h.engine.english_mode()).unwrap_or(false) {
                 self.commit_highlighted(client);
-            } else if !self.accept_sentence(client) {
+            } else if !self.accept_continuation(false, client) {
                 let expanded_or_stepped = host::with(|h| {
                     if h.session.grid.is_some() {
                         Some(h.session.move_cells(1))
@@ -127,19 +128,22 @@ impl YimaInputController {
                 }
             }
         } else if selector == sel!(insertBacktab:) {
-            let stepped = host::with(|h| {
-                if h.session.grid.is_some() {
-                    Some(h.session.move_cells(-1))
-                } else {
-                    None
-                }
-            })
-            .flatten();
-            match stepped {
-                Some(true) => self.render(client),
-                Some(false) => {}
-                None => {
-                    self.turn_page(-1, client);
+            // WBH.2：无网格且无云端整句时，Shift+Tab 仅采纳首个本地续写词；否则保持网格后退或翻上一页。
+            if !self.accept_continuation(true, client) {
+                let stepped = host::with(|h| {
+                    if h.session.grid.is_some() {
+                        Some(h.session.move_cells(-1))
+                    } else {
+                        None
+                    }
+                })
+                .flatten();
+                match stepped {
+                    Some(true) => self.render(client),
+                    Some(false) => {}
+                    None => {
+                        self.turn_page(-1, client);
+                    }
                 }
             }
         } else if selector == sel!(deleteForward:) {

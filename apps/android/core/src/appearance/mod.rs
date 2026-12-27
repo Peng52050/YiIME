@@ -2,12 +2,18 @@
 //! 主题与推导规则都在 `yiime-render`，这里只把它们交给壳（见 `docs/notes/android.md`「外观」）。
 
 mod entry;
+mod external;
 mod palette;
 mod preview;
 
 use yiime_render::{Color, TextSizes, Theme};
 
 pub use self::entry::ThemeEntry;
+pub use self::external::{
+    ThemeOverridesJson, apply_appearance_layers, clear_overrides, import_theme_json,
+    load_overrides, parse_density, resolve_theme, sanitize_theme_id, save_overrides,
+    themes_with_user, validate_theme_zip_entries,
+};
 pub use self::palette::KeyboardPalette;
 pub use self::preview::preview;
 

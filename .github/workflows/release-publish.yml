@@ -19,6 +19,16 @@ on:
         description: 'Windows portable release（或 profile=release 的 Windows portable）运行编号'
         required: true
         type: string
+      macos_run:
+        description: '可选：macos-release.yml 已签名公证运行编号（留空则仅发 Windows）'
+        required: false
+        default: ''
+        type: string
+      android_run:
+        description: '可选：android-release.yml 已签名运行编号（留空则跳过 Android）'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: write
@@ -27,8 +37,7 @@ env:
   GH_TOKEN: ${{ github.token }}
   YIMA_INDEX_SIGNING_KEY: ${{ secrets.YIMA_INDEX_SIGNING_KEY }}
   CARGO_TARGET_DIR: ${{ github.workspace }}/target
-  # 仓库 .cargo/config.toml 的 target-dir 是本机 Windows 绝对路径；CI 里必须覆盖，
-  # 否则 Linux 上会算出 /.../D:/ProgramData/... 这种非法路径，cargo 直接报错
+  # 显式指定隔离的构建目录（.cargo/config.toml 已不再硬编码本机 Windows 绝对路径）
 
 jobs:
   publish:
@@ -123,6 +132,65 @@ jobs:
           [[ -n "$guide" ]] || { echo "仓库里没有 $version 的便携手册" >&2; exit 1; }
           gh release upload "$TAG" "$full" "$lite" "$guide" "$dir/SHA256SUMS-windows" "$dir/build-info-windows.json" --clobber --repo "$GITHUB_REPOSITORY"
           echo "已把已校验产物传上草稿 $TAG"
+
+      - name: 可选：拉取并校验 macOS 正式签名产物
+        if: ${{ inputs.macos_run != '' }}
+        env:
+          TAG: ${{ inputs.tag }}
+          MACOS_RUN: ${{ inputs.macos_run }}
+        run: |
+          set -euo pipefail
+          pkg_dir="$RUNNER_TEMP/pkg-macos"
+          rm -rf "$pkg_dir"
+          mkdir -p "$pkg_dir"
+          gh run download "$MACOS_RUN" --repo "$GITHUB_REPOSITORY" --dir "$pkg_dir"
+          if [[ -n "$(find "$pkg_dir" -type f -name 'QA-ONLY.txt' | head -n 1)" ]]; then
+            echo "拒绝发布含 QA-ONLY.txt 的 macOS 测试包" >&2
+            exit 1
+          fi
+          expected_commit="$(git rev-parse "${TAG}^{commit}")"
+          commit_file="$(find "$pkg_dir" -type f -name 'commit.txt' | head -n 1)"
+          [[ -n "$commit_file" ]] || { echo "macOS 产物中缺少 commit.txt" >&2; exit 1; }
+          commit="$(tr -d '[:space:]' < "$commit_file")"
+          [[ "$commit" == "$expected_commit" ]] || { echo "macOS 产物 commit ($commit) 与标签 $TAG ($expected_commit) 不一致" >&2; exit 1; }
+          sums="$(find "$pkg_dir" -type f -name 'SHA256SUMS-macos' | head -n 1)"
+          info="$(find "$pkg_dir" -type f -name 'build-info-macos.json' | head -n 1)"
+          pkg="$(find "$pkg_dir" -type f -name '*.pkg' ! -name '*UNSIGNED*' | head -n 1)"
+          [[ -n "$sums" && -n "$info" && -n "$pkg" ]] || { echo "macOS 产物缺少正式 .pkg、SHA256SUMS-macos 或 build-info-macos.json" >&2; exit 1; }
+          (cd "$(dirname "$sums")" && sha256sum -c "$(basename "$sums")")
+          gh release upload "$TAG" "$pkg" "$sums" "$info" --clobber --repo "$GITHUB_REPOSITORY"
+          echo "已把已校验 macOS 产物传上草稿 $TAG"
+
+      - name: 可选：拉取并校验 Android 正式签名产物
+        if: ${{ inputs.android_run != '' }}
+        env:
+          TAG: ${{ inputs.tag }}
+          ANDROID_RUN: ${{ inputs.android_run }}
+        run: |
+          set -euo pipefail
+          pkg_dir="$RUNNER_TEMP/pkg-android"
+          rm -rf "$pkg_dir"
+          mkdir -p "$pkg_dir"
+          gh run download "$ANDROID_RUN" --repo "$GITHUB_REPOSITORY" --dir "$pkg_dir"
+          if [[ -n "$(find "$pkg_dir" -type f -name 'QA-ONLY.txt' | head -n 1)" ]]; then
+            echo "拒绝发布含 QA-ONLY.txt 的 Android 测试包" >&2
+            exit 1
+          fi
+          expected_commit="$(git rev-parse "${TAG}^{commit}")"
+          commit_file="$(find "$pkg_dir" -type f -name 'commit.txt' | head -n 1)"
+          [[ -n "$commit_file" ]] || { echo "Android 产物中缺少 commit.txt" >&2; exit 1; }
+          commit="$(tr -d '[:space:]' < "$commit_file")"
+          [[ "$commit" == "$expected_commit" ]] || { echo "Android 产物 commit ($commit) 与标签 $TAG ($expected_commit) 不一致" >&2; exit 1; }
+          sums="$(find "$pkg_dir" -type f -name 'SHA256SUMS-android' | head -n 1)"
+          info="$(find "$pkg_dir" -type f -name 'build-info-android.json' | head -n 1)"
+          apk="$(find "$pkg_dir" -type f -name '*.apk' ! -name '*UNSIGNED*' | head -n 1)"
+          [[ -n "$sums" && -n "$info" && -n "$apk" ]] || { echo "Android 产物缺少正式 .apk、SHA256SUMS-android 或 build-info-android.json" >&2; exit 1; }
+          (cd "$(dirname "$sums")" && sha256sum -c "$(basename "$sums")")
+          uploads=("$apk" "$sums" "$info")
+          aab="$(find "$pkg_dir" -type f -name '*.aab' ! -name '*UNSIGNED*' | head -n 1 || true)"
+          if [[ -n "$aab" ]]; then uploads+=("$aab"); fi
+          gh release upload "$TAG" "${uploads[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+          echo "已把已校验 Android 产物传上草稿 $TAG"
 
       - name: 合并摘要与构建信息
         env:

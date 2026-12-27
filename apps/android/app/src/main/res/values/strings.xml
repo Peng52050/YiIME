@@ -414,4 +414,22 @@
     <string name="sync_code_left">%1$d:%2$02d 后失效，输错一次就作废</string>
     <string name="sync_no_peers">还没有配对的设备</string>
     <string name="sync_off_nearby">打开局域网同步后才会搜索附近的设备</string>
+    <string name="section_density">候选条密度</string>
+    <string name="density_comfortable">舒适</string>
+    <string name="density_compact">紧凑</string>
+    <string name="density_ultra_compact">极紧凑</string>
+    <string name="density_note">极紧凑将行高缩至 0.875x，与桌面端 UltraCompact 一致</string>
+    <string name="theme_import_title">导入外部主题包</string>
+    <string name="theme_import_note">支持 theme.json 或 .zip 主题包（自动校验防路径穿越）</string>
+    <string name="theme_overrides_reset_title">重置当前主题配色微调</string>
+    <string name="theme_overrides_reset_note">清除保存在本地的 ThemeColorOverrides 差分</string>
+    <string name="theme_overrides_reset_done">已重置配色微调</string>
+    <string name="shape_scheme_title">形码方案</string>
+    <string name="shape_scheme_import_title">导入自定义形码方案</string>
+    <string name="shape_scheme_import_note">支持 .tsv / .txt / .qj / .yi / .json，亦可通过局域网配对导入</string>
+    <string name="aux_code_title">辅码筛词</string>
+    <string name="aux_code_note">开启后在拼音组句中按引导键追加形码筛选重码</string>
+    <string name="aux_code_key_title">辅码引导键</string>
+    <string name="reverse_lookup_title">单键与前缀反查</string>
+    <string name="reverse_lookup_note">在形码或拼音模式下通过前缀反查读音、笔画与形码</string>
 </resources>

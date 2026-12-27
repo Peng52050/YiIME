@@ -207,7 +207,7 @@ impl Router {
         // 若组字期间收到了延迟的 `ReloadBinaries` IPC，在空闲瞬间补执行一次。
         if reload.pending_binary_reload {
             reload.pending_binary_reload = false;
-            self.reload_all_binaries();
+            let _ = self.reload_all_binaries(false);
             return;
         }
         // 非阻塞接收后台异步预载完成的附加词库（CoW 切换，不阻塞按键热路径）。
@@ -404,25 +404,16 @@ impl Router {
         }
     }
 
-    /// 显式触发全量二进制热重载（响应 `ReloadBinaries` IPC，不再在后台每秒扫盘）。
-    pub(super) fn reload_all_binaries(&mut self) {
+    pub(super) fn reload_all_binaries(&mut self, force_config: bool) -> Result<(), String> {
         let Some(reload) = &mut self.reload else {
-            return;
+            return Err("config reload watcher is not initialized".to_owned());
         };
         if !self.engine.composition().is_empty() {
             reload.pending_binary_reload = true;
             tracing::debug!("组字进行中，延后执行二进制资源热重载");
-            return;
+            return Ok(());
         }
-        reload.pending_binary_reload = false;
-        let path = reload.config_path.clone();
-        let current_mtime = mtime(&path);
-        let loaded_config = if current_mtime != reload.last_mtime {
-            reload.last_mtime = current_mtime;
-            Config::load(&path).ok()
-        } else {
-            None
-        };
+        let (loaded_config, config_err) = reload.load_config_for_ipc_reload(force_config);
         let effective_config = loaded_config
             .clone()
             .unwrap_or_else(|| reload.applied_scheme_config.clone());
@@ -525,6 +516,10 @@ impl Router {
         self.reload_aux_codes(&effective_config);
         self.activate_scheme_pipeline(&effective_config, None, None, reload_aux, true);
         tracing::info!("已按 IPC 指令完成全部二进制资源热重载");
+        match config_err {
+            Some(err) => Err(err),
+            None => Ok(()),
+        }
     }
 
     /// 登记单字底座与英文/音标/emoji 资产路径供 `ReloadBinaries` 热替换（`WAX.6`）。

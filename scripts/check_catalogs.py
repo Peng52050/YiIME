@@ -46,6 +46,11 @@ def verify_github(assets, software):
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--github", action="store_true")
+    cli.add_argument(
+        "--check-lock",
+        action="store_true",
+        help="Also cross-check tools/release/dicts.lock against dicts index.json and src YAML.",
+    )
     args = cli.parse_args()
     if check_contract():
         raise SystemExit(1)
@@ -95,6 +100,15 @@ def main():
             raise ValueError(f"software asset missing sha256: {filename}")
         if (sw_asset.get("bytes") or sw_asset.get("size") or 0) <= 0:
             raise ValueError(f"software asset missing byte size: {filename}")
+    if args.check_lock:
+        from catalog_market import check_dicts_lock_parity
+        report = check_dicts_lock_parity()
+        if not report["ok"]:
+            raise ValueError("dicts.lock parity failed: " + "; ".join(report["errors"]))
+        print(
+            f"[OK] dicts.lock parity: {len(report['matched'])} matched, "
+            f"{len(report['bundledOnly'])} bundled-only"
+        )
     if args.github:
         verify_github(assets, latest_sw)
 

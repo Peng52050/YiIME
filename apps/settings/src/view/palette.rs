@@ -55,7 +55,8 @@ pub const DARK: Palette = Palette {
         text: Color::rgb(0xE4, 0xEA, 0xE3),
         secondary: Color::rgb(0x8B, 0x97, 0x8D),
         accent: Color::rgb(0x6C, 0xA2, 0x45),
-        on_accent: Color::rgb(0xFF, 0xFF, 0xFF),
+        // 深色竹青按钮使用深墨色前景：#0E170B 对 #6CA245 对比度 6.01:1（原纯白仅 3.05:1）。
+        on_accent: Color::rgb(0x0E, 0x17, 0x0B),
         well: Color::rgba(255, 255, 255, 16),
         well_hover: Color::rgba(255, 255, 255, 28),
         chip: Color::rgb(0x3A, 0x47, 0x39),

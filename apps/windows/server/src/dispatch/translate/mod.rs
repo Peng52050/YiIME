@@ -16,7 +16,9 @@ use super::key::{ESCAPE, RETURN};
 impl Router {
     /// 修饰键比物理组合（去掉 Caps / 中英模式两个状态位）。
     pub(super) fn matches_translate_combo(&self, event: &KeyEvent) -> bool {
-        let combo = self.config.translate_selection;
+        let Some(combo) = self.config.translate_selection else {
+            return false;
+        };
         event.modifiers.chord() == KeyModifiers::from(combo.modifiers)
             && (event.virtual_key == combo.virtual_key()
                 || (combo.character().is_some() && event.character == combo.character()))
@@ -24,7 +26,9 @@ impl Router {
 
     /// 翻译组快捷键：同上，优先比虚拟键与物理修饰键。
     pub(super) fn matches_translate_panel_combo(&self, event: &KeyEvent) -> bool {
-        let combo = self.config.translate_panel;
+        let Some(combo) = self.config.translate_panel else {
+            return false;
+        };
         event.modifiers.chord() == KeyModifiers::from(combo.modifiers)
             && (event.virtual_key == combo.virtual_key()
                 || (combo.character().is_some() && event.character == combo.character()))

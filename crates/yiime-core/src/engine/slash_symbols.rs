@@ -123,7 +123,7 @@ const BASIC_SYMBOLS: &str = "\
 '/dw': ['㎜', '㎝', '㎞', '㎡', '㎥', '㎏', '㎖', '℃']
 '/sz': ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩']
 ";
-const SYMBOLS_BIN_MAGIC: &[u8; 8] = b"YMSYM001";
+pub(super) const SYMBOLS_BIN_MAGIC: &[u8; 8] = b"YMSYM001";
 
 /// 可自定义引导符的符号表（从 `user/schemes/public/symbols.ymsym` 或 `symbols.yaml` 加载，默认引导符 `/`）。
 #[derive(Debug)]
@@ -718,34 +718,12 @@ impl SemicolonPhrases {
     }
 
     pub(super) fn load(path: &Path) -> Self {
-        let Ok(bytes) = std::fs::read(path) else {
-            return Self::default();
-        };
-        if bytes.starts_with(SYMBOLS_BIN_MAGIC) {
-            return Self::decode_bin(&bytes).unwrap_or_default();
-        }
-        String::from_utf8(bytes)
-            .map(|text| Self::parse(&text))
-            .unwrap_or_default()
+        super::symbol_files::load_semicolon_phrases(path)
     }
 
-    /// 双作用域加载：`全局通用`（`public/pinyin_phrase.txt` 或兼容 `schemes/pinyin_phrase.txt`）打底，
-    /// 再叠加 `方案专用`（`<scope>/pinyin_phrase.txt`），同键以方案专用优先。
+    /// 双作用域合并加载：全局打底，同键方案专用在前、全局非重复项保留在后。
     pub(super) fn load_for_scheme(schemes_dir: &Path, scope: Option<&str>) -> Self {
-        let global_path = super::symbol_files::semicolon_global_read_path(schemes_dir);
-        let mut table = global_path.as_deref().map(Self::load).unwrap_or_default();
-        if let Some(id) = scope
-            && super::ShortcodeTable::valid_scope(id)
-            && !id.eq_ignore_ascii_case(super::SYMBOLS_SHARED_DIR)
-            && let Some(scoped_path) =
-                super::symbol_files::semicolon_scoped_read_path(schemes_dir, id)
-        {
-            let scoped = Self::load(&scoped_path);
-            for (code, words) in scoped.entries {
-                table.entries.insert(code, words);
-            }
-        }
-        table
+        super::symbol_files::load_semicolon_phrases_for_scheme(schemes_dir, scope)
     }
 
     pub(super) fn len(&self) -> usize {

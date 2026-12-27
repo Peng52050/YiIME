@@ -2,7 +2,7 @@
 //! 统一导出双向全定义投影模型、非破坏式探针、通用 JSONC 无损补丁、129 点对比度仪与目录导出能力。
 
 mod contrast;
-mod export;
+pub(super) mod export;
 mod model;
 mod patcher;
 

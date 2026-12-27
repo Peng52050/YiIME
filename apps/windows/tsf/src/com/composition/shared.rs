@@ -1,5 +1,4 @@
 use std::cell::{Cell, RefCell};
-use std::collections::VecDeque;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -7,7 +6,7 @@ use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::TextServices::{ITfComposition, ITfContext};
 use windows::core::Interface;
 
-use yiime_ipc::protocol::{Frame, InputPrivacy, ScreenRect};
+use yiime_ipc::protocol::{Frame, InputPrivacy, ScreenRect, SessionKey};
 
 use crate::com::candidate_list::CandidateList;
 use crate::com::candidates::{CandidateWindow, Style};
@@ -15,42 +14,7 @@ use crate::com::edit::CompositionAnchorTracker;
 use crate::com::log::log;
 use crate::com::service::SharedClient;
 
-/// 方向键挪光标（`SendInput`）落到应用并回传 TSF 选区前的防竞态窗口；快速连敲 `（）` 时用它抵消左移，避免误重插右半边。
-const RECENT_INJECTED_LEFT_TTL: Duration = Duration::from_millis(250);
-
-#[derive(Default)]
-struct RecentLefts {
-    deadlines: VecDeque<Instant>,
-}
-
-impl RecentLefts {
-    fn record(&mut self, count: u32, now: Instant) {
-        self.prune(now);
-        let deadline = now + RECENT_INJECTED_LEFT_TTL;
-        for _ in 0..count {
-            self.deadlines.push_back(deadline);
-        }
-    }
-
-    fn take(&mut self, now: Instant) -> bool {
-        self.prune(now);
-        self.deadlines.pop_front().is_some()
-    }
-
-    fn clear(&mut self) {
-        self.deadlines.clear();
-    }
-
-    fn prune(&mut self, now: Instant) {
-        while self
-            .deadlines
-            .front()
-            .is_some_and(|deadline| now > *deadline)
-        {
-            self.deadlines.pop_front();
-        }
-    }
-}
+use super::recent_lefts::RecentLefts;
 
 /// `TextService`、编辑会话、组句 sink、轮询定时器之间共享的组句状态（STA 单线程，`Rc` 传递）。
 pub(crate) struct Shared {
@@ -98,8 +62,19 @@ pub(crate) struct Shared {
     /// 当前组句代次 ID（`WBD.3`：`CompositionSink` 绑定此值，忽略旧组句迟到回调）。
     comp_gen: Cell<u64>,
 
-    /// 绑定当前 `(进程, 文档上下文)` 的短期恢复令牌（`WBD.1`）。
+    /// 单调编辑序号与下限栅栏（`WBK.1` / `WBK.4`：`DoEditSession` 丢弃迟到的旧序号编辑）。
+    edit_seq: Cell<u64>,
+    edit_seq_floor: Cell<u64>,
+
+    /// 四态焦点机（`WBK.5`：`Focused / GraceParked(120ms) / Terminated / Reconciling`）。
+    focus_machine: Cell<super::focus_state::FocusMachine>,
+
+    /// 上次已设置的组句选区 UTF-16 偏移（`WBK.6`：偏移未变时跳过每键 `SetSelection`）。
+    last_selection_utf16: Cell<Option<usize>>,
+
+    /// 绑定当前 `(进程, 文档上下文, 焦点代次)` 的短期恢复令牌与对应 `SessionKey`（`WBK.1`）。
     resume_token: Cell<u64>,
+    resume_token_key: Cell<SessionKey>,
 
     /// Server 上次回的帧说面板停在翻译框（[`Frame::panel_text_box`]）：Ctrl+A 交给 Server 全选框里的字。
     text_box: Cell<bool>,
@@ -181,7 +156,12 @@ impl Shared {
             privacy: Cell::new(InputPrivacy::Incognito),
             focus_epoch: Cell::new(0),
             comp_gen: Cell::new(0),
+            edit_seq: Cell::new(0),
+            edit_seq_floor: Cell::new(0),
+            focus_machine: Cell::new(super::focus_state::FocusMachine::default()),
+            last_selection_utf16: Cell::new(None),
             resume_token: Cell::new(0),
+            resume_token_key: Cell::new(SessionKey::default()),
             text_box: Cell::new(false),
             async_pending: Cell::new(false),
             syllable_jump_mask: Cell::new(0),
@@ -230,6 +210,69 @@ impl Shared {
         self.focus_epoch.get()
     }
 
+    pub(crate) fn comp_gen(&self) -> u64 {
+        self.comp_gen.get()
+    }
+
+    /// 构造绑定当前进程、文档上下文指针与焦点代次的 `SessionKey`（`WBK.1`）。
+    pub(crate) fn session_key(&self) -> SessionKey {
+        let context_id = self
+            .last_context
+            .borrow()
+            .as_ref()
+            .map_or(0, |ctx| ctx.as_raw() as usize as u64);
+        SessionKey::new(std::process::id(), context_id, self.focus_epoch.get())
+    }
+
+    pub(crate) fn next_edit_seq(&self) -> u64 {
+        let next = self.edit_seq.get().wrapping_add(1).max(1);
+        self.edit_seq.set(next);
+        next
+    }
+
+    pub(crate) fn current_edit_seq(&self) -> u64 {
+        self.edit_seq.get()
+    }
+
+    /// 序号栅栏：仅放行严格大于最近终止/失效水位线的编辑会话（`WBK.4`）。
+    pub(crate) fn is_edit_seq_fresh(&self, seq: u64) -> bool {
+        seq > self.edit_seq_floor.get()
+    }
+
+    pub(crate) fn focus_on_gain(&self, now: Instant) -> bool {
+        let mut fm = self.focus_machine.get();
+        let kept = fm.on_focus_gain(now);
+        self.focus_machine.set(fm);
+        kept
+    }
+
+    pub(crate) fn focus_on_loss(&self, now: Instant) {
+        let mut fm = self.focus_machine.get();
+        fm.on_focus_loss(now);
+        self.focus_machine.set(fm);
+    }
+
+    pub(crate) fn focus_expire_grace(&self, now: Instant) -> bool {
+        let mut fm = self.focus_machine.get();
+        let expired = fm.expire_grace(now);
+        self.focus_machine.set(fm);
+        expired
+    }
+
+    pub(crate) fn focus_terminate(&self) {
+        let mut fm = self.focus_machine.get();
+        fm.terminate();
+        self.focus_machine.set(fm);
+    }
+
+    pub(crate) fn last_selection_utf16(&self) -> Option<usize> {
+        self.last_selection_utf16.get()
+    }
+
+    pub(crate) fn set_last_selection_utf16(&self, offset: Option<usize>) {
+        self.last_selection_utf16.set(offset);
+    }
+
     pub(crate) fn privacy_context_current(&self, context: &ITfContext, epoch: u64) -> bool {
         self.foreground() && self.focus_epoch() == epoch && self.has_context(context)
     }
@@ -255,16 +298,19 @@ impl Shared {
     }
 
     pub(crate) fn ensure_resume_token(&self) -> u64 {
+        let key = self.session_key();
         let cur = self.resume_token.get();
-        if cur != 0 {
+        // WBK.1: 上下文句柄或焦点代次变化时必须轮换令牌，禁止跨上下文裸 token 复活。
+        if cur != 0 && self.resume_token_key.get() == key {
             return cur;
         }
         static NEXT_TOKEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         let pid = std::process::id() as u64;
         let seq = NEXT_TOKEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let token = (pid << 32) ^ seq ^ 0x5A5A_1234_u64;
+        let token = (pid << 32) ^ seq ^ key.context_id ^ 0x5A5A_1234_u64;
         let token = if token == 0 { 1 } else { token };
         self.resume_token.set(token);
+        self.resume_token_key.set(key);
         token
     }
 
@@ -321,6 +367,14 @@ impl Shared {
 
     pub(crate) fn flushed_inline(&self) -> String {
         self.ledger.borrow().flushed().to_owned()
+    }
+
+    pub(crate) fn flushed_inline_utf16_len(&self) -> u32 {
+        self.ledger.borrow().flushed_utf16_len()
+    }
+
+    pub(crate) fn mark_commit_id_seen(&self, commit_id: u128) -> bool {
+        self.ledger.borrow_mut().mark_commit_id_seen(commit_id)
     }
 
     pub(crate) fn set_flushed_inline(&self, text: &str) {
@@ -683,6 +737,7 @@ impl Shared {
         self.set_composition(None);
         self.set_preedit("");
         self.clear_flushed_inline();
+        self.set_last_selection_utf16(None);
         self.set_last_context(None);
         self.clear_recent_commits();
         self.recent_injected_lefts.borrow_mut().clear();
@@ -691,12 +746,19 @@ impl Shared {
     }
 
     /// 组句被应用强行终止：仅当回调属于当前活跃 `comp_gen` 时生效（忽略旧组句迟到回调），
-    /// 且不清空 `last_context`（避免 `focus_epoch` 跳变杀死其他在途 `Commit` 编辑会话，`WBD.3`）。
-    pub(super) fn terminated_if_current(&self, comp_gen: u64) {
+    /// 原子清空 `preedit` / `flushed_inline` / 选区缓存，并递增 `focus_epoch` 与 `edit_seq_floor`
+    /// 栅栏以拦截任何迟到 `DoEditSession` 重建旧组句（`WBK.4` / `M-04`）。
+    pub(crate) fn terminated_if_current(&self, comp_gen: u64) {
         if comp_gen != 0 && comp_gen != self.comp_gen.get() {
             return;
         }
         self.set_composition(None);
+        self.set_preedit("");
+        self.clear_flushed_inline();
+        self.set_last_selection_utf16(None);
+        self.focus_epoch.set(self.focus_epoch.get().wrapping_add(1));
+        self.edit_seq_floor.set(self.edit_seq.get());
+        self.focus_terminate();
         self.end_composing();
         self.server_stale.set(true);
     }
@@ -720,22 +782,5 @@ fn rect(anchor: ScreenRect) -> windows::Win32::Foundation::RECT {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::time::{Duration, Instant};
-
-    use super::{RECENT_INJECTED_LEFT_TTL, RecentLefts};
-
-    #[test]
-    fn recent_injected_lefts_consume_in_order_and_expire() {
-        let mut recent = RecentLefts::default();
-        let start = Instant::now();
-        recent.record(2, start);
-
-        assert!(recent.take(start + Duration::from_millis(20)));
-        assert!(recent.take(start + Duration::from_millis(40)));
-        assert!(!recent.take(start + Duration::from_millis(60)));
-
-        recent.record(1, start);
-        assert!(!recent.take(start + RECENT_INJECTED_LEFT_TTL + Duration::from_millis(1)));
-    }
-}
+#[path = "shared_tests.rs"]
+mod tests;

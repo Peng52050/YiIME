@@ -2,12 +2,13 @@
 
 mod client;
 mod codec;
+mod codec_bin;
 mod indicator;
 mod screen_rect;
 mod server;
 mod session;
 
-pub const PROTOCOL_VERSION: u32 = 12;
+pub const PROTOCOL_VERSION: u32 = 13;
 pub const SESSION_OPENED_SINCE: u32 = 6;
 
 pub mod frame;
@@ -25,4 +26,4 @@ pub use indicator::{IndicatorCommand, IndicatorState};
 pub use key::{CaretEdit, KeyEvent, KeyModifiers, KeyOutcome};
 pub use screen_rect::ScreenRect;
 pub use server::{InputSettings, ServerMessage};
-pub use session::{InputPrivacy, SessionId};
+pub use session::{InputPrivacy, SessionId, SessionKey};

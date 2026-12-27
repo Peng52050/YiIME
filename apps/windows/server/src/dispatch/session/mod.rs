@@ -1,19 +1,21 @@
 //! 会话：DLL 每个应用线程一条，Server 记宿主应用；焦点在哪个会话，组句就属于谁。
 
+mod commit_ledger;
 mod info;
 
 use yiime_core::InputPrivacy;
-use yiime_platform::protocol::SessionId;
+use yiime_platform::protocol::{SessionId, SessionKey};
 
 pub(super) use self::info::SessionInfo;
 use super::Router;
 
 pub(in crate::dispatch) const MAX_PARKED_SESSIONS: usize = 8;
 
-/// 断管后按文档归属隔离暂存的挂起组句快照（`WBD.1`）。
+/// 断管后按文档归属隔离暂存的挂起组句快照（`WBD.1` / `WBK.1`）。
 pub(in crate::dispatch) struct ParkedComposition {
     pub(in crate::dispatch) app: Option<String>,
     pub(in crate::dispatch) resume_token: u64,
+    pub(in crate::dispatch) session_key: Option<SessionKey>,
     pub(in crate::dispatch) privacy: InputPrivacy,
     pub(in crate::dispatch) scheme_id: String,
     pub(in crate::dispatch) raw_keys: String,
@@ -24,7 +26,31 @@ pub(in crate::dispatch) struct ParkedComposition {
 }
 
 impl Router {
+    /// `YiIPC v2`: 绑定完整 `SessionKey { client_pid, context_id, focus_epoch }` 并按严格三元组匹配续接。
+    pub(in crate::dispatch) fn apply_session_key(
+        &mut self,
+        session: SessionId,
+        key: SessionKey,
+        token: u64,
+    ) {
+        if let Some(info) = self.sessions.get_mut(&session) {
+            info.session_key = key.is_valid().then_some(key);
+        }
+        self.apply_resume_token_inner(session, token, key.is_valid().then_some(key));
+    }
+
     pub(in crate::dispatch) fn apply_resume_token(&mut self, session: SessionId, token: u64) {
+        // WBK.1 / M-03: 禁止仅凭裸 token 跨上下文复活已绑定 SessionKey 的挂起组句。
+        let key = self.sessions.get(&session).and_then(|i| i.session_key);
+        self.apply_resume_token_inner(session, token, key);
+    }
+
+    fn apply_resume_token_inner(
+        &mut self,
+        session: SessionId,
+        token: u64,
+        key: Option<SessionKey>,
+    ) {
         let now = std::time::Instant::now();
         self.expire_parked_focus(now);
         let Some((app, privacy)) = self.sessions.get_mut(&session).map(|info| {
@@ -38,7 +64,13 @@ impl Router {
         }
         let current_scheme = self.config.scheme.key();
         let Some(idx) = self.parked_sessions.iter().position(|entry| {
-            now < entry.deadline
+            let key_ok = match (entry.session_key, key) {
+                (Some(expected), Some(actual)) => expected.matches_same_context(actual),
+                (Some(_), None) => false,
+                (None, _) => true,
+            };
+            key_ok
+                && now < entry.deadline
                 && entry.resume_token == token
                 && entry.scheme_id == current_scheme
                 && entry.app.is_some()
@@ -342,5 +374,136 @@ mod tests {
         });
         assert_eq!(router.commit_journal.len(), 1);
         assert_eq!(router.commit_journal[0].0, seq2);
+    }
+
+    #[test]
+    fn wbk1_wbk2_fault_injection_session_key_and_jian_ying_1000_iters() {
+        use yiime_platform::protocol::{KeyEvent, KeyModifiers, ServerMessage};
+
+        let engine = Engine::new(Dictionary::parse("简\tjian\t100\n应\tying\t100\n").unwrap());
+        let mut router = Router::new(engine, RouterConfig::default());
+        let key_ctx1 = SessionKey::new(4242, 0x1001, 1);
+        let key_ctx2 = SessionKey::new(4242, 0x1002, 1);
+        let key_epoch2 = SessionKey::new(4242, 0x1001, 2);
+
+        // 1. Cross-context naked resume_token MUST NOT resurrect parked composition
+        let s1 = SessionId(11);
+        router.handle(ClientMessage::OpenSession {
+            session: s1,
+            app: Some("code.exe".into()),
+            protocol: PROTOCOL_VERSION,
+        });
+        router.handle(ClientMessage::SetSessionKey {
+            session: s1,
+            key: key_ctx1,
+            token: 0xDEAD_1234,
+        });
+        router.handle(ClientMessage::PrivacyLevel {
+            session: s1,
+            level: InputPrivacy::Standard,
+        });
+        router.ensure_focus(s1);
+        router.engine.push('j');
+        router.engine.push('i');
+        router.park_session(s1);
+
+        let s_naked = SessionId(12);
+        router.handle(ClientMessage::OpenSession {
+            session: s_naked,
+            app: Some("code.exe".into()),
+            protocol: PROTOCOL_VERSION,
+        });
+        router.handle(ClientMessage::SetResumeToken {
+            session: s_naked,
+            token: 0xDEAD_1234,
+        });
+        assert!(router.engine.composition().is_empty());
+
+        // Different context_id or focus_epoch also rejected
+        router.handle(ClientMessage::SetSessionKey {
+            session: s_naked,
+            key: key_ctx2,
+            token: 0xDEAD_1234,
+        });
+        assert!(router.engine.composition().is_empty());
+        router.handle(ClientMessage::SetSessionKey {
+            session: s_naked,
+            key: key_epoch2,
+            token: 0xDEAD_1234,
+        });
+        assert!(router.engine.composition().is_empty());
+
+        // Exact SessionKey resumes seamlessly
+        router.handle(ClientMessage::SetSessionKey {
+            session: s_naked,
+            key: key_ctx1,
+            token: 0xDEAD_1234,
+        });
+        assert_eq!(router.engine.composition().text(), "ji");
+
+        // 2. 1000 iterations of fast typing `jian` / `ying` with injected ReconcileTerminatedV2
+        //    asserting zero premature commit and zero duplicate CommitAck.
+        let s = SessionId(77);
+        router.handle(ClientMessage::OpenSession {
+            session: s,
+            app: Some("msedge.exe".into()),
+            protocol: PROTOCOL_VERSION,
+        });
+        router.handle(ClientMessage::SetSessionKey {
+            session: s,
+            key: key_ctx1,
+            token: 0x7777,
+        });
+        router.handle(ClientMessage::PrivacyLevel {
+            session: s,
+            level: InputPrivacy::Standard,
+        });
+        for iter in 0..500u64 {
+            for word in ["jian", "ying"] {
+                let mut premature = false;
+                for (pos, ch) in word.chars().enumerate() {
+                    if pos == 2 {
+                        let ack = router.handle(ClientMessage::ReconcileTerminatedV2 {
+                            session: s,
+                            key: key_ctx1,
+                            comp_gen: router.comp_gen,
+                            edit_seq: iter * 10 + pos as u64,
+                            host_flushed_utf16: pos as u32,
+                            flushed_op_seq: 0,
+                        });
+                        assert!(matches!(
+                            ack,
+                            Some(ServerMessage::CommitAck {
+                                accepted: true,
+                                server_buffered_chars: 2,
+                                ..
+                            })
+                        ));
+                    }
+                    let resp = router.handle(ClientMessage::Key {
+                        session: s,
+                        event: KeyEvent::new(
+                            ch.to_ascii_uppercase() as u32,
+                            Some(ch),
+                            KeyModifiers::default(),
+                        ),
+                    });
+                    if let Some(ServerMessage::KeyResult {
+                        commit: Some(c), ..
+                    }) = resp
+                        && !c.is_empty()
+                    {
+                        premature = true;
+                    }
+                }
+                assert!(!premature, "premature commit during {word} iter={iter}");
+                assert_eq!(router.engine.composition().text(), word);
+                router.reset_composition();
+            }
+        }
+        // Idempotent CommitAckV2 dedup
+        let cid = router.record_commit_id(s, 1);
+        assert!(router.ack_commit_id(cid, 1));
+        assert!(!router.ack_commit_id(cid, 1));
     }
 }

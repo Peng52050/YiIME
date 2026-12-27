@@ -209,4 +209,72 @@ impl Session {
         self.engine.pin_nine_key(alternative);
         self.refresh(String::new())
     }
+
+    /// 壳告知：不在组句时按了退格（`WBH.1` 退格重打纠错自学习闭环）。
+    pub fn note_backspace(&mut self) {
+        self.engine.note_backspace();
+    }
+
+    /// 纯本地零延迟续写提示（`WBH.2`）：返回 `(完整续写, 首词续写)`。
+    pub fn local_continuation(&self) -> Option<(String, String)> {
+        if self.kana.is_some() || self.engine.composition().is_empty() {
+            return None;
+        }
+        let lead = self.candidates.items.first()?;
+        let full = self.engine.local_continuation_hint(lead)?;
+        let first = yiime_core::first_word_continuation(&lead.text, &full);
+        Some((full, first))
+    }
+
+    /// 采纳本地零延迟续写（`WBH.2`）：`first_word_only` 对应 `Shift+Tab`，否则为 `Tab` 整段采纳。
+    pub fn accept_continuation(&mut self, first_word_only: bool) -> Frame {
+        let Some((full, first)) = self.local_continuation() else {
+            return self.frame(String::new());
+        };
+        let chosen = if first_word_only { first } else { full };
+        let commit = self.engine.accept_prediction(&chosen);
+        self.refresh(commit)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use yiime_core::Engine;
+    use yiime_core::dictionary::Dictionary;
+
+    use super::Session;
+
+    #[test]
+    fn note_backspace_and_continuation_hooks_run_safely() {
+        let dict = Dictionary::parse(
+            "我的\two de\t9000\n卧的\two de\t5000\n今天\tjin tian\t9000\n天气\ttian qi\t8000\n",
+        )
+        .unwrap();
+        let mut session = Session::new(
+            Engine::new(dict),
+            PathBuf::new(),
+            PathBuf::new(),
+            PathBuf::new(),
+        );
+        // WBH.1: 上屏后退格通知引擎记录擦除，可在重打改选时触发撤回学习
+        for c in "wode".chars() {
+            session.push(c);
+        }
+        let first = session.select(0);
+        assert_eq!(first.commit, "我的");
+        session.note_backspace();
+        session.note_backspace();
+        for c in "wode".chars() {
+            session.push(c);
+        }
+        let second = session.select(1);
+        assert_eq!(second.commit, "卧的");
+
+        // WBH.2: 无语言模型或空组句时安全返回 None / 不破坏状态
+        assert_eq!(session.local_continuation(), None);
+        let noop = session.accept_continuation(false);
+        assert!(noop.commit.is_empty());
+    }
 }

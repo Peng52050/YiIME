@@ -43,6 +43,7 @@ impl Engine {
         } else {
             scheme.table.lookup(keys, limit)
         };
+        let base_len = hits.len();
         if let Some(words) = self.learner.user_code_words(&scheme.key) {
             if keys.contains('?') {
                 hits.extend(words.lookup_wildcard(
@@ -54,8 +55,23 @@ impl Engine {
                 hits.extend(words.lookup(keys, limit));
             }
         }
-        let mut seen = HashSet::new();
-        hits.retain(|hit| seen.insert((hit.text, hit.pinyin)));
+        // 热路径无个人扩展词表或结果不多时避免每键堆分配 HashSet。
+        if hits.len() > base_len {
+            if hits.len() <= 32 {
+                let mut i = 0;
+                while i < hits.len() {
+                    let key = (hits[i].text, hits[i].pinyin);
+                    if hits[..i].iter().any(|h| (h.text, h.pinyin) == key) {
+                        hits.remove(i);
+                    } else {
+                        i += 1;
+                    }
+                }
+            } else {
+                let mut seen = HashSet::with_capacity(hits.len());
+                hits.retain(|hit| seen.insert((hit.text, hit.pinyin)));
+            }
+        }
         hits
     }
 
@@ -74,15 +90,17 @@ impl Engine {
         }
         let (mut query, exact) = self.query_code_counted(keys, rest, start);
         let items = &mut query.candidates.items;
-        let shortcuts = shortcut::candidates_with_modes_and_clipboard(
-            keys,
-            '\0',
-            &jiff::ZonedDateTime::now(),
-            true,
-            None,
-        );
-        let position = exact.min(items.len());
-        items.splice(position..position, shortcuts);
+        if shortcut::needs_clock(keys, '\0') {
+            let shortcuts = shortcut::candidates_with_modes_and_clipboard(
+                keys,
+                '\0',
+                &jiff::ZonedDateTime::now(),
+                true,
+                None,
+            );
+            let position = exact.min(items.len());
+            items.splice(position..position, shortcuts);
+        }
         self.insert_emoji(items);
         self.insert_keyword_shortcuts(items);
         query

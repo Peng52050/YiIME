@@ -5,6 +5,7 @@
 
 mod client;
 mod controller;
+mod marked_text;
 pub mod modifiers;
 pub mod secure_input;
 pub mod synthetic;
@@ -12,7 +13,7 @@ pub mod synthetic;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 pub(crate) use client::is_usable_caret_rect;
-pub use client::{TextClient, take_inserted};
+pub use client::{TextClient, reset_marked_text_boundary, take_inserted};
 pub use controller::{
     YimaInputController, click, commit_pending_after_switch, menu_items, menu_pick, panel_mouse,
     panel_translation_changed, poll_caret,

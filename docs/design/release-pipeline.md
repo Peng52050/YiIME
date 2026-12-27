@@ -8,8 +8,21 @@
 | 流水线 | 触发 | 干什么 |
 | :--- | :--- | :--- |
 | `portable.yml` | push main / 手动 | Windows runner 编译并打两档便携包，产物作为 artifact。手动触发时用 `profile` 选档案：`qa`（测试验收包）或 `release`（正式未签名便携包，供 release-publish 转正） |
-| `release.yml` | 推 `v<版本>` 标签 | 建草稿 Release → Windows 打包（安装包 + 代码签名）→ 合并摘要 → 转正 → 生成并签发索引 → 更新主线的 `assets/catalog` → 触发官网构建。已收窄为只发 Windows，macOS / Linux / Android 的作业已移除 |
-| `release-publish.yml` | 手动 | 只做发版的后半段：取 `portable.yml` 的产物传上草稿、合并摘要、签索引、转正草稿、同步主线的目录 |
+| `macos-qa.yml` | 手动 | `macos-26` 无凭据构建 ad-hoc 签名的 Universal / 单架构 `.pkg`（默认 `--lite`），产出 `commit.txt`、`QA-ONLY.txt` 与 `SHA256SUMS`，绝不标 `latest` |
+| `android-qa.yml` | 手动 | Ubuntu runner（NDK `29.0.13599879` + platform 36）无凭据构建 `arm64-v8a` / `x86_64` debug 或未签名 QA release APK，产出 `commit.txt`、`QA-ONLY.txt` 与 `SHA256SUMS` |
+| `macos-release.yml` | 手动 | `macos-26` 使用 Developer ID Application/Installer 与 `notarytool` 签名公证并钉票据，缺 Secrets 时立即优雅失败；产出 `SHA256SUMS-macos` 与 `build-info-macos.json` |
+| `android-release.yml` | 手动 | Ubuntu runner 解码 `KEYSTORE_BASE64` 执行多 ABI `assembleRelease`（可选 `bundleRelease` AAB）并用 `apksigner verify` 验签；缺 Secrets 时立即优雅失败 |
+| `release.yml` | 推 `v<版本>` 标签 | 建草稿 Release → Windows 打包（安装包 + 代码签名）→ 合并摘要 → 转正 → 生成并签发索引 → 更新主线的 `assets/catalog` → 触发官网构建 |
+| `release-publish.yml` | 手动 | 拉取 Windows `artifact_run`（及可选 `macos_run` / `android_run`），校验 `commit.txt` 并拒绝 `QA-ONLY.txt`，合并多端 `SHA256SUMS-*` 与 `build-info-*.json`，签索引、转正草稿并同步目录 |
+
+### macOS / Android 正式发布 Secrets（`WBO.3` / `WBO.4`）
+
+| 平台 | 仓库 Secret | 用途 |
+| :--- | :--- | :--- |
+| macOS | `YIMA_CERT_P12` / `YIMA_CERT_PASSWORD` | Base64 编码的 Developer ID `.p12` 证书及密码（仅在临时钥匙串使用，任务结束删除） |
+| macOS | `YIMA_SIGN_IDENTITY` / `YIMA_INSTALLER_IDENTITY` | `Developer ID Application` 与 `Developer ID Installer` 签名标识 |
+| macOS | `YIMA_NOTARY_KEY` / `YIMA_NOTARY_KEY_ID` / `YIMA_NOTARY_ISSUER` | App Store Connect API `.p8`（Base64）、Key ID 与 Issuer ID，用于 `notarytool` 公证与 `stapler staple` |
+| Android | `KEYSTORE_BASE64` / `KEYSTORE_PASSWORD` / `KEY_ALIAS` / `KEY_PASSWORD` | Release Keystore（Base64 解码后映射为 `build.gradle.kts` 所需的 `YIMA_ANDROID_KEYSTORE*` 环境变量） |
 
 ## Windows 单平台正式发版（当前实际在用的流程）
 
@@ -58,8 +71,8 @@
    所以要用**标签**作 ref 去触发 `portable.yml`，而不是 main。
 6. **打包不是逐字节可复现**：同一份源码两次打包的 SHA-256 不同（压缩时间戳）。
    所以 `CHANGELOG.md` 里的便携包校验值必须按**最终发布的那一次构建**回填，且是**先发版、后回填**。
-7. **CI 里必须覆盖 `CARGO_TARGET_DIR`**：仓库 `.cargo/config.toml` 的 target-dir 是本机 Windows 绝对路径，
-   Linux 上会算出 `/.../D:/ProgramData/...` 这种非法路径，cargo 直接报错。
+7. **CI 显式设置 `CARGO_TARGET_DIR`**：`.cargo/config.toml` 已不再硬编码 Windows 本机 `target-dir`（避免污染 Linux/macOS 构建）；
+   CI 与本地 Windows 开发仍显式通过环境变量 `CARGO_TARGET_DIR`（或 gitignored `.cargo/config.local.toml`）指定隔离构建目录。
 8. **`release.yml` 的 Windows 作业要代码签名证书**，没配就停在那一步；它还要拉产品数据，
    上游资产 404 时会以「缺产品数据」失败。Windows 单平台发版可以不走它，走 `portable.yml` 的 release 档。
 9. **同一个草稿会被别的平台作业污染**（已处理）：`release.yml` 原来还有 macOS / Linux / Android 作业，

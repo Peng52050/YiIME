@@ -33,6 +33,9 @@ pub(crate) struct UpdateSession {
     /// 只允许原焦点的编辑回调更新隐私状态。
     focus_epoch: u64,
 
+    /// 单调编辑序号栅栏（`WBK.4` / `M-04`：丢弃迟到或已失效的异步 `DoEditSession`）。
+    edit_seq: u64,
+
     /// 只有主动给原文档的失焦原文提交可以在焦点更替后完成。
     focus_loss: bool,
 
@@ -48,15 +51,17 @@ pub(crate) struct UpdateSession {
 
 impl ITfEditSession_Impl for UpdateSession_Impl {
     fn DoEditSession(&self, ec: u32) -> Result<()> {
-        let current = self
-            .shared
-            .privacy_context_current(&self.context, self.focus_epoch);
+        // WBK.4: 序号栅栏拦截被终止/覆盖的迟到 DoEditSession，杜绝旧 `ji` / `y` 死灰复燃。
+        let seq_fresh = self.shared.is_edit_seq_fresh(self.edit_seq);
+        let current = seq_fresh
+            && self
+                .shared
+                .privacy_context_current(&self.context, self.focus_epoch);
         let focus_loss_ok = self.focus_loss
             && self
                 .shared
                 .focus_loss_context_current(&self.context, self.focus_epoch);
-        // WBI.3: 只要目标仍指向原文档上下文且携带非空 commit，即使 focus_epoch 因宿主自动补全微抖动
-        // 也不得丢弃已出栈的顶字 / 自动上屏 / 选词 / 代插字符；视图层（preedit/隐私/前文）继续严守 focus_epoch。
+        // 仅当目标仍指向原文档上下文且携带非空 commit 时允许补落上屏；迟到的纯 preedit 更新一律丢弃。
         let commit_only_fallback = !current
             && !focus_loss_ok
             && self.commit.as_deref().is_some_and(|t| !t.is_empty())
@@ -113,6 +118,7 @@ pub(crate) fn request_update(
         context: context.clone(),
         engine,
         focus_epoch: shared.focus_epoch(),
+        edit_seq: shared.next_edit_seq(),
         shared,
         focus_loss: false,
         commit,
@@ -134,6 +140,7 @@ pub(crate) fn request_focus_loss_commit(
         context: context.clone(),
         engine,
         focus_epoch: shared.focus_epoch(),
+        edit_seq: shared.next_edit_seq(),
         shared,
         focus_loss: true,
         commit,

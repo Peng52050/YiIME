@@ -352,6 +352,14 @@ class CandidateBarView(
         closePopup()
     }
 
+    /** 外接实体键盘翻页：按当前视口宽度横向滚动候选条。 */
+    fun scrollByPage(delta: Int) {
+        scroller.forceFinished(true)
+        val step = (stripWidth * 0.85f).toInt().coerceAtLeast(1)
+        scrollTo((scrollX + delta * step).coerceIn(0, maxScroll()), 0)
+        invalidate()
+    }
+
     private fun maxScroll(): Int = (strip.contentWidth - stripWidth).toInt().coerceAtLeast(0)
 
     private companion object {

@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use super::indicator::IndicatorCommand;
 use super::key::KeyEvent;
 use super::screen_rect::ScreenRect;
-use super::session::{InputPrivacy, SessionId};
+use super::session::{InputPrivacy, SessionId, SessionKey};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ClientMessage {
@@ -98,6 +98,31 @@ pub enum ClientMessage {
         comp_gen: u64,
         flushed_op_seq: u64,
     },
+    /// `YiIPC v2` 绑定完整 `SessionKey { client_pid, context_id, focus_epoch }` 与恢复令牌（`WBK.1`）。
+    SetSessionKey {
+        session: SessionId,
+        key: SessionKey,
+        token: u64,
+    },
+    /// `YiIPC v2` 基于 `commit_id: u128` 的幂等上屏确认（`WBK.1` / `WBK.2`）。
+    CommitAckV2 {
+        session: SessionId,
+        commit_id: u128,
+        acked_commit_seq: u64,
+    },
+    /// `YiIPC v2` 终止对账：显式上报 `session_key`、`edit_seq` 与宿主已固化 UTF-16 长度（`WBK.2`）。
+    ReconcileTerminatedV2 {
+        session: SessionId,
+        key: SessionKey,
+        comp_gen: u64,
+        edit_seq: u64,
+        host_flushed_utf16: u32,
+        flushed_op_seq: u64,
+    },
+    /// 请求热重载并返回 `ServerMessage::ReloadAck` 结果回执（`WBL.6` / `M-17`）。
+    ReloadBinariesV2 {
+        session: SessionId,
+    },
     CloseSession {
         session: SessionId,
     },
@@ -122,11 +147,15 @@ impl ClientMessage {
             | Self::ImeSwitched { session }
             | Self::Indicator { session, .. }
             | Self::ReloadBinaries { session }
+            | Self::ReloadBinariesV2 { session }
             | Self::PauseLearning { session, .. }
             | Self::ReloadLearning { session }
             | Self::SetResumeToken { session, .. }
+            | Self::SetSessionKey { session, .. }
             | Self::CommitAck { session, .. }
+            | Self::CommitAckV2 { session, .. }
             | Self::ReconcileTerminated { session, .. }
+            | Self::ReconcileTerminatedV2 { session, .. }
             | Self::CloseSession { session } => session,
         }
     }

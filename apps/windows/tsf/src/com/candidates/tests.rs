@@ -8,6 +8,7 @@ fn shells_are_matched_by_exact_lowercase_name() {
     assert!(is_shell_process("searchhost.exe"));
     assert!(is_shell_process("startmenuexperiencehost.exe"));
     assert!(!is_shell_process("explorer.exe"));
+    assert!(!is_shell_process("applicationframehost.exe"));
     assert!(!is_shell_process("wps.exe"));
     assert!(!is_shell_process("wxwork.exe"));
     // 大小写不匹配是调用方的事：`process_name` 先转小写，这里不做模糊匹配，免得把 `searchhost.exe.bak` 之类算进去。

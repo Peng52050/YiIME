@@ -1,0 +1,129 @@
+# 无凭据 Android 远端 QA 构建工作流（WBO.2）：
+# 在 Ubuntu runner 上按需触发 stageData + assembleDebug（或未签名 QA release APK），
+# 支持 arm64-v8a / x86_64，产出 commit.txt、QA-ONLY.txt 与 SHA256SUMS，无需 Keystore Secrets。
+name: Android QA
+
+on:
+  workflow_dispatch:
+    inputs:
+      abis:
+        description: '目标 ABI（逗号分隔，仅限 arm64-v8a, x86_64）'
+        required: false
+        default: 'arm64-v8a,x86_64'
+        type: choice
+        options:
+          - arm64-v8a,x86_64
+          - arm64-v8a
+          - x86_64
+      build_type:
+        description: '构建类型：debug 或 release-unsigned（未签名 QA release）'
+        required: false
+        default: 'debug'
+        type: choice
+        options:
+          - debug
+          - release-unsigned
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-qa-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_TARGET_DIR: ${{ github.workspace }}/target
+  NDK_VERSION: 29.0.13599879
+
+jobs:
+  build:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: 1.100.0
+          targets: aarch64-linux-android, x86_64-linux-android
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      # Gradle 8.14 仅兼容到 JDK 24，runner 缺省可能为 25
+      - name: Use JDK 21
+        run: |
+          if [[ ! -d "${JAVA_HOME_21_X64:-}" ]]; then
+            echo "runner 上没有 JDK 21（JAVA_HOME_21_X64）：" >&2
+            ls /usr/lib/jvm >&2
+            exit 1
+          fi
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+
+      - name: Install NDK and cargo-ndk
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" "platforms;android-36" > /dev/null
+          cargo install cargo-ndk --version 4.1.2 --locked
+          echo "sdk.dir=$ANDROID_HOME" > apps/android/local.properties
+
+      - name: 读取工作区版本
+        run: |
+          version="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml","rb"))["workspace"]["package"]["version"])')"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: 执行 stageData 与 QA APK 构建
+        working-directory: apps/android
+        env:
+          ABIS: ${{ inputs.abis || 'arm64-v8a,x86_64' }}
+          BUILD_TYPE: ${{ inputs.build_type || 'debug' }}
+        run: |
+          set -euo pipefail
+          if [[ "$BUILD_TYPE" == "release-unsigned" ]]; then
+            ./gradlew :app:stageData :app:assembleRelease -PandroidAbis="$ABIS" --no-daemon --console=plain
+          else
+            ./gradlew :app:stageData :app:assembleDebug -PandroidAbis="$ABIS" --no-daemon --console=plain
+          fi
+
+      - name: 收集 APK 并生成 SHA256SUMS 与 commit.txt
+        env:
+          ABIS: ${{ inputs.abis || 'arm64-v8a,x86_64' }}
+          BUILD_TYPE: ${{ inputs.build_type || 'debug' }}
+        run: |
+          set -euo pipefail
+          out_dir="$PWD/target/android-qa"
+          rm -rf "$out_dir"
+          mkdir -p "$out_dir"
+          if [[ "$BUILD_TYPE" == "release-unsigned" ]]; then
+            apk_dir="apps/android/app/build/outputs/apk/release"
+          else
+            apk_dir="apps/android/app/build/outputs/apk/debug"
+          fi
+          src_apk="$(find "$apk_dir" -maxdepth 1 -name '*.apk' | head -n 1)"
+          [[ -n "$src_apk" ]] || { echo "未在 $apk_dir 找到 APK 产物" >&2; exit 1; }
+          case "$ABIS" in
+            arm64-v8a) abi_tag="arm64" ;;
+            x86_64) abi_tag="x86_64" ;;
+            *) abi_tag="universal" ;;
+          esac
+          dst_apk="$out_dir/yima-${VERSION}-android-${abi_tag}-UNSIGNED-QA.apk"
+          cp "$src_apk" "$dst_apk"
+          echo "$GITHUB_SHA" > "$out_dir/commit.txt"
+          cat > "$out_dir/QA-ONLY.txt" <<EOF
+          YiIME Android UNSIGNED-QA artifact
+          version: ${VERSION}
+          abis: ${ABIS}
+          build_type: ${BUILD_TYPE}
+          commit: ${GITHUB_SHA}
+          note: Unverified QA build only; do NOT publish to release index or mark latest.
+          EOF
+          (cd "$out_dir" && sha256sum "$(basename "$dst_apk")" | tee SHA256SUMS && sha256sum -c SHA256SUMS)
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: YiIME-${{ env.VERSION }}-android-UNSIGNED-QA-${{ github.sha }}
+          path: target/android-qa/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

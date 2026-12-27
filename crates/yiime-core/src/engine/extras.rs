@@ -448,27 +448,32 @@ impl Engine {
     /// 整组前置只管全拼：双拼、注音、形码里 `sj` 这类是两个键的编码（自然码的 `sj` 出「三」），
     /// 把日期时间整组压在前面会把这些词挤走，那几种方案仍旧只垫三条。
     pub(super) fn insert_shortcuts(&self, items: &mut Vec<Candidate>, scope: &str) {
-        let now = jiff::ZonedDateTime::now();
         let phonetic_only = self.shuangpin.is_none() && !self.zhuyin && self.code.is_none();
-        if self.calendar_group_first
-            && phonetic_only
-            && self.composition.rest().is_empty()
-            && let Some(forms) = shortcut::calendar_forms(scope, &now)
-        {
-            items.splice(..0, shortcut::as_candidates(forms));
-            return;
-        }
         let expression_char =
             if self.zhuyin && crate::zhuyin::layout::map_key(self.modes().expression).is_some() {
                 '\0'
             } else {
                 self.modes().expression
             };
+        let mut now = None;
+        if self.calendar_group_first
+            && phonetic_only
+            && self.composition.rest().is_empty()
+            && shortcut::needs_clock(scope, '\0')
+            && let Some(forms) =
+                shortcut::calendar_forms(scope, now.get_or_insert_with(jiff::ZonedDateTime::now))
+        {
+            items.splice(..0, shortcut::as_candidates(forms));
+            return;
+        }
         self.insert_interjection(items, scope);
+        if !shortcut::needs_clock(scope, expression_char) {
+            return;
+        }
         let shortcuts = shortcut::candidates_with_modes_and_clipboard(
             scope,
             expression_char,
-            &now,
+            now.get_or_insert_with(jiff::ZonedDateTime::now),
             true,
             if self.v_clipboard_cb {
                 Some(self.clipboard.as_ref())
@@ -493,7 +498,7 @@ impl Engine {
         if items.iter().any(|c| c.kind == CandidateKind::Shortcut) {
             return;
         }
-        let now = jiff::ZonedDateTime::now();
+        let mut now = None;
         let found = items
             .iter()
             .enumerate()
@@ -505,7 +510,13 @@ impl Engine {
             })
             .take(KEYWORD_SCAN)
             .find_map(|(i, c)| {
-                let forms = shortcut::keyword_forms(&c.text, &now);
+                if !shortcut::has_keyword_shortcut(&c.text) {
+                    return None;
+                }
+                let forms = shortcut::keyword_forms(
+                    &c.text,
+                    now.get_or_insert_with(jiff::ZonedDateTime::now),
+                );
                 (!forms.is_empty()).then_some((i, forms))
             });
         if let Some((index, forms)) = found {

@@ -416,54 +416,66 @@ pub fn patch_jsonc_lossless(raw_jsonc: &str, model: &ThemeStudioModel) -> String
         }
     }
 
-    let leading_comments: String = raw_jsonc
-        .lines()
-        .take_while(|l| {
-            let t = l.trim_start();
-            t.starts_with("//") || t.is_empty()
-        })
-        .map(|l| format!("{l}\n"))
-        .collect();
+    let leading_end = skip_ws_and_comments(raw_jsonc.as_bytes(), 0);
+    let leading_comments = &raw_jsonc[..leading_end];
     let merged = apply_model_to_value(&model.base_value, model);
     let body = serde_json::to_string_pretty(&merged).unwrap_or_default();
-    format!("{leading_comments}{body}\n")
+    if leading_comments.is_empty() {
+        format!("{body}\n")
+    } else if leading_comments.ends_with('\n') {
+        format!("{leading_comments}{body}\n")
+    } else {
+        format!("{leading_comments}\n{body}\n")
+    }
 }
 
-fn find_object_span(src: &str, key: &str) -> Option<(usize, usize)> {
-    let needle = format!("\"{key}\"");
-    let key_pos = src.find(&needle)?;
-    let rest = &src[key_pos + needle.len()..];
-    let colon = rest.find(':')?;
-    let brace_rel = rest[colon + 1..].find('{')?;
-    let start = key_pos + needle.len() + colon + 1 + brace_rel;
-    let bytes = src.as_bytes();
-    let mut depth = 0usize;
-    let mut i = start;
+/// 跳过空白、`//` 行注释与 `/* */` 块注释，返回下一个有效词法字节下标。
+fn skip_ws_and_comments(bytes: &[u8], mut i: usize) -> usize {
     while i < bytes.len() {
         match bytes[i] {
-            b'"' => {
-                i += 1;
-                while i < bytes.len() {
-                    if bytes[i] == b'\\' {
+            b' ' | b'\t' | b'\r' | b'\n' => i += 1,
+            b'/' if i + 1 < bytes.len() && bytes[i + 1] == b'/' => {
+                i += 2;
+                while i < bytes.len() && bytes[i] != b'\n' {
+                    i += 1;
+                }
+            }
+            b'/' if i + 1 < bytes.len() && bytes[i + 1] == b'*' => {
+                i += 2;
+                let mut closed = false;
+                while i + 1 < bytes.len() {
+                    if bytes[i] == b'*' && bytes[i + 1] == b'/' {
                         i += 2;
-                    } else if bytes[i] == b'"' {
-                        i += 1;
+                        closed = true;
                         break;
-                    } else {
-                        i += 1;
                     }
+                    i += 1;
+                }
+                if !closed {
+                    return bytes.len();
                 }
             }
-            b'{' => {
-                depth += 1;
-                i += 1;
+            _ => break,
+        }
+    }
+    i
+}
+
+/// 跳过一个 JSON 字符串字面量（`bytes[start] == b'"'`），正确处理 `\"`、`\\` 等转义。
+/// 返回闭合引号后的字节下标，以及引号内部内容区间 `(inner_start, inner_end)`。
+fn scan_string(bytes: &[u8], start: usize) -> Option<(usize, usize, usize)> {
+    if bytes.get(start) != Some(&b'"') {
+        return None;
+    }
+    let inner_start = start + 1;
+    let mut i = inner_start;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'\\' => {
+                i = (i + 2).min(bytes.len());
             }
-            b'}' => {
-                depth -= 1;
-                if depth == 0 {
-                    return Some((start, i + 1));
-                }
-                i += 1;
+            b'"' => {
+                return Some((i + 1, inner_start, i));
             }
             _ => i += 1,
         }
@@ -471,36 +483,131 @@ fn find_object_span(src: &str, key: &str) -> Option<(usize, usize)> {
     None
 }
 
+/// 跳过任意完整 JSONC 值（对象、数组、字符串或标量），返回该值结束后的字节下标。
+fn skip_value(bytes: &[u8], start: usize) -> Option<usize> {
+    let mut i = skip_ws_and_comments(bytes, start);
+    let first = *bytes.get(i)?;
+    match first {
+        b'"' => scan_string(bytes, i).map(|(next, _, _)| next),
+        b'{' | b'[' => {
+            let mut stack = vec![first];
+            i += 1;
+            while i < bytes.len() {
+                i = skip_ws_and_comments(bytes, i);
+                if i >= bytes.len() {
+                    return None;
+                }
+                match bytes[i] {
+                    b'"' => {
+                        let (next, _, _) = scan_string(bytes, i)?;
+                        i = next;
+                    }
+                    b'{' | b'[' => {
+                        stack.push(bytes[i]);
+                        i += 1;
+                    }
+                    b'}' => {
+                        if stack.pop() != Some(b'{') {
+                            return None;
+                        }
+                        i += 1;
+                        if stack.is_empty() {
+                            return Some(i);
+                        }
+                    }
+                    b']' => {
+                        if stack.pop() != Some(b'[') {
+                            return None;
+                        }
+                        i += 1;
+                        if stack.is_empty() {
+                            return Some(i);
+                        }
+                    }
+                    _ => i += 1,
+                }
+            }
+            None
+        }
+        _ => {
+            while i < bytes.len() {
+                match bytes[i] {
+                    b',' | b'}' | b']' | b' ' | b'\t' | b'\r' | b'\n' => break,
+                    b'/' if i + 1 < bytes.len() && matches!(bytes[i + 1], b'/' | b'*') => {
+                        break;
+                    }
+                    _ => i += 1,
+                }
+            }
+            Some(i)
+        }
+    }
+}
+
+/// 在 JSONC 对象 `obj_src`（必须以 `{` 开头，允许前导注释/空白）的直接键（depth=1）中查找 `key`，
+/// 返回对应值起止字节区间 `(val_start, val_end)`；完全忽略注释与字符串中的伪匹配。
+fn find_direct_member_value_span(obj_src: &str, key: &str) -> Option<(usize, usize)> {
+    let bytes = obj_src.as_bytes();
+    let mut i = skip_ws_and_comments(bytes, 0);
+    if bytes.get(i) != Some(&b'{') {
+        return None;
+    }
+    i += 1;
+    loop {
+        i = skip_ws_and_comments(bytes, i);
+        match bytes.get(i).copied() {
+            Some(b'}') | None => return None,
+            Some(b',') => {
+                i += 1;
+                continue;
+            }
+            Some(b'"') => {
+                let (after_key, k_start, k_end) = scan_string(bytes, i)?;
+                let member_key = &obj_src[k_start..k_end];
+                let colon_pos = skip_ws_and_comments(bytes, after_key);
+                if bytes.get(colon_pos) != Some(&b':') {
+                    return None;
+                }
+                let val_start = skip_ws_and_comments(bytes, colon_pos + 1);
+                let val_end = skip_value(bytes, val_start)?;
+                if member_key == key {
+                    return Some((val_start, val_end));
+                }
+                i = val_end;
+            }
+            _ => return None,
+        }
+    }
+}
+
+fn find_object_span(src: &str, key: &str) -> Option<(usize, usize)> {
+    let (val_start, val_end) = find_direct_member_value_span(src, key)?;
+    if src.as_bytes().get(val_start) == Some(&b'{') {
+        Some((val_start, val_end))
+    } else {
+        None
+    }
+}
+
 fn patch_variable_entry(slice: &mut String, name: &str, val: &StudioAdaptiveColor) -> bool {
-    let needle = format!("\"{name}\"");
-    let Some(key_pos) = slice.find(&needle) else {
+    let Some((val_start, val_end)) = find_direct_member_value_span(slice, name) else {
         return false;
     };
-    let after_key = key_pos + needle.len();
-    let rest = &slice[after_key..];
-    let colon = match rest.find(':') {
-        Some(c) => after_key + c + 1,
-        None => return false,
-    };
-    let val_start = colon + (slice[colon..].len() - slice[colon..].trim_start().len());
     let first = slice.as_bytes().get(val_start).copied();
     match (first, val) {
         (Some(b'"'), StudioAdaptiveColor::Same(hex)) => {
-            if let Some(end_rel) = slice[val_start + 1..].find('"') {
-                slice.replace_range(val_start + 1..val_start + 1 + end_rel, hex);
+            if let Some((_, inner_start, inner_end)) = scan_string(slice.as_bytes(), val_start) {
+                slice.replace_range(inner_start..inner_end, hex);
                 return true;
             }
             false
         }
         (Some(b'{'), StudioAdaptiveColor::Pair { light, dark }) => {
-            let Some(sub_span) = find_object_span(slice, name) else {
-                return false;
-            };
-            let mut sub = slice[sub_span.0..sub_span.1].to_owned();
+            let mut sub = slice[val_start..val_end].to_owned();
             let ok_l = replace_quoted_field(&mut sub, "light", light);
             let ok_d = replace_quoted_field(&mut sub, "dark", dark);
             if ok_l && ok_d {
-                slice.replace_range(sub_span.0..sub_span.1, &sub);
+                slice.replace_range(val_start..val_end, &sub);
                 true
             } else {
                 false
@@ -511,23 +618,13 @@ fn patch_variable_entry(slice: &mut String, name: &str, val: &StudioAdaptiveColo
 }
 
 fn replace_quoted_field(obj_slice: &mut String, field: &str, new_val: &str) -> bool {
-    let needle = format!("\"{field}\"");
-    let Some(pos) = obj_slice.find(&needle) else {
+    let Some((val_start, _)) = find_direct_member_value_span(obj_slice, field) else {
         return false;
     };
-    let after = pos + needle.len();
-    let Some(colon_rel) = obj_slice[after..].find(':') else {
+    let Some((_, inner_start, inner_end)) = scan_string(obj_slice.as_bytes(), val_start) else {
         return false;
     };
-    let q_scan = after + colon_rel + 1;
-    let Some(q_rel) = obj_slice[q_scan..].find('"') else {
-        return false;
-    };
-    let q_start = q_scan + q_rel + 1;
-    let Some(q_end_rel) = obj_slice[q_start..].find('"') else {
-        return false;
-    };
-    obj_slice.replace_range(q_start..q_start + q_end_rel, new_val);
+    obj_slice.replace_range(inner_start..inner_end, new_val);
     true
 }
 
@@ -557,5 +654,57 @@ fn weight_to_name(w: u16) -> &'static str {
         650..=749 => "bold",
         750..=849 => "extrabold",
         _ => "black",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lexical_patcher_ignores_comments_braces_and_escaped_strings() {
+        let raw = r##"// "variables": { "accent": "#000000" }
+/* 块注释中的假对象:
+   "variables": { "accent": "#111111" }
+*/
+{
+  "schema": 1,
+  "meta": {
+    "id": "lex-test",
+    "name": "含 } 与 \" // /* 的名称"
+  },
+  "variables": {
+    // 行注释里的 "accent": "#222222"
+    /* 块注释里的 { "accent": "#333333", "light": "#444444" } */
+    "accent": {
+      // nested comment "light": "#555555"
+      "light": "#2d52c9",
+      "dark": "#415fcd"
+    },
+    "surface": "#ffffff"
+  }
+}"##;
+        let mut model = ThemeStudioModel::from_jsonc(raw).unwrap();
+        model.variables.insert(
+            "accent".to_owned(),
+            StudioAdaptiveColor::Pair {
+                light: "#123456".to_owned(),
+                dark: "#654321".to_owned(),
+            },
+        );
+        let patched = patch_jsonc_lossless(raw, &model);
+        assert!(patched.contains(r##"// "variables": { "accent": "#000000" }"##));
+        assert!(patched.contains(r##"/* 块注释中的假对象:"##));
+        assert!(patched.contains(r##"// 行注释里的 "accent": "#222222""##));
+        assert!(
+            patched.contains(r##"/* 块注释里的 { "accent": "#333333", "light": "#444444" } */"##)
+        );
+        assert!(patched.contains(r##"// nested comment "light": "#555555""##));
+        assert!(patched.contains(r##""light": "#123456""##));
+        assert!(patched.contains(r##""dark": "#654321""##));
+        let reparsed = validate_jsonc_syntax(&patched).expect("patched jsonc must remain valid");
+        assert_eq!(reparsed["variables"]["accent"]["light"], "#123456");
+        assert_eq!(reparsed["variables"]["accent"]["dark"], "#654321");
+        assert_eq!(reparsed["meta"]["name"], "含 } 与 \" // /* 的名称");
     }
 }

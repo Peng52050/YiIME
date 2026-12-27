@@ -5,7 +5,7 @@ use ::jni::objects::{JObject, JString};
 use ::jni::sys::{jboolean, jint, jlong, jstring};
 use yiime_core::nine_key::Keypad;
 
-use super::frame;
+use super::{frame, with_session};
 use crate::session::Session;
 
 #[unsafe(no_mangle)]
@@ -196,6 +196,46 @@ pub extern "system" fn Java_app_yima_inputmethod_core_Native_space<'local>(
     handle: jlong,
 ) -> jstring {
     frame(env, handle, Session::space)
+}
+
+/// 壳告知不在组句时按了退格（`WBH.1` 退格重打纠错自学习闭环）。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_yima_inputmethod_core_Native_noteBackspace<'local>(
+    _env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+) {
+    let _ = with_session(handle, Session::note_backspace);
+}
+
+/// 查询当前本地零延迟续写提示（`WBH.2`），返回 `{"full":"...","first":"..."}` 或 null。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_yima_inputmethod_core_Native_localContinuation<'local>(
+    env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+) -> jstring {
+    let Some(Some((full, first))) = with_session(handle, |session| session.local_continuation())
+    else {
+        return std::ptr::null_mut();
+    };
+    let json = serde_json::json!({"full": full, "first": first}).to_string();
+    env.new_string(json)
+        .map(JString::into_raw)
+        .unwrap_or(std::ptr::null_mut())
+}
+
+/// 采纳本地零延迟续写（`WBH.2`）：`first_word_only` 为真仅采纳首词（`Shift+Tab`），否则整段（`Tab`）。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_yima_inputmethod_core_Native_acceptContinuation<'local>(
+    env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+    first_word_only: jboolean,
+) -> jstring {
+    frame(env, handle, |session| {
+        session.accept_continuation(first_word_only != 0)
+    })
 }
 
 #[unsafe(no_mangle)]

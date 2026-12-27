@@ -88,6 +88,52 @@ internal object Native {
     /** 组句中按空格：注音缺声调时是一声，否则上屏第一个候选。 */
     external fun space(handle: Long): String?
 
+    /** 不在组句时按了退格（`WBH.1` 退格重打纠错自学习闭环）。 */
+    external fun noteBackspace(handle: Long)
+
+    /** 本地零延迟续写提示（`WBH.2`）：返回 `{"full":"...","first":"..."}` 或 null。 */
+    external fun localContinuation(handle: Long): String?
+
+    /** 采纳本地零延迟续写（`WBH.2`）：[firstWordOnly] 为真对应 Shift+Tab 首词采纳，否则 Tab 整段采纳。 */
+    external fun acceptContinuation(handle: Long, firstWordOnly: Boolean): String?
+
+    /** 应用 `[scheme.overlay]` 参数 JSON 并返回刷新后的帧。 */
+    external fun applySchemeOverlay(handle: Long, overlayJson: String): String?
+
+    /** 切换形码方案（`wubi86` / `yima` / `yima_easy` / `yima_yi` / 用户自定义方案）。 */
+    external fun setShapeScheme(handle: Long, id: String, mixed: Boolean, clearOnEmpty: Boolean, dingMode: String): String?
+
+    /** 会话内切换奕码四二顶 / 三定模式。 */
+    external fun toggleDingMode(handle: Long): String?
+
+    /** 装载方案简码表文本，返回有效词条数，出错 -1。 */
+    external fun setSchemeShortcodes(handle: Long, tableText: String): Int
+
+    /** 配置辅码开关与引导键。 */
+    external fun setAuxConfig(handle: Long, enabled: Boolean, triggerKey: Char): String?
+
+    /** 配置单键/前缀反查设置。 */
+    external fun setReverseLookup(
+        handle: Long,
+        enabled: Boolean,
+        shapePrefix: String,
+        pinyinPrefix: String,
+        showMainCode: Boolean,
+        showTonedPinyin: Boolean,
+    ): String?
+
+    /** 列出内置与用户自定义方案 JSON。 */
+    external fun schemes(dataDir: String, userDir: String): String?
+
+    /** 导入自定义方案文件（`.tsv`/`.txt`/`.qj`/`.yi`/`.json`）。 */
+    external fun importScheme(userDir: String, sourcePath: String): String?
+
+    /** 删除用户自定义方案。 */
+    external fun removeScheme(userDir: String, id: String): String?
+
+    /** 校验并导入局域网方案包 JSON 载荷（净室钩子）。 */
+    external fun importLanScheme(userDir: String, payloadJson: String): String?
+
     /** 不在组句时按光标前的文字给补全（邮箱后缀），放在帧的候选里。 */
     external fun complete(handle: Long, beforeCursor: String): String?
 
@@ -98,6 +144,27 @@ internal object Native {
 
     /** 候选条换主题（内置主题 id）与字号档（[textScale] 是候选字与译文一起的倍数）。 */
     external fun setAppearance(handle: Long, theme: String, textScale: Float)
+
+    /** 候选条换主题（支持用户主题与色彩覆写）、字号档与密度预设（`comfortable`/`compact`/`ultra_compact`）。 */
+    external fun setAppearanceEx(handle: Long, userDir: String, theme: String, textScale: Float, density: String)
+
+    /** 列出内置主题与用户 `themes/` 下的外部主题。 */
+    external fun themesWithUser(userDir: String): String?
+
+    /** 校验外部 `.zip` 主题包条目清单（JSON：`[{"name":"...","size":123}]`）。 */
+    external fun validateThemeArchive(entriesJson: String): String?
+
+    /** 导入外部 `theme.json` 至 `user/themes/<id>/theme.json`。 */
+    external fun importThemeJson(userDir: String, id: String, json: String): String?
+
+    /** 保存主题配色微调 JSON（`ThemeColorOverrides`）。 */
+    external fun saveThemeOverrides(userDir: String, themeId: String, json: String): String?
+
+    /** 读取主题配色微调 JSON。 */
+    external fun loadThemeOverrides(userDir: String, themeId: String): String?
+
+    /** 清除主题配色微调。 */
+    external fun clearThemeOverrides(userDir: String, themeId: String): Boolean
 
     /** 内置主题列表的 JSON（`[{id, name}]`），按 PC 设置程序的顺序。 */
     external fun themes(): String?

@@ -26,6 +26,7 @@ pub use yiime_ipc::protocol;
 pub use yiime_ipc::visible_state;
 pub mod resources;
 pub mod rime_config;
+pub mod runtime_probe;
 mod scheme;
 pub mod scheme_dict_cache;
 pub mod scheme_manifest;
@@ -64,6 +65,7 @@ pub use config::{
 pub use error::ConfigError;
 pub use scheme::{
     PreparedScheme, SchemeCatalogItem, SchemeCatalogKind, SchemeMeta, SchemeSlot,
-    build_scheme_catalog, scheme_switch_notice,
+    SourcePriorityTier, apply_active_scheme_overlays, apply_overlay_to_engine,
+    build_scheme_catalog, resolve_source_priority, scheme_switch_notice,
 };
 pub use user_dirs::UserDirs;

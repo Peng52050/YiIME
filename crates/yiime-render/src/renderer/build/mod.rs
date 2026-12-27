@@ -308,11 +308,10 @@ impl Builder<'_> {
 
     fn text_style(&self, font: &FontRef, color: bamboo_slip::Color) -> TextStyle {
         let spec = self.theme.font_ref(font);
-        TextStyle::new(
-            spec.scaled(self.scale),
-            spec.size,
-            color,
-            self.theme.text_gamma(),
-        )
+        let mut px = spec.scaled(self.scale);
+        if self.theme.density().is_ultra() {
+            px.line_height = px.line_height.round().max(px.size.round());
+        }
+        TextStyle::new(px, spec.size, color, self.theme.text_gamma())
     }
 }

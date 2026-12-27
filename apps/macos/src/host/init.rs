@@ -198,6 +198,7 @@ pub fn init(mtm: MainThreadMarker, info: &BundleInfo) -> Result<(), HostError> {
             last_osd_vietnamese: None,
             last_osd_caps: None,
             themes: yiime_render::ThemeLibrary::load(paths::themes_dir().as_deref()),
+            applied_theme_overrides_stamp: None,
             last_flush: std::time::Instant::now(),
             applied_predict: PredictConfig::default(),
             applied_dictionaries: DictionariesConfig::default(),

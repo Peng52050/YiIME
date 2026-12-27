@@ -173,6 +173,12 @@ fn poll_once(context: &PollContext) {
     super::service::on_shift_tick();
     let tick = context.ticks.get().wrapping_add(1);
     context.ticks.set(tick);
+    // WBK.5: 若微失焦宽限期（120ms）到期，触发安全收口而非抢先上屏。
+    if context.shared.focus_expire_grace(std::time::Instant::now()) {
+        context.shared.end_composing();
+        super::service::on_composing_keys_changed();
+        return;
+    }
     let translating = context.shared.translating();
     if !context.shared.composing() && !translating {
         context.consecutive_timeouts.set(0);
@@ -261,25 +267,12 @@ fn poll_once(context: &PollContext) {
                 }
                 PollErrorAction::DisconnectAndReset => {
                     context.consecutive_timeouts.set(0);
-                    log(&format!("轮询失败，断开并在下一键重连: {error}"));
+                    log(&format!(
+                        "轮询失败，断开并在下一键重连（安全降级，不直塞 raw preedit）: {error}"
+                    ));
                     *guard = None;
                     drop(guard);
-                    if context.shared.has_composition()
-                        && let Some(document) = context.shared.last_context()
-                    {
-                        // WBC.2：断连重连收口时原样提交已有 preedit，严禁清空擦除已敲入的拼音。
-                        let raw = context.shared.preedit();
-                        let commit = (!raw.is_empty()).then_some(raw);
-                        let _ = request_update(
-                            &document,
-                            context.client_id,
-                            context.engine.clone(),
-                            context.shared.clone(),
-                            commit,
-                            String::new(),
-                            None,
-                        );
-                    }
+                    // WBK.3 / M-02: 严禁在超时/断连时把 raw preedit 直塞宿主文档造成提前乱码上屏。
                     context.shared.end_composing();
                 }
             }

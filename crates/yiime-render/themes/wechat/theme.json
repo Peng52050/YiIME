@@ -4,7 +4,8 @@
   "meta": { "id": "wechat", "name": "微信绿", "author": "逸码", "license": "GPL-3.0-or-later" },
 
   "variables": {
-    "accent": { "light": "#017538", "dark": "#15442b" },
+    "edge": { "light": "#c6dfd0", "dark": "#2d3f35" },
+    "accent": { "light": "#017538", "dark": "#25794c" },
     "hl_bg_top": { "light": "#0d783d", "dark": "#1a5033" },
     "hl_bg_bottom": { "light": "#006b32", "dark": "#123c25" },
     "hl_border": { "light": "#016931", "dark": "#39d982cc" },
@@ -13,7 +14,7 @@
     "hl_indicator": { "light": "#e6ffe9", "dark": "#80f8ad" },
     "status_accent": { "light": "#038741", "dark": "#35d47d" },
     "cloud": { "light": "#017bb8", "dark": "#3ec2ff" },
-    "hl_text": { "light": "#ffffff", "dark": "#92ffbc" },
+    "hl_text": { "light": "#ffffff", "dark": "#d9ffe8" },
     "hl_text_stroke": { "light": "#015a2a80", "dark": "#0a2215c0" },
     "hl_text_glow": { "light": "#015a2a38", "dark": "#92ffbc3c" },
     "hl_gloss": { "light": "#f2fff5", "dark": "#cef7df" },

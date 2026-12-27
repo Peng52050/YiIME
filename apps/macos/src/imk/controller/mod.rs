@@ -13,7 +13,7 @@ use yiime_core::candidate::arrows::Focus;
 use yiime_core::{Candidate, QUESTION_PREFIX};
 use yiime_platform::Modifiers;
 
-use super::{TextClient, catch_panic, modifiers, recover_from_panic, secure_input};
+use super::{TextClient, catch_panic, recover_from_panic, secure_input};
 use crate::candidates::Preedit;
 use crate::host;
 use crate::menubar;
@@ -22,6 +22,7 @@ mod candidate_editor;
 mod click;
 mod command;
 mod commit;
+mod continuation;
 mod digits;
 mod display;
 mod enter_translation;
@@ -29,6 +30,7 @@ mod navigation;
 mod pairing;
 mod panel;
 mod shortcuts;
+mod system_guard;
 mod text;
 mod trace;
 mod translate;
@@ -130,6 +132,7 @@ define_class!(
         fn activate_server(&self, sender: Option<&AnyObject>) {
             tracing::info!("activateServer");
             self.set_active();
+            super::reset_marked_text_boundary();
             let done = catch_panic("activateServer", || {
                 // 会话级把键盘布局覆盖为 ABC（QWERTY）：系统会沿用「上一次使用的拉丁键盘布局」，
                 // 从德语 QWERTZ 等布局切入时 z/y 互换（#577）。这是 IMKTextInput 协议方法，
@@ -145,8 +148,16 @@ define_class!(
                 if let Some(bundle) = &bundle {
                     tracing::info!(%bundle, "active application");
                 }
+                let is_system_auth = bundle
+                    .as_deref()
+                    .is_some_and(system_guard::is_system_auth_bundle);
                 host::with(|h| {
                     h.engine.set_application(bundle.clone());
+                    if is_system_auth {
+                        h.mode_switch.reset();
+                        h.watch.stop();
+                        return;
+                    }
                     h.engine.enter_input_box();
                     h.refresh_text_replacements();
                     h.reload_config_if_changed();
@@ -202,6 +213,7 @@ define_class!(
             if !is_current {
                 return;
             }
+            super::reset_marked_text_boundary();
             let done = catch_panic("deactivateServer", || {
                 if let Some(client) = client {
                     self.flush_pending_alnum_punct(client);
@@ -245,17 +257,16 @@ const MAX_TRANSLATE_CHARS: usize = 500;
 /// 给本地模型看的光标前文最多读多少字符：知意英文要 192，含章由 Engine 再按它的前文长度截。
 const RESCORE_LOOKBACK: usize = 192;
 
-/// 登录 / 锁屏窗口的 bundle identifier。
-const LOGIN_WINDOW: &str = "com.apple.loginwindow";
-
 impl YimaInputController {
-    /// 登录 / 锁屏窗口：输入源菜单里没有逸码，loginwindow 却照样激活它，按键一律交还系统。
-    ///
-    /// TODO(#190): 临时防护。现象是开机登录界面打不进模式键（u / i），推断为按键进了逸码的组句；
-    /// 日志只证实 loginwindow 会激活逸码，按键是否真的送来没有复现（开 FileVault 的机器进不到这个界面）。
-    /// 找到按键送进来的条件后改成针对它的判断，并确认别的系统界面有没有同样的情况。
-    fn in_login_window(&self) -> bool {
-        host::with(|h| h.engine.application() == Some(LOGIN_WINDOW)).unwrap_or(false)
+    /// 登录 / 锁屏 / 系统认证界面：实时检查 `client.bundle_identifier()`（缺失时回退缓存的 `application()`），
+    /// 命中时按键（含 `u` / `i` 模式键）一律原样交还系统，避免旧会话缓存滞后引发误进组句（#190）。
+    fn in_system_auth_host(&self, client: TextClient<'_>) -> bool {
+        let live_bundle = client.bundle_identifier();
+        let cached_bundle = host::with(|h| h.engine.application().map(str::to_owned)).flatten();
+        system_guard::should_passthrough_system_host(
+            live_bundle.as_deref(),
+            cached_bundle.as_deref(),
+        )
     }
 
     /// 修饰键事件：Shift 按下 / 抬起交给 `host/mode/switch` 的 `Host::shift_event` 判定单击；切到英文时把组句里的拼音原样上屏
@@ -329,7 +340,7 @@ impl YimaInputController {
                 shift_switch,
                 "caps lock event"
             );
-            if !self.in_login_window() {
+            if !self.in_system_auth_host(client) {
                 self.flush_pending_alnum_punct(client);
                 if !shift_switch
                     && host::with(|h| !h.engine.composition().is_empty()).unwrap_or(false)
@@ -345,12 +356,12 @@ impl YimaInputController {
         // 修饰键事件（`recognizedEvents:` 声明了 flagsChanged 才有）：Shift 的按下 / 抬起在这里，
         // 是精确边沿。事件本身继续照常交给系统，不吞。
         if event.r#type() == NSEventType::FlagsChanged {
-            if !self.in_login_window() {
+            if !self.in_system_auth_host(client) {
                 self.handle_shift_event(event, client);
             }
             return false;
         }
-        if event.r#type() != NSEventType::KeyDown || self.in_login_window() {
+        if event.r#type() != NSEventType::KeyDown || self.in_system_auth_host(client) {
             return false;
         }
         host::with(|h| h.note_activity());
@@ -487,12 +498,10 @@ impl YimaInputController {
             self.request_prediction(client, &candidates, true);
             return true;
         }
-        // 标点切换键（`[shortcut] toggle_punctuation`，设置程序里勾上是 Ctrl + .）：切的是中文模式的标点，
-        // 英文模式一律半角，这时键照常交给应用
+        // 标点切换键（`[shortcut] toggle_punctuation`，设置程序里勾上是 Ctrl + .）：按当前中/英模式分别翻转各自的全半角标点。
         if let Some(combo) = host::with(|h| h.punctuation_keys).flatten()
             && pressed == combo.modifiers
             && typed.as_deref().and_then(|t| t.chars().next()) == Some(combo.key)
-            && !modifiers::caps_lock_on()
         {
             host::with(|h| h.toggle_punctuation());
             return true;

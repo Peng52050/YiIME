@@ -43,6 +43,8 @@ class InputPanel(
     onBottomAction: (BottomAction) -> Unit,
     /** 游戏键盘里浮着用（[GameFrame]）：不接底下的操作条，也不让导航栏。 */
     private val floating: Boolean = false,
+    /** 外接物理键盘时收缩软键盘，仅保留极简悬浮 `strip` 候选条（`WBO.7`）。 */
+    private val compactStripOnly: Boolean = false,
 ) {
     // 游戏键盘一律深色：浮在游戏画面上，浅色太扎眼
     private val palette = Palette.of(settings.theme, floating || settings.appearance.dark(context))
@@ -82,6 +84,7 @@ class InputPanel(
         clipChildren = false
         clipToPadding = false
         addView(toolbar)
+        if (compactStripOnly) keyboard.visibility = View.GONE
         addView(keyboard)
     }
 
@@ -101,7 +104,7 @@ class InputPanel(
         clipToPadding = false
         addView(stack)
         val inset = bottomInset
-        if (floating) return@apply
+        if (floating || compactStripOnly) return@apply
         // 两个角都不放键时不要那条操作条，只让出导航栏，不留一截空白（#889）
         val corners = settings.bottomLeft != BottomAction.NONE || settings.bottomRight != BottomAction.NONE
         if (settings.fullscreenAdapt && corners) {

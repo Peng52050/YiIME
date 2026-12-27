@@ -25,7 +25,9 @@ use yiime_ipc::pipe::{CLIENT_ACCESS, CLIENT_QOS, UserSid, pipe_name, server_is_t
 
 use crate::com::service::launch::server_exe;
 
-const DEFAULT_IO_TIMEOUT_MS: u32 = 300;
+/// 快速键入路径单次 I/O 超时预算（`WBK.3` / `M-02`：80ms 快超时 + 单次快重试，替代粗暴 300ms 卡死）。
+const DEFAULT_IO_TIMEOUT_MS: u32 = 80;
+pub(crate) const FAST_RETRY_TIMEOUT_MS: u32 = 80;
 
 /// 基于 `FILE_FLAG_OVERLAPPED` 的命名管道：每次读写附带超时与 `CancelIoEx`，绝不在宿主 UI 线程无限挂死。
 #[derive(Debug)]

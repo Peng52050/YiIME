@@ -1,0 +1,34 @@
+schemaVersion: 1
+id: domain-idioms
+domain: dicts
+name: 成语词库
+kind: extra
+language: zh
+version: 1.0.0
+minApp: 1.0.0
+description: 成语词库，约 3,700 条成语（青简 / THUOCL）。
+official: true
+license: MIT AND CC-BY-SA-4.0
+author:
+  name: 青简
+  url: https://qingjian.app
+platforms:
+  - windows
+  - macos
+  - linux
+  - android
+artifact:
+  tag: assets-dicts-v1
+  file: domain-idioms-v1.0.0.yiz
+  format: yiz
+  qjFormat: 1
+  sizeBytes: 83560
+  sha256: 51a79eda74f9aaaa3d81d0b83ec2e1fa1a80d7a1f80e162e9bded5cb6c034504
+  rawPath: assets/dicts/domain-idioms-v1.0.0.yiz
+bundled:
+  lockTag: domain-idioms-v1.0.0
+  qjzSha256: 48d11037e135fd9657e51ad09cbfb3d141660bdb512375fb9485ba62e8a46798
+  installedPath: dicts/idioms.qj
+mirrors:
+  github: https://github.com/Peng52050/YiIME/releases/download/assets-dicts-v1/domain-idioms-v1.0.0.yiz
+  modelscope: https://modelscope.cn/models/Peng52050/YiIME/resolve/master/releases/assets-dicts-v1/domain-idioms-v1.0.0.yiz

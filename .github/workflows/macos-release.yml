@@ -1,0 +1,156 @@
+# macOS 正式签名与公证打包工作流（WBO.3）：
+# 使用 Developer ID Application / Installer 证书与 notarytool 公证，产出供 release-publish.yml 拉取的制品。
+# 缺少任意必需 Secret 时立即优雅失败并列出缺失项，绝不回退为未签名包或泄露密文。
+name: macOS Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: '要构建的标签或分支（如 v1.4.0）'
+        required: true
+        type: string
+      arch:
+        description: '目标架构（universal / arm64 / x86_64）'
+        required: false
+        default: 'universal'
+        type: choice
+        options:
+          - universal
+          - arm64
+          - x86_64
+      data_mode:
+        description: '数据模式：full（完整产品数据）或 lite（离线精简数据）'
+        required: false
+        default: 'full'
+        type: choice
+        options:
+          - full
+          - lite
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-release-${{ inputs.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_TARGET_DIR: ${{ github.workspace }}/target
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - name: 校验签名与公证 Secrets 是否齐全
+        env:
+          YIMA_CERT_P12: ${{ secrets.YIMA_CERT_P12 }}
+          YIMA_CERT_PASSWORD: ${{ secrets.YIMA_CERT_PASSWORD }}
+          YIMA_SIGN_IDENTITY: ${{ secrets.YIMA_SIGN_IDENTITY }}
+          YIMA_INSTALLER_IDENTITY: ${{ secrets.YIMA_INSTALLER_IDENTITY }}
+          YIMA_NOTARY_KEY: ${{ secrets.YIMA_NOTARY_KEY }}
+          YIMA_NOTARY_KEY_ID: ${{ secrets.YIMA_NOTARY_KEY_ID }}
+          YIMA_NOTARY_ISSUER: ${{ secrets.YIMA_NOTARY_ISSUER }}
+        run: |
+          set -euo pipefail
+          missing=()
+          for name in YIMA_CERT_P12 YIMA_CERT_PASSWORD YIMA_SIGN_IDENTITY YIMA_INSTALLER_IDENTITY \
+                      YIMA_NOTARY_KEY YIMA_NOTARY_KEY_ID YIMA_NOTARY_ISSUER; do
+            if [[ -z "${!name:-}" ]]; then missing+=("$name"); fi
+          done
+          if (( ${#missing[@]} > 0 )); then
+            echo "::error::macOS 正式签名/公证缺少以下 Secrets：${missing[*]}。如仅需测试包请改用 macos-qa.yml。" >&2
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: 1.100.0
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: 读取工作区版本
+        run: |
+          version="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml","rb"))["workspace"]["package"]["version"])')"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: 导入临时钥匙串与 notarytool 凭据
+        env:
+          YIMA_CERT_P12: ${{ secrets.YIMA_CERT_P12 }}
+          YIMA_CERT_PASSWORD: ${{ secrets.YIMA_CERT_PASSWORD }}
+          YIMA_NOTARY_KEY: ${{ secrets.YIMA_NOTARY_KEY }}
+          YIMA_NOTARY_KEY_ID: ${{ secrets.YIMA_NOTARY_KEY_ID }}
+          YIMA_NOTARY_ISSUER: ${{ secrets.YIMA_NOTARY_ISSUER }}
+        run: |
+          set -euo pipefail
+          kc_path="$RUNNER_TEMP/yiime-signing.keychain-db"
+          kc_pass="$(openssl rand -hex 24)"
+          p12_path="$RUNNER_TEMP/yiime-cert.p12"
+          key_path="$RUNNER_TEMP/notary-key.p8"
+          echo "$YIMA_CERT_P12" | base64 --decode > "$p12_path"
+          echo "$YIMA_NOTARY_KEY" | base64 --decode > "$key_path"
+          security create-keychain -p "$kc_pass" "$kc_path"
+          security set-keychain-settings -lut 21600 "$kc_path"
+          security unlock-keychain -p "$kc_pass" "$kc_path"
+          security import "$p12_path" -k "$kc_path" -P "$YIMA_CERT_PASSWORD" -T /usr/bin/codesign -T /usr/bin/productbuild
+          security set-key-partition-list -S apple-tool:,apple:,codesign:,productbuild: -s -k "$kc_pass" "$kc_path" >/dev/null
+          security list-keychains -d user -s "$kc_path" login.keychain-db
+          xcrun notarytool store-credentials "yiime-notary" \
+            --key "$key_path" --key-id "$YIMA_NOTARY_KEY_ID" --issuer "$YIMA_NOTARY_ISSUER" --keychain "$kc_path"
+          echo "SIGN_KEYCHAIN=$kc_path" >> "$GITHUB_ENV"
+
+      - name: 构建、签名、公证并钉票据
+        env:
+          ARCH: ${{ inputs.arch || 'universal' }}
+          DATA_MODE: ${{ inputs.data_mode || 'full' }}
+          YIMA_SIGN_IDENTITY: ${{ secrets.YIMA_SIGN_IDENTITY }}
+          YIMA_INSTALLER_IDENTITY: ${{ secrets.YIMA_INSTALLER_IDENTITY }}
+          YIMA_RELEASE_DATA_DIR: ${{ github.workspace }}/target/release-data
+          YIMA_DICTS_RELEASE_BASE: https://github.com/Peng52050/YiIME/releases/download
+          YIMA_MODELS_RELEASE_BASE: https://github.com/Peng52050/YiIME/releases/download
+        run: |
+          set -euo pipefail
+          out_dir="$PWD/target/macos-release"
+          rm -rf "$out_dir"
+          mkdir -p "$out_dir"
+          args=(--arch "$ARCH" --pkg --out-dir "$out_dir"
+                --sign "$YIMA_SIGN_IDENTITY"
+                --installer-sign "$YIMA_INSTALLER_IDENTITY"
+                --notarize "yiime-notary")
+          if [[ "$DATA_MODE" == "lite" ]]; then
+            args+=(--lite)
+          fi
+          bash apps/macos/scripts/bundle.sh "${args[@]}"
+          pkg="$(find "$out_dir" -maxdepth 1 -name '*.pkg' | head -n 1)"
+          [[ -n "$pkg" ]] || { echo "未生成 .pkg 产物" >&2; exit 1; }
+          xcrun stapler validate "$pkg"
+          spctl -a -vv --type install "$pkg" || true
+          commit="$(git rev-parse HEAD)"
+          echo "$commit" > "$out_dir/commit.txt"
+          (cd "$out_dir" && shasum -a 256 "$(basename "$pkg")" | tee SHA256SUMS-macos && shasum -a 256 -c SHA256SUMS-macos)
+          jq -n --arg platform macos --arg version "$VERSION" --arg tag "${{ inputs.ref }}" --arg commit "$commit" \
+            --arg built_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg toolchain "$(rustc --version) (${ARCH})" --arg runner "macos-26" \
+            '{platform: $platform, version: $version, tag: $tag, commit: $commit, built_at: $built_at,
+              toolchain: $toolchain, runner: $runner, lm_sha256: "", p2c_model_sha256: ""}' > "$out_dir/build-info-macos.json"
+
+      - name: 清理临时钥匙串与私钥文件
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/yiime-cert.p12" "$RUNNER_TEMP/notary-key.p8"
+          if [[ -n "${SIGN_KEYCHAIN:-}" ]]; then security delete-keychain "$SIGN_KEYCHAIN" 2>/dev/null || true; fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: YiIME-${{ env.VERSION }}-macos-SIGNED-${{ github.sha }}
+          path: target/macos-release/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

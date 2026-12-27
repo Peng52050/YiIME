@@ -8,6 +8,7 @@ pub use yiime_code as code;
 
 pub mod calculation;
 pub mod candidate;
+pub mod catalog_verify;
 pub mod chaizi;
 pub mod code_scheme;
 pub mod composition;

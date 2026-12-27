@@ -39,8 +39,8 @@ class Engine(context: Context, private val onReady: () -> Unit) {
     private var stripBuffer: ByteBuffer? = null
     private var stripBitmap: Bitmap? = null
 
-    /** 候选条的主题与字号档；引擎（重新）装好时照这份交过去。 */
-    private var appearance: Pair<String, Float>? = null
+    /** 候选条的主题与字号档及密度预设；引擎（重新）装好时照这份交过去。 */
+    private var appearance: Triple<String, Float, String>? = null
 
     val ready: Boolean get() = handle != 0L
 
@@ -65,7 +65,9 @@ class Engine(context: Context, private val onReady: () -> Unit) {
                     cloudSignature = 0
                     cloudConnected = false
                     predicting = false
-                    appearance?.let { (theme, scale) -> if (ready) Native.setAppearance(handle, theme, scale) }
+                    appearance?.let { (theme, scale, density) ->
+                        if (ready) Native.setAppearanceEx(handle, userDir(app).path, theme, scale, density)
+                    }
                     if (ready) onReady()
                 }
             }
@@ -119,6 +121,43 @@ class Engine(context: Context, private val onReady: () -> Unit) {
 
     fun setWubi(on: Boolean, mixed: Boolean, clearOnEmpty: Boolean): Frame =
         Frame.parse(Native.setWubi(handle, on, mixed, clearOnEmpty))
+
+    fun applySchemeOverlay(overlayJson: String): Frame =
+        Frame.parse(Native.applySchemeOverlay(handle, overlayJson))
+
+    fun setShapeScheme(id: String, mixed: Boolean, clearOnEmpty: Boolean, dingMode: String): Frame =
+        Frame.parse(Native.setShapeScheme(handle, id, mixed, clearOnEmpty, dingMode))
+
+    fun toggleDingMode(): Frame = Frame.parse(Native.toggleDingMode(handle))
+
+    fun setSchemeShortcodes(tableText: String): Int =
+        if (ready) Native.setSchemeShortcodes(handle, tableText) else -1
+
+    fun setAuxConfig(enabled: Boolean, triggerKey: Char): Frame =
+        Frame.parse(Native.setAuxConfig(handle, enabled, triggerKey))
+
+    fun setReverseLookup(
+        enabled: Boolean,
+        shapePrefix: String,
+        pinyinPrefix: String,
+        showMainCode: Boolean = true,
+        showTonedPinyin: Boolean = true,
+    ): Frame = Frame.parse(
+        Native.setReverseLookup(handle, enabled, shapePrefix, pinyinPrefix, showMainCode, showTonedPinyin),
+    )
+
+    fun noteBackspace() {
+        if (ready) Native.noteBackspace(handle)
+    }
+
+    fun localContinuation(): Pair<String, String>? {
+        val raw = if (ready) Native.localContinuation(handle) else null
+        val obj = raw?.let(::JSONObject) ?: return null
+        return obj.optString("full") to obj.optString("first")
+    }
+
+    fun acceptContinuation(firstWordOnly: Boolean): Frame =
+        Frame.parse(Native.acceptContinuation(handle, firstWordOnly))
 
     fun setOptions(options: InputOptions): Frame = Frame.parse(Native.setOptions(handle, options.toJson()))
 
@@ -251,10 +290,10 @@ class Engine(context: Context, private val onReady: () -> Unit) {
         return StripImage.parse(meta, bitmap)
     }
 
-    /** 候选条换主题与字号档（[textScale] 是候选字与译文一起的倍数）；没装好时记着，装好再交。 */
-    fun setAppearance(theme: String, textScale: Float) {
-        appearance = theme to textScale
-        if (ready) Native.setAppearance(handle, theme, textScale)
+    /** 候选条换主题（含用户导入主题与色彩微调）、字号档与密度预设（`comfortable`/`compact`/`ultra_compact`）。 */
+    fun setAppearance(theme: String, textScale: Float, density: String = "comfortable") {
+        appearance = Triple(theme, textScale, density)
+        if (ready) Native.setAppearanceEx(handle, userDir(app).path, theme, textScale, density)
     }
 
     /** 识别出的一段文字上屏：Core 转繁体、记输入历史与统计。 */

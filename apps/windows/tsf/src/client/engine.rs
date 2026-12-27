@@ -2,7 +2,7 @@ use std::io::{Read, Write};
 
 use yiime_ipc::protocol::{
     CaretEdit, ClientMessage, CodecError, Frame, IndicatorCommand, InputPrivacy, InputSettings,
-    KeyEvent, PROTOCOL_VERSION, ScreenRect, ServerMessage, SessionId, read_message,
+    KeyEvent, PROTOCOL_VERSION, ScreenRect, ServerMessage, SessionId, SessionKey, read_message,
     read_server_envelope, write_client_envelope, write_client_message, write_message,
 };
 
@@ -264,6 +264,57 @@ impl<S: Read + Write> EngineClient<S> {
             session: self.session,
             token,
         })
+    }
+
+    /// `YiIPC v2` 绑定完整 `SessionKey { client_pid, context_id, focus_epoch }` 与恢复令牌（`WBK.1`）。
+    pub fn set_session_key(&mut self, key: SessionKey, token: u64) -> Result<(), ClientError> {
+        self.send(&ClientMessage::SetSessionKey {
+            session: self.session,
+            key,
+            token,
+        })
+    }
+
+    /// `YiIPC v2` 基于 `commit_id: u128` 回报宿主已确认上屏，幂等去重并回收服务端账本（`WBK.2`）。
+    pub fn commit_ack_v2(
+        &mut self,
+        commit_id: u128,
+        acked_commit_seq: u64,
+    ) -> Result<(), ClientError> {
+        self.send(&ClientMessage::CommitAckV2 {
+            session: self.session,
+            commit_id,
+            acked_commit_seq,
+        })
+    }
+
+    /// `YiIPC v2` 终止对账：向服务端显式核对已固化前缀长度并返回幂等 `CommitAck`（`WBK.2`）。
+    pub fn reconcile_terminated_v2(
+        &mut self,
+        key: SessionKey,
+        comp_gen: u64,
+        edit_seq: u64,
+        host_flushed_utf16: u32,
+        flushed_op_seq: u64,
+    ) -> Result<(u128, bool, u32), ClientError> {
+        match self.call(&ClientMessage::ReconcileTerminatedV2 {
+            session: self.session,
+            key,
+            comp_gen,
+            edit_seq,
+            host_flushed_utf16,
+            flushed_op_seq,
+        })? {
+            ServerMessage::CommitAck {
+                commit_id,
+                accepted,
+                server_buffered_chars,
+                ..
+            } => Ok((commit_id, accepted, server_buffered_chars)),
+            _ => Err(ClientError::Unexpected(
+                "expected commit ack for reconcile_terminated_v2",
+            )),
+        }
     }
 
     /// 关闭会话，释放 Server 侧状态。不回话。

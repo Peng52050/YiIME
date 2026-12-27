@@ -6,6 +6,98 @@ pub(in crate::engine) fn semicolon_global_read_path(dir: &Path) -> Option<PathBu
     first_semicolon_file(&dir.join(SYMBOLS_SHARED_DIR)).or_else(|| first_semicolon_file(dir))
 }
 
+/// 当主分号短语文件解码失败或缺失时，按顺序尝试 `.previous` 备份恢复。
+pub(in crate::engine) fn load_semicolon_backup(path: &Path) -> Option<SemicolonPhrases> {
+    let mut candidates = vec![path.with_extension("yisym.previous")];
+    if let Some(parent) = path.parent() {
+        let legacy_bin = parent.join(USE_SYMBOLS_BACKUP_FILE);
+        if !candidates.contains(&legacy_bin) {
+            candidates.push(legacy_bin);
+        }
+        let legacy_txt = parent.join(SEMICOLON_BACKUP_FILE);
+        if !candidates.contains(&legacy_txt) {
+            candidates.push(legacy_txt);
+        }
+    }
+    for backup in candidates {
+        if backup == path || !backup.is_file() {
+            continue;
+        }
+        let Ok(bytes) = std::fs::read(&backup) else {
+            continue;
+        };
+        if let Some(decoded) = SemicolonPhrases::decode_bytes(&bytes) {
+            tracing::info!(backup = %backup.display(), "分号短语已从 .previous 备份恢复");
+            return Some(decoded);
+        }
+    }
+    None
+}
+
+/// 双作用域合并：方案专用词条置前，全局非重复词条保留在后。
+pub(in crate::engine) fn merge_semicolon_scheme_over_global(
+    global: &mut std::collections::BTreeMap<String, Vec<String>>,
+    scoped: std::collections::BTreeMap<String, Vec<String>>,
+) {
+    for (code, words) in scoped {
+        match global.get_mut(&code) {
+            Some(existing) => {
+                let mut merged = words;
+                for word in existing.drain(..) {
+                    if !merged.contains(&word) {
+                        merged.push(word);
+                    }
+                }
+                *existing = merged;
+            }
+            None => {
+                global.insert(code, words);
+            }
+        }
+    }
+}
+
+/// 加载分号短语表，二进制/UTF-8 解码失败或文件缺失时回退 `.previous` 备份。
+pub(in crate::engine) fn load_semicolon_phrases(path: &Path) -> SemicolonPhrases {
+    let Ok(bytes) = std::fs::read(path) else {
+        return load_semicolon_backup(path).unwrap_or_default();
+    };
+    if bytes.starts_with(super::super::slash_symbols::SYMBOLS_BIN_MAGIC) {
+        return SemicolonPhrases::decode_bin(&bytes).unwrap_or_else(|| {
+            tracing::warn!(path = %path.display(), "分号短语二进制解码失败，回退 .previous");
+            load_semicolon_backup(path).unwrap_or_default()
+        });
+    }
+    String::from_utf8(bytes)
+        .map(|text| SemicolonPhrases::parse(&text))
+        .unwrap_or_else(|_| {
+            tracing::warn!(path = %path.display(), "分号短语 UTF-8 解码失败，回退 .previous");
+            load_semicolon_backup(path).unwrap_or_default()
+        })
+}
+
+/// 双作用域合并加载分号短语：全局打底，同键方案专用在前、全局非重复项保留在后。
+pub(in crate::engine) fn load_semicolon_phrases_for_scheme(
+    schemes_dir: &Path,
+    scope: Option<&str>,
+) -> SemicolonPhrases {
+    let mut table = semicolon_global_read_path(schemes_dir)
+        .as_deref()
+        .map(load_semicolon_phrases)
+        .unwrap_or_default();
+    if let Some(id) = scope
+        && super::super::ShortcodeTable::valid_scope(id)
+        && !id.eq_ignore_ascii_case(SYMBOLS_SHARED_DIR)
+        && let Some(path) = semicolon_scoped_read_path(schemes_dir, id)
+    {
+        merge_semicolon_scheme_over_global(
+            &mut table.entries,
+            load_semicolon_phrases(&path).entries,
+        );
+    }
+    table
+}
+
 pub(super) fn semicolon_target_dir(schemes: &Path, scope: Option<&str>) -> io::Result<PathBuf> {
     match scope {
         Some(id) if !id.eq_ignore_ascii_case(SYMBOLS_SHARED_DIR) => {

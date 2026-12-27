@@ -245,4 +245,29 @@ impl ConfigReload {
             }
         }
     }
+
+    /// WBL.5 / WBL.6: `force_config=true`（`ReloadBinariesV2` 主动推送）强制重读 `config.toml` 消除 3s mtime 盲窗；
+    /// `force_config=false`（旧 `ReloadBinaries`）沿用 mtime 去重，不反复重试已损坏配置。
+    pub(super) fn load_config_for_ipc_reload(
+        &mut self,
+        force_config: bool,
+    ) -> (Option<yiime_platform::Config>, Option<String>) {
+        self.pending_binary_reload = false;
+        let path = self.config_path.clone();
+        let current_mtime = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
+        if !force_config && current_mtime == self.last_mtime {
+            return (None, None);
+        }
+        self.last_mtime = current_mtime;
+        if !path.exists() {
+            return (None, None);
+        }
+        match yiime_platform::Config::load(&path) {
+            Ok(cfg) => (Some(cfg), None),
+            Err(err) => {
+                tracing::error!(%err, "IPC 重载配置解析失败，保持原配置并继续重载二进制资源");
+                (None, Some(format!("config reload failed: {err}")))
+            }
+        }
+    }
 }

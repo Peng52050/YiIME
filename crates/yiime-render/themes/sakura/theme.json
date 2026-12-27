@@ -20,7 +20,8 @@
     "line": "#9e7a9f",
     "divider": "#e6d3ec",
     "surface": "#fff6fc",
-    "accent": "#f8cbe9"
+    "accent": "#b23e8b",
+    "hl_text": "#ffffff"
   },
 
   "text": {
@@ -58,12 +59,14 @@
           { "type": "text", "text": "与你，输入更可爱的世界", "font": "slogan", "color": "@ui", "margin": [4, 0, 0, 0] },
           { "type": "frame", "width": 9, "height": 9, "margin": [7, 0, 0, 8], "fill": { "image": "images/heart.svg" } }
         ] },
-        { "type": "frame", "when": "page", "gap": 3, "align_self": "center", "margin": [2, 0, 0, 10], "children": [
-          { "type": "use", "component": "sakura-page-previous", "when": "page.previous" },
-          { "type": "use", "component": "sakura-page-previous", "when": "!page.previous", "opacity": 0.4 },
-          { "type": "text", "bind": "page", "font": "annotation", "color": "@gloss" },
-          { "type": "use", "component": "sakura-page-next", "when": "page.next" },
-          { "type": "use", "component": "sakura-page-next", "when": "!page.next", "opacity": 0.4 }
+        { "type": "frame", "when": "preedit", "align_self": "center", "margin": [2, 0, 0, 10], "children": [
+          { "type": "frame", "when": "page", "gap": 3, "align_self": "center", "children": [
+            { "type": "use", "component": "sakura-page-previous", "when": "page.previous" },
+            { "type": "use", "component": "sakura-page-previous", "when": "!page.previous", "opacity": 0.4 },
+            { "type": "text", "bind": "page", "font": "annotation", "color": "@gloss" },
+            { "type": "use", "component": "sakura-page-next", "when": "page.next" },
+            { "type": "use", "component": "sakura-page-next", "when": "!page.next", "opacity": 0.4 }
+          ] }
         ] }
       ]
     },
@@ -221,6 +224,15 @@
         { "type": "frame", "when": "candidates", "align_self": "stretch", "margin": [4, 0, 0, 0], "children": [
           { "type": "repeat", "bind": "candidates", "component": "sakura-item" }
         ] },
+        { "type": "frame", "when": "!preedit", "align_self": "stretch", "children": [
+          { "type": "frame", "when": "page", "gap": 3, "align_self": "center", "margin": [4, 0, 0, "auto"], "children": [
+            { "type": "use", "component": "sakura-page-previous", "when": "page.previous" },
+            { "type": "use", "component": "sakura-page-previous", "when": "!page.previous", "opacity": 0.4 },
+            { "type": "text", "bind": "page", "font": "annotation", "color": "@gloss" },
+            { "type": "use", "component": "sakura-page-next", "when": "page.next" },
+            { "type": "use", "component": "sakura-page-next", "when": "!page.next", "opacity": 0.4 }
+          ] }
+        ] },
         { "type": "use", "component": "sakura-ribbon", "margin": [8, -8, 0, -52] },
 
         { "type": "use", "component": "sakura-character" },
@@ -260,16 +272,27 @@
           { "type": "text", "bind": "trailing.text", "when": "trailing.cloud", "font": "ui", "color": "@cloud" },
           { "type": "text", "bind": "trailing.text", "when": "!trailing.cloud", "font": "ui", "color": "@ui" }
         ] },
-        { "type": "frame", "when": "page", "gap": 3, "align_self": "end", "margin": [0, 0, 4, 0], "children": [
-          { "type": "use", "component": "sakura-page-previous", "when": "page.previous" },
-          { "type": "use", "component": "sakura-page-previous", "when": "!page.previous", "opacity": 0.4 },
-          { "type": "text", "bind": "page", "font": "annotation", "color": "@gloss" },
-          { "type": "use", "component": "sakura-page-next", "when": "page.next" },
-          { "type": "use", "component": "sakura-page-next", "when": "!page.next", "opacity": 0.4 }
+        { "type": "frame", "when": "preedit", "align_self": "end", "children": [
+          { "type": "frame", "when": "page", "gap": 3, "align_self": "end", "margin": [0, 0, 4, 0], "children": [
+            { "type": "use", "component": "sakura-page-previous", "when": "page.previous" },
+            { "type": "use", "component": "sakura-page-previous", "when": "!page.previous", "opacity": 0.4 },
+            { "type": "text", "bind": "page", "font": "annotation", "color": "@gloss" },
+            { "type": "use", "component": "sakura-page-next", "when": "page.next" },
+            { "type": "use", "component": "sakura-page-next", "when": "!page.next", "opacity": 0.4 }
+          ] }
         ] },
         { "type": "frame", "when": "candidates", "align_self": "stretch", "height": 1, "fill": "#ffffffe6", "margin": [0, 0, 4, 0] },
         { "type": "frame", "when": "candidates", "table": { "row_height": 30 }, "align_self": "stretch", "children": [
           { "type": "repeat", "bind": "candidates", "component": "sakura-row" }
+        ] },
+        { "type": "frame", "when": "!preedit", "align_self": "stretch", "children": [
+          { "type": "frame", "when": "page", "gap": 3, "align_self": "center", "margin": [4, 0, 0, "auto"], "children": [
+            { "type": "use", "component": "sakura-page-previous", "when": "page.previous" },
+            { "type": "use", "component": "sakura-page-previous", "when": "!page.previous", "opacity": 0.4 },
+            { "type": "text", "bind": "page", "font": "annotation", "color": "@gloss" },
+            { "type": "use", "component": "sakura-page-next", "when": "page.next" },
+            { "type": "use", "component": "sakura-page-next", "when": "!page.next", "opacity": 0.4 }
+          ] }
         ] },
         { "type": "use", "component": "sakura-ribbon", "margin": [6, -8, 0, -52] },
 

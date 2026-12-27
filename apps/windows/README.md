@@ -53,7 +53,7 @@ cargo check --target x86_64-pc-windows-gnu -p yiime-windows-server -p yiime-wind
 cargo test -p yiime-windows-server -p yiime-windows-tsf
 ```
 
-真正编译与试用都在 Windows 机器上（MSVC 工具链或配置了静态链接的 GNU 便携工具链，便携打包见 `scripts/build-portable.ps1` 与 `docs/notes/windows-portable.md`）。
+真正编译与试用都在 Windows 机器上（便携包默认使用静态链接的 `1.100.0-x86_64-pc-windows-gnu`，32 位 TSF DLL 使用 `i686-pc-windows-msvc`，详见根 `rust-toolchain.toml` 与 `.cargo/config.toml`；便携打包见 `apps/windows/scripts/package-portable.py`）。
 
 ### 本地联调：`scripts/test-local.ps1`
 
@@ -108,11 +108,11 @@ regsvr32 /u target\debug\yima_tsf.dll
 `target\release\` 并按自包含标记嵌清单，安装包把这些文件装到 exe 同级——不依赖机器上装没装框架包。
 Windows 10 上框架依赖的引导走不通（它要先调 Windows 11 才有的 `TryCreatePackageDependency`），
 同一个 `build.rs` 还把这两个 API 改成延迟加载：否则它们会进 exe 的导入表，Windows 10 在加载期就起不来。
-定位过程、上游 issue / PR 与取舍见 `docs/notes/windows-win10.md`；打包侧见 `apps/windows/installer/README.md`。
+打包侧见 `apps/windows/installer/README.md`。
 
 ## 版本与发布
 
-各平台壳版本号独立（见 `docs/notes/release.md`）：两个 package 的 `version` 各自写在自己的 `Cargo.toml`，
+各平台壳版本号独立（流程见 `docs/design/release-pipeline.md`）：两个 package 的 `version` 各自写在自己的 `Cargo.toml`，
 不跟 workspace 走；发布标签用 `windows-v<版本>`。
 
 ### 构建 Windows x86-64 便携 ZIP

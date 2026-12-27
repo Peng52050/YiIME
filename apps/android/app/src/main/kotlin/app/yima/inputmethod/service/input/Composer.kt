@@ -139,11 +139,18 @@ class Composer(private val engine: Engine, private val host: Host) {
 
     val wubi: Boolean get() = layout == Settings.Layout.WUBI && chinese
 
-    /** 双拼方案与 preedit 写法、五笔混输与空码清码（键盘设置里的，同 PC 的 `[general]`、`[code.wubi86]` 那几项）。 */
+    /** 双拼方案与 preedit 写法、形码方案与 `[scheme.overlay]`、辅码、反查配置。 */
     var shuangpinScheme = Settings.DEFAULT_SHUANGPIN
     var shuangpinRawPreedit = false
     var wubiMixed = false
     var wubiClearOnEmpty = false
+    var shapeScheme = Settings.DEFAULT_SHAPE_SCHEME
+    var schemeOverlayJson = ""
+    var auxEnabled = true
+    var auxKey: Char = ';'
+    var reverseLookupEnabled = true
+    var reverseShapePrefix = "`x"
+    var reversePinyinPrefix = "z"
 
     /** 模糊音、中文标点全半角、打拼音时给不给英文词（键盘设置里的，交给 Core）；引擎没装好时先记着。 */
     var options = InputOptions()
@@ -160,6 +167,9 @@ class Composer(private val engine: Engine, private val host: Host) {
     private val composesLetters: Boolean get() = !directInput && (chinese || japanese || englishCandidates)
 
     private val composing: Boolean get() = preedit.isNotEmpty()
+
+    /** 供实体键盘分发逻辑读取当前组句状态。 */
+    val isComposing: Boolean get() = composing
 
     /** 组句处在算式（`v1+2`）或码点里，见 [Frame.expression]。 */
     private var expression = false
@@ -559,7 +569,30 @@ class Composer(private val engine: Engine, private val host: Host) {
         apply(engine.setNineKey(nineKey || fourteenKey, fourteenKey))
         apply(engine.setZhuyin(zhuyin))
         apply(engine.setShuangpin(if (shuangpin) shuangpinScheme else "", shuangpinRawPreedit))
-        apply(engine.setWubi(wubi, wubiMixed, wubiClearOnEmpty))
+        if (wubi) {
+            apply(engine.setShapeScheme(shapeScheme, wubiMixed, wubiClearOnEmpty, ""))
+        } else {
+            apply(engine.setShapeScheme("off", false, false, ""))
+        }
+        apply(engine.setAuxConfig(auxEnabled, auxKey))
+        apply(engine.setReverseLookup(reverseLookupEnabled, reverseShapePrefix, reversePinyinPrefix))
+        if (schemeOverlayJson.isNotBlank()) apply(engine.applySchemeOverlay(schemeOverlayJson))
+    }
+
+    /** 实体键盘退格与组句内操作入口。 */
+    fun space() = apply(engine.space())
+    fun commitRaw() = apply(engine.commitRaw())
+    fun clear() = apply(engine.clear())
+    fun onBackspaceKey(repeat: Boolean) = apply(engine.backspace(repeat))
+    fun noteExternalBackspace() = engine.noteBackspace()
+
+    /** `WBH.2`：采纳本地零延迟续写（`firstWordOnly` 对应 Shift+Tab，否则 Tab 整段）。 */
+    fun acceptContinuation(firstWordOnly: Boolean): Boolean {
+        if (!composing || !engine.ready) return false
+        val frame = engine.acceptContinuation(firstWordOnly)
+        if (frame.commit.isEmpty()) return false
+        apply(frame)
+        return true
     }
 
     /**
@@ -710,6 +743,8 @@ class Composer(private val engine: Engine, private val host: Host) {
         ) {
             connection.deleteSurroundingText(1, 1)
         } else {
+            // WBH.1: 退格删除刚上屏文字前告知引擎，便于重打改选时触发纠错自学习
+            engine.noteBackspace()
             host.sendKey(KeyEvent.KEYCODE_DEL)
         }
     }

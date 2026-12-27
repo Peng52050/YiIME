@@ -1,0 +1,34 @@
+schemaVersion: 1
+id: base
+domain: dicts
+name: 基础词库
+kind: base
+language: zh
+version: 1.0.1
+minApp: 1.0.0
+description: 随包核心词库（约 34 万条，13 万常用词 + 21 万补充词），关掉后只出单字。
+official: true
+license: MIT AND Unicode-3.0 AND CC-BY-SA-4.0 AND GPL-3.0-or-later
+author:
+  name: 青简
+  url: https://qingjian.app
+platforms:
+  - windows
+  - macos
+  - linux
+  - android
+artifact:
+  tag: assets-dicts-v1
+  file: base-v1.0.1.yiz
+  format: yiz
+  qjFormat: 1
+  sizeBytes: 5882263
+  sha256: cc846c4bb61118c181364a47167133356bc387c453aa9c391536d4adddec48b0
+  rawPath: assets/dicts/base-v1.0.1.yiz
+bundled:
+  lockTag: base-v1.0.1
+  qjzSha256: 7d687567dfe75130eb57108dd5e7585e9af87195098bb1709ed4d2542eeac3e9
+  installedPath: dict.qj
+mirrors:
+  github: https://github.com/Peng52050/YiIME/releases/download/assets-dicts-v1/base-v1.0.1.yiz
+  modelscope: https://modelscope.cn/models/Peng52050/YiIME/resolve/master/releases/assets-dicts-v1/base-v1.0.1.yiz

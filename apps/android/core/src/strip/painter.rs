@@ -1,6 +1,11 @@
 //! 候选条的画笔：记住最新一帧要显示的内容，壳要画时按宽度倍数与深浅色出一张位图。
 
-use yiime_render::{FontLibrary, Frame as RenderFrame, Layout, Mode, Rendered, Renderer, Theme};
+use std::path::Path;
+
+use yiime_render::{
+    DensityPreset, FontLibrary, Frame as RenderFrame, Layout, Mode, Rendered, Renderer, Theme,
+    ThemeColorOverrides,
+};
 
 use super::{StripHit, StripMeta, has_emoji, preedit, rows};
 use crate::appearance;
@@ -19,6 +24,9 @@ pub struct StripPainter {
 
     /// 字号档：候选字与译文一起的倍数，1 是主题自己的字号。
     text_scale: f32,
+
+    /// 渲染密度预设（`Comfortable` / `Compact` / `UltraCompact`）。
+    density: DensityPreset,
 
     /// 最新一帧要画的内容。
     content: RenderFrame,
@@ -40,6 +48,7 @@ impl StripPainter {
             light: Theme::light().with_animations(false),
             dark: Theme::dark().with_animations(false),
             text_scale: 1.0,
+            density: DensityPreset::Comfortable,
             content: RenderFrame::default(),
             emoji: Vec::new(),
             last: None,
@@ -48,15 +57,37 @@ impl StripPainter {
 
     /// 换主题（内置主题 id，没有的退回缺省）与字号档；下一帧起生效。
     pub fn set_appearance(&mut self, theme: &str, text_scale: f32) {
+        self.set_appearance_ex(None, theme, text_scale, "comfortable");
+    }
+
+    /// 换主题（支持 `user/themes/` 外部主题与 `ThemeColorOverrides`）、字号档与密度预设（含 `UltraCompact`）。
+    pub fn set_appearance_ex(
+        &mut self,
+        user_dir: Option<&Path>,
+        theme_id: &str,
+        text_scale: f32,
+        density_name: &str,
+    ) {
+        let density = appearance::parse_density(density_name);
+        let overrides = user_dir
+            .map(|dir| appearance::load_overrides(dir, theme_id).to_render())
+            .unwrap_or_else(ThemeColorOverrides::default);
         let sized = |dark: bool| {
-            let theme = appearance::theme(theme, dark);
-            theme
-                .with_text_sizes(appearance::text_sizes(&theme, text_scale))
+            let base = appearance::resolve_theme(user_dir, theme_id, dark);
+            let layered = appearance::apply_appearance_layers(base, density, &overrides);
+            layered
+                .with_text_sizes(appearance::text_sizes(&layered, text_scale))
                 .with_animations(false)
         };
         self.light = sized(false);
         self.dark = sized(true);
         self.text_scale = text_scale;
+        self.density = density;
+    }
+
+    /// 当前候选条密度预设。
+    pub fn density(&self) -> DensityPreset {
+        self.density
     }
 
     /// 记下一帧要显示的拼音、提示与候选。

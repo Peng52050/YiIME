@@ -1,7 +1,70 @@
 //! 主题自定义（Theme Studio）语义分组、主题 ID 规范化、空白模板与目录原子落盘（`WBJ.1`）。
 
-use std::fs;
+use std::fs::{self, File};
+use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+/// 返回某个目标文件对应的 `.bak`（上次撤销）与 `.orig`（初始基线）双备份路径。
+pub fn backup_paths(path: &Path) -> (PathBuf, PathBuf) {
+    let name = path
+        .file_name()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "file".to_owned());
+    let bak = path.with_file_name(format!("{name}.bak"));
+    let orig = path.with_file_name(format!("{name}.orig"));
+    (bak, orig)
+}
+
+/// 将 `bytes` 原子写入临时文件、`sync_all` 落盘，再原子重命名覆盖目标；
+/// 覆盖既有文件前维护 `.orig`（仅首次创建，保留初始基线）与 `.bak`（每次更新，用于撤销上次）双备份。
+pub(crate) fn atomic_write_with_backups(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+
+    if path.exists() {
+        let existing = fs::read(path).map_err(|e| e.to_string())?;
+        let (bak_path, orig_path) = backup_paths(path);
+        if !orig_path.exists() {
+            atomic_replace(&orig_path, &existing)?;
+        }
+        atomic_replace(&bak_path, &existing)?;
+    }
+
+    atomic_replace(path, bytes)
+}
+
+fn atomic_replace(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let fname = path
+        .file_name()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "file".to_owned());
+    let seq = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let pid = std::process::id();
+    let tmp_path = parent.join(format!(".{fname}.{pid}.{seq}.tmp"));
+
+    let write_res = (|| -> Result<(), String> {
+        let mut file = File::create(&tmp_path).map_err(|e| e.to_string())?;
+        file.write_all(bytes).map_err(|e| e.to_string())?;
+        file.sync_all().map_err(|e| e.to_string())?;
+        drop(file);
+        fs::rename(&tmp_path, path).map_err(|e| e.to_string())
+    })();
+
+    if write_res.is_err() {
+        let _ = fs::remove_file(&tmp_path);
+    }
+    write_res
+}
 
 /// 单组语义色彩通道定义。
 #[derive(Debug, Clone, Copy)]
@@ -194,7 +257,8 @@ pub fn blank_theme_jsonc(slug: &str, name: &str) -> String {
     format!("// YiIME Theme Studio 生成的标准主题定义\n{body}\n")
 }
 
-/// 将主题 JSONC 原子写入 `<themes_dir>/<slug>/theme.json`，并可选拷贝附加字体或贴图文件。
+/// 将主题 JSONC 原子写入 `<themes_dir>/<slug>/theme.json`（含 `sync_all` 与 `.bak`/`.orig` 双备份），
+/// 并可选拷贝附加字体或贴图文件。
 pub fn save_user_theme_dir(
     themes_dir: &Path,
     slug: &str,
@@ -205,13 +269,8 @@ pub fn save_user_theme_dir(
     let target_dir = themes_dir.join(&safe);
     fs::create_dir_all(&target_dir).map_err(|e| e.to_string())?;
 
-    let tmp_path = target_dir.join(".theme.json.tmp");
     let final_path = target_dir.join("theme.json");
-    fs::write(&tmp_path, theme_jsonc).map_err(|e| e.to_string())?;
-    if final_path.exists() {
-        let _ = fs::remove_file(&final_path);
-    }
-    fs::rename(&tmp_path, &final_path).map_err(|e| e.to_string())?;
+    atomic_write_with_backups(&final_path, theme_jsonc.as_bytes())?;
 
     for (rel, bytes) in extra_assets {
         let rel_path = Path::new(rel);
@@ -226,7 +285,7 @@ pub fn save_user_theme_dir(
         if let Some(parent) = dest.parent() {
             fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
-        fs::write(&dest, bytes).map_err(|e| e.to_string())?;
+        atomic_write_with_backups(&dest, bytes)?;
     }
 
     Ok(target_dir)
@@ -249,5 +308,30 @@ mod tests {
         let theme = crate::Theme::from_json(&raw, false).expect("blank template should compile");
         assert_eq!(theme.id(), "studio-test");
         assert_eq!(theme.name(), "测试主题");
+    }
+
+    #[test]
+    fn save_user_theme_dir_writes_atomically_with_bak_and_orig_backups() {
+        let base =
+            std::env::temp_dir().join(format!("yiime-export-backup-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let dir = save_user_theme_dir(&base, "demo", "v1", &[]).unwrap();
+        let tf = dir.join("theme.json");
+        let (bak, orig) = backup_paths(&tf);
+        assert_eq!(fs::read_to_string(&tf).unwrap(), "v1");
+        assert!(!bak.exists());
+        assert!(!orig.exists());
+
+        save_user_theme_dir(&base, "demo", "v2", &[]).unwrap();
+        assert_eq!(fs::read_to_string(&tf).unwrap(), "v2");
+        assert_eq!(fs::read_to_string(&bak).unwrap(), "v1");
+        assert_eq!(fs::read_to_string(&orig).unwrap(), "v1");
+
+        save_user_theme_dir(&base, "demo", "v3", &[]).unwrap();
+        assert_eq!(fs::read_to_string(&tf).unwrap(), "v3");
+        assert_eq!(fs::read_to_string(&bak).unwrap(), "v2");
+        assert_eq!(fs::read_to_string(&orig).unwrap(), "v1");
+
+        let _ = fs::remove_dir_all(&base);
     }
 }

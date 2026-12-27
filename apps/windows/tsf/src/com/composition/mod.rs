@@ -3,7 +3,9 @@
 
 mod caret;
 mod control;
+pub(crate) mod focus_state;
 pub(crate) mod ledger;
+mod recent_lefts;
 mod shared;
 mod sink;
 
@@ -262,10 +264,11 @@ fn commit_text(shared: &Shared, context: &ITfContext, ec: u32, text: &str) -> Re
         Some(composition) => {
             let range = unsafe { composition.GetRange()? };
             unsafe { range.SetText(ec, 0, &utf16)? };
-            move_selection_to_end(context, ec, &range)?;
+            move_selection_to_end(shared, context, ec, &range, utf16.len(), false)?;
             unsafe { composition.EndComposition(ec)? };
             shared.set_composition(None);
             shared.clear_flushed_inline();
+            shared.set_last_selection_utf16(None);
             shared.clear_anchor_tracker();
         }
         None => {
@@ -275,13 +278,14 @@ fn commit_text(shared: &Shared, context: &ITfContext, ec: u32, text: &str) -> Re
                 insert.InsertTextAtSelection(ec, INSERT_TEXT_AT_SELECTION_FLAGS(0), &utf16)?
             };
             // 不移光标的话下一次插入又落在原处，字会从右往左堆。
-            move_selection_to_end(context, ec, &range)?;
+            move_selection_to_end(shared, context, ec, &range, utf16.len(), false)?;
         }
     }
     Ok(())
 }
 
 fn update_preedit(shared: &Rc<Shared>, context: &ITfContext, ec: u32, preedit: &str) -> Result<()> {
+    let existed = shared.composition().is_some();
     let composition = match shared.composition() {
         Some(composition) => composition,
         None => start_composition(shared, context, ec)?,
@@ -290,7 +294,7 @@ fn update_preedit(shared: &Rc<Shared>, context: &ITfContext, ec: u32, preedit: &
     let range = unsafe { composition.GetRange()? };
     unsafe { range.SetText(ec, 0, &utf16)? };
     super::display_attribute::mark(context, ec, &range);
-    move_selection_to_end(context, ec, &range)
+    move_selection_to_end(shared, context, ec, &range, utf16.len(), existed)
 }
 
 /// 在当前选区处起一个空组句；组句 sink 交给框架持有。
@@ -316,11 +320,23 @@ fn end_composition(shared: &Shared, ec: u32) -> Result<()> {
         unsafe { composition.EndComposition(ec)? };
     }
     shared.clear_flushed_inline();
+    shared.set_last_selection_utf16(None);
     shared.clear_anchor_tracker();
     Ok(())
 }
 
-fn move_selection_to_end(context: &ITfContext, ec: u32, range: &ITfRange) -> Result<()> {
+/// 仅在选区 UTF-16 偏移真实变化时调用 `SetSelection`（`WBK.6` / `M-07`：减少每键无谓触发 `OnCompositionTerminated`）。
+fn move_selection_to_end(
+    shared: &Shared,
+    context: &ITfContext,
+    ec: u32,
+    range: &ITfRange,
+    end_offset: usize,
+    can_skip_if_unchanged: bool,
+) -> Result<()> {
+    if can_skip_if_unchanged && shared.last_selection_utf16() == Some(end_offset) {
+        return Ok(());
+    }
     let end = unsafe { range.Clone()? };
     unsafe { end.Collapse(ec, TF_ANCHOR_END)? };
     let selection = TF_SELECTION {
@@ -333,6 +349,9 @@ fn move_selection_to_end(context: &ITfContext, ec: u32, range: &ITfRange) -> Res
     // SetSelection 不接管 range 的所有权，之后手动释放。
     let result = unsafe { context.SetSelection(ec, std::slice::from_ref(&selection)) };
     drop(ManuallyDrop::into_inner(selection.range));
+    if result.is_ok() {
+        shared.set_last_selection_utf16(Some(end_offset));
+    }
     result
 }
 

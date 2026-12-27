@@ -1,0 +1,33 @@
+schemaVersion: 1
+id: general
+domain: dicts
+name: 通用扩展词库（general.yi）
+kind: extra
+language: zh
+version: 1.0.1
+minApp: 1.0.0
+description: 收集于网络的通用扩展词库（解压约 64 MB），独立主词库用户可按需跳过。
+official: true
+license: CC-BY-SA-4.0
+author:
+  name: 逸输入法
+  url: https://github.com/Peng52050/YiIME
+platforms:
+  - windows
+  - macos
+  - linux
+  - android
+artifact:
+  tag: assets-core-v1
+  file: general-v1.0.1.yiz
+  format: yiz
+  qjFormat: 1
+  sizeBytes: 22650362
+  sha256: 85ed5cab37f1778b3e64c987ec6b11bd01f6209a2dc10aa3aef2a1047acfabdd
+bundled:
+  lockTag: general-v1.0.1
+  qjzSha256: d42ec2a20193396aaa967b1f2e05e31dfbc5bac790465b6464b975f4e439672b
+  installedPath: dicts/general.qj
+mirrors:
+  github: https://github.com/Peng52050/YiIME/releases/download/assets-core-v1/general-v1.0.1.yiz
+  modelscope: https://modelscope.cn/models/Peng52050/YiIME/resolve/master/releases/assets-core-v1/general-v1.0.1.yiz

@@ -300,6 +300,19 @@ impl Container {
     }
 }
 
+/// 单文件后台预取的最大热点页预算（4 MiB），避免大词库冷启动整文件预取造成虚存/IO 峰值（`WBM.6` / `M-28`）。
+#[cfg(any(windows, test))]
+const MAX_PREFETCH_BYTES: usize = 4 * 1024 * 1024;
+
+#[cfg(any(windows, test))]
+const fn bounded_prefetch_len(file_len: usize) -> usize {
+    if file_len > MAX_PREFETCH_BYTES {
+        MAX_PREFETCH_BYTES
+    } else {
+        file_len
+    }
+}
+
 #[cfg(windows)]
 fn prefetch_mmap_async(map: Arc<Mmap>) {
     use core::ffi::{c_char, c_void};
@@ -351,9 +364,13 @@ fn prefetch_mmap_async(map: Arc<Mmap>) {
             }
             let prefetch: PrefetchFn = std::mem::transmute(sym);
             while let Ok(map) = rx.recv_timeout(Duration::from_secs(2)) {
+                let len = bounded_prefetch_len(map.len());
+                if len == 0 {
+                    continue;
+                }
                 let entry = MemoryRangeEntry {
                     virtual_address: map.as_ptr().cast(),
-                    number_of_bytes: map.len(),
+                    number_of_bytes: len,
                 };
                 let _ = prefetch(GetCurrentProcess(), 1, &entry, 0);
             }
@@ -489,6 +506,14 @@ mod tests {
             .unwrap();
         let (_flags, meta_fast) = Container::read_header_meta(&path.0, Kind::Dictionary).unwrap();
         assert_eq!(meta_fast, metadata);
+    }
+
+    #[test]
+    fn prefetch_budget_caps_large_files_to_hot_index_pages() {
+        assert_eq!(bounded_prefetch_len(0), 0);
+        assert_eq!(bounded_prefetch_len(2 * 1024 * 1024), 2 * 1024 * 1024);
+        assert_eq!(bounded_prefetch_len(MAX_PREFETCH_BYTES), MAX_PREFETCH_BYTES);
+        assert_eq!(bounded_prefetch_len(256 * 1024 * 1024), MAX_PREFETCH_BYTES);
     }
 
     /// 测试用的临时文件路径，drop 时删除。

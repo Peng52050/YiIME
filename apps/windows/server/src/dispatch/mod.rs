@@ -255,10 +255,11 @@ pub struct Router {
     /// 须验明 `resume_token` + `app` + `scheme_id` + 隐私兼容后才续接，绝不被其他连接 `OpenSession` 破坏）。
     parked_sessions: Vec<session::ParkedComposition>,
 
-    /// 组句代次与不可丢失上屏账本（`WBD.2`：上限 32 条，待前端 `CommitAck` 回收）。
+    /// 组句代次与不可丢失上屏账本（`WBD.2` / `WBK.1`：上限 32 条，待前端 `CommitAck` 回收 + `commit_id: u128` 幂等去重）。
     comp_gen: u64,
     commit_seq: u64,
     commit_journal: std::collections::VecDeque<(u64, String)>,
+    acked_commit_ids: std::collections::VecDeque<u128>,
 
     /// 不可变表驱动 6 级键位映射（`WAX.1`：切方案原子替换，L2 编码键铁律不被 L4 抢占）。
     compiled_keymap: std::sync::Arc<yiime_core::CompiledKeymap>,
@@ -349,6 +350,7 @@ impl Router {
             comp_gen: 0,
             commit_seq: 0,
             commit_journal: std::collections::VecDeque::with_capacity(32),
+            acked_commit_ids: std::collections::VecDeque::with_capacity(64),
             compiled_keymap: std::sync::Arc::new(yiime_core::CompiledKeymap::compile(
                 &yiime_core::KeymapSpec {
                     page_keys: Some(config.page_keys),
@@ -385,30 +387,6 @@ impl Router {
         self.publish_visible_state();
     }
 
-    /// 记录一次最终上屏至 32 槽环形账本，返回单调递增 `commit_seq`（`WBD.2`）。
-    pub(in crate::dispatch) fn record_commit_journal(&mut self, text: &str) -> u64 {
-        if self.is_private() || text.is_empty() {
-            return self.commit_seq;
-        }
-        self.commit_seq = self.commit_seq.wrapping_add(1).max(1);
-        if self.commit_journal.len() >= 32 {
-            self.commit_journal.pop_front();
-        }
-        self.commit_journal
-            .push_back((self.commit_seq, text.to_owned()));
-        self.commit_seq
-    }
-
-    pub(in crate::dispatch) fn ack_commit_seq(&mut self, acked: u64) {
-        while self
-            .commit_journal
-            .front()
-            .is_some_and(|(seq, _)| *seq <= acked)
-        {
-            self.commit_journal.pop_front();
-        }
-    }
-
     /// 管道异常断开：若当前聚焦会话正处于组句态，将其快照隔离存入 `parked_sessions`（TTL 500ms），
     /// 并立即清理当前 `focused`，避免其他连接抢先 `OpenSession` 时销毁或跨窗劫持（`WBD.1`）。
     pub fn park_session(&mut self, session: SessionId) {
@@ -422,6 +400,7 @@ impl Router {
             self.expire_parked_focus(now);
             let app = info.as_ref().and_then(|i| i.app.clone());
             let resume_token = info.as_ref().map_or(0, |i| i.resume_token);
+            let session_key = info.as_ref().and_then(|i| i.session_key);
             let privacy = info
                 .as_ref()
                 .map_or(yiime_core::InputPrivacy::Password, |i| i.privacy);
@@ -439,6 +418,7 @@ impl Router {
             self.parked_sessions.push(session::ParkedComposition {
                 app,
                 resume_token,
+                session_key,
                 privacy,
                 scheme_id: self.config.scheme.key().to_owned(),
                 raw_keys,
@@ -657,7 +637,8 @@ impl Router {
             toggle_traditional: self.config.toggle_traditional,
             english_candidates: self.config.english_candidates_in(app),
             predict: (self.config.cloud_enabled && self.engine.prediction_enabled())
-                .then_some(self.config.predict),
+                .then_some(self.config.predict)
+                .flatten(),
             pronounce: self.config.pronounce,
             show_english_pronunciation: self.config.show_english_pronunciation,
             single_chars: self.config.single_chars,
@@ -683,8 +664,8 @@ impl Router {
             switch_scheme: self.config.switch_scheme,
             toggle_status_bar: self.config.toggle_status_bar,
             pick_char: self.config.pick_char,
-            translate_selection: Some(self.config.translate_selection),
-            translate_panel: Some(self.config.translate_panel),
+            translate_selection: self.config.translate_selection,
+            translate_panel: self.config.translate_panel,
             passthrough_fullscreen_games: self.config.apps.passthrough_fullscreen_games,
         }
     }

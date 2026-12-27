@@ -18,7 +18,13 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+pub mod manifest_v2;
 pub mod rpc;
+pub use manifest_v2::{
+    ActivationMode, MAX_NETWORK_HOSTS, NetworkAllowlist, PLUGIN_INDEX_V2_PATH,
+    PLUGIN_INDEX_V2_SCHEMA_VERSION, PLUGIN_PROTOCOL_V2, PluginActivation, PluginIndexV2,
+    PluginIndexV2Entry, PluginPlatform, validate_host_pattern, validate_v2_extensions,
+};
 pub use rpc::{RpcRequest, RpcResponse, StdioPluginClient, read_bounded_line};
 
 /// 当前支持的插件协议版本。
@@ -107,9 +113,20 @@ pub struct PluginManifest {
     pub env: BTreeMap<String, String>,
     #[serde(default)]
     pub voice: Option<VoiceSpec>,
+    #[serde(default)]
+    pub activation: Option<PluginActivation>,
+    #[serde(default)]
+    pub platforms: Vec<PluginPlatform>,
+    #[serde(default)]
+    pub network: NetworkAllowlist,
 }
 
 impl PluginManifest {
+    /// 判断清单是否允许在给定平台运行（空 `platforms` 视作全平台兼容）。
+    pub fn supports_platform(&self, platform: PluginPlatform) -> bool {
+        self.platforms.is_empty() || self.platforms.contains(&platform)
+    }
+
     /// 读取并严格校验 `plugin.json`。
     pub fn load(plugin_dir: &Path) -> Result<Self, PluginError> {
         let path = plugin_dir.join("plugin.json");
@@ -127,7 +144,7 @@ impl PluginManifest {
     }
 
     pub fn validate(&self) -> Result<(), PluginError> {
-        if self.protocol != PLUGIN_PROTOCOL_VERSION {
+        if self.protocol != PLUGIN_PROTOCOL_VERSION && self.protocol != PLUGIN_PROTOCOL_V2 {
             return Err(PluginError::InvalidManifest(format!(
                 "unsupported protocol {}",
                 self.protocol
@@ -174,6 +191,7 @@ impl PluginManifest {
                 "command and env too long to show whole in consent dialog".into(),
             ));
         }
+        validate_v2_extensions(self)?;
         Ok(())
     }
 }
@@ -469,6 +487,9 @@ mod tests {
             generate: false,
             env: BTreeMap::new(),
             voice: None,
+            activation: None,
+            platforms: Vec::new(),
+            network: NetworkAllowlist::default(),
         };
         assert!(bad_bat.validate().is_err());
 

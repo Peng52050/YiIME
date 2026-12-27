@@ -47,6 +47,7 @@ static CLASS: WindowClass = WindowClass::new();
 const CARET_GAP: i32 = 2;
 
 /// 系统界面宿主的进程名白名单（小写）：开始屏幕 / 任务栏搜索 / Shell 浮层。
+/// 普通 UWP 应用经 `applicationframehost.exe` 托管在桌面层，已移除以免误落 GDI 候选窗（`WBL.8` / `M-21`）。
 const SHELL_PROCS: &[&str] = &[
     "startmenuexperiencehost.exe",
     "searchexperiencehost.exe",
@@ -54,7 +55,6 @@ const SHELL_PROCS: &[&str] = &[
     "shellhost.exe",
     "shellexperiencehost.exe",
     "textinputhost.exe",
-    "applicationframehost.exe",
 ];
 
 /// 候选窗外观里由 Server 下发的那几项（字号 / 字重 / 倒排）。其余（配色、字族）在 DLL 里用内置缺省。

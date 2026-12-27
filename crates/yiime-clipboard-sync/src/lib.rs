@@ -14,6 +14,7 @@ pub mod peers;
 pub mod record;
 pub mod service;
 pub mod sync;
+pub mod user_sync;
 
 pub use error::SyncError;
 pub use identity::Identity;

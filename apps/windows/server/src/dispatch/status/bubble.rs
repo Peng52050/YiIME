@@ -25,6 +25,35 @@ impl Router {
         let frame = self.self_drawn_frame();
         self.reconcile_candidates(&frame);
     }
+
+    /// WBK.6 / M-07: 生成方案切换 HUD 文案，误触进入纯形码模式时附加高辨识警示。
+    pub(in crate::dispatch) fn format_scheme_switch_hud(&self, display: Option<&str>) -> String {
+        let msg = yiime_platform::scheme_switch_notice(display);
+        if self.engine.uses_shape_only() {
+            format!("⚠ 纯形码模式 · {msg}（再按 Ctrl+Shift+H 切回）")
+        } else {
+            msg
+        }
+    }
+
+    pub(in crate::dispatch) fn cycle_scheme_with_hud(&mut self) {
+        let label = self.cycle_scheme();
+        let key = format!("scheme:{}", self.config.scheme.key());
+        let badge = self
+            .config
+            .status_bar
+            .badges
+            .get(&key)
+            .and_then(|v| yiime_platform::StatusBarConfig::clamp_badge(v));
+        let display = match (label.as_deref(), badge) {
+            (Some(name), Some(b)) if b != name => Some(format!("{b} · {name}")),
+            (Some(name), _) => Some(name.to_owned()),
+            (None, Some(b)) => Some(b),
+            (None, None) => None,
+        };
+        let msg = self.format_scheme_switch_hud(display.as_deref());
+        self.show_scheme_switch_toast(msg);
+    }
 }
 
 #[cfg(test)]

@@ -178,13 +178,12 @@ impl Feature {
             Self::SchemeShortcodes => [Yes, Yes, Todo],
             Self::AutoPhrase => [Yes, Yes, Yes],
             Self::SwitchKeys => [Yes, Yes, Yes],
-            // macOS 只做了单击 Shift，Caps Lock 仍是系统那一套
+            // macOS IMK 收不到被 WindowServer 拦截的 Ctrl+Space / 调度中心 Ctrl+方向键，无法安全判定单击 Ctrl
             Self::SwitchKeyCombos => [No, Yes, Yes],
             Self::SystemCtrlSpace => [No, Yes, No],
             Self::DefaultEnglish => [Yes, Yes, Yes],
             Self::RememberModePerApp => [Yes, Yes, Todo],
-            // macOS 英文模式一律半角
-            Self::EnglishPunctuation => [No, Yes, Yes],
+            Self::EnglishPunctuation => [Yes, Yes, Yes],
             Self::EnglishPunctAfterAlnum => [Yes, Yes, Todo],
             // 要读应用里光标前的字
             Self::AutoSpace => [Yes, Yes, Todo],

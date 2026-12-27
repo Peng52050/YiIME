@@ -18,8 +18,9 @@ impl TextService_Impl {
             .and_then(|stream| EngineClient::open(stream, session, app).map_err(|e| e.to_string()));
         match connected {
             Ok((mut client, input)) => {
+                let key = self.shared.session_key();
                 let token = self.shared.ensure_resume_token();
-                let _ = client.set_resume_token(token);
+                let _ = client.set_session_key(key, token);
                 *self.engine.borrow_mut() = Some(client);
                 self.last_connect_failure.set(None);
                 self.launch_grace_until.set(None);

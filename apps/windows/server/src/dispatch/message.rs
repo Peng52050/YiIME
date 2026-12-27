@@ -50,6 +50,7 @@ impl Router {
                         vietnamese: None,
                         protocol,
                         resume_token: 0,
+                        session_key: None,
                         settings_seq: self.settings_seq,
                     },
                 );
@@ -170,9 +171,21 @@ impl Router {
                 None
             }
             ClientMessage::ReloadBinaries { .. } => {
-                self.reload_all_binaries();
+                let _ = self.reload_all_binaries(false);
                 None
             }
+            ClientMessage::ReloadBinariesV2 { session } => match self.reload_all_binaries(true) {
+                Ok(()) => Some(ServerMessage::ReloadAck {
+                    session,
+                    ok: true,
+                    error: None,
+                }),
+                Err(error) => Some(ServerMessage::ReloadAck {
+                    session,
+                    ok: false,
+                    error: Some(error),
+                }),
+            },
             ClientMessage::PauseLearning { timeout_secs, .. } => {
                 self.pause_learning(timeout_secs);
                 None
@@ -185,23 +198,86 @@ impl Router {
                 self.apply_resume_token(session, token);
                 None
             }
+            ClientMessage::SetSessionKey {
+                session,
+                key,
+                token,
+            } => {
+                self.apply_session_key(session, key, token);
+                None
+            }
             ClientMessage::CommitAck {
                 acked_commit_seq, ..
             } => {
                 self.ack_commit_seq(acked_commit_seq);
                 None
             }
-            ClientMessage::ReconcileTerminated {
-                session, comp_gen, ..
+            ClientMessage::CommitAckV2 {
+                commit_id,
+                acked_commit_seq,
+                ..
             } => {
-                // 仅当客户端报告的是当前组句代次时才收起，忽略旧组句迟到回调（`WBD.3`）。
-                if self.focused == Some(session)
+                let _ = self.ack_commit_id(commit_id, acked_commit_seq);
+                None
+            }
+            ClientMessage::ReconcileTerminated {
+                session,
+                comp_gen,
+                flushed_op_seq,
+            } => {
+                // 仅当客户端报告了真实已落盘操作且匹配当前组句代次时才收起（`WBK.2`）。
+                if flushed_op_seq > 0
+                    && self.focused == Some(session)
                     && (comp_gen == 0 || comp_gen == self.comp_gen)
                     && !self.engine.composition().is_empty()
                 {
                     let _ = self.commit_raw_for(session);
                 }
                 None
+            }
+            ClientMessage::ReconcileTerminatedV2 {
+                session,
+                key,
+                comp_gen,
+                edit_seq,
+                host_flushed_utf16,
+                flushed_op_seq,
+            } => {
+                let key_ok = match self.sessions.get(&session).and_then(|i| i.session_key) {
+                    Some(expected) => {
+                        expected.client_pid == key.client_pid
+                            && expected.context_id == key.context_id
+                    }
+                    None => true,
+                };
+                let gen_ok = comp_gen == 0 || comp_gen == self.comp_gen;
+                // WBK.2: 若 host_flushed_utf16 > 0 且 flushed_op_seq == 0，说明是宿主瞬态 Terminated，
+                // 保留服务端缓冲返回缓冲字数供前端续接对账，绝不误清空造成 `jian -> ji` / `ying -> y`。
+                let committed = if key_ok
+                    && gen_ok
+                    && flushed_op_seq > 0
+                    && self.focused == Some(session)
+                    && !self.engine.composition().is_empty()
+                {
+                    let _ = self.commit_raw_for(session);
+                    true
+                } else {
+                    false
+                };
+                let server_buffered_chars = if self.focused == Some(session) {
+                    self.engine.composition().text().chars().count() as u32
+                } else {
+                    0
+                };
+                let commit_id = ((session.0 as u128) << 64) | (edit_seq as u128);
+                let _ = (committed, host_flushed_utf16);
+                Some(ServerMessage::CommitAck {
+                    session,
+                    commit_id,
+                    acked_commit_seq: self.commit_seq,
+                    accepted: key_ok && gen_ok,
+                    server_buffered_chars,
+                })
             }
             ClientMessage::CloseSession { session } => {
                 self.sessions.remove(&session);

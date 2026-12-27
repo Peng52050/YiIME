@@ -13,10 +13,29 @@ const MAX_PREVIEW_CACHE: usize = 36;
 /// 一张预览的参数：主题 id、深色、紧凑面板、排布、窗口内显示拼音行、显示几个候选、倍数与字号（位模式）。
 type PreviewKey = (String, bool, bool, bool, bool, usize, u32, [u32; 2]);
 
+/// 「主题自定义」实时预览缓存键：以主题内容指纹区分未改名但已调色/改几何的实时帧。
+type StudioKey = (String, u64, u8, usize, usize, u32);
+
+/// 共享 36 帧 LRU 缓存键（外观页缩略图与 Theme Studio 实时预览复用同一容量上限）。
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+enum CacheKey {
+    Preview(PreviewKey),
+    Studio(StudioKey),
+}
+
+impl CacheKey {
+    fn theme_id(&self) -> &str {
+        match self {
+            Self::Preview(k) => &k.0,
+            Self::Studio(k) => &k.0,
+        }
+    }
+}
+
 pub struct Previews {
     renderer: Option<Renderer>,
-    cache: HashMap<PreviewKey, Arc<Pixmap>>,
-    order: VecDeque<PreviewKey>,
+    cache: HashMap<CacheKey, Arc<Pixmap>>,
+    order: VecDeque<CacheKey>,
 }
 
 impl Previews {
@@ -51,11 +70,20 @@ impl Previews {
 
     /// 清掉某个主题的缩略图缓存（重新导入同名用户主题后立刻重画）。
     pub fn clear_theme(&mut self, id: &str) {
-        self.cache.retain(|key, _| key.0 != id);
-        self.order.retain(|key| key.0 != id);
+        self.cache.retain(|key, _| key.theme_id() != id);
+        self.order.retain(|key| key.theme_id() != id);
     }
 
-    fn touch_or_insert(&mut self, key: PreviewKey, pixmap: Arc<Pixmap>) {
+    fn touch_existing(&mut self, key: &CacheKey) -> Option<Arc<Pixmap>> {
+        let pixmap = self.cache.get(key).map(Arc::clone)?;
+        if let Some(pos) = self.order.iter().position(|k| k == key) {
+            self.order.remove(pos);
+            self.order.push_back(key.clone());
+        }
+        Some(pixmap)
+    }
+
+    fn touch_or_insert(&mut self, key: CacheKey, pixmap: Arc<Pixmap>) {
         if let Some(pos) = self.order.iter().position(|k| k == &key) {
             self.order.remove(pos);
         }
@@ -80,7 +108,7 @@ impl Previews {
         scale: f32,
         sizes: [f32; 2],
     ) -> Option<Arc<Pixmap>> {
-        let key = (
+        let key = CacheKey::Preview((
             theme.id().to_owned(),
             dark,
             theme.is_compact(),
@@ -89,12 +117,8 @@ impl Previews {
             rows,
             scale.to_bits(),
             sizes.map(f32::to_bits),
-        );
-        if let Some(pixmap) = self.cache.get(&key).map(Arc::clone) {
-            if let Some(pos) = self.order.iter().position(|k| k == &key) {
-                self.order.remove(pos);
-                self.order.push_back(key);
-            }
+        ));
+        if let Some(pixmap) = self.touch_existing(&key) {
             return Some(pixmap);
         }
         let renderer = self.ensure_renderer()?;
@@ -135,7 +159,7 @@ impl Previews {
         sizes: [f32; 2],
         fit: (f32, f32),
     ) -> Option<Arc<Pixmap>> {
-        let base_key = (
+        let base_key = CacheKey::Preview((
             theme.id().to_owned(),
             dark,
             theme.is_compact(),
@@ -144,14 +168,14 @@ impl Previews {
             rows,
             scale.to_bits(),
             sizes.map(f32::to_bits),
-        );
+        ));
         if let Some(full) = self.cache.get(&base_key).map(Arc::clone) {
             let ratio = (fit.0 / full.width() as f32).min(fit.1 / full.height() as f32);
             if ratio >= 1.0 {
                 return Some(full);
             }
             let ratio = ((ratio * 20.0).floor() / 20.0).max(0.05);
-            let scaled_key = (
+            let scaled_key = CacheKey::Preview((
                 theme.id().to_owned(),
                 dark,
                 theme.is_compact(),
@@ -160,7 +184,7 @@ impl Previews {
                 rows,
                 (scale * ratio).to_bits(),
                 sizes.map(f32::to_bits),
-            );
+            ));
             return self.cache.get(&scaled_key).map(Arc::clone);
         }
         None
@@ -206,6 +230,7 @@ impl Previews {
     }
 
     /// 渲染「主题自定义」实时真引擎预览（候选窗横/竖/单行条、悬浮状态条、符号面板、软键盘）。
+    /// 复用共享 36 帧 LRU 缓存（以 `theme.cache_fingerprint()` 区分实时编辑后的主题状态）。
     #[allow(clippy::too_many_arguments)]
     pub fn render_studio(
         &mut self,
@@ -216,11 +241,30 @@ impl Previews {
         scale: f32,
     ) -> Option<Arc<Pixmap>> {
         use crate::message::studio::StudioPreviewView;
+        let view_id = match view {
+            StudioPreviewView::CandidateVertical => 0,
+            StudioPreviewView::CandidateHorizontal => 1,
+            StudioPreviewView::CandidateStrip => 2,
+            StudioPreviewView::Status => 3,
+            StudioPreviewView::Panel => 4,
+            StudioPreviewView::Keyboard => 5,
+        };
+        let key = CacheKey::Studio((
+            theme.id().to_owned(),
+            theme.cache_fingerprint(),
+            view_id,
+            sample_idx,
+            selected_candidate,
+            scale.to_bits(),
+        ));
+        if let Some(pixmap) = self.touch_existing(&key) {
+            return Some(pixmap);
+        }
         let renderer = self.ensure_renderer()?;
         renderer.load_theme_fonts(theme, |_| Vec::new());
         renderer.forget();
         let draw_theme = theme.with_animations(false);
-        let rendered = match view {
+        let pixmap = match view {
             StudioPreviewView::CandidateVertical
             | StudioPreviewView::CandidateHorizontal
             | StudioPreviewView::CandidateStrip => {
@@ -233,7 +277,12 @@ impl Previews {
                     StudioPreviewView::CandidateStrip => Layout::Strip,
                     _ => Layout::Vertical,
                 };
-                renderer.render(&frame, layout, &draw_theme, scale).ok()?
+                Arc::new(
+                    renderer
+                        .render(&frame, layout, &draw_theme, scale)
+                        .ok()?
+                        .pixmap,
+                )
             }
             StudioPreviewView::Status => {
                 let cells = sample::status_cells();
@@ -243,23 +292,35 @@ impl Previews {
                     scheme: "逸码".to_owned(),
                     ..yiime_render::Mode::default()
                 };
-                return renderer
-                    .render_status(&cells, &mode, &draw_theme, scale)
-                    .ok()
-                    .map(|r| Arc::new(r.rendered.pixmap));
+                Arc::new(
+                    renderer
+                        .render_status(&cells, &mode, &draw_theme, scale)
+                        .ok()?
+                        .rendered
+                        .pixmap,
+                )
             }
             StudioPreviewView::Panel => {
                 let panel = sample::panel();
-                renderer.render_panel(&panel, &draw_theme, scale).ok()?
+                Arc::new(
+                    renderer
+                        .render_panel(&panel, &draw_theme, scale)
+                        .ok()?
+                        .pixmap,
+                )
             }
             StudioPreviewView::Keyboard => {
                 let kb = sample::xiaohe_after_zh();
-                renderer
-                    .render_keyboard(&kb, &draw_theme, scale, 0.72)
-                    .ok()?
+                Arc::new(
+                    renderer
+                        .render_keyboard(&kb, &draw_theme, scale, 0.72)
+                        .ok()?
+                        .pixmap,
+                )
             }
         };
-        Some(Arc::new(rendered.pixmap))
+        self.touch_or_insert(key, Arc::clone(&pixmap));
+        Some(pixmap)
     }
 }
 
@@ -335,7 +396,7 @@ mod tests {
         let px = Arc::new(Pixmap::new(4, 4).unwrap());
         let total = MAX_PREVIEW_CACHE + 4;
         for i in 0..total {
-            let key = (
+            let key = CacheKey::Preview((
                 format!("theme-{i}"),
                 false,
                 false,
@@ -344,19 +405,19 @@ mod tests {
                 5,
                 1.0f32.to_bits(),
                 [14.0f32.to_bits(), 11.0f32.to_bits()],
-            );
+            ));
             previews.touch_or_insert(key, Arc::clone(&px));
         }
         assert_eq!(previews.cache.len(), MAX_PREVIEW_CACHE);
         assert_eq!(previews.order.len(), MAX_PREVIEW_CACHE);
-        assert!(!previews.cache.keys().any(|k| k.0 == "theme-0"));
-        assert!(!previews.cache.keys().any(|k| k.0 == "theme-3"));
-        assert!(previews.cache.keys().any(|k| k.0 == "theme-4"));
+        assert!(!previews.cache.keys().any(|k| k.theme_id() == "theme-0"));
+        assert!(!previews.cache.keys().any(|k| k.theme_id() == "theme-3"));
+        assert!(previews.cache.keys().any(|k| k.theme_id() == "theme-4"));
         assert!(
             previews
                 .cache
                 .keys()
-                .any(|k| k.0 == format!("theme-{}", total - 1))
+                .any(|k| k.theme_id() == format!("theme-{}", total - 1))
         );
     }
 }

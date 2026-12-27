@@ -122,6 +122,7 @@ impl YimaInputController {
                 }
                 if !c.is_ascii_alphanumeric()
                     && (self.apply_rime_punctuation(c, true, client)
+                        || self.punctuate_english(c, keypad, client)
                         || self.apply_paired(&c.to_string(), true, client))
                 {
                     return true;
@@ -159,6 +160,7 @@ impl YimaInputController {
             }
             if !c.is_ascii_alphanumeric()
                 && (self.apply_rime_punctuation(c, true, client)
+                    || self.punctuate_english(c, keypad, client)
                     || self.apply_paired(&c.to_string(), true, client))
             {
                 return true;
@@ -304,6 +306,16 @@ impl YimaInputController {
             self.refresh(client);
             return true;
         }
+        if let Some(commit) = host::with(|h| h.engine.try_no_pattern_top(c)).flatten() {
+            host::with(|h| h.engine.push(c));
+            let unique = host::with(|h| h.engine.commit_unique_code()).flatten();
+            let committed: String = std::iter::once(commit).chain(unique).collect();
+            if !committed.is_empty() {
+                client.insert_text(&committed);
+            }
+            self.refresh(client);
+            return true;
+        }
         if host::with(|h| h.engine.standard_yima_passes_key(c)).unwrap_or(false) {
             return self.pass_through(c, client);
         }
@@ -317,6 +329,9 @@ impl YimaInputController {
         .unwrap_or(false)
         {
             self.commit_highlighted(client);
+        } else if host::with(|h| h.engine.code_blocks_empty(c)).unwrap_or(false) {
+            host::with(|h| h.osd.show("当前编码无候选，已拦截空码输入"));
+            return true;
         } else if host::with(|h| h.engine.code_clears_empty(c)).unwrap_or(false) {
             host::with(|h| h.engine.clear());
         }
@@ -474,6 +489,31 @@ impl YimaInputController {
                 lead
             }
         }
+    }
+
+    /// 英文模式下启用了 `english_full_width_punctuation` 时，按全角标点表转换并支持成对补全。
+    fn punctuate_english(&self, c: char, keypad: bool, client: TextClient<'_>) -> bool {
+        if keypad {
+            return false;
+        }
+        let converted = host::with(|h| {
+            if !h.settings.config().general.english_full_width_punctuation {
+                return None;
+            }
+            let prev = h.engine.full_width_punctuation();
+            h.engine.set_full_width_punctuation(true);
+            let out = h.engine.punctuate(c);
+            h.engine.set_full_width_punctuation(prev);
+            out
+        })
+        .flatten();
+        let Some(full_width) = converted else {
+            return false;
+        };
+        if !self.apply_paired(full_width, true, client) {
+            client.insert_text(full_width);
+        }
+        true
     }
 
     /// 字符原样交给应用（返回 false）；开了自动空格且与上文是中西文交界时改由我们连同空格一起插入（返回 true）。

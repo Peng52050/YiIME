@@ -13,6 +13,8 @@ mod scheme;
 mod swipe;
 mod voice;
 
+pub use scheme::SchemeOverlayFlags;
+
 use std::path::PathBuf;
 use std::sync::OnceLock;
 

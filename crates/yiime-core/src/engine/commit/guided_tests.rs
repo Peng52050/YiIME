@@ -460,3 +460,97 @@ fn incognito_allows_explicit_word_while_muting_passive_and_supports_prefix_mixed
     assert!(yaml.contains("B超\tb chao\t100\n"));
     assert!(yaml.contains("世界\tshi jie\t100\n"));
 }
+
+#[test]
+fn capability_flags_replace_hardcoded_scheme_ids() {
+    use crate::{CodeInputMode, CodeScheme, DingCategory};
+    use yiime_dictionary::CodeTable;
+
+    let table = CodeTable::default();
+    let mut custom_two = CodeScheme::new("custom_two_key_fork", table.clone());
+    assert!(!custom_two.standard_yima());
+    custom_two.input_mode = CodeInputMode::DingSet;
+    custom_two.ding_rule.category = DingCategory::TwoKey;
+    custom_two.ding_rule.pattern = "AUB*".to_owned();
+    assert!(!custom_two.standard_yima());
+    custom_two.standard_two_key_ding = true;
+    assert!(custom_two.standard_yima());
+
+    let mut custom_42 = CodeScheme::new("custom_42_fork", table);
+    custom_42.ding_42 = true;
+    custom_42.input_mode = CodeInputMode::DingSet;
+    custom_42.ding_rule.category = DingCategory::Hybrid;
+    custom_42.ding_rule.pattern = "AUBB".to_owned();
+    assert!(!custom_42.ding_42_active());
+    custom_42.protected_ding_42 = true;
+    assert!(custom_42.ding_42_active());
+}
+
+#[test]
+fn grammar_spec_set_diff_and_ding_rule_round_trip() {
+    use crate::{DingRule, GrammarSpec};
+
+    assert_eq!(GrammarSpec::set_diff("abcde", "bd"), "ace");
+    let rule = DingRule::default().normalized();
+    let spec = GrammarSpec::from_ding_rule(&rule, 4, 0);
+    assert_eq!(spec.to_ding_rule(), rule);
+    let derived = GrammarSpec {
+        minor_keys: String::new(),
+        ..spec
+    };
+    assert_eq!(derived.to_ding_rule().minor_keys, "aeiou");
+}
+
+#[test]
+fn ding_minor_auto_complement_supports_weruio_semicolon_30_keys() {
+    use crate::{DingCategory, DingRule};
+
+    let base = DingRule {
+        category: DingCategory::TwoKey,
+        major_keys: "bcdfghjklmnpqrstvwxyz".to_owned(),
+        minor_keys: "aeiou".to_owned(),
+        pattern: "AUB*".to_owned(),
+        ..DingRule::default()
+    };
+    let next = base.with_minor_auto_complement("weruio;");
+    assert_eq!(next.minor_keys, "weruio;");
+    assert!(!next.major_keys.contains('w'));
+    assert!(!next.major_keys.contains('r'));
+    assert!(next.major_keys.contains('a'));
+    assert!(next.validate().is_ok());
+
+    let extended = base.with_minor_auto_complement(";',./-=\\`");
+    assert!(extended.validate().is_ok());
+    for ch in [';', '\'', ',', '.', '/', '-', '=', '\\', '`'] {
+        assert!(extended.minor_keys.contains(ch));
+        assert!(!extended.major_keys.contains(ch));
+    }
+}
+
+#[test]
+fn wax4_shuangpin_mixed_disables_prefix_top_and_direct_aux() {
+    use crate::CodeScheme;
+    use yiime_dictionary::CodeTable;
+
+    let table = CodeTable::parse("简\tjm\t500\n码\tma\t500\n").unwrap();
+    let mut scheme = CodeScheme::new("mixed_sp_test", table);
+    scheme.code_length = 4;
+    scheme.mixed_top = true;
+    scheme.mixed_auto_commit = true;
+    let dict = yiime_dictionary::Dictionary::parse("简码\tjian ma\t1000\n").unwrap();
+    let mut eng = Engine::new(dict);
+    eng.set_code_scheme(Some(scheme));
+    eng.set_phonetic(true);
+    eng.set_shuangpin(Some(crate::shuangpin::Scheme::Xiaohe));
+    eng.set_aux_enabled(true);
+    eng.set_aux_mode(crate::AuxCodeMode::Direct);
+    // 双拼 + 形码混输禁用无前缀直辅，避免第 3/4 键抢键
+    assert!(!eng.direct_aux_active());
+
+    for ch in "jmma".chars() {
+        assert!(!eng.code_tops(ch));
+        eng.push(ch);
+        assert!(eng.commit_unique_code().is_none());
+    }
+    assert_eq!(eng.composition().scope(), "jmma");
+}

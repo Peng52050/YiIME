@@ -11,6 +11,7 @@ mod expression;
 mod logging;
 mod operations;
 mod options;
+mod scheme;
 mod shuangpin;
 mod stats;
 mod strip;

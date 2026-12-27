@@ -20,7 +20,7 @@ CHANGELOG.md 的格式（一个版本一节，日期与发布渠道写在标题�
 「网盘：」一行可选，放 GitHub 下载不方便时的镜像（Markdown 链接，多个用空格隔开）：不进 notes，单独输出成 mirrors，
 官网单独渲染成按钮；--notes-for 把它放在更新日志前面，GitHub Release 页照样看得到。
 
-条目的写法约定（官网下载页按它分块，见 docs/notes/release.md「更新日志的写法」）：开头加粗的是重点，
+条目的写法约定（官网下载页按它分块，见 CHANGELOG.md 头部说明与 docs/design/release-pipeline.md）：开头加粗的是重点，
 只属于一个平台的加 `Windows：` `macOS：` `Linux：` `Android：` 前缀，修复合成一条「修：」用「；」隔开。
 --notes-for 与 --check 会对不合约定的写法打警告，不拦发版。
 
@@ -74,14 +74,22 @@ SCHEMA_VERSION = 1
 # 0.1.3 起文件名是 yima-<版本>-<平台>-<cpu>[-setup].<扩展名>，AppImage、deb、rpm 也一样（deb、rpm 不进列表）；
 # 最后三条认 0.1.2 及更早的旧名。
 ASSET_KINDS = [
-    (re.compile(r"^yima-.+-macos-arm64\.pkg$"), "macos", "Apple Silicon", "arm64"),
-    (re.compile(r"^yima-.+-macos-x86_64\.pkg$"), "macos", "Intel", "x86_64"),
+    (re.compile(r"^(?:YiIME|yima)-.+-macos-universal\.pkg$"), "macos", "Universal", "universal"),
+    (re.compile(r"^(?:YiIME|yima)-.+-macos-universal-lite\.pkg$"), "macos", "Universal lite", "universal"),
+    (re.compile(r"^(?:YiIME|yima)-.+-macos-arm64\.pkg$"), "macos", "Apple Silicon", "arm64"),
+    (re.compile(r"^(?:YiIME|yima)-.+-macos-arm64-lite\.pkg$"), "macos", "Apple Silicon lite", "arm64"),
+    (re.compile(r"^(?:YiIME|yima)-.+-macos-x86_64\.pkg$"), "macos", "Intel", "x86_64"),
+    (re.compile(r"^(?:YiIME|yima)-.+-macos-x86_64-lite\.pkg$"), "macos", "Intel lite", "x86_64"),
     (re.compile(r"^(?:YiIME|yima)-.+-windows-x86_64-setup\.exe$"), "windows", "x64", "x86_64"),
     (re.compile(r"^(?:YiIME|yima)-.+-windows-x86_64-portable\.zip$"), "windows", "x64 portable", "x86_64"),
     (re.compile(r"^(?:YiIME|yima)-.+-windows-x86_64-portable-lite\.zip$"), "windows", "x64 portable lite", "x86_64"),
     (re.compile(r"^yima-.+-linux-x86_64\.AppImage$"), "linux", "x64 AppImage", "x86_64"),
     (re.compile(r"^yima-.+-linux-x86_64\.tar\.gz$"), "linux", "x64 tar.gz", "x86_64"),
-    (re.compile(r"^yima-.+-android-arm64\.apk$"), "android", "arm64", "arm64"),
+    (re.compile(r"^(?:YiIME|yima)-.+-android-universal\.apk$"), "android", "Universal", "universal"),
+    (re.compile(r"^(?:YiIME|yima)-.+-android-arm64\.apk$"), "android", "arm64", "arm64"),
+    (re.compile(r"^(?:YiIME|yima)-.+-android-x86_64\.apk$"), "android", "x86_64", "x86_64"),
+    (re.compile(r"^(?:YiIME|yima)-.+-android-universal\.aab$"), "android", "Universal AAB", "universal"),
+    (re.compile(r"^(?:YiIME|yima)-.+-android-arm64\.aab$"), "android", "arm64 AAB", "arm64"),
     (re.compile(r"^Yima-.+-arm64\.pkg$"), "macos", "Apple Silicon", "arm64"),
     (re.compile(r"^Yima-.+-x86_64\.pkg$"), "macos", "Intel", "x86_64"),
     (re.compile(r"^Yima-.+-Setup\.exe$"), "windows", "x64", "x86_64"),

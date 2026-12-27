@@ -1,10 +1,10 @@
 # 更新日志
 
-这里只留最近发布的正式版基准（`1.0.1`），更早的版本每版一个文件，在 [docs/changelog/](docs/changelog/)（含已归档的 `0.2.6`–`0.2.12`）。
+这里只留最近发布的正式版基准（`1.0.1`），更早的版本每版一个文件归档在本地 `docs/changelog/`（默认 gitignore，含已归档的 `0.2.6`–`0.2.12`）。
 发版时 CI 从这里取该版本的说明写进 GitHub Release，并汇总成官网下载页用的 `releases.json`（`tools/release/releases_json.py`）。
 
 一个版本一节，标题写「版本 · 日期 · 渠道」（渠道是更新渠道：定期发的版本标 stable，中间放给测试者的版本标 alpha / beta / rc、版本号带同名预发布后缀），
-正文一层列表、一条一行、面向用户的措辞。官网下载页按下面的写法分块，写法细则见 [docs/notes/release.md](docs/notes/release.md)「更新日志的写法」：
+正文一层列表、一条一行、面向用户的措辞。官网下载页按下面的写法分块（发版流程见 [docs/design/release-pipeline.md](docs/design/release-pipeline.md)）：
 
 - 开头加粗 `**标题**：正文` 是重点；整条加粗、以「已知问题」开头的是已知问题
 - 只属于一个平台的加 `Windows：` `macOS：` `Linux：` `Android：` 前缀；涉及几个平台的不加前缀，句末括号注明
@@ -12,6 +12,13 @@
 - 可选的「网盘：[名称](链接)」一行放 GitHub 下载不方便时的网盘地址，官网单独显示成按钮，不算更新条目
 
 `python3 tools/release/releases_json.py --check` 按这些写法检查全部版本。
+
+## 1.3.2 · 2026-12-27 · stable
+
+- **`YiIPC v2` 协议治本与高速键入可靠性（Wave BK：`WBK.1`–`WBK.8`）**（Windows）：引入 `SessionKey { client_pid, context_id, focus_epoch }`、单调 `edit_seq` 与 `commit_id` 幂等对账（协议升至 v13），接通 `ReconcileTerminatedV2` / `CommitAckV2` 并修复 `should_keep_server_buffer` 误清服务端缓冲；管道超时降至 `80ms` 快重试并移除直塞原始串；落地四态焦点机（`120ms` 微失焦宽限）、`Router` 快慢通道解耦、`SetSelection` 去重与纯形码切换 HUD，新增 5 类故障注入回归测试（1,000 组 `jian`/`ying` 零提前/零重复上屏）
+- **跨端一致性、热路径优化与主题工作台加固（Wave BL–BN）**（全平台）：Theme Studio 原子写入、`.bak`/`.orig` 双备份、词法级 `JsoncPatcher` 与共享 36 帧 LRU 缓存；新增 `DensityPreset::UltraCompact` 并修复内置/展示主题对比度与分页条；以声明式能力标志替换硬编码方案 ID、跨端对齐 `[scheme.overlay]` 与 `apply_prepared_atomic` 原子切换；热路径去分配、二进制帧 `KeyResult`、`PrefetchVirtualMemory` `4 MiB` 上限；补齐单源目录 YAML 校验、插件 v2 Manifest 声明式沙箱与 FFI 预探测
+- **macOS / Android 多端远端打包与功能对齐（Wave BO：`WBO.1`–`WBO.8`）**（macOS / Android / 全平台）：新增无凭据 QA 构建工作流（`macos-qa.yml` / `android-qa.yml`）与可选正式签名发版工作流（`macos-release.yml` / `android-release.yml`），扩展 `release-publish.yml` 合并多端校验信息；macOS 同步 `WBH.1`/`WBH.2`/`UltraCompact`/`ThemeColorOverrides`/`apply_prepared_atomic`、启用英文标点切换并根治 `#190` 登录界面误进组句；Android 打通 `[scheme.overlay]` JNI、多形码与自定义方案/辅码/反查、外部主题导入与物理键盘极简候选条；新增跨端 `user/` 同步包（`LAN P2P` 指纹 + `WebDAV` 兜底）与纯 Rust `SHA-256` 目录校验器
+- **内置主题精修（`WBK.0`）**（全平台）：内置 10 套主题完成紧凑化与光学对比度校准（`zhiyi` 深海蓝渐变高亮去宽跳、`yima` 补边框、毛玻璃 `surface.a <= 236`）
 
 ## 1.3.1 · 2026-12-26 · stable
 

@@ -4,7 +4,7 @@
   rotate_changelog.py                     # 只留「未发布」与最近发布的一版，更早的每版写成 docs/changelog/<版本>.md
   rotate_changelog.py --next 0.3.7        # 同上，再在顶上加「## 0.3.7 · 未发布 · stable」
 
-发版后改成下一个开发版的那个提交里跑（docs/notes/release.md 第 6 步）。每节原样搬走，文件内容就是那一节；
+发版后改成下一个开发版的那个提交里跑（见 docs/design/release-pipeline.md）。每节原样搬走，文件内容就是那一节；
 目标文件已存在、或顶上已有「未发布」节又给了 --next 时报错退出，什么都不改。
 """
 

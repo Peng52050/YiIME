@@ -1,6 +1,7 @@
 //! 无管理员权限「临时免注册模式」前端（`WH_KEYBOARD_LL` + `SendInput`/`WM_CHAR` 上屏）。
 pub(crate) mod binding;
 pub mod game_channel;
+mod reconcile;
 
 pub use self::binding::{Binding, RequestGuard};
 use self::binding::{FocusTarget, invalidate};
@@ -101,8 +102,8 @@ pub struct HookShortcuts {
     pub toggle_status_bar: Option<KeyCombo>,
     pub toggle_traditional: Option<KeyCombo>,
     pub toggle_punctuation: Option<KeyCombo>,
-    pub translate_selection: KeyCombo,
-    pub translate_panel: KeyCombo,
+    pub translate_selection: Option<KeyCombo>,
+    pub translate_panel: Option<KeyCombo>,
     pub single_chars: Option<KeyCombo>,
     pub next_word: Option<KeyCombo>,
     pub charset_filter: Option<KeyCombo>,
@@ -162,7 +163,7 @@ impl HookShortcuts {
             toggle_ding_mode: None,
             toggle_tips: config.super_tips.toggle_shortcut,
             pronounce: config.pronounce,
-            predict: config.cloud_enabled.then_some(config.predict),
+            predict: config.cloud_enabled.then_some(config.predict).flatten(),
             pick_char: config.pick_char,
             translation_keys: config.translation_keys,
             aux_code_key: config.aux_code_key,
@@ -334,8 +335,13 @@ pub(crate) fn should_forward_to_router(
                 && shortcuts
                     .toggle_ding_mode
                     .is_some_and(|combo| combo_matches(combo, vk, modifiers)))
-            || (!composing && combo_matches(shortcuts.translate_panel, vk, modifiers))
-            || combo_matches(shortcuts.translate_selection, vk, modifiers)
+            || (!composing
+                && shortcuts
+                    .translate_panel
+                    .is_some_and(|combo| combo_matches(combo, vk, modifiers)))
+            || shortcuts
+                .translate_selection
+                .is_some_and(|combo| combo_matches(combo, vk, modifiers))
             || (shortcuts.ctrl_alt_space_switch_mode
                 && vk == 0x20
                 && modifiers.ctrl
@@ -443,6 +449,9 @@ impl HookRuntime {
 
     fn retire(&mut self) {
         if let Some(binding) = self.binding.take() {
+            if self.composing {
+                reconcile::send_reconcile_terminated(&self.work_tx, binding);
+            }
             invalidate();
             let (reply, _) = mpsc::channel();
             let _ = self.work_tx.send(Work::Client(
@@ -836,8 +845,6 @@ impl Drop for FocusEvents {
     }
 }
 
-static LAST_FOCUS_HWND: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-
 unsafe extern "system" fn focus_event(
     _hook: HWINEVENTHOOK,
     event: u32,
@@ -847,25 +854,7 @@ unsafe extern "system" fn focus_event(
     _thread: u32,
     _event_time: u32,
 ) {
-    // WBD.4: 后台应用的可访问性焦点事件，以及同一焦点控件 HWND 内部的子项（如自动补全弹窗）抖动不得清空组句。
-    if event == EVENT_SYSTEM_FOREGROUND {
-        LAST_FOCUS_HWND.store(hwnd.0 as usize, std::sync::atomic::Ordering::Relaxed);
-        invalidate();
-        return;
-    }
-    if event == EVENT_OBJECT_FOCUS
-        && !hwnd.is_invalid()
-        && FocusTarget::current().is_some_and(|target| {
-            let thread = unsafe { GetWindowThreadProcessId(hwnd, None) };
-            target.is_focus_thread(thread)
-        })
-    {
-        let raw = hwnd.0 as usize;
-        let prev = LAST_FOCUS_HWND.swap(raw, std::sync::atomic::Ordering::Relaxed);
-        if prev != raw {
-            invalidate();
-        }
-    }
+    reconcile::handle_win_focus_event(event, hwnd);
 }
 
 fn apply_key_result(rt: &mut HookRuntime, binding: Binding, reply: ServerMessage) -> bool {
@@ -886,6 +875,7 @@ fn apply_key_result(rt: &mut HookRuntime, binding: Binding, reply: ServerMessage
             rt.panel_text_box = frame.panel_text_box;
             if let Some(text) = commit {
                 rt.queue_commit(binding, text, caret);
+                reconcile::send_commit_ack(&rt.work_tx, binding);
             } else if let Some(caret) = caret {
                 rt.queue_caret(binding, caret);
             }

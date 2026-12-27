@@ -15,13 +15,13 @@
   "variables": {
     "text": { "light": "#0f172a", "dark": "#f5f7fa" },
     "gloss": { "light": "#334155e6", "dark": "#e2e8f0e0" },
-    "faint": { "light": "#4a5564", "dark": "#afb8c2" },
+    "faint": { "light": "#455263", "dark": "#b8c2cf" },
     "dim": { "light": "#47556938", "dark": "#cbd5e130" },
     "fresh": { "light": "#953300", "dark": "#ffa057" },
     "cloud": { "light": "#025887", "dark": "#40c3fe" },
     "diff": { "light": "#ad000e", "dark": "#fe9c99" },
-    "surface": { "light": "#f4f7fceb", "dark": "#1c1f26eb" },
-    "edge": { "light": "#8b8f94", "dark": "#66696e" },
+    "surface": { "light": "#f4f7fce0", "dark": "#191d24dc" },
+    "edge": { "light": "#c8d3e0", "dark": "#394150" },
     "divider": { "light": "#0f172a16", "dark": "#ffffff1f" },
     "accent": { "light": "#0059a8", "dark": "#4cc2ff" },
     "hl_bg_top": { "light": "#1060b3", "dark": "#6ccbff" },
@@ -102,13 +102,13 @@
       "direction": "row",
       "when": "preedit",
       "align_self": "stretch",
-      "padding": [0, 5, 5, 5],
-      "gap": 6,
+      "padding": [0, 3, 2, 3],
+      "gap": 4,
       "children": [
         {
           "type": "preedit",
           "when": "preedit",
-          "font": { "base": "annotation", "size": 16.0, "line_height": 21.0 },
+          "font": { "base": "annotation", "size": 15.5, "line_height": 19.0 },
           "typed": "@gloss",
           "rest": "@faint",
           "struck": "@faint",
@@ -154,13 +154,13 @@
     "top_line": {
       "type": "frame",
       "when": "preedit",
-      "padding": [0, 5, 5, 5],
-      "gap": 6,
+      "padding": [0, 3, 2, 3],
+      "gap": 5,
       "children": [
         {
           "type": "preedit",
           "when": "preedit",
-          "font": { "base": "annotation", "size": 16.0, "line_height": 21.0 },
+          "font": { "base": "annotation", "size": 15.5, "line_height": 19.0 },
           "typed": "@gloss",
           "rest": "@faint",
           "struck": "@faint",
@@ -256,9 +256,7 @@
               "when": "highlighted",
               "font": { "base": "candidate", "weight": "semibold" },
               "color": "@hl_cloud",
-              "diff": "@hl_diff",
-              "stroke": { "width": 0.25, "color": "@hl_text_stroke" },
-              "effects": [{ "type": "drop-shadow", "x": 0, "y": 0, "blur": 1.5, "color": "@hl_text_glow" }]
+              "diff": "@hl_diff"
             },
             {
               "type": "text",
@@ -280,9 +278,7 @@
               "when": "highlighted",
               "font": { "base": "candidate", "weight": "semibold" },
               "color": "@hl_text",
-              "diff": "@hl_diff",
-              "stroke": { "width": 0.25, "color": "@hl_text_stroke" },
-              "effects": [{ "type": "drop-shadow", "x": 0, "y": 0, "blur": 1.5, "color": "@hl_text_glow" }]
+              "diff": "@hl_diff"
             },
             {
               "type": "text",
@@ -314,10 +310,10 @@
           "transition": { "duration": 100, "easing": "ease-out" },
           "when": "highlighted",
           "span": "row",
-          "margin": [0, 0, 0, 0],
+          "margin": [0.5, 0.5, 0.5, 0.5],
           "fill": { "linear": 180, "stops": ["@hl_bg_top", "@hl_bg_bottom"] },
           "border": { "width": 1, "color": "@hl_border" },
-          "radius": 6,
+          "radius": 4.5,
           "effects": [
             { "type": "inner-shadow", "x": 0, "y": 1, "blur": 0, "color": "@hl_shine" },
             { "type": "drop-shadow", "x": 0, "y": 1.5, "blur": 2.5, "color": "@hl_glow" }
@@ -328,9 +324,9 @@
               "id": "hl_indicator",
               "when": "highlighted",
               "position": "absolute",
-              "inset": [4, "auto", 4, 2],
-              "width": 3,
-              "radius": 1.5,
+              "inset": [4.5, "auto", 4.5, 2],
+              "width": 2.5,
+              "radius": 1.25,
               "fill": "@hl_indicator"
             }
           ]
@@ -339,13 +335,13 @@
           "type": "text",
           "bind": "index",
           "font": "index",
-          "margin": [2, 0, 0, 5],
+          "margin": [2, 0, 0, 6],
           "color": { "if": "highlighted", "then": "@hl_faint", "else": "@faint" }
         },
         {
           "type": "use",
           "component": "word",
-          "margin": [0, 0, 0, 4]
+          "margin": [0, 0, 0, 3]
         },
         {
           "type": "annotation",
@@ -355,14 +351,14 @@
           "gloss": { "if": "highlighted", "then": "@hl_gloss", "else": "@gloss" },
           "fresh": { "if": "highlighted", "then": "@hl_fresh", "else": "@fresh" },
           "faint": { "if": "highlighted", "then": "@hl_faint", "else": "@faint" },
-          "margin": [3, 5, 0, 6]
+          "margin": [2.5, 4, 0, 4]
         }
       ]
     },
 
     "item": {
       "type": "frame",
-      "padding": [2, 5, 2, 5],
+      "padding": [1, 3.5, 1, 3.5],
       "children": [
         {
           "type": "frame",
@@ -370,10 +366,10 @@
           "transition": { "duration": 100, "easing": "ease-out" },
           "when": "highlighted",
           "position": "absolute",
-          "inset": [0, 0, 0, 0],
+          "inset": [0.5, 0, 0.5, 0],
           "fill": { "linear": 180, "stops": ["@hl_bg_top", "@hl_bg_bottom"] },
           "border": { "width": 1, "color": "@hl_border" },
-          "radius": 6,
+          "radius": 4.5,
           "effects": [
             { "type": "inner-shadow", "x": 0, "y": 1, "blur": 0, "color": "@hl_shine" },
             { "type": "drop-shadow", "x": 0, "y": 1.5, "blur": 2.5, "color": "@hl_glow" }
@@ -384,16 +380,16 @@
           "id": "hl_indicator",
           "when": "highlighted",
           "position": "absolute",
-          "inset": ["auto", 6, 1, 6],
-          "height": 2.5,
-          "radius": 1.25,
+          "inset": ["auto", 5, 1, 5],
+          "height": 2,
+          "radius": 1,
           "fill": "@hl_indicator"
         },
         {
           "type": "text",
           "bind": "index",
           "font": "index",
-          "margin": [2, 4, 0, 0],
+          "margin": [2, 2.5, 0, 0],
           "color": { "if": "highlighted", "then": "@hl_faint", "else": "@faint" }
         },
         {
@@ -408,17 +404,17 @@
     "vertical": {
       "type": "frame",
       "direction": "column",
-      "padding": [10, 7, 10, 7],
+      "padding": [4, 5, 4, 5],
       "fill": "@surface",
-      "radius": 8,
+      "radius": 6,
       "border": { "width": 1, "color": "@edge" },
-      "effects": [{ "type": "drop-shadow", "y": 3, "blur": 10, "color": "#00000026" }],
+      "effects": [{ "type": "drop-shadow", "y": 2.5, "blur": 8, "color": "#00000022" }],
       "children": [
         { "type": "use", "component": "header_line" },
         {
           "type": "frame",
           "when": "candidates",
-          "table": { "row_height": 28.0 },
+          "table": { "row_height": 25.5 },
           "align_self": "stretch",
           "children": [{ "type": "repeat", "bind": "candidates", "component": "row" }]
         },
@@ -428,19 +424,19 @@
     "horizontal": {
       "type": "frame",
       "direction": "column",
-      "padding": [10, 7, 10, 7],
-      "min_width": 160,
+      "padding": [4, 5, 4, 5],
+      "min_width": 112,
       "fill": "@surface",
-      "radius": 8,
+      "radius": 6,
       "border": { "width": 1, "color": "@edge" },
-      "effects": [{ "type": "drop-shadow", "y": 3, "blur": 10, "color": "#00000026" }],
+      "effects": [{ "type": "drop-shadow", "y": 2.5, "blur": 8, "color": "#00000022" }],
       "children": [
         { "type": "use", "component": "header_line" },
         {
           "type": "frame",
           "when": "candidates",
           "align_self": "stretch",
-          "gap": 1,
+          "gap": 0.5,
           "children": [
             { "type": "repeat", "bind": "candidates", "component": "item" }
           ]
@@ -453,7 +449,7 @@
           "gloss": "@gloss",
           "fresh": "@fresh",
           "faint": "@faint",
-          "margin": [4, 5, 0, 5],
+          "margin": [2, 3, 0, 3],
           "padding": 0
         },
         { "type": "use", "component": "footer_pager", "when": "!preedit" }

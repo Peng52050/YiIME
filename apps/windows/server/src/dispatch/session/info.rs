@@ -22,6 +22,9 @@ pub(crate) struct SessionInfo {
     /// 绑定到具体 `(进程, 文档上下文, 焦点代次)` 的短期恢复令牌（`0` = 未声明，拒绝按应用名跨窗续接，`WBD.1`）。
     pub(crate) resume_token: u64,
 
+    /// `YiIPC v2` 三权分立会话标识（`WBK.1` / `M-03`：杜绝跨上下文裸 `resume_token` 复活）。
+    pub(crate) session_key: Option<yiime_platform::protocol::SessionKey>,
+
     /// 该会话最近已下发的 `InputSettings` 版本号（消除多宿主交替聚焦时单次清全局标记漏同步，`WBD.9`）。
     pub(crate) settings_seq: u32,
 }

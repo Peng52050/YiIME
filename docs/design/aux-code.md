@@ -1,7 +1,7 @@
 # 辅码
 
 issue #8：联想里没有的词要翻很多页；加辅码（拼音后补码筛选）能把第一次打句子的效率提上来，选过一次的词靠既有学习在下次纯拼音就往前排。
-本文是这份需求的设计来源：**要做什么、为什么这么做、数据从哪来、许可怎么算**。实现按 `docs/plan/todo.md` 排期。
+本文是这份需求的设计来源：**要做什么、为什么这么做、数据从哪来、许可怎么算**。
 
 ## 术语
 
@@ -160,8 +160,8 @@ v1 只支持**全拼 + 辅码**、**双拼 + 辅码**。简拼 + 辅码、整句
 - `docs/design/candidate-ui.md`：候选窗口与按键约定（本文的码段与注记沿用它的视觉词汇）。
 - `docs/design/architecture.md`：Core 与平台层的划分、翻译是单条 annotation 的约束。
 - 渲染器 spike（分支 `renderer-spike` 上的 `crates/yiime-render` 与 `docs/design/rendering.md`）：候选窗一帧 + 主题 → 位图，各平台只贴图。
-- `docs/notes/crate-notes.md`：各 crate / app / tool 的实现要点（改了实现要同步那里）。
-- `docs/plan/todo.md`：排期与进度。
+- `docs/design/architecture.md`：整体架构与各 crate / app 分工。
+- `docs/design/candidate-ui.md`：候选窗布局与视觉规则。
 
 ## 单字索引和末字筛选
 

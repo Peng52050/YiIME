@@ -18,7 +18,7 @@
     "diff":  { "light": "#c62f3a", "dark": "#ff8a80" },
 
     "surface": { "light": "#ffffff", "dark": "#16242b" },
-    "accent":  { "light": "#1e3a46", "dark": "#264957" },
+    "accent":  { "light": "#1e3a46", "dark": "#38758a" },
     "hl_bg_top": { "light": "#26404c", "dark": "#2c5463" },
     "hl_bg_bottom": { "light": "#163440", "dark": "#1f3e4a" },
     "hl_border": { "light": "#122730", "dark": "#65c3dc" },
@@ -27,12 +27,12 @@
     "hl_indicator": { "light": "#8fe3ef", "dark": "#96f0ff" },
     "key":     { "light": "#1e3a460f", "dark": "#ffffff12" },
     "dim":     { "light": "#1e3a4624", "dark": "#ffffff26" },
-    "edge":    { "light": "#909496", "dark": "#616f76" },
+    "edge":    { "light": "#b6c4cb", "dark": "#384b54" },
     "kb_next": { "light": "#c3d7de", "dark": "#2f5c6e" },
     "kb_next_text": { "light": "#14232b", "dark": "#e6f0f4" },
     "shadow":  { "light": "#1e3a4647", "dark": "#0000005c" },
 
-    "hl_text":  { "light": "#f5fbfd", "dark": "#bcf6ff" },
+    "hl_text":  { "light": "#f5fbfd", "dark": "#eafcff" },
     "hl_text_stroke": { "light": "#0d1f2678", "dark": "#0f242cb8" },
     "hl_text_glow": { "light": "#0d1f2630", "dark": "#bcf6ff38" },
     "hl_gloss": { "light": "#cfe0e6", "dark": "#dbf2f8" },
@@ -64,32 +64,32 @@
           "children": [
             { "type": "frame", "id": "hl_indicator", "when": "highlighted", "position": "absolute", "inset": [2, "auto", 2, 1], "width": 3, "radius": 0, "fill": "@hl_indicator" }
           ] },
-        { "type": "text", "bind": "index", "font": "index", "margin": [2, 0, 0, 5],
+        { "type": "text", "bind": "index", "font": "index", "margin": [2, 0, 0, 6],
           "color": { "if": "highlighted", "then": "@hl_faint", "else": "@faint" } },
-        { "type": "use", "component": "word", "margin": [0, 0, 0, 4] },
+        { "type": "use", "component": "word", "margin": [0, 0, 0, 3] },
         { "type": "annotation", "bind": "annotation", "when": "annotations", "font": "annotation",
           "gloss": { "if": "highlighted", "then": "@hl_gloss", "else": "@gloss" },
           "fresh": { "if": "highlighted", "then": "@hl_fresh", "else": "@fresh" },
           "faint": { "if": "highlighted", "then": "@hl_faint", "else": "@faint" },
-          "margin": [3, 5, 0, 6] }
+          "margin": [2.5, 4, 0, 4] }
       ]
     },
 
     "item": {
-      "type": "frame", "padding": [2, 5, 2, 5],
+      "type": "frame", "padding": [1, 3.5, 1, 3.5],
       "children": [
         { "type": "frame", "id": "highlight", "transition": { "duration": 100, "easing": "ease-out" },
           "when": "highlighted", "position": "absolute", "inset": [0, 0, 0, 0], "fill": { "linear": 180, "stops": ["@hl_bg_top", "@hl_bg_bottom"] }, "border": { "width": 1, "color": "@hl_border" }, "radius": 0,
           "effects": [{ "type": "inner-shadow", "x": 0, "y": 1, "blur": 0, "color": "@hl_shine" }] },
         { "type": "frame", "id": "hl_indicator", "when": "highlighted", "position": "absolute", "inset": ["auto", 2, 0, 2], "height": 2.5, "radius": 0, "fill": "@hl_indicator" },
-        { "type": "text", "bind": "index", "font": "index", "margin": [2, 4, 0, 0],
+        { "type": "text", "bind": "index", "font": "index", "margin": [2, 2.5, 0, 0],
           "color": { "if": "highlighted", "then": "@hl_faint", "else": "@faint" } },
         { "type": "use", "component": "word", "margin": [0, 0, 0, 0] }
       ]
     },
 
     "strip_cell": {
-      "type": "frame", "direction": "column", "padding": [3, 12, 3, 12],
+      "type": "frame", "direction": "column", "padding": [2, 8, 2, 8],
       "children": [
         { "type": "frame", "id": "highlight", "transition": { "duration": 100, "easing": "ease-out" },
           "when": "highlighted", "position": "absolute", "inset": [0, 2, 0, 2], "fill": { "linear": 180, "stops": ["@hl_bg_top", "@hl_bg_bottom"] }, "border": { "width": 1, "color": "@hl_border" }, "radius": 0 },

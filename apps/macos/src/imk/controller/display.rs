@@ -169,13 +169,46 @@ impl YimaInputController {
         });
     }
 
-    /// 接受组句中的整句补全：作用域内的拼音作废，句子上屏。没有补全返回 false。
-    pub(super) fn accept_sentence(&self, client: TextClient<'_>) -> bool {
-        let Some(text) = host::with(|h| h.sentence.take()).flatten() else {
+    /// 接受组句中的云端整句补全或本地零延迟续写（`WBH.2`）：
+    /// - `Tab`（`shift == false`）：云端整句优先，否则采纳本地完整续写；
+    /// - `Shift+Tab`（`shift == true`）：无云端整句时仅采纳首个本地续写词。
+    /// `accept_prediction` 内部同步触发 `WBH.1` 退格重打撤回自学习。
+    pub(super) fn accept_continuation(&self, shift: bool, client: TextClient<'_>) -> bool {
+        use super::continuation::{ContinuationDecision, decide_tab_continuation};
+
+        let Some((text, is_cloud)) = host::with(|h| {
+            let lead = h.session.candidate(0);
+            let local_hint = lead
+                .as_ref()
+                .and_then(|c| h.engine.local_continuation_hint(c));
+            let decision = decide_tab_continuation(
+                h.session.grid.is_some(),
+                h.engine.english_mode(),
+                shift,
+                h.sentence.as_deref(),
+                lead.as_ref().map(|c| c.text.as_str()),
+                local_hint.as_deref(),
+                yiime_core::first_word_continuation,
+            );
+            let (text, is_cloud) = match decision {
+                ContinuationDecision::None => return None,
+                ContinuationDecision::CloudSentence(text) => {
+                    h.sentence = None;
+                    (text, true)
+                }
+                ContinuationDecision::LocalFull(text)
+                | ContinuationDecision::LocalFirstWord(text) => {
+                    h.sentence = None;
+                    (text, false)
+                }
+            };
+            let accepted = h.engine.accept_prediction(&text);
+            Some((accepted, is_cloud))
+        })
+        .flatten() else {
             return false;
         };
-        host::with(|h| h.engine.accept_prediction(&text));
-        tracing::debug!(%text, "接受整句补全");
+        tracing::debug!(%text, shift, is_cloud, "接受续写补全");
         client.insert_text(&text);
         self.refresh(client);
         true

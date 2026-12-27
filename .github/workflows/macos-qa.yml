@@ -1,0 +1,102 @@
+# 无凭据 macOS 远端 QA 构建工作流（WBO.1）：
+# 在 macos-26 runner 上按需产出 ad-hoc 签名的 Universal / 单架构 .pkg，
+# 生成 commit.txt、QA-ONLY.txt 与 SHA256SUMS，不要求任何 Apple 证书 Secrets，也不标记 latest。
+name: macOS QA
+
+on:
+  workflow_dispatch:
+    inputs:
+      arch:
+        description: '目标架构（universal / arm64 / x86_64）'
+        required: false
+        default: 'universal'
+        type: choice
+        options:
+          - universal
+          - arm64
+          - x86_64
+      data_mode:
+        description: '数据模式：lite（离线内置词库，免联网）或 full（完整产品数据）'
+        required: false
+        default: 'lite'
+        type: choice
+        options:
+          - lite
+          - full
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-qa-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_TARGET_DIR: ${{ github.workspace }}/target
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: 1.100.0
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: 读取工作区版本
+        id: meta
+        run: |
+          version="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml","rb"))["workspace"]["package"]["version"])')"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: 构建 ad-hoc 签名 .pkg（并校验 codesign --verify --deep --strict）
+        env:
+          ARCH: ${{ inputs.arch || 'universal' }}
+          DATA_MODE: ${{ inputs.data_mode || 'lite' }}
+          YIMA_RELEASE_DATA_DIR: ${{ github.workspace }}/target/release-data
+          YIMA_DICTS_RELEASE_BASE: https://github.com/Peng52050/YiIME/releases/download
+          YIMA_MODELS_RELEASE_BASE: https://github.com/Peng52050/YiIME/releases/download
+        run: |
+          set -euo pipefail
+          out_dir="$PWD/target/macos-qa"
+          rm -rf "$out_dir"
+          mkdir -p "$out_dir"
+          args=(--arch "$ARCH" --pkg --out-dir "$out_dir")
+          if [[ "$DATA_MODE" == "lite" ]]; then
+            args+=(--lite)
+          fi
+          bash apps/macos/scripts/bundle.sh "${args[@]}"
+          pkg="$(find "$out_dir" -maxdepth 1 -name '*.pkg' | head -n 1)"
+          [[ -n "$pkg" ]] || { echo "未生成 .pkg 产物" >&2; exit 1; }
+          base="$(basename "$pkg" .pkg)"
+          qa_pkg="$out_dir/${base}-UNSIGNED-QA.pkg"
+          mv "$pkg" "$qa_pkg"
+          # 双重确认包结构完好并记录提交与校验和
+          xar -t -f "$qa_pkg" >/dev/null
+          echo "$GITHUB_SHA" > "$out_dir/commit.txt"
+          cat > "$out_dir/QA-ONLY.txt" <<EOF
+          YiIME macOS UNSIGNED-QA artifact
+          version: ${VERSION}
+          arch: ${ARCH}
+          data_mode: ${DATA_MODE}
+          commit: ${GITHUB_SHA}
+          note: Ad-hoc signed QA build only; do NOT publish as a signed release or mark latest.
+          EOF
+          (cd "$out_dir" && shasum -a 256 "$(basename "$qa_pkg")" | tee SHA256SUMS && shasum -a 256 -c SHA256SUMS)
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: YiIME-${{ env.VERSION }}-macos-UNSIGNED-QA-${{ github.sha }}
+          path: target/macos-qa/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

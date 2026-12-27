@@ -453,12 +453,14 @@ pub fn symbol_shortcut_conflicts(
 
 mod semicolon;
 use semicolon::save_semicolon_table;
-pub(in crate::engine) use semicolon::semicolon_global_read_path;
 pub use semicolon::{
     clear_semicolon_phrases, direct_punctuation_status, import_semicolon_phrases,
     migrate_legacy_scheme_files, restore_semicolon_phrases, semicolon_file_snapshot,
     semicolon_status, split_semicolon_and_shortcodes, symbol_file_digest_short,
     symbol_guide_status,
+};
+pub(in crate::engine) use semicolon::{
+    load_semicolon_phrases, load_semicolon_phrases_for_scheme, semicolon_global_read_path,
 };
 
 fn check_size(bytes: &[u8]) -> io::Result<()> {

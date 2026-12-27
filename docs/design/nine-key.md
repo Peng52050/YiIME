@@ -51,7 +51,7 @@
 ## 壳
 
 键位：`1` 分词（`'`）、`2`–`9` 字母；左侧一列是 `pinyin_choices`，点了就 pin，不在组句时放标点；右列退格、重输、`0`。英文模式下九宫格退回全键盘。
-Android 的实现见 `docs/notes/android.md`。
+Android 的实现见 `apps/android/README.md`。
 
 ## 验证与评测
 

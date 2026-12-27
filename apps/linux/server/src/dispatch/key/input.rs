@@ -281,12 +281,23 @@ impl Router {
         {
             return (!commit.is_empty()).then_some(commit);
         }
+        if let Some(commit) = self.engine.try_no_pattern_top(character) {
+            self.engine.push(character);
+            let committed: String = std::iter::once(commit)
+                .chain(self.engine.commit_unique_code())
+                .collect();
+            return (!committed.is_empty()).then_some(committed);
+        }
         let can_top = self.engine.code_tops(character)
             && (!self.engine.requires_exact_ding_top()
                 || self
                     .layout_candidate(self.highlight)
                     .is_some_and(|candidate| self.engine.code_accepts_highlighted_top(&candidate)));
         let topped = can_top.then(|| self.commit_highlighted());
+        if topped.is_none() && self.engine.code_blocks_empty(character) {
+            self.notice = Some("当前编码无候选，已拦截空码输入".to_owned());
+            return None;
+        }
         if topped.is_none() && self.engine.code_clears_empty(character) {
             self.engine.clear();
         }

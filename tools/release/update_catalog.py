@@ -42,11 +42,11 @@ def merge(catalog, draft, tag):
         if not re.fullmatch("[0-9a-f]{64}", asset["sha256"]) or asset["size"] <= 0:
             raise ValueError(f"missing integrity metadata: {filename}")
         asset.update(name=filename, bytes=asset["size"], tag=tag)
+        if "UNSIGNED" in filename:
+            raise ValueError("QA files cannot enter a stable catalog")
         if asset["platform"] == "windows":
             if asset["cpu"] != "x86_64":
                 raise ValueError(f"unexpected Windows asset cpu: {asset['cpu']}")
-            if "UNSIGNED" in filename:
-                raise ValueError("QA files cannot enter a stable catalog")
             if filename.endswith("-portable-lite.zip"):
                 asset["variant"] = "portable-lite"
             elif filename.endswith("-portable.zip"):
@@ -54,6 +54,10 @@ def merge(catalog, draft, tag):
             else:
                 asset["variant"] = "setup"
             windows.add(asset["variant"])
+        elif asset["platform"] == "macos":
+            asset["variant"] = "pkg-lite" if filename.endswith("-lite.pkg") else "pkg"
+        elif asset["platform"] == "android":
+            asset["variant"] = "aab" if filename.endswith(".aab") else "apk"
     if not {"portable", "portable-lite"} <= windows:
         raise ValueError("both Windows portable variants are required")
     from datetime import datetime, timezone

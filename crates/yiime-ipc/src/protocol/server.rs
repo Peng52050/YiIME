@@ -176,6 +176,23 @@ pub enum ServerMessage {
         session: SessionId,
         request: u64,
     },
+    /// 服务端对 `ReconcileTerminatedV2` / `CommitAckV2` 的幂等回执（`WBK.1` / `WBK.2`）。
+    CommitAck {
+        session: SessionId,
+        commit_id: u128,
+        acked_commit_seq: u64,
+        #[serde(default)]
+        accepted: bool,
+        #[serde(default)]
+        server_buffered_chars: u32,
+    },
+    /// 服务端对 `ReloadBinaries` / `ReloadBinariesV2` 的热重载结果回执（`WBL.6` / `M-17`）。
+    ReloadAck {
+        session: SessionId,
+        ok: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        error: Option<String>,
+    },
 }
 
 impl ServerMessage {
@@ -186,7 +203,9 @@ impl ServerMessage {
             | Self::Committed { session, .. }
             | Self::Update { session, .. }
             | Self::ModeSync { session, .. }
-            | Self::RequestSelection { session, .. } => session,
+            | Self::RequestSelection { session, .. }
+            | Self::CommitAck { session, .. }
+            | Self::ReloadAck { session, .. } => session,
         }
     }
 }

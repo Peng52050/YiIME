@@ -2,9 +2,65 @@
 //!
 //! 视觉层级（产品决定）：候选词最深，译文稍浅，词性最浅，序号弱化。
 
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
+
 use objc2::rc::Retained;
 use objc2_app_kit::{NSColor, NSFont};
 use yiime_platform::MAX_PAGE_SIZE;
+use yiime_render::{DensityPreset, ThemeColorOverrides};
+
+/// `theme-overrides/<theme_id>.toml` 文件快照（路径、修改时间、字节数），供 `Host::tick` 低开销检测热更新。
+pub type ThemeOverrideStamp = (PathBuf, Option<SystemTime>, u64);
+
+/// 根据 `[general] compact_panel` 与覆写表 `extra.density` 解析渲染密度预设（`WBM.4`）。
+///
+/// 在跨平台 `GeneralConfig` 新增独立 `density` 字段前，允许用户在
+/// `theme-overrides/<theme_id>.toml` 顶层写 `density = "ultra_compact"`（或 `"compact"` / `"comfortable"`）
+/// 启用 [`DensityPreset::UltraCompact`]，未指定时回退到 `compact_panel` 布尔开关。
+pub fn resolve_density_preset(
+    compact_panel: bool,
+    overrides: &ThemeColorOverrides,
+) -> DensityPreset {
+    if let Some(raw) = overrides
+        .extra
+        .get("density")
+        .and_then(|value| value.as_str())
+    {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "ultra_compact" | "ultra-compact" | "ultracompact" => {
+                return DensityPreset::UltraCompact;
+            }
+            "compact" => return DensityPreset::Compact,
+            "comfortable" | "default" => return DensityPreset::Comfortable,
+            _ => {}
+        }
+    }
+    if compact_panel {
+        DensityPreset::Compact
+    } else {
+        DensityPreset::Comfortable
+    }
+}
+
+/// 将密度预设与 `ThemeColorOverrides` 非破坏性地叠加到渲染主题上。
+pub fn apply_render_overrides(
+    base: yiime_render::Theme,
+    compact_panel: bool,
+    overrides: &ThemeColorOverrides,
+) -> yiime_render::Theme {
+    let density = resolve_density_preset(compact_panel, overrides);
+    base.with_density(density).with_color_overrides(overrides)
+}
+
+/// 计算指定主题配色覆写文件的文件系统快照（不存在时 mtime 为 `None`、长度为 `0`）。
+pub fn theme_overrides_stamp(user_dir: &Path, theme_id: &str) -> ThemeOverrideStamp {
+    let path = ThemeColorOverrides::file_path(user_dir, theme_id);
+    let meta = std::fs::metadata(&path).ok();
+    let modified = meta.as_ref().and_then(|m| m.modified().ok());
+    let len = meta.map_or(0, |m| m.len());
+    (path, modified, len)
+}
 
 pub struct Theme {
     /// 候选词字体。
@@ -77,5 +133,62 @@ impl Theme {
             corner_radius: 8.0,
             max_rows: MAX_PAGE_SIZE,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        DensityPreset, ThemeColorOverrides, resolve_density_preset, theme_overrides_stamp,
+    };
+
+    #[test]
+    fn resolve_density_preset_and_stamp_work_with_theme_override_file() {
+        let root =
+            std::env::temp_dir().join(format!("yiime-macos-override-stamp-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+
+        let before = theme_overrides_stamp(&root, "demo");
+        assert_eq!(before.1, None);
+        assert_eq!(before.2, 0);
+
+        let defaults = ThemeColorOverrides::default();
+        assert_eq!(
+            resolve_density_preset(false, &defaults),
+            DensityPreset::Comfortable
+        );
+        assert_eq!(
+            resolve_density_preset(true, &defaults),
+            DensityPreset::Compact
+        );
+
+        std::fs::create_dir_all(before.0.parent().unwrap()).unwrap();
+        std::fs::write(&before.0, "density = \"ultra_compact\"\n").unwrap();
+        let after = theme_overrides_stamp(&root, "demo");
+        assert!(after.1.is_some());
+        assert!(after.2 > 0);
+        assert_ne!(before, after);
+
+        let ultra = ThemeColorOverrides::load_for_theme(&root, "demo");
+        assert_eq!(
+            resolve_density_preset(false, &ultra),
+            DensityPreset::UltraCompact
+        );
+
+        std::fs::write(&before.0, "density = \"comfortable\"\n").unwrap();
+        let comfortable = ThemeColorOverrides::load_for_theme(&root, "demo");
+        assert_eq!(
+            resolve_density_preset(true, &comfortable),
+            DensityPreset::Comfortable
+        );
+
+        std::fs::write(&before.0, "density = \"compact\"\n").unwrap();
+        let compact = ThemeColorOverrides::load_for_theme(&root, "demo");
+        assert_eq!(
+            resolve_density_preset(false, &compact),
+            DensityPreset::Compact
+        );
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

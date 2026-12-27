@@ -416,7 +416,11 @@ impl Host {
             sentence: if self.preedit_mode.shows_lead_inline() {
                 None
             } else {
-                self.sentence.clone()
+                self.sentence.clone().or_else(|| {
+                    (self.session.grid.is_none() && !self.english_mode()).then_some(())?;
+                    let lead = self.session.candidate(0)?;
+                    self.engine.local_continuation_hint(&lead)
+                })
             },
             status: self.status.clone(),
             mode: self.input_mode(),
@@ -428,7 +432,7 @@ impl Host {
         self.window.show(frame, self.anchor);
     }
 
-    /// 给候选窗口主题显示的输入状态：中英跟菜单栏一致（Caps Lock 或单击 Shift），其余看配置；英文模式标点是半角。
+    /// 给候选窗口主题显示的输入状态：中英跟菜单栏一致（Caps Lock 或单击 Shift），标点按当前模式各自读配置。
     pub(super) fn input_mode(&self) -> yiime_render::Mode {
         let general = &self.settings.config().general;
         let english = self.english_mode();
@@ -436,7 +440,11 @@ impl Host {
             english,
             input: input_indicator(english, self.vietnamese_mode()).to_owned(),
             traditional: general.traditional() != TraditionalVariant::Off,
-            full_width: !english && general.full_width_punctuation,
+            full_width: if english {
+                general.english_full_width_punctuation
+            } else {
+                general.full_width_punctuation
+            },
             scheme: self.scheme_slot.scheme_name(general.scheme()),
             locale: self.glyph_locale(),
         }

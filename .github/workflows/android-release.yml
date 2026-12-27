@@ -1,0 +1,163 @@
+# Android 正式签名发布工作流（WBO.4）：
+# 校验 KEYSTORE_* Secrets，执行多 ABI assembleRelease（可选 bundleRelease AAB），
+# 使用 apksigner verify 验签并产出 commit.txt、SHA256SUMS-android 与 build-info-android.json。
+name: Android Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: '要构建的标签或分支（如 v1.4.0）'
+        required: true
+        type: string
+      abis:
+        description: '目标 ABI（逗号分隔，仅限 arm64-v8a, x86_64）'
+        required: false
+        default: 'arm64-v8a,x86_64'
+        type: choice
+        options:
+          - arm64-v8a,x86_64
+          - arm64-v8a
+          - x86_64
+      build_aab:
+        description: '同时产出 Google Play / 分发用 AAB'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-release-${{ inputs.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_TARGET_DIR: ${{ github.workspace }}/target
+  NDK_VERSION: 29.0.13599879
+
+jobs:
+  build:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - name: 校验 Android 签名 Secrets 是否齐全
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=()
+          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then missing+=("$name"); fi
+          done
+          if (( ${#missing[@]} > 0 )); then
+            echo "::error::Android 正式签名缺少以下 Secrets：${missing[*]}。如仅需测试 APK 请改用 android-qa.yml。" >&2
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: 1.100.0
+          targets: aarch64-linux-android, x86_64-linux-android
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Use JDK 21
+        run: |
+          if [[ ! -d "${JAVA_HOME_21_X64:-}" ]]; then
+            echo "runner 上没有 JDK 21（JAVA_HOME_21_X64）：" >&2
+            ls /usr/lib/jvm >&2
+            exit 1
+          fi
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+
+      - name: Install NDK and cargo-ndk
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" "platforms;android-36" "build-tools;36.0.0" > /dev/null
+          cargo install cargo-ndk --version 4.1.2 --locked
+          echo "sdk.dir=$ANDROID_HOME" > apps/android/local.properties
+
+      - name: 读取工作区版本并解出临时 Keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          version="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml","rb"))["workspace"]["package"]["version"])')"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          ks_path="$RUNNER_TEMP/yiime-release.jks"
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$ks_path"
+          echo "YIMA_ANDROID_KEYSTORE=$ks_path" >> "$GITHUB_ENV"
+
+      - name: 构建正式签名 APK / AAB
+        working-directory: apps/android
+        env:
+          ABIS: ${{ inputs.abis || 'arm64-v8a,x86_64' }}
+          BUILD_AAB: ${{ inputs.build_aab }}
+          YIMA_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          YIMA_ANDROID_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          YIMA_ANDROID_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          tasks=(:app:assembleRelease)
+          if [[ "$BUILD_AAB" == "true" ]]; then
+            tasks+=(:app:bundleRelease)
+          fi
+          ./gradlew "${tasks[@]}" -PandroidAbis="$ABIS" --no-daemon --console=plain
+
+      - name: 校验 apksigner 签名并生成 SHA256SUMS-android 与 build-info-android.json
+        env:
+          ABIS: ${{ inputs.abis || 'arm64-v8a,x86_64' }}
+          BUILD_AAB: ${{ inputs.build_aab }}
+        run: |
+          set -euo pipefail
+          out_dir="$PWD/target/android-release"
+          rm -rf "$out_dir"
+          mkdir -p "$out_dir"
+          case "$ABIS" in
+            arm64-v8a) abi_tag="arm64" ;;
+            x86_64) abi_tag="x86_64" ;;
+            *) abi_tag="universal" ;;
+          esac
+          src_apk="$(find apps/android/app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | head -n 1)"
+          [[ -n "$src_apk" ]] || { echo "未找到正式签名 APK" >&2; exit 1; }
+          dst_apk="$out_dir/yima-${VERSION}-android-${abi_tag}.apk"
+          cp "$src_apk" "$dst_apk"
+          apksigner="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)"
+          [[ -n "$apksigner" ]] || { echo "未找到 apksigner" >&2; exit 1; }
+          "$apksigner" verify --verbose "$dst_apk"
+          artifacts=("$(basename "$dst_apk")")
+          if [[ "$BUILD_AAB" == "true" ]]; then
+            src_aab="$(find apps/android/app/build/outputs/bundle/release -maxdepth 1 -name '*.aab' | head -n 1)"
+            [[ -n "$src_aab" ]] || { echo "未找到正式签名 AAB" >&2; exit 1; }
+            dst_aab="$out_dir/yima-${VERSION}-android-${abi_tag}.aab"
+            cp "$src_aab" "$dst_aab"
+            artifacts+=("$(basename "$dst_aab")")
+          fi
+          commit="$(git rev-parse HEAD)"
+          echo "$commit" > "$out_dir/commit.txt"
+          (cd "$out_dir" && sha256sum "${artifacts[@]}" | tee SHA256SUMS-android && sha256sum -c SHA256SUMS-android)
+          jq -n --arg platform android --arg version "$VERSION" --arg tag "${{ inputs.ref }}" --arg commit "$commit" \
+            --arg built_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg toolchain "$(rustc --version) (${ABIS})" --arg runner "ubuntu-26.04" \
+            '{platform: $platform, version: $version, tag: $tag, commit: $commit, built_at: $built_at,
+              toolchain: $toolchain, runner: $runner, lm_sha256: "", p2c_model_sha256: ""}' > "$out_dir/build-info-android.json"
+
+      - name: 清理临时 Keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/yiime-release.jks"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: YiIME-${{ env.VERSION }}-android-SIGNED-${{ github.sha }}
+          path: target/android-release/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

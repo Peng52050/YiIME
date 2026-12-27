@@ -54,22 +54,7 @@ impl Router {
             if event.repeat {
                 return Effect::Navigated;
             }
-            let label = self.cycle_scheme();
-            let key = format!("scheme:{}", self.config.scheme.key());
-            let badge = self
-                .config
-                .status_bar
-                .badges
-                .get(&key)
-                .and_then(|v| yiime_platform::StatusBarConfig::clamp_badge(v));
-            let display = match (label.as_deref(), badge) {
-                (Some(name), Some(b)) if b != name => Some(format!("{b} · {name}")),
-                (Some(name), _) => Some(name.to_owned()),
-                (None, Some(b)) => Some(b),
-                (None, None) => None,
-            };
-            let msg = yiime_platform::scheme_switch_notice(display.as_deref());
-            self.show_scheme_switch_toast(msg);
+            self.cycle_scheme_with_hud();
             return Effect::Changed(None);
         }
         if self
@@ -334,7 +319,10 @@ impl Router {
         if self.composing()
             && self.config.cloud_enabled
             && self.engine.prediction_enabled()
-            && self.config.predict.matches(event)
+            && self
+                .config
+                .predict
+                .is_some_and(|combo| combo.matches(event))
         {
             if self.request_manual_prediction() {
                 // 显式要求刷新时回到第一页，让新的 AI 首选可以置顶。

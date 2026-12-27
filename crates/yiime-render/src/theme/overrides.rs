@@ -17,10 +17,14 @@ pub const GLASS_ALPHA_MAX: u8 = 236;
 pub const WCAG_AA_CONTRAST: f32 = 4.5;
 
 /// 单套主题的可视化关键色彩通道覆写表（键如 `surface`、`border`、`text`、`accent`、`highlight`、`highlight_text`）。
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// 使用稀疏差分存储并保留未知顶层键，兼容未来扩展版本。
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ThemeColorOverrides {
     pub colors: BTreeMap<String, String>,
+    /// 保留未知顶层键，防止保存时丢失前向兼容字段。
+    #[serde(flatten, default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub extra: BTreeMap<String, toml::Value>,
 }
 
 impl ThemeColorOverrides {
@@ -43,13 +47,65 @@ impl ThemeColorOverrides {
         toml::from_str(&raw).unwrap_or_default()
     }
 
+    /// 仅保留与 `defaults` 存在差异的颜色键（稀疏差分），同时保留未知顶层键。
+    pub fn diff_against(&self, defaults: &BTreeMap<String, String>) -> Self {
+        let colors = self
+            .colors
+            .iter()
+            .filter(|(k, v)| match defaults.get(*k) {
+                Some(def) => !def.eq_ignore_ascii_case(v),
+                None => true,
+            })
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        Self {
+            colors,
+            extra: self.extra.clone(),
+        }
+    }
+
+    /// 以稀疏差分保存覆写表（剔除与 `defaults` 相同的键），使用原子写 + `.bak`/`.orig` 双备份。
+    pub fn save_for_theme_sparse(
+        &self,
+        user_dir: &Path,
+        theme_id: &str,
+        defaults: &BTreeMap<String, String>,
+    ) -> Result<PathBuf, String> {
+        let sparse = self.diff_against(defaults);
+        sparse.save_for_theme(user_dir, theme_id)
+    }
+
+    /// 原子保存覆写表（临时文件 + `sync_all` + 重命名 + `.bak`/`.orig` 双备份），
+    /// 并自动保留磁盘既有文件中的未知顶层键。
     pub fn save_for_theme(&self, user_dir: &Path, theme_id: &str) -> Result<PathBuf, String> {
         let path = Self::file_path(user_dir, theme_id);
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        let mut to_save = self.clone();
+        if path.exists() {
+            let existing = Self::load_for_theme(user_dir, theme_id);
+            for (k, v) in existing.extra {
+                to_save.extra.entry(k).or_insert(v);
+            }
         }
-        let body = toml::to_string_pretty(self).map_err(|e| e.to_string())?;
-        std::fs::write(&path, body).map_err(|e| e.to_string())?;
+        let body = toml::to_string_pretty(&to_save).map_err(|e| e.to_string())?;
+        super::studio::export::atomic_write_with_backups(&path, body.as_bytes())?;
+        Ok(path)
+    }
+
+    /// 撤销上一次保存（从 `.bak` 恢复并原子写回）。
+    pub fn restore_last_backup(user_dir: &Path, theme_id: &str) -> Result<PathBuf, String> {
+        let path = Self::file_path(user_dir, theme_id);
+        let (bak_path, _) = super::studio::export::backup_paths(&path);
+        let bytes = std::fs::read(&bak_path).map_err(|e| e.to_string())?;
+        super::studio::export::atomic_write_with_backups(&path, &bytes)?;
+        Ok(path)
+    }
+
+    /// 恢复用户初始基线（从 `.orig` 恢复并原子写回）。
+    pub fn restore_initial_backup(user_dir: &Path, theme_id: &str) -> Result<PathBuf, String> {
+        let path = Self::file_path(user_dir, theme_id);
+        let (_, orig_path) = super::studio::export::backup_paths(&path);
+        let bytes = std::fs::read(&orig_path).map_err(|e| e.to_string())?;
+        super::studio::export::atomic_write_with_backups(&path, &bytes)?;
         Ok(path)
     }
 
@@ -243,5 +299,68 @@ mod tests {
         let tuned = base.with_color_overrides(&ov);
         assert_eq!(tuned.variable("accent"), Some(Color::rgb(0xFF, 0x33, 0x66)));
         assert_eq!(base.variable("accent"), orig);
+    }
+
+    #[test]
+    fn sparse_diff_preserves_unknown_top_level_keys_and_dual_backups() {
+        let user_dir = std::env::temp_dir().join(format!(
+            "yiime-overrides-sparse-test-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&user_dir);
+        let path = ThemeColorOverrides::file_path(&user_dir, "demo");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(
+            &path,
+            "future_flag = true\nfuture_ver = 9\n\n[colors]\naccent = \"#112233\"\n",
+        )
+        .unwrap();
+
+        let mut defaults = BTreeMap::new();
+        defaults.insert("surface".to_owned(), "#FFFFFF".to_owned());
+        defaults.insert("accent".to_owned(), "#000000".to_owned());
+
+        let mut ov = ThemeColorOverrides::default();
+        ov.set("surface", "#ffffff");
+        ov.set("accent", "#445566");
+        ov.save_for_theme_sparse(&user_dir, "demo", &defaults)
+            .unwrap();
+
+        let loaded = ThemeColorOverrides::load_for_theme(&user_dir, "demo");
+        assert!(!loaded.colors.contains_key("surface"));
+        assert_eq!(
+            loaded.colors.get("accent").map(String::as_str),
+            Some("#445566")
+        );
+        assert_eq!(
+            loaded.extra.get("future_flag"),
+            Some(&toml::Value::Boolean(true))
+        );
+        assert_eq!(
+            loaded.extra.get("future_ver"),
+            Some(&toml::Value::Integer(9))
+        );
+
+        ov.set("accent", "#778899");
+        ov.save_for_theme_sparse(&user_dir, "demo", &defaults)
+            .unwrap();
+        ThemeColorOverrides::restore_last_backup(&user_dir, "demo").unwrap();
+        assert_eq!(
+            ThemeColorOverrides::load_for_theme(&user_dir, "demo")
+                .colors
+                .get("accent")
+                .map(String::as_str),
+            Some("#445566")
+        );
+        ThemeColorOverrides::restore_initial_backup(&user_dir, "demo").unwrap();
+        assert_eq!(
+            ThemeColorOverrides::load_for_theme(&user_dir, "demo")
+                .colors
+                .get("accent")
+                .map(String::as_str),
+            Some("#112233")
+        );
+
+        let _ = std::fs::remove_dir_all(&user_dir);
     }
 }

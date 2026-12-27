@@ -245,6 +245,44 @@ impl SchemeSlot {
         *self = prepared.slot;
     }
 
+    /// 原子快照切换方案：先校验目标配置，失败时完整回滚并保持旧方案不变，绝不落入半加载态（`WBM.8` / `M-32`）。
+    pub fn apply_prepared_atomic(
+        &mut self,
+        engine: &mut Engine,
+        prepared: PreparedScheme,
+    ) -> Result<(), String> {
+        if let Some((entry, _)) = &prepared.slot.code
+            && let Err(err) = entry.validate_ding()
+        {
+            tracing::error!(
+                id = %entry.id,
+                error = %err,
+                "目标方案顶功规则无效，已回滚保持原方案"
+            );
+            return Err(err.to_string());
+        }
+        let snapshot = self.clone();
+        let prev_code = engine.code_scheme().cloned();
+        let prev_phonetic = engine.is_phonetic();
+        let prev_zhuyin = engine.is_zhuyin_mode();
+        self.apply_prepared(engine, prepared);
+        if let Some((entry, _)) = &self.code
+            && engine.code_scheme().is_none()
+        {
+            let id = entry.id.clone();
+            tracing::error!(
+                id = %id,
+                "方案切换后引擎未挂载形码表，执行原子回滚"
+            );
+            *self = snapshot;
+            engine.set_code_scheme(prev_code);
+            engine.set_phonetic(prev_phonetic);
+            engine.set_zhuyin_mode(prev_zhuyin);
+            return Err(format!("code scheme '{id}' failed to attach"));
+        }
+        Ok(())
+    }
+
     /// 装上的用户双拼方案的名字。
     pub fn shuangpin_label(&self) -> Option<&str> {
         self.shuangpin.as_ref().map(|entry| entry.label.as_str())

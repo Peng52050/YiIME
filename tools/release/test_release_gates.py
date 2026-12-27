@@ -69,6 +69,42 @@ class ReleaseGates(unittest.TestCase):
         with self.assertRaises(ValueError):
             update_catalog.merge(catalog, draft, TAG)
 
+    def test_macos_and_android_release_assets_and_unsigned_guard(self):
+        self.assertEqual(releases_json.classify("yima-1.4.0-macos-universal.pkg")[:3], ("macos", "Universal", "universal"))
+        self.assertEqual(releases_json.classify("yima-1.4.0-macos-universal-lite.pkg")[:3], ("macos", "Universal lite", "universal"))
+        self.assertEqual(releases_json.classify("yima-1.4.0-android-universal.apk")[:3], ("android", "Universal", "universal"))
+        self.assertEqual(releases_json.classify("yima-1.4.0-android-universal.aab")[:3], ("android", "Universal AAB", "universal"))
+        catalog = {"schema_version": 1, "releases": [{"version": "1.2.2"}]}
+        draft = {
+            "schema_version": 1,
+            "repository": "example/repo",
+            "releases": [{
+                "version": "1.2.3",
+                "date": "2026-12-27",
+                "channel": "stable",
+                "assets": [
+                    dict(platform="windows", cpu="x86_64", file="YiIME-1.2.3-windows-x86_64-portable.zip",
+                         size=10, sha256=DIGEST, url=f"https://github.com/example/repo/releases/download/{TAG}/YiIME-1.2.3-windows-x86_64-portable.zip"),
+                    dict(platform="windows", cpu="x86_64", file="YiIME-1.2.3-windows-x86_64-portable-lite.zip",
+                         size=10, sha256=DIGEST, url=f"https://github.com/example/repo/releases/download/{TAG}/YiIME-1.2.3-windows-x86_64-portable-lite.zip"),
+                    dict(platform="macos", cpu="universal", file="yima-1.2.3-macos-universal.pkg",
+                         size=20, sha256=DIGEST, url=f"https://github.com/example/repo/releases/download/{TAG}/yima-1.2.3-macos-universal.pkg"),
+                    dict(platform="android", cpu="universal", file="yima-1.2.3-android-universal.apk",
+                         size=30, sha256=DIGEST, url=f"https://github.com/example/repo/releases/download/{TAG}/yima-1.2.3-android-universal.apk"),
+                ],
+            }],
+        }
+        merged = update_catalog.merge(catalog, draft, TAG)
+        variants = {a["platform"]: a["variant"] for a in merged["releases"][0]["assets"]}
+        self.assertEqual(variants["macos"], "pkg")
+        self.assertEqual(variants["android"], "apk")
+
+        qa_mac = json.loads(json.dumps(draft))
+        qa_mac["releases"][0]["assets"][2]["file"] = "yima-1.2.3-macos-universal-UNSIGNED-QA.pkg"
+        qa_mac["releases"][0]["assets"][2]["url"] = f"https://github.com/example/repo/releases/download/{TAG}/yima-1.2.3-macos-universal-UNSIGNED-QA.pkg"
+        with self.assertRaisesRegex(ValueError, "QA files"):
+            update_catalog.merge(catalog, qa_mac, TAG)
+
     def test_only_current_draft_enters_signed_index(self):
         ignored = {"draft": True, "tag_name": "v1.2.4"}
         result = self.build([ignored, self.draft])

@@ -1,6 +1,9 @@
 package app.yima.inputmethod.settings.page
 
+import android.content.Intent
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.provider.OpenableColumns
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -9,11 +12,14 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import app.yima.inputmethod.R
 import app.yima.inputmethod.core.store.ThemeChoice
+import app.yima.inputmethod.core.store.ThemePackages
 import app.yima.inputmethod.core.store.Themes
 import app.yima.inputmethod.settings.Settings
+import app.yima.inputmethod.settings.widget.Notice
 import app.yima.inputmethod.settings.widget.SettingsWidgets
 import app.yima.inputmethod.settings.widget.ThemePreview
 import app.yima.inputmethod.theme.Appearance
+import app.yima.inputmethod.theme.Density
 import app.yima.inputmethod.theme.Palette
 import app.yima.inputmethod.theme.TextSize
 
@@ -48,7 +54,64 @@ class AppearanceActivity : PageActivity() {
                 },
                 footer = R.string.text_size_note,
             ),
+            ui.group(
+                null,
+                ui.segmentedRow(R.string.section_density, Density.entries.map { getString(it.label) }, settings.density.ordinal) {
+                    prefs.edit().putString(Settings.KEY_DENSITY, Density.entries[it].key).apply()
+                    rebuild()
+                },
+                footer = R.string.density_note,
+            ),
+            ui.group(
+                null,
+                listOf(
+                    ui.action(R.string.theme_import_title, getString(R.string.theme_import_note)) {
+                        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "*/*"
+                        }
+                        startActivityForResult(intent, REQUEST_IMPORT_THEME)
+                    },
+                    ui.action(R.string.theme_overrides_reset_title, getString(R.string.theme_overrides_reset_note)) {
+                        ThemePackages.clearOverrides(this, settings.theme)
+                        Notice.show(this, ui, getString(R.string.theme_overrides_reset_done), Notice.Kind.OK)
+                        rebuild()
+                    },
+                ),
+            ),
         )
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_IMPORT_THEME || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        val name = queryName(uri)
+        val fallbackId = name.substringBeforeLast('.').ifBlank { "custom_theme" }
+        val result = contentResolver.openInputStream(uri)?.use { stream ->
+            if (name.endsWith(".zip", ignoreCase = true)) {
+                ThemePackages.importZip(this, stream, fallbackId)
+            } else {
+                ThemePackages.importJson(this, fallbackId, stream.bufferedReader(Charsets.UTF_8).readText())
+            }
+        } ?: ThemePackages.Result(false, message = "无法读取主题文件")
+        if (result.ok && result.id.isNotEmpty()) {
+            prefs.edit().putString(Settings.KEY_THEME, result.id).apply()
+            Notice.show(this, ui, result.message, Notice.Kind.OK)
+        } else {
+            Notice.show(this, ui, result.message, Notice.Kind.FAIL)
+        }
+        rebuild()
+    }
+
+    private fun queryName(uri: Uri): String =
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }.orEmpty()
+
+    companion object {
+        private const val REQUEST_IMPORT_THEME = 6201
     }
 
     /** 当前主题、外观与字号下的候选条和键盘，候选条按实际大小画。 */

@@ -20,7 +20,11 @@ fn semicolon_dual_scope_smart_split_and_restore_round_trip() {
 
     let merged = SemicolonPhrases::load_for_scheme(&dir, Some("pinyin_simp"));
     assert_eq!(merged.exact_unique(";;"), Some("；"));
-    assert_eq!(merged.exact_unique(";a"), Some("→"));
+    // 同键合并：方案专用在前，全局词条保留在后不丢失
+    let texts = |t: &SemicolonPhrases| -> Vec<String> {
+        t.lookup_hits(";a").into_iter().map(|c| c.text).collect()
+    };
+    assert_eq!(texts(&merged), vec!["→".to_owned(), "@".to_owned()]);
 
     assert_eq!(
         clear_semicolon_phrases(&dir, Some("pinyin_simp")).unwrap(),
@@ -35,8 +39,11 @@ fn semicolon_dual_scope_smart_split_and_restore_round_trip() {
         1
     );
     assert_eq!(
-        SemicolonPhrases::load_for_scheme(&dir, Some("pinyin_simp")).exact_unique(";a"),
-        Some("→")
+        texts(&SemicolonPhrases::load_for_scheme(
+            &dir,
+            Some("pinyin_simp")
+        )),
+        vec!["→".to_owned(), "@".to_owned()]
     );
     // 验证方案专用产物全部落在 <id>/build/ 下（二进制 use_symbols.ymsym），方案根目录 0 污染
     assert!(
@@ -298,5 +305,27 @@ fn wbd12_corrupt_symbol_file_keeps_previous_and_reports_digest() {
     let (found, count) = direct_punctuation_status(&dir, "pinyin");
     assert_eq!(found.as_deref(), Some(punct.as_path()));
     assert!(count >= 1);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn semicolon_corrupt_yisym_falls_back_to_previous_backup() {
+    let dir = std::env::temp_dir().join(format!("yima-semi-fallback-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+
+    let primary = dir.join(USE_SYMBOLS_BIN_FILE);
+    let backup = dir.join(USE_SYMBOLS_BACKUP_FILE);
+    let valid = SemicolonPhrases::parse("★\t;k\t100\n")
+        .encode_bin()
+        .unwrap();
+    std::fs::write(&backup, &valid).unwrap();
+    // 写入合法 magic 但截断损坏的二进制体
+    let mut corrupt = b"YISYM\x01".to_vec();
+    corrupt.extend_from_slice(&[0xFF, 0xFF, 0xFF]);
+    std::fs::write(&primary, &corrupt).unwrap();
+
+    let loaded = SemicolonPhrases::load(&primary);
+    assert_eq!(loaded.exact_unique(";k"), Some("★"));
     let _ = std::fs::remove_dir_all(&dir);
 }

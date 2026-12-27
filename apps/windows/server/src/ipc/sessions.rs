@@ -44,6 +44,7 @@ impl ConnectionSessions {
             // 命名管道层已做同用户 SID 校验，Router 处理这两类消息不看会话号。
             ClientMessage::ImeSwitched { .. }
             | ClientMessage::ReloadBinaries { .. }
+            | ClientMessage::ReloadBinariesV2 { .. }
             | ClientMessage::PauseLearning { .. }
             | ClientMessage::ReloadLearning { .. } => {
                 self.open.get(&local).copied().unwrap_or(NO_SESSION)

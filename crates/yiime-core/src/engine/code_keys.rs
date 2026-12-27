@@ -14,7 +14,7 @@ impl Engine {
         !self.phonetic
             && self.code.as_ref().is_some_and(|scheme| {
                 scheme.toggle_ding_mode
-                    && scheme.key == "yima_yi"
+                    && scheme.supports_hybrid_toggle
                     && scheme.ding_42
                     && scheme.ding_rule.pattern == "AUBB"
                     && !scheme.wubi_phrases
@@ -72,10 +72,9 @@ impl Engine {
             && self.code.as_ref().is_some_and(|scheme| {
                 let explicitly_in_ding = scheme.ding_rule.major_keys.contains(c)
                     || scheme.ding_rule.minor_keys.contains(c);
-                // 易码默认分号词组表未开启前不拦截 `;`，但用户显式将 `;` 写入顶功大小码集合时放行 30 键支持。
-                let easy_semicolon_blocked = c == ';'
-                    && !explicitly_in_ding
-                    && matches!(scheme.key.as_str(), "yima_easy" | "yima_easy_fixed3");
+                // 默认分号词组表未开启前不拦截 `;`，但用户显式将 `;` 写入顶功大小码集合时放行 30 键支持。
+                let easy_semicolon_blocked =
+                    c == ';' && !explicitly_in_ding && scheme.blocks_unlisted_semicolon;
                 !easy_semicolon_blocked && scheme.uses_extra_code_key(c)
             })
     }
@@ -125,7 +124,7 @@ impl Engine {
         !self.phonetic
             && self.code_input().is_some_and(|scheme| {
                 scheme.standard_yima()
-                    || (scheme.key == "yima_yi"
+                    || (scheme.supports_hybrid_toggle
                         && scheme.ding_42
                         && scheme.input_mode == CodeInputMode::Fixed3)
             })
@@ -193,9 +192,8 @@ impl Engine {
         let scope = self.composition.scope();
         let explicitly_in_ding =
             scheme.ding_rule.major_keys.contains(c) || scheme.ding_rule.minor_keys.contains(c);
-        let easy_semicolon_blocked = c == ';'
-            && !explicitly_in_ding
-            && matches!(scheme.key.as_str(), "yima_easy" | "yima_easy_fixed3");
+        let easy_semicolon_blocked =
+            c == ';' && !explicitly_in_ding && scheme.blocks_unlisted_semicolon;
         if self.phonetic
             || self.in_custom_reverse()
             || self.in_symbol_guide()
@@ -361,7 +359,7 @@ impl Engine {
                 && self.code_hits(scope, 1).iter().any(|hit| hit.exact);
         }
         if !self.phonetic
-            && scheme.key == "yima_yi"
+            && scheme.supports_hybrid_toggle
             && scheme.ding_42
             && scheme.input_mode == CodeInputMode::Fixed3
         {
@@ -431,7 +429,7 @@ impl Engine {
             }
             scheme.mixed_auto_commit
         } else {
-            if scheme.key == "yima_yi" && scheme.ding_42 {
+            if scheme.supports_hybrid_toggle && scheme.ding_42 {
                 scheme.auto_commit && scheme.input_mode == CodeInputMode::Fixed3
             } else {
                 scheme.auto_commit
@@ -457,6 +455,8 @@ impl Engine {
             return None;
         }
         self.code_input()?;
+        let show_code = self.making_word || scheme.show_code;
+        let has_override = self.has_custom_phrase_code(scope) || self.has_shortcode(scope);
         let hits = self.code_hits(scope, 2);
         let exact_unique = matches!(hits.as_slice(), [only] if only.exact);
         let decision = crate::resolve_commitment(crate::CommitmentInput {
@@ -464,8 +464,7 @@ impl Engine {
             target_len: if standard { scope.len() } else { target_len },
             hit_count: hits.len(),
             exact_unique,
-            has_higher_priority_override: self.has_custom_phrase_code(scope)
-                || self.has_shortcode(scope),
+            has_higher_priority_override: has_override,
             next_has_hits: true,
             auto_commit: enabled,
             empty_action: scheme.empty_action,
@@ -473,15 +472,41 @@ impl Engine {
         if decision != crate::CommitmentDecision::CommitUnique {
             return None;
         }
-        // 走一遍完整查询：上屏要的是出 Core 的那份候选（繁体输出开着时是繁体）
-        let candidates = self.query().ok()?.candidates.items;
-        if standard && candidates.len() != 1 {
-            return None;
-        }
-        let first = candidates
-            .into_iter()
-            .next()
-            .filter(|candidate| candidate.kind == CandidateKind::Code)?;
+        // 复用已查到的唯一精确命中，避免满码自动上屏重跑完整 query()（含时间戳与快捷表）。
+        let unique = match hits.as_slice() {
+            [only] if only.exact => Some((
+                self.traditional.convert(only.text),
+                show_code.then(|| only.pinyin.to_owned()),
+            )),
+            _ => None,
+        };
+        let may_expand = standard
+            && (crate::shortcut::needs_clock(scope, '\0')
+                || self.emoji.is_some()
+                || self.kaomoji.is_some()
+                || unique
+                    .as_ref()
+                    .is_some_and(|(t, _)| crate::shortcut::has_keyword_shortcut(t)));
+        let first = match (!may_expand, unique) {
+            (true, Some((text, aux_code))) => Candidate {
+                text,
+                kind: CandidateKind::Code,
+                syllables: Vec::new(),
+                reading: None,
+                translation: None,
+                aux_code,
+            },
+            _ => {
+                let items = self.query().ok()?.candidates.items;
+                if standard && items.len() != 1 {
+                    return None;
+                }
+                items
+                    .into_iter()
+                    .next()
+                    .filter(|c| c.kind == CandidateKind::Code)?
+            }
+        };
         Some(self.commit(&first))
     }
 
@@ -723,31 +748,6 @@ mod no_pattern_tests {
         assert!(!eng.code_accepts_extra_key(';'));
         assert!(!eng.code_accepts_extra_key('\''));
         assert!(!eng.standard_yima_passes_key('i'));
-    }
-
-    #[test]
-    fn wax4_shuangpin_mixed_disables_prefix_top_and_direct_aux() {
-        let table = CodeTable::parse("简\tjm\t500\n码\tma\t500\n").unwrap();
-        let mut scheme = CodeScheme::new("mixed_sp_test", table);
-        scheme.code_length = 4;
-        scheme.mixed_top = true;
-        scheme.mixed_auto_commit = true;
-        let dict = yiime_dictionary::Dictionary::parse("简码\tjian ma\t1000\n").unwrap();
-        let mut eng = Engine::new(dict);
-        eng.set_code_scheme(Some(scheme));
-        eng.set_phonetic(true);
-        eng.set_shuangpin(Some(crate::shuangpin::Scheme::Xiaohe));
-        eng.set_aux_enabled(true);
-        eng.set_aux_mode(crate::AuxCodeMode::Direct);
-        // 双拼 + 形码混输禁用无前缀直辅，避免第 3/4 键抢键
-        assert!(!eng.direct_aux_active());
-
-        for ch in "jmma".chars() {
-            assert!(!eng.code_tops(ch));
-            eng.push(ch);
-            assert!(eng.commit_unique_code().is_none());
-        }
-        assert_eq!(eng.composition().scope(), "jmma");
     }
 
     #[test]

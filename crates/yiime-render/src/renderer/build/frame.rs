@@ -11,6 +11,7 @@ use bamboo_slip::taffy::{
 
 use super::layout_style;
 use super::{Builder, Context};
+use crate::theme::DensityPreset;
 use crate::theme::Theme;
 use crate::theme::file::ColorSpec;
 use crate::theme::file::node::{
@@ -110,17 +111,27 @@ impl Builder<'_> {
                     normal_height.max(min_height)
                 } else if self.theme.is_compact() {
                     let min_height = self.theme.font("candidate").line_height;
+                    let factor = if self.theme.density() == DensityPreset::UltraCompact {
+                        0.76
+                    } else {
+                        0.85
+                    };
                     // 外部主题已高度紧凑时取 min(normal_height)，防止紧凑模式反而变高。
-                    (normal_height * 0.85).max(min_height).min(normal_height)
+                    (normal_height * factor).max(min_height).min(normal_height)
                 } else {
                     normal_height
+                };
+                let row_px = if self.theme.density().is_ultra() {
+                    (row_height * self.scale).round()
+                } else {
+                    row_height * self.scale
                 };
                 let style = Style {
                     display: Display::Grid,
                     grid_template_columns: template,
                     // 行高至少是主题写的（随设置里的候选字号缩放），内容更高时撑开，不会压到下一行
                     grid_auto_rows: vec![minmax(
-                        MinTrackSizingFunction::length(row_height * self.scale),
+                        MinTrackSizingFunction::length(row_px),
                         MaxTrackSizingFunction::auto(),
                     )],
                     justify_content: JustifyContent::START,
@@ -149,13 +160,22 @@ impl Builder<'_> {
         Ok(())
     }
 
-    /// 紧凑模式下收紧外边距、内边距、间距与最小宽度，尽量提升候选词在面板中的显示占比。
+    /// 紧凑 / 极紧凑模式下收紧外边距、内边距、间距与最小宽度，提升候选词在面板中的显示占比。
     pub(super) fn compact_box(&self, spec: &BoxSpec, is_root: bool) -> BoxSpec {
-        if !self.theme.is_compact() {
+        let density = self.theme.density();
+        if !density.is_compact() {
             return spec.clone();
         }
+        let ultra = density.is_ultra();
+        let snap = |v: f32| {
+            if ultra && self.scale > 0.0 {
+                (v * self.scale).round() / self.scale
+            } else {
+                v
+            }
+        };
         let scale_len = |len: Length, factor: f32, floor: f32| match len {
-            Length::Points(p) if p > 0.0 => Length::Points((p * factor).max(floor).min(p)),
+            Length::Points(p) if p > 0.0 => Length::Points(snap((p * factor).max(floor).min(p))),
             other => other,
         };
         let scale_edges = |edges: Edges, h_factor: f32, v_factor: f32, floor: f32| Edges {
@@ -164,25 +184,34 @@ impl Builder<'_> {
             bottom: scale_len(edges.bottom, v_factor, floor),
             left: scale_len(edges.left, h_factor, floor),
         };
-        let (h_pad, v_pad, floor) = if is_root {
-            (0.5, 0.4, 1.0)
+        let (h_pad, v_pad, floor) = match (is_root, ultra) {
+            (true, true) => (0.38, 0.30, 0.5),
+            (true, false) => (0.5, 0.4, 1.0),
+            (false, true) => (0.45, 0.35, 0.0),
+            (false, false) => (0.6, 0.5, 0.5),
+        };
+        let (m_h, m_v, m_floor, gap_factor, min_w_factor) = if ultra {
+            (0.40, 0.30, 0.0, 0.35, 0.55)
         } else {
-            (0.6, 0.5, 0.5)
+            (0.55, 0.45, 0.5, 0.5, 0.65)
         };
         BoxSpec {
-            margin: spec.margin.map(|edges| scale_edges(edges, 0.55, 0.45, 0.5)),
+            margin: spec
+                .margin
+                .map(|edges| scale_edges(edges, m_h, m_v, m_floor)),
             padding: spec
                 .padding
                 .map(|edges| scale_edges(edges, h_pad, v_pad, floor)),
             gap: spec.gap.map(|g| {
                 if g > 0.0 {
-                    (g * 0.5).max(0.5).min(g)
+                    snap((g * gap_factor).max(if ultra { 0.0 } else { 0.5 }).min(g))
                 } else {
                     g
                 }
             }),
             min_width: if is_root {
-                spec.min_width.map(|w| (w * 0.65).max(96.0).min(w))
+                spec.min_width
+                    .map(|w| snap((w * min_w_factor).max(88.0).min(w)))
             } else {
                 spec.min_width
             },

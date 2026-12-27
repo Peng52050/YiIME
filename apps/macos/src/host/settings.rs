@@ -101,14 +101,31 @@ impl Host {
         }
     }
 
-    /// 标点切换键：翻转中文模式的全半角标点，落盘后热加载。英文模式一律半角，调用方不在英文模式下调。
+    /// 标点切换键：按当前中/英模式分别翻转各自的全半角标点，落盘后热加载（对齐 Windows）。
     pub fn toggle_punctuation(&mut self) {
-        let full_width = !self.settings.config().general.full_width_punctuation;
-        tracing::debug!(full_width, "切换全角标点");
-        if self
-            .settings
-            .set_bool("general", "full_width_punctuation", full_width)
-        {
+        let english = self.english_mode();
+        let (key, full_width) = if english {
+            (
+                "english_full_width_punctuation",
+                !self
+                    .settings
+                    .config()
+                    .general
+                    .english_full_width_punctuation,
+            )
+        } else {
+            (
+                "full_width_punctuation",
+                !self.settings.config().general.full_width_punctuation,
+            )
+        };
+        tracing::debug!(english, full_width, "切换全半角标点");
+        if self.settings.set_bool("general", key, full_width) {
+            self.osd.show(if full_width {
+                "中文标点"
+            } else {
+                "英文标点"
+            });
             self.apply_config(false);
         }
     }

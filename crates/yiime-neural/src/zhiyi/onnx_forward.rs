@@ -97,6 +97,12 @@ fn load_runtime(path: &Path) -> Result<(), NeuralError> {
     if *guard {
         return Ok(());
     }
+    if !crate::runtime_probe::is_valid_runtime_file(path) {
+        return Err(NeuralError::Onnx(format!(
+            "runtime library missing or empty before FFI load: {}",
+            path.display()
+        )));
+    }
     ort::init_from(path)
         .map(|builder| {
             // ONNX Runtime 的 Windows 版缺省开着遥测（ETW），关掉

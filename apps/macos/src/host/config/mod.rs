@@ -163,8 +163,11 @@ impl Host {
             config.general.double_shift_input == yiime_platform::ThirdInputMethod::Vietnamese,
         );
         if config.shortcut.switch_mode.control || config.shortcut.switch_mode.ctrl_alt_space {
+            // macOS IMK 技术限制（SwitchKeyCombos 维持 NotApplicable）：
+            // WindowServer 会在 `handleEvent:` 前吞掉 `Ctrl+Space`（系统输入源切换）与 `Ctrl+方向键`（调度中心/空间切换），
+            // 输入法无法感知这些被截走的组合键，松开 Ctrl 会被误判为「单击 Ctrl」导致误切中英。
             tracing::warn!(
-                "macOS only supports single-tap Shift as IME mode switch key; control / ctrl+alt+space ignored"
+                "macOS only supports single-tap Shift as IME mode switch key; control / ctrl+alt+space ignored (system hotkeys swallowed before IMK handleEvent:)"
             );
         }
         self.punctuation_keys = config
@@ -282,6 +285,9 @@ impl Host {
         self.window
             .set_material_tint_opacity(Some(config.general.glass_opacity()));
         self.themes.refresh();
+        self.applied_theme_overrides_stamp = paths::user_dirs().map(|dirs| {
+            crate::candidates::theme_overrides_stamp(dirs.root(), config.general.theme_id())
+        });
         self.window.set_render_theme(self.render_theme(&config));
         self.window.set_renderer(config.general.renderer);
         self.apply_learning_language(&config.general);
@@ -488,7 +494,7 @@ impl Host {
 
     /// 激活期间的定时器每秒调一次：看配置文件，再看学习数据要不要落盘。
     /// 学习数据原本只在停用输入法时保存，进程被 launchd 杀掉就丢一整段；现在最多丢 [`LEARNING_FLUSH_INTERVAL`] 这么久。
-    /// 配置里选的主题，盖上设置里的字号、字重、紧凑布局、圆角与动画开关。
+    /// 配置里选的主题，盖上设置里的字号、字重、密度预设（`WBM.4`）、`ThemeColorOverrides`、圆角与动画开关。
     fn render_theme(&self, config: &Config) -> yiime_render::Theme {
         let general = &config.general;
         let sizes = TextSizes {
@@ -497,23 +503,38 @@ impl Host {
         };
         let corner_radius =
             (general.corner_radius > 0).then_some(f32::from(general.corner_radius.clamp(2, 32)));
-        self.themes
+        let overrides = paths::user_dirs()
+            .map(|dirs| {
+                yiime_render::ThemeColorOverrides::load_for_theme(dirs.root(), general.theme_id())
+            })
+            .unwrap_or_default();
+        let base = self
+            .themes
             .resolve(general.theme_id(), false)
             .with_text_sizes(sizes)
             .with_candidate_weight(general.candidate_font_weight())
             .with_user_font(!config.active_font().is_empty())
             .with_animations(general.animations)
-            .with_compact(general.compact_panel)
-            .with_corner_radius(corner_radius)
+            .with_corner_radius(corner_radius);
+        crate::candidates::apply_render_overrides(base, general.compact_panel, &overrides)
     }
 
     /// 没有新数据时 flush 是空操作（各表按 dirty 位判断），不会每分钟碰一次磁盘。
     pub fn tick(&mut self) {
         self.reload_config_if_changed();
-        // 用户主题目录里的 theme.json 改了就重读，当前主题当场换上（边改主题边看效果）
-        if self.themes.refresh() {
-            let config = self.settings.config().clone();
-            tracing::info!(id = config.general.theme_id(), "主题目录有变化，已重读");
+        // 用户主题目录里的 theme.json 或 theme-overrides/<id>.toml 改了就重读，当前主题当场换上（边改主题边看效果）
+        let config = self.settings.config().clone();
+        let next_override_stamp = paths::user_dirs().map(|dirs| {
+            crate::candidates::theme_overrides_stamp(dirs.root(), config.general.theme_id())
+        });
+        let overrides_changed = next_override_stamp != self.applied_theme_overrides_stamp;
+        if self.themes.refresh() || overrides_changed {
+            self.applied_theme_overrides_stamp = next_override_stamp;
+            tracing::info!(
+                id = config.general.theme_id(),
+                overrides_changed,
+                "主题或配色覆写有变化，已热重载"
+            );
             self.window.set_render_theme(self.render_theme(&config));
         }
         let learned = self.engine.poll_glosses();
@@ -551,15 +572,32 @@ impl Host {
     }
 
     /// 按配置的两条轴装配引擎：拼音侧（全拼 / 双拼 / 注音 / 关）与形码侧（随包或用户方案），
-    /// 找法、退回拼音与「没变不重读」见 [`yiime_platform::SchemeSlot`]。
+    /// 找法、退回拼音与原子快照回滚见 [`yiime_platform::SchemeSlot::apply_prepared_atomic`]。
     fn apply_scheme(&mut self, config: &Config) {
         let was_shape_only = self.engine.uses_shape_only();
-        self.scheme_slot.apply(
-            &mut self.engine,
+        let prepared = self.scheme_slot.prepare(
             config,
             paths::custom_dir().as_deref(),
             paths::bundled_schemes_dir().as_deref(),
+            self.engine.code_scheme().is_some(),
         );
+        if let Err(error) = self
+            .scheme_slot
+            .apply_prepared_atomic(&mut self.engine, prepared)
+        {
+            tracing::error!(%error, "方案切换失败，已原子回滚保持原方案");
+            self.osd.show("方案规则无效，已保持原方案");
+        }
+        if let Some(dirs) = paths::user_dirs() {
+            let local_schemes = dirs.custom().join("schemes");
+            let schemes_dir = dirs.schemes_dir(&config.general.schemes_dir);
+            yiime_platform::apply_active_scheme_overlays(
+                &mut self.engine,
+                config,
+                &schemes_dir,
+                Some(&local_schemes),
+            );
+        }
         if was_shape_only != self.engine.uses_shape_only() {
             if !self.allows_local_model_for_scheme(&config.model) {
                 self.unload_local_model();

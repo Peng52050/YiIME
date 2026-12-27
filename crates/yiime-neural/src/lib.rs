@@ -8,7 +8,9 @@
 mod device;
 mod error;
 mod hanzhang;
+pub mod mobile_profile;
 pub mod msime;
+pub mod runtime_probe;
 
 pub use error::NeuralError;
 pub use hanzhang::{

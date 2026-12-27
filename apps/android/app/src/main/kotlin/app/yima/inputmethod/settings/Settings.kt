@@ -6,6 +6,7 @@ import app.yima.inputmethod.core.InputOptions
 import app.yima.inputmethod.core.store.SettingChoices
 import app.yima.inputmethod.keyboard.HapticStrength
 import app.yima.inputmethod.theme.Appearance
+import app.yima.inputmethod.theme.Density
 import app.yima.inputmethod.theme.TextSize
 
 /** 键盘设置的一份快照；键盘每次重建时读一次。 */
@@ -57,6 +58,17 @@ data class Settings(
     val wubiMixed: Boolean,
     /** 单用五笔时满码空码后再敲字母，清掉错码从新字母重起（同 PC 的 `[code.wubi86] clear_on_empty`）。 */
     val wubiClearOnEmpty: Boolean,
+    /** 当前选中的形码方案 id（`wubi86` / `yima` / `yima_easy` / `yima_yi` / 用户自定义 id）。 */
+    val shapeScheme: String = DEFAULT_SHAPE_SCHEME,
+    /** 方案级 `[scheme.overlay]` JSON 覆写串。 */
+    val schemeOverlayJson: String = "",
+    /** 辅码开关与引导键。 */
+    val auxEnabled: Boolean = true,
+    val auxKey: Char = ';',
+    /** 单键/前缀反查开关与前缀。 */
+    val reverseLookupEnabled: Boolean = true,
+    val reverseShapePrefix: String = "`x",
+    val reversePinyinPrefix: String = "z",
     /** 记剪贴板历史（复制的文字、图片存在本机）。 */
     val recordClipboard: Boolean,
     /** 剪贴板最多存多少条，超了丢最旧的。 */
@@ -82,6 +94,8 @@ data class Settings(
     val appearance: Appearance,
     /** 候选字号档。 */
     val textSize: TextSize,
+    /** 候选条渲染密度预设（`comfortable` / `compact` / `ultra_compact`）。 */
+    val density: Density = Density.COMFORTABLE,
     /** 工具栏中间那排放的工具，按勾的先后排（#777）。 */
     val toolbar: List<ToolbarTool>,
 ) {
@@ -121,6 +135,15 @@ data class Settings(
         const val KEY_SHUANGPIN_HINTS = "shuangpin_hints"
         const val KEY_WUBI_MIXED = "wubi_mixed"
         const val KEY_WUBI_CLEAR_ON_EMPTY = "wubi_clear_on_empty"
+        const val KEY_SHAPE_SCHEME = "shape_scheme"
+        const val KEY_SCHEME_OVERLAY = "scheme_overlay_json"
+        const val KEY_AUX_ENABLED = "aux_enabled"
+        const val KEY_AUX_KEY = "aux_key"
+        const val KEY_REVERSE_ENABLED = "reverse_lookup_enabled"
+        const val KEY_REVERSE_SHAPE_PREFIX = "reverse_shape_prefix"
+        const val KEY_REVERSE_PINYIN_PREFIX = "reverse_pinyin_prefix"
+        const val KEY_DENSITY = "density"
+        const val DEFAULT_SHAPE_SCHEME = "wubi86"
         const val KEY_RECORD_CLIPBOARD = "record_clipboard"
         const val KEY_CLIPBOARD_LIMIT = "clipboard_limit"
         const val KEY_CODE_HIGHLIGHT = "code_highlight"
@@ -207,6 +230,13 @@ data class Settings(
                 shuangpinHints = prefs.getBoolean(KEY_SHUANGPIN_HINTS, true),
                 wubiMixed = prefs.getBoolean(KEY_WUBI_MIXED, false),
                 wubiClearOnEmpty = prefs.getBoolean(KEY_WUBI_CLEAR_ON_EMPTY, false),
+                shapeScheme = prefs.getString(KEY_SHAPE_SCHEME, null) ?: DEFAULT_SHAPE_SCHEME,
+                schemeOverlayJson = prefs.getString(KEY_SCHEME_OVERLAY, null).orEmpty(),
+                auxEnabled = prefs.getBoolean(KEY_AUX_ENABLED, true),
+                auxKey = prefs.getString(KEY_AUX_KEY, null)?.firstOrNull() ?: ';',
+                reverseLookupEnabled = prefs.getBoolean(KEY_REVERSE_ENABLED, true),
+                reverseShapePrefix = prefs.getString(KEY_REVERSE_SHAPE_PREFIX, null) ?: "`x",
+                reversePinyinPrefix = prefs.getString(KEY_REVERSE_PINYIN_PREFIX, null) ?: "z",
                 recordClipboard = prefs.getBoolean(KEY_RECORD_CLIPBOARD, true),
                 clipboardLimit = prefs.getInt(KEY_CLIPBOARD_LIMIT, SettingChoices.defaultClipboardLimit).coerceAtLeast(1),
                 codeHighlight = prefs.getBoolean(KEY_CODE_HIGHLIGHT, true),
@@ -245,6 +275,7 @@ data class Settings(
                 theme = prefs.getString(KEY_THEME, null) ?: DEFAULT_THEME,
                 appearance = Appearance.of(prefs.getString(KEY_APPEARANCE, null)),
                 textSize = TextSize.of(prefs.getString(KEY_TEXT_SIZE, null)),
+                density = Density.of(prefs.getString(KEY_DENSITY, null)),
                 toolbar = ToolbarTool.parse(prefs.getString(KEY_TOOLBAR, null)),
             )
         }

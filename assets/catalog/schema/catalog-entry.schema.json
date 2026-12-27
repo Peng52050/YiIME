@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Peng52050/YiIME/assets/catalog/schema/catalog-entry.schema.json",
+  "title": "YiIME Single-Source Catalog Entry",
+  "description": "Clean-room single-source YAML entry schema unifying downloadable catalog metadata and bundled dicts.lock provenance.",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "id",
+    "domain",
+    "name",
+    "version",
+    "license",
+    "author",
+    "platforms",
+    "artifact",
+    "mirrors"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+    },
+    "domain": {
+      "type": "string",
+      "enum": ["dicts", "models", "schemes", "themes"]
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "kind": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "language": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 32
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.]+)?$"
+    },
+    "minApp": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 512
+    },
+    "official": {
+      "type": "boolean"
+    },
+    "license": {
+      "type": "string",
+      "minLength": 1
+    },
+    "author": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "url": { "type": "string", "pattern": "^https://" }
+      }
+    },
+    "platforms": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": ["windows", "macos", "linux", "android"]
+      }
+    },
+    "artifact": {
+      "type": "object",
+      "required": ["tag", "file", "format", "sizeBytes", "sha256"],
+      "additionalProperties": false,
+      "properties": {
+        "tag": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,159}$" },
+        "file": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,159}$" },
+        "format": { "type": "string", "enum": ["yiz", "qjz", "yirev", "ymm", "zip", "json"] },
+        "qjFormat": { "type": "integer", "minimum": 1 },
+        "sizeBytes": { "type": "integer", "minimum": 1 },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "rawPath": { "type": "string" }
+      }
+    },
+    "bundled": {
+      "type": "object",
+      "required": ["lockTag", "qjzSha256", "installedPath"],
+      "additionalProperties": false,
+      "properties": {
+        "lockTag": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,159}$" },
+        "qjzSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "installedPath": { "type": "string", "pattern": "^[A-Za-z0-9._/-]+\\.qj$" }
+      }
+    },
+    "mirrors": {
+      "type": "object",
+      "required": ["github"],
+      "additionalProperties": false,
+      "properties": {
+        "github": { "type": "string", "pattern": "^https://" },
+        "cdn": { "type": "string", "pattern": "^https://" },
+        "gitcode": { "type": "string", "pattern": "^https://" },
+        "modelscope": { "type": "string", "pattern": "^https://" }
+      }
+    }
+  }
+}

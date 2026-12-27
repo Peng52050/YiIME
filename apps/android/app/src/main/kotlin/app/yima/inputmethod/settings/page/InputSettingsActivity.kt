@@ -1,14 +1,20 @@
 package app.yima.inputmethod.settings.page
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import app.yima.inputmethod.R
+import app.yima.inputmethod.core.store.Schemes
 import app.yima.inputmethod.core.store.SettingChoices
 import app.yima.inputmethod.core.store.Shuangpin
 import app.yima.inputmethod.settings.Settings
 import app.yima.inputmethod.settings.home.HomePage
+import app.yima.inputmethod.settings.widget.Notice
+import java.io.File
 
 /**
  * 输入二级页：管「打出什么字」——中文输入方案（选了双拼 / 五笔多出各自的选项）、拼音（纠错、零声母、分次选词、模糊音）、
@@ -141,17 +147,91 @@ class InputSettingsActivity : PageActivity() {
             )
         }
 
-        Settings.Layout.WUBI -> listOf(
+        Settings.Layout.WUBI -> shapeSchemeRows(settings)
+
+        else -> emptyList()
+    }
+
+    /** 形码生态（`WBO.6`）：内置方案（五笔 86 / 逸码 V20 / 易码 42 顶 / 奕码）+ 用户自定义导入、简码/辅码与单键反查。 */
+    private fun shapeSchemeRows(settings: Settings): List<View> {
+        val available = Schemes.list(this)
+        val labels = available.map { entry ->
+            if (entry.isCustom) "${entry.name}（自定义）" else entry.name
+        }
+        val selected = available.indexOfFirst { it.id == settings.shapeScheme }.coerceAtLeast(0)
+        val auxKeys = listOf(";", "'", "/", ",")
+        val auxSelected = auxKeys.indexOfFirst { it.firstOrNull() == settings.auxKey }.coerceAtLeast(0)
+        val rows = mutableListOf<View>(
+            ui.picker(
+                R.string.shape_scheme_title,
+                labels.getOrNull(selected).orEmpty(),
+                labels,
+                selected,
+            ) {
+                prefs.edit().putString(Settings.KEY_SHAPE_SCHEME, available[it].id).apply()
+                rebuild()
+            },
+            ui.action(R.string.shape_scheme_import_title, getString(R.string.shape_scheme_import_note)) {
+                pickSchemeFile()
+            },
             ui.toggle(R.string.wubi_mixed_title, R.string.wubi_mixed_note, settings.wubiMixed) {
                 prefs.edit().putBoolean(Settings.KEY_WUBI_MIXED, it).apply()
             },
             ui.toggle(R.string.wubi_clear_on_empty_title, R.string.wubi_clear_on_empty_note, settings.wubiClearOnEmpty) {
                 prefs.edit().putBoolean(Settings.KEY_WUBI_CLEAR_ON_EMPTY, it).apply()
             },
+            ui.toggle(R.string.aux_code_title, R.string.aux_code_note, settings.auxEnabled) {
+                prefs.edit().putBoolean(Settings.KEY_AUX_ENABLED, it).apply()
+                rebuild()
+            },
+            ui.picker(R.string.aux_code_key_title, auxKeys[auxSelected], auxKeys, auxSelected) {
+                prefs.edit().putString(Settings.KEY_AUX_KEY, auxKeys[it]).apply()
+                rebuild()
+            },
+            ui.toggle(R.string.reverse_lookup_title, R.string.reverse_lookup_note, settings.reverseLookupEnabled) {
+                prefs.edit().putBoolean(Settings.KEY_REVERSE_ENABLED, it).apply()
+                rebuild()
+            },
         )
-
-        else -> emptyList()
+        return rows
     }
+
+    private fun pickSchemeFile() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+        }
+        startActivityForResult(intent, REQUEST_IMPORT_SCHEME)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_IMPORT_SCHEME || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        val temp = copyUriToCache(uri) ?: return
+        val result = Schemes.importFile(this, temp)
+        temp.delete()
+        if (result.ok && result.id.isNotEmpty()) {
+            prefs.edit().putString(Settings.KEY_SHAPE_SCHEME, result.id).apply()
+            Notice.show(this, ui, result.message, Notice.Kind.OK)
+        } else {
+            Notice.show(this, ui, result.message.ifEmpty { "导入方案失败" }, Notice.Kind.FAIL)
+        }
+        rebuild()
+    }
+
+    private fun copyUriToCache(uri: Uri): File? = runCatching {
+        val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        } ?: "custom.tsv"
+        val safeName = name.replace(Regex("""[\\/:*?"<>|]"""), "_")
+        val file = File(cacheDir, safeName)
+        contentResolver.openInputStream(uri)?.use { input ->
+            file.outputStream().use { out -> input.copyTo(out) }
+        }
+        file
+    }.getOrNull()
 
     private fun fuzzyPicker(settings: Settings): View {
         val fuzzy = SettingChoices.fuzzy
@@ -168,6 +248,8 @@ class InputSettingsActivity : PageActivity() {
     }
 
     companion object {
+        private const val REQUEST_IMPORT_SCHEME = 6101
+
         /** 方案与方块上的字。 */
         private val LAYOUTS = listOf(
             Settings.Layout.QWERTY to "QW",

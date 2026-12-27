@@ -412,10 +412,29 @@ impl TextService_Impl {
     /// 同一会话、`ensure_focus` 不清缓冲，接着敲就接在旧拼音后面，候选窗口也一直挂着。
     /// 组句中才真有东西要落定（`commit_pending` 自己会判），没在组句时这条是空转。
     pub(super) fn set_focus(&self, foreground: bool) {
-        if !foreground {
-            self.commit_pending();
+        let now = Instant::now();
+        if foreground {
+            let kept = self.shared.focus_on_gain(now);
+            if kept {
+                log("微失焦宽限期内回焦（<=120ms），保留缓冲继续组句");
+            }
+            self.set_thread_focus(true);
+            return;
         }
-        self.set_thread_focus(foreground);
+        // WBK.5 / M-06: 微失焦进入 GraceParked(120ms)，不抢先同步 commit_pending()；
+        // 由轮询或下次键入/停用检查超期后原子 commit_pending()。
+        self.shared.focus_on_loss(now);
+        self.set_thread_focus(false);
+    }
+
+    /// 宽限期满后原子上屏并转入 `Terminated`（`WBK.5`）。
+    #[allow(dead_code)]
+    pub(super) fn flush_expired_focus_grace(&self, now: Instant) -> bool {
+        if self.shared.focus_expire_grace(now) {
+            self.commit_pending();
+            return true;
+        }
+        false
     }
 
     /// 本线程得到 / 失去键盘焦点。得到：补连接，跟上全局模式（别的应用里可能刚切过）。
@@ -596,18 +615,23 @@ mod tests {
 
     use super::super::TextService;
 
-    /// 组句中被切走（点到命令行这类抢焦点的窗口）而 Server 又连不上：本地组句状态也得清掉。
-    /// 不清的话 `would_eat` 一直当在组句、功能键全被吃掉，看着就是「输入法停了」。
-    /// 连得上时 `commit_pending` 还会把拼音原样落进文档，那条走
-    /// `service/document.rs` 与 Server 侧 `focus_leave_commits_raw_pinyin`，不在这里重复。
+    /// WBK.5: 微失焦（<=120ms）进入 `GraceParked` 暂留组句缓冲；超过 120ms 宽限期才原子上屏并清空本地组句状态。
     #[test]
-    fn losing_focus_while_composing_clears_the_local_state() {
+    fn losing_focus_while_composing_uses_120ms_grace_before_clearing() {
         let service: ComObject<TextService> = TextService::new().into();
+        service.set_focus(true);
         service.shared.set_composing(true);
         service.set_focus(false);
         assert!(
+            service.shared.composing(),
+            "微失焦宽限期内（<=120ms）应保留缓冲避免误拆词上屏"
+        );
+        let after_grace =
+            std::time::Instant::now() + crate::com::composition::focus_state::FOCUS_GRACE_DURATION;
+        assert!(service.flush_expired_focus_grace(after_grace));
+        assert!(
             !service.shared.composing(),
-            "失焦后不该还当作在组句，否则功能键一直被吃掉"
+            "宽限期满（>=120ms）后必须清空本地组句状态"
         );
     }
 }

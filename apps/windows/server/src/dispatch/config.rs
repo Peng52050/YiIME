@@ -160,14 +160,14 @@ pub struct RouterConfig {
     /// 上屏第一 / 第二个译词的修饰键（`[shortcut] translation` / `translation_second`）。
     pub translation_keys: (KeyModifiers, KeyModifiers),
 
-    /// 「翻译选中文字」快捷键（`[shortcut] translate_selection`）。
-    pub translate_selection: KeyCombo,
+    /// 「翻译选中文字」快捷键（`[shortcut] translate_selection`；冲突抑制时为 `None`，`WBL.5`）。
+    pub translate_selection: Option<KeyCombo>,
 
-    /// 没在组句时打开符号面板翻译组的快捷键（`[shortcut] translate_panel`）。
-    pub translate_panel: KeyCombo,
+    /// 没在组句时打开符号面板翻译组的快捷键（`[shortcut] translate_panel`；冲突抑制时为 `None`，`WBL.5`）。
+    pub translate_panel: Option<KeyCombo>,
 
-    /// 组句中按需调用 AI 的快捷键（`[shortcut] predict`）。
-    pub predict: KeyCombo,
+    /// 组句中按需调用 AI 的快捷键（`[shortcut] predict`；冲突抑制时为 `None`，`WBL.5`）。
+    pub predict: Option<KeyCombo>,
 
     /// 呼出独立剪贴板面板的全局热键（`[shortcut] clipboard`，由 `yiime-clipboard.exe` 经 `RegisterHotKey` 监听，Server 透传不抢占）。
     pub clipboard: Option<KeyCombo>,
@@ -401,12 +401,22 @@ impl From<&Config> for RouterConfig {
             themes_stamp: 0,
             preedit: config.general.preedit,
             page_keys: config.general.page_keys(),
-            extra_page_keys: config.shortcut.extra_page_keys,
+            extra_page_keys: if allowed(KeyBinding::ExtraPageKeys) {
+                config.shortcut.extra_page_keys
+            } else {
+                PageKeys::default()
+            },
             english_candidates: config.general.english_candidates,
             english_mode: config.general.english_mode,
             default_english: config.general.default_english,
             remember_mode_per_app: config.general.remember_mode_per_app,
-            switch_mode: config.shortcut.switch_mode,
+            switch_mode: {
+                let mut sw = config.shortcut.switch_mode;
+                if !allowed(KeyBinding::SwitchModeCtrlAltSpace) {
+                    sw.ctrl_alt_space = false;
+                }
+                sw
+            },
             double_shift_input: config.general.double_shift_input,
             highlight_keys: config.shortcut.highlight_keys,
             toggle_punctuation: config
@@ -426,16 +436,27 @@ impl From<&Config> for RouterConfig {
                 let (first, second) = config.shortcut.translation_keys();
                 (first.into(), second.into())
             },
-            translate_selection: config.shortcut.translate_selection,
-            translate_panel: config.shortcut.translate_panel,
-            predict: config.shortcut.predict,
+            translate_selection: allowed(KeyBinding::TranslateSelection)
+                .then_some(config.shortcut.translate_selection),
+            translate_panel: allowed(KeyBinding::TranslatePanel)
+                .then_some(config.shortcut.translate_panel),
+            predict: allowed(KeyBinding::Predict).then_some(config.shortcut.predict),
             clipboard: allowed(KeyBinding::Clipboard).then_some(config.shortcut.clipboard),
             pronounce: config
                 .shortcut
                 .pronounce
                 .filter(|_| allowed(KeyBinding::Pronounce)),
             commit_keys: config.shortcut.commit_keys(),
-            quick_select: config.shortcut.quick_select_keys(),
+            quick_select: {
+                let mut qs = config.shortcut.quick_select_keys();
+                if !allowed(KeyBinding::SelectSecond) {
+                    qs.second = None;
+                }
+                if !allowed(KeyBinding::SelectThird) {
+                    qs.third = None;
+                }
+                qs
+            },
             toggle_traditional: config
                 .shortcut
                 .toggle_traditional
@@ -582,5 +603,31 @@ mod tests {
         assert_eq!(router.commit_make_word, None);
         assert_eq!(router.super_tips.toggle_shortcut, None);
         assert_eq!(router.pick_char_pair, None);
+    }
+
+    #[test]
+    fn wbl5_router_config_filters_predict_translate_extra_page_switch_mode_and_quick_select() {
+        let mut config = Config::default();
+        // Force conflict between TranslateSelection (primary) and Predict / SwitchModeCtrlAltSpace (secondary).
+        config.shortcut.switch_mode.ctrl_alt_space = true;
+        config.shortcut.translate_selection = KeyCombo {
+            modifiers: yiime_platform::Modifiers {
+                control: true,
+                option: true,
+                shift: false,
+                command: false,
+            },
+            key: ' ',
+        };
+        config.shortcut.predict = config.shortcut.translate_selection;
+        config.general.page_keys = "[]".to_owned();
+        config.shortcut.select_second = Some('[');
+        config.shortcut.select_third = Some(']');
+
+        let router = RouterConfig::from(&config);
+        assert_eq!(router.predict, None);
+        assert!(!router.switch_mode.ctrl_alt_space);
+        assert_eq!(router.quick_select.second, None);
+        assert_eq!(router.quick_select.third, None);
     }
 }

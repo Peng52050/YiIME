@@ -46,6 +46,7 @@ import app.yima.inputmethod.panel.PanelKind
 import app.yima.inputmethod.panel.VoicePanel
 import app.yima.inputmethod.panel.editor.FloatingEditor
 import app.yima.inputmethod.service.input.Composer
+import app.yima.inputmethod.service.input.HardwareKeyboard
 import app.yima.inputmethod.service.input.Language
 import app.yima.inputmethod.service.input.enterLabel
 import app.yima.inputmethod.service.input.wantsDirectInput
@@ -209,21 +210,27 @@ class YimaInputMethodService :
         composer.shuangpinRawPreedit = settings.shuangpinRawPreedit
         composer.wubiMixed = settings.wubiMixed
         composer.wubiClearOnEmpty = settings.wubiClearOnEmpty
+        composer.shapeScheme = settings.shapeScheme
+        composer.schemeOverlayJson = settings.schemeOverlayJson
+        composer.auxEnabled = settings.auxEnabled
+        composer.auxKey = settings.auxKey
+        composer.reverseLookupEnabled = settings.reverseLookupEnabled
+        composer.reverseShapePrefix = settings.reverseShapePrefix
+        composer.reversePinyinPrefix = settings.reversePinyinPrefix
         composer.options = settings.inputOptions.let { options ->
             if (gameSettings?.glosses == false) options.copy(learningLanguage = InputOptions.LEARNING_OFF) else options
         }
         composer.englishCandidates = settings.englishCandidates
-        engine.setAppearance(settings.theme, settings.textSize.scale)
+        engine.setAppearance(settings.theme, settings.textSize.scale, settings.density.key)
         cloud.sync(settings)
         // 布局没变时 layout 的 setter 不会重设方案，双拼方案、混输这些改了也得补上
         composer.applyScheme()
+        val compactStrip = target == null && HardwareKeyboard.isActive(resources.configuration)
         val panel = InputPanel(
             this, settings, this,
             stripSource = { highlighted, dark, visibleWidth -> engine.renderStrip(highlighted, dark, visibleWidth) },
-            keyboardListener = this,
-            actions = this,
-            onBottomAction = ::onBottomAction,
-            floating = target != null,
+            keyboardListener = this, actions = this, onBottomAction = ::onBottomAction,
+            floating = target != null, compactStripOnly = compactStrip,
         )
         this.panel = panel
         panel.view.post { if (this.panel === panel) verification.refresh() }
@@ -603,13 +610,19 @@ class YimaInputMethodService :
         Settings.preferences(this).edit().putString(key, value).apply()
     }
 
-    /** 面板开着时系统返回键先关面板。 */
+    /** 面板开着时系统返回键先关面板；接入外接实体键盘时转发数字选词/翻页/中英/续写/退格映射。 */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (keyCode == KeyEvent.KEYCODE_BACK && event.repeatCount == 0 && panel?.openPanel != null) {
             closePanel()
             backConsumed = true
             return true
         }
+        if (HardwareKeyboard.isActive(resources.configuration) && HardwareKeyboard.dispatch(
+                keyCode, event, composer,
+                onTogglePunctuation = { val cur = Settings.load(this).inputOptions.fullWidthPunctuation; Settings.preferences(this).edit().putBoolean(Settings.KEY_FULL_WIDTH, !cur).apply() },
+                onPageShift = { delta -> panel?.bar?.scrollByPage(delta) },
+            )
+        ) return true
         return super.onKeyDown(keyCode, event)
     }
 

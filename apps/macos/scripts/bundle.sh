@@ -73,7 +73,7 @@ SETTINGS_BIN="YiIMEConfig"
 PROFILE="${PROFILE:-release}"
 INSTALL_DIR="$HOME/Library/Input Methods"
 
-# 根目录 .cargo/config.toml 为 Windows 设了 D:\... 路径；在 macOS 上显式收敛到安全目录，避免污染仓库
+# 显式收敛构建输出目录到安全位置，避免污染仓库（.cargo/config.toml 不再硬编码 Windows 路径）
 if [[ -z "${CARGO_TARGET_DIR:-}" || "${CARGO_TARGET_DIR}" == [A-Za-z]:* ]]; then
   CARGO_TARGET_DIR="${TMPDIR:-/tmp}/yiime-macos-target"
 fi

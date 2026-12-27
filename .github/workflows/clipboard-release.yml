@@ -1,5 +1,5 @@
 # 推 clipboard-v<版本> 标签发逸码剪贴板的单独安装包（Windows 安装程序、macOS 的 .app 压缩包），
-# Release 建在 yima/yiime-clipboard（源码仍在这个仓库）。流程见 docs/notes/release.md「逸码剪贴板」。
+# Release 建在 yima/yiime-clipboard（源码仍在这个仓库）。发布流水线约定见 docs/design/release-pipeline.md。
 #
 # 任何一边失败，Release 就停在草稿、用户看不到；修好后删掉草稿与标签重推，或在 Actions 页重跑失败的 job。
 # 门禁：版本号 = apps/clipboard/Cargo.toml 且不带 -dev、标签指向的提交在 main 上、配了下面的令牌。
@@ -37,7 +37,7 @@ jobs:
           TOKEN_SET: ${{ secrets.YIMA_CLIPBOARD_TOKEN != '' }}
         run: |
           if [[ "$TOKEN_SET" != "true" ]]; then
-            echo "没配 YIMA_CLIPBOARD_TOKEN：建不了 yiime-clipboard 的 Release（docs/notes/release.md）" >&2
+            echo "没配 YIMA_CLIPBOARD_TOKEN：建不了 yiime-clipboard 的 Release（见 docs/design/release-pipeline.md）" >&2
             exit 1
           fi
           VERSION="${GITHUB_REF_NAME#clipboard-v}"

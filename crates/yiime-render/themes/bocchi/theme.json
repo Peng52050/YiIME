@@ -13,7 +13,8 @@
     "diff": "#ab0213",
     "ink": "#302632",
     "rose": "#d98d9e",
-    "accent": "#ef85a2",
+    "accent": "#c73560",
+    "hl_text": "#ffffff",
     "divider": "#f3d6dc",
     "surface": "#fff4f6"
   },
@@ -185,6 +186,20 @@
           { "type": "frame", "when": "preedit", "width": 1, "height": 16, "fill": "@divider", "margin": [5, 10, 0, 10] },
           { "type": "use", "component": "bocchi-mode", "margin": [5, 0, 0, 0] },
           { "type": "use", "component": "bocchi-trailing", "when": "trailing", "margin": [5, 0, 0, 14] },
+          { "type": "frame", "when": "preedit", "margin": [0, 0, 0, "auto"], "align_self": "center", "children": [
+            { "type": "frame", "when": "page", "gap": 3, "margin": [4, 0, 0, 0], "align_self": "center", "children": [
+              { "type": "use", "component": "bocchi-page-previous", "when": "page.previous" },
+              { "type": "use", "component": "bocchi-page-previous", "when": "!page.previous", "opacity": 0.4 },
+              { "type": "text", "bind": "page", "font": "annotation", "color": "@gloss" },
+              { "type": "use", "component": "bocchi-page-next", "when": "page.next" },
+              { "type": "use", "component": "bocchi-page-next", "when": "!page.next", "opacity": 0.4 }
+            ] }
+          ] }
+        ] },
+        { "type": "frame", "when": "candidates", "align_self": "stretch", "margin": [2, 0, 0, 0], "children": [
+          { "type": "repeat", "bind": "candidates", "component": "bocchi-item" }
+        ] },
+        { "type": "frame", "when": "!preedit", "align_self": "stretch", "children": [
           { "type": "frame", "when": "page", "gap": 3, "margin": [4, 0, 0, "auto"], "align_self": "center", "children": [
             { "type": "use", "component": "bocchi-page-previous", "when": "page.previous" },
             { "type": "use", "component": "bocchi-page-previous", "when": "!page.previous", "opacity": 0.4 },
@@ -192,9 +207,6 @@
             { "type": "use", "component": "bocchi-page-next", "when": "page.next" },
             { "type": "use", "component": "bocchi-page-next", "when": "!page.next", "opacity": 0.4 }
           ] }
-        ] },
-        { "type": "frame", "when": "candidates", "align_self": "stretch", "margin": [2, 0, 0, 0], "children": [
-          { "type": "repeat", "bind": "candidates", "component": "bocchi-item" }
         ] },
 
         { "type": "frame", "position": "absolute", "inset": [-58, "auto", "auto", 44], "width": 62, "height": 53,
@@ -223,12 +235,14 @@
 
         { "type": "frame", "padding": [2, 0, 2, 6], "align_self": "stretch", "children": [
           { "type": "use", "component": "bocchi-preedit", "when": "preedit" },
-          { "type": "frame", "when": "page", "gap": 3, "align_self": "center", "margin": [0, 4, 0, "auto"], "children": [
-            { "type": "use", "component": "bocchi-page-previous", "when": "page.previous" },
-            { "type": "use", "component": "bocchi-page-previous", "when": "!page.previous", "opacity": 0.4 },
-            { "type": "text", "bind": "page", "font": "annotation", "color": "@gloss" },
-            { "type": "use", "component": "bocchi-page-next", "when": "page.next" },
-            { "type": "use", "component": "bocchi-page-next", "when": "!page.next", "opacity": 0.4 }
+          { "type": "frame", "when": "preedit", "align_self": "center", "margin": [0, 4, 0, "auto"], "children": [
+            { "type": "frame", "when": "page", "gap": 3, "align_self": "center", "children": [
+              { "type": "use", "component": "bocchi-page-previous", "when": "page.previous" },
+              { "type": "use", "component": "bocchi-page-previous", "when": "!page.previous", "opacity": 0.4 },
+              { "type": "text", "bind": "page", "font": "annotation", "color": "@gloss" },
+              { "type": "use", "component": "bocchi-page-next", "when": "page.next" },
+              { "type": "use", "component": "bocchi-page-next", "when": "!page.next", "opacity": 0.4 }
+            ] }
           ] }
         ] },
         { "type": "frame", "padding": [0, 0, 6, 6], "align_self": "stretch", "children": [
@@ -237,6 +251,15 @@
         ] },
         { "type": "frame", "when": "candidates", "direction": "column", "align_self": "stretch", "gap": 2, "children": [
           { "type": "repeat", "bind": "candidates", "component": "bocchi-row" }
+        ] },
+        { "type": "frame", "when": "!preedit", "align_self": "stretch", "children": [
+          { "type": "frame", "when": "page", "gap": 3, "align_self": "center", "margin": [4, 4, 0, "auto"], "children": [
+            { "type": "use", "component": "bocchi-page-previous", "when": "page.previous" },
+            { "type": "use", "component": "bocchi-page-previous", "when": "!page.previous", "opacity": 0.4 },
+            { "type": "text", "bind": "page", "font": "annotation", "color": "@gloss" },
+            { "type": "use", "component": "bocchi-page-next", "when": "page.next" },
+            { "type": "use", "component": "bocchi-page-next", "when": "!page.next", "opacity": 0.4 }
+          ] }
         ] },
 
         { "type": "frame", "position": "absolute", "inset": [24, "auto", "auto", -95], "width": 100, "height": 255,

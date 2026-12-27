@@ -61,7 +61,7 @@
 
 - 依赖用 `cargo add` 加，共用包提到根 `[workspace.dependencies]`；错误用 `thiserror` 不用 `anyhow`；日志用 `tracing` 门面。
 - 快捷键一律进 `[shortcut]` 可配置，不写死键码。
-- 设置项只有部分平台的输入法读时，在设置程序的 `apps/settings/src/support/` 表里登记三个平台各是「支持 / 不适用 / 待实现」，页面按表显示，不直接写 `cfg!`；「待实现」的同步列进 `docs/plan/todo.md` 的「设置项的平台缺口」。
+- 设置项只有部分平台的输入法读时，在设置程序的 `apps/settings/src/support/` 表里登记三个平台各是「支持 / 不适用 / 待实现」，页面按表显示，不直接写 `cfg!`；平台缺口同步记录在 `docs/design/settings-platform-gaps.md`。
 
 ## 版本号
 
@@ -84,9 +84,9 @@
 
 ## 文档同步
 
-- 实现与规划分歧时以代码为准并改文档。技术方向写 `docs/design/`，计划写 `docs/plan/`，工程记录写 `docs/notes/`；不往 README 里加技术内容。
+- 实现与规划分歧时以代码为准并改文档。技术方向与工程决定写 `docs/design/`，用户文档写 `docs/user/`；本地 `docs/plan/`、`docs/notes/`、`docs/changelog/` 被 `.gitignore` 忽略，不作为受控文档的必需链接目标；不往 README 里加技术内容。
 - **用户能感知的行为改了（按键、菜单、设置程序、配置文件、数据文件），同一个提交里改 `docs/user/` 对应的页**，按键改动同时改 `keys.md`。
-- 改了某个 crate 的实现要点（数据文件、常数、生成命令），同步 `docs/notes/crate-notes.md`。那里只写现在的规则、常数和一句依据（定性结论），
+- 改了某个 crate 的实现要点（数据文件、常数、生成命令），同步对应的 `docs/design/` 文档与模块文档注释（`//!`）。只写现在的规则、常数和一句依据（定性结论），
   不写评测前后的百分比、改对改错条数、耗时和调参经过：这些带日期、换了模型或数据就不成立，读者也分不清哪些还有效。
 
 ## 提交前检查
@@ -113,7 +113,7 @@
 - 依赖门禁分两处，同一份豁免清单：`cargo deny check` 在 `core` job 里当**合并门禁**（每个 PR 查许可证 / 来源 / 重复版本 / RustSec 漏洞 / yanked），
   `audit.yml` 的 `audit-check` 每周一次定时查漏洞并开 issue（没人提 PR 时也能发现新披露的）。两处的 `RUSTSEC-*` 清单由 CI 机械校验必须一致。
 - 发版：推 `v<版本>`（或 `windows-v<版本>`）标签触发 `release.yml`，门禁是版本号 = 标签且不带 -dev、标签在 main 上、产品数据按 SHA256SUMS 校验。流程与踩过的坑见 [design/release-pipeline.md](design/release-pipeline.md)。
-- CHANGELOG 手写、发版时由维护者统一改（PR 不动它）；`CHANGELOG.md` 只留未发布与最近一版，往期在 `docs/changelog/`。流程、写法与 Secrets 见 [notes/release.md](notes/release.md)。
+- CHANGELOG 手写、发版时由维护者统一改（PR 不动它）；`CHANGELOG.md` 只留未发布与最近一版，往期可在本地 `docs/changelog/`（默认 gitignore）归档。发版流程与 Secrets 见 [design/release-pipeline.md](design/release-pipeline.md)。
 
 ## 外部 PR
 

@@ -15,12 +15,31 @@ impl Router {
             self.engine.code_scheme().is_some(),
         );
         self.apply_prepared_schemes(prepared);
+        let schemes_dir = if config.general.schemes_dir.trim().is_empty() {
+            user_dir.join("schemes")
+        } else {
+            yiime_platform::UserDirs::at(user_dir.to_path_buf())
+                .schemes_dir(&config.general.schemes_dir)
+        };
+        let local_schemes = user_dir.join("schemes");
+        yiime_platform::apply_active_scheme_overlays(
+            &mut self.engine,
+            config,
+            &schemes_dir,
+            Some(&local_schemes),
+        );
     }
 
     pub(super) fn apply_prepared_schemes(&mut self, prepared: PreparedScheme) {
         let previous = self.scheme_slot.clone();
         let pinyin = prepared.pinyin();
-        self.scheme_slot.apply_prepared(&mut self.engine, prepared);
+        if let Err(err) = self
+            .scheme_slot
+            .apply_prepared_atomic(&mut self.engine, prepared)
+        {
+            tracing::warn!(%err, "scheme switch rolled back to previous active snapshot");
+            return;
+        }
         if previous == self.scheme_slot && self.scheme == pinyin {
             return;
         }

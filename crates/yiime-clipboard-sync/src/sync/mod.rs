@@ -11,6 +11,17 @@ mod wire;
 pub use progress::Progress;
 pub use replica::Replica;
 
+/// 双通道同步接口设计（`WBN.4` 净室架构备忘，无额外重依赖）：
+/// - 主通道：局域网 `pair_secret` 加密直连（[`SecureChannel`] + [`run_initiator`] / [`run_responder`]），零云端延迟；
+/// - 兜底通道：离网或对端不可达时回退标准 WebDAV 快照同步（后续由上层宿主按需实现，不绑定特定服务端）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SyncChannelKind {
+    /// 局域网端到端配对直传。
+    LanP2p,
+    /// WebDAV 离网兜底。
+    WebDavFallback,
+}
+
 use std::collections::HashMap;
 use std::io::{Read, Write};
 

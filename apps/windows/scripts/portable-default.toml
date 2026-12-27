@@ -17,7 +17,8 @@ animations = false
 glass_backdrop = false
 glass_opacity = 82
 compact_panel = true
-preedit = "both"
+# WBK.6 / M-07: 默认采用 window（仅候选窗显示拼音），避免自动补全宿主高频触发 OnCompositionTerminated
+preedit = "window"
 english_candidates = true
 english_in_chinese = true
 

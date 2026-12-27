@@ -3,11 +3,16 @@
 mod catalog;
 mod meta;
 mod prepared;
+mod priority;
 mod slot;
 
 pub use catalog::{SchemeCatalogItem, SchemeCatalogKind, build_scheme_catalog};
 pub use meta::SchemeMeta;
 pub use prepared::PreparedScheme;
+pub use priority::{
+    SourcePriorityTier, apply_active_scheme_overlays, apply_overlay_to_engine,
+    resolve_source_priority,
+};
 pub use slot::SchemeSlot;
 
 /// 快捷轮切的结果。失败时旧方案与当前输入保持不变。

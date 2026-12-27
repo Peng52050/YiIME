@@ -125,15 +125,22 @@ pub fn serve_pipe(
     // 按 Router 的节拍来 tick：在等本地整句模型就几十毫秒一次，否则一秒看一次配置文件。
     // 到点时间是绝对的，不随消息重新计时——前台进程里的 DLL 隔几百毫秒就问一次切模式（SyncMode），
     // 若每收一条消息就重等一秒，tick 永远到不了，热加载与模型接入都会停摆。
+    let (slow_tx, slow_rx) = mpsc::channel::<Work>();
     let mut announced = false;
     let mut due = Instant::now() + router.next_tick();
     loop {
         if !announced {
             announced = stop_or_announce()?;
         }
-        // 优先非阻塞消费等待处理的按键与控制消息，防止周期任务饿死输入队列。
+        // WBK.7 / M-08: 快慢通道解耦——按键/控制消息优先于后台慢 IO（配置重载、词库、学习落盘与 tick）。
         let work = match receiver.try_recv() {
-            Ok(work) => work,
+            Ok(work) => {
+                if is_slow_work(&work) {
+                    let _ = slow_tx.send(work);
+                    continue;
+                }
+                work
+            }
             Err(mpsc::TryRecvError::Disconnected) => {
                 tracing::warn!(
                     reason = "all_work_senders_disconnected",
@@ -142,28 +149,38 @@ pub fn serve_pipe(
                 break;
             }
             Err(mpsc::TryRecvError::Empty) => {
-                let now = Instant::now();
-                if now >= due {
-                    guarded("tick", || router.tick());
-                    // 至少保留 10ms 下限，从结构上杜绝未清零 deadline 触发 0ms 活锁并饿死按键。
-                    due = Instant::now()
-                        + router.next_tick().max(std::time::Duration::from_millis(10));
-                    continue;
-                }
-                let wait = if announced {
-                    due - now
+                if let Ok(slow) = slow_rx.try_recv() {
+                    slow
                 } else {
-                    (due - now).min(std::time::Duration::from_millis(20))
-                };
-                match receiver.recv_timeout(wait) {
-                    Ok(work) => work,
-                    Err(RecvTimeoutError::Timeout) => continue,
-                    Err(RecvTimeoutError::Disconnected) => {
-                        tracing::warn!(
-                            reason = "all_work_senders_disconnected",
-                            "Pipe worker loop stopped"
-                        );
-                        break;
+                    let now = Instant::now();
+                    if now >= due {
+                        guarded("tick", || router.tick());
+                        // 至少保留 10ms 下限，从结构上杜绝未清零 deadline 触发 0ms 活锁并饿死按键。
+                        due = Instant::now()
+                            + router.next_tick().max(std::time::Duration::from_millis(10));
+                        continue;
+                    }
+                    let wait = if announced {
+                        due - now
+                    } else {
+                        (due - now).min(std::time::Duration::from_millis(20))
+                    };
+                    match receiver.recv_timeout(wait) {
+                        Ok(work) => {
+                            if is_slow_work(&work) {
+                                let _ = slow_tx.send(work);
+                                continue;
+                            }
+                            work
+                        }
+                        Err(RecvTimeoutError::Timeout) => continue,
+                        Err(RecvTimeoutError::Disconnected) => {
+                            tracing::warn!(
+                                reason = "all_work_senders_disconnected",
+                                "Pipe worker loop stopped"
+                            );
+                            break;
+                        }
                     }
                 }
             }
@@ -234,6 +251,21 @@ pub fn serve_pipe(
     }
     router.flush_learning();
     Ok(())
+}
+
+/// WBK.7 / M-08: 识别低优先级慢 IO 工作（重载二进制、学习落盘/重载、唤醒 tick），避免阻塞按键快通道。
+fn is_slow_work(work: &Work) -> bool {
+    match work {
+        Work::Wake => true,
+        Work::Client(msg, _) => matches!(
+            msg,
+            ClientMessage::ReloadBinaries { .. }
+                | ClientMessage::ReloadBinariesV2 { .. }
+                | ClientMessage::PauseLearning { .. }
+                | ClientMessage::ReloadLearning { .. }
+        ),
+        _ => false,
+    }
 }
 
 /// 在工人线程里拦住 panic，返回 `None`；`None` 也正好是「不用回话」。

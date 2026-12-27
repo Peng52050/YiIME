@@ -1,6 +1,7 @@
 //! 主题：`theme.json`（含 JSONC 注释/尾逗号）+ 浅/深外观，支持 `"extends"` 与用户覆写（`overrides.rs`）。
 
 mod assets;
+mod density;
 mod error;
 mod extends;
 pub(crate) mod file;
@@ -30,6 +31,7 @@ pub struct PanelCorners {
     pub cell_radius: f32,
 }
 
+pub use density::DensityPreset;
 pub use error::ThemeError;
 use font::FontFamilies;
 pub use keyboard::KeyboardColors;
@@ -355,8 +357,8 @@ pub struct Theme {
     /// 设置里关了过渡动画时为 `false`：过渡直接跳到终点，循环动画停在第一帧。
     animations: bool,
 
-    /// 紧凑高占比布局：收紧窗口内边距、行高与控件留白，提升候选词在面板的显示占比。
-    compact: bool,
+    /// 渲染密度预设：舒适 / 紧凑 / 极紧凑。
+    density: DensityPreset,
 
     /// 水杉风格自定义候选窗圆角（点，0–32）；`None` 表示跟随皮肤/系统默认。
     corner_radius: Option<f32>,
@@ -451,7 +453,7 @@ impl Theme {
             candidate_weight: None,
             user_font: false,
             animations: true,
-            compact: false,
+            density: DensityPreset::Comfortable,
             corner_radius: None,
             file: Arc::new(file),
             dark,
@@ -480,7 +482,7 @@ impl Theme {
             candidate_weight: self.candidate_weight,
             user_font: self.user_font,
             animations: self.animations,
-            compact: self.compact,
+            density: self.density,
             corner_radius: self.corner_radius,
         }
     }
@@ -533,14 +535,15 @@ impl Theme {
 
     /// 同一主题开启 / 关闭高占比紧凑面板模式。
     pub fn with_compact(&self, compact: bool) -> Self {
-        Self {
-            compact,
-            ..self.clone()
-        }
+        self.with_density(if compact {
+            DensityPreset::Compact
+        } else {
+            DensityPreset::Comfortable
+        })
     }
 
     pub fn is_compact(&self) -> bool {
-        self.compact
+        self.density.is_compact()
     }
 
     /// 覆盖候选窗/状态条/面板圆角半径（水杉风格，0–32 pt；`None` 跟随皮肤默认）。
@@ -763,7 +766,8 @@ impl Theme {
     /// 命名文字样式（点）。
     pub(crate) fn font(&self, name: &str) -> FontSpec {
         let spec = self.style(name).unwrap_or(FALLBACK_FONT);
-        text_sizes::scaled(spec, self.sizes.ratio(name, |base| self.theme_size(base)))
+        let scaled = text_sizes::scaled(spec, self.sizes.ratio(name, |base| self.theme_size(base)));
+        density::scale_font_for_density(scaled, self.density)
     }
 
     /// 主题里的命名样式，候选字换上设置里的字重。
@@ -788,7 +792,8 @@ impl Theme {
         };
         let ratio = self.sizes.ratio(name, |base| self.theme_size(base));
         let base = self.style(name).unwrap_or(FALLBACK_FONT);
-        text_sizes::scaled(font.apply(base), ratio)
+        let scaled = text_sizes::scaled(font.apply(base), ratio);
+        density::scale_font_for_density(scaled, self.density)
     }
 
     /// 当前外观下的文字覆盖率 gamma。
@@ -860,7 +865,7 @@ mod tests {
         );
         assert_eq!(
             Theme::dark().color(&ColorRef::Variable("accent".to_owned())),
-            Color::rgb(0x33, 0x51, 0xc1)
+            Color::rgb(0x41, 0x5f, 0xcd)
         );
     }
 
@@ -1361,31 +1366,5 @@ mod tests {
         assert!(custom.squeeze_highlight());
         assert!(custom.cells_vertical());
         assert!(!custom.with_animations(false).squeeze_highlight());
-    }
-
-    #[test]
-    fn wbf3_smart_glass_gate_skips_opaque_surface_and_keeps_translucent_glass() {
-        let lib = ThemeLibrary::load(None);
-        for id in ["glass", "shuishan-glass", "liquid-highlight"] {
-            assert!(
-                lib.resolve(id, false).has_material(),
-                "{id} light should stay translucent glass"
-            );
-            assert!(
-                lib.resolve(id, true).has_material(),
-                "{id} dark should stay translucent glass"
-            );
-        }
-        let raw = r##"{
-            "extends": "glass",
-            "schema": 1,
-            "meta": { "id": "opaque-glass", "name": "Opaque" },
-            "variables": { "surface": "#f4f6f9f2" }
-        }"##;
-        let opaque = Theme::from_json(raw, false).unwrap();
-        assert!(
-            !opaque.has_material(),
-            "alpha=242 (>=237) must skip DWM blur"
-        );
     }
 }

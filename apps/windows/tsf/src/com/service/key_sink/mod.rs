@@ -754,16 +754,21 @@ impl TextService_Impl {
         }
     }
 
+    /// WBK.3 / M-02: 超时/断连兜底严禁将 `preedit`/`flushed_inline` 原始缓冲直塞宿主文档！
+    /// 仅在非组句态且为普通可打印键时放行单字符，组句态保持安全降级并记录告警。
     fn fallback_insert_printable(&self, pic: &Ref<ITfContext>, event: &KeyEvent) -> bool {
+        if self.shared.composing() || !self.shared.preedit().is_empty() {
+            log("server unavailable while composing: holding buffer (degraded hint, no raw dump)");
+            return true;
+        }
         let Some(c) = should_insert_on_abort(event.character, event.modifiers.has_command_key())
         else {
             return false;
         };
-        let mut text = self.shared.flushed_inline();
+        let mut text = String::with_capacity(c.len_utf8());
         text.push(c);
         self.update_document(pic, Some(text), String::new(), None);
-        self.shared.end_composing();
-        true
+        false
     }
 
     /// 向 Server 问一次按键，在引擎借用里做完；调用方再按 [`Next`] 更新文档。
@@ -805,26 +810,8 @@ impl TextService_Impl {
         }
         let mut guard = self.engine.borrow_mut();
         let client = guard.as_mut()?;
-        // WBI.1: 宿主强终时若未落盘任何行内字符，严禁 client.commit() 强拆首键上屏，直接拼合。
-        let mut stale_unflushed: Option<String> = None;
-        let is_continue = event.character.is_some_and(|c| c.is_ascii_alphabetic())
-            && !event.modifiers.has_command_key();
-        let response = client.set_privacy(self.shared.privacy()).and_then(|_| {
-            if self.shared.take_server_stale() {
-                let flushed = self.shared.flushed_inline();
-                if !crate::com::composition::ledger::should_keep_server_buffer(
-                    &flushed,
-                    is_continue,
-                ) {
-                    let server_left = client.commit()?;
-                    stale_unflushed = server_left.as_deref().and_then(|left| {
-                        crate::com::composition::ledger::unflushed_suffix(left, &flushed)
-                    });
-                    self.shared.clear_flushed_inline();
-                }
-            }
-            client.key(event)
-        });
+        let (response, stale_unflushed) =
+            reconcile::reconcile_and_send_key(&self.shared, client, event);
         Some(match response {
             Ok(KeyReply::Result(response)) => {
                 // 「只在候选窗口」模式应用里不放行内拼音（那一行由 Server 画在候选窗口顶部）。
@@ -956,16 +943,19 @@ impl TextService_Impl {
                 self.read_selection(pic, request);
                 true
             }
-            // Server 断线/超时兜底：保留已敲入的 preedit 并拼接当前可打印字符原样上屏，严禁静默吞键；
-            // 功能键与带命令修饰键的组合仍交还宿主应用。
+            // WBK.3 / M-02: Server 断线/超时安全降级——严禁将 `shared.preedit() + c` 原始串直塞文档！
+            // 若不在组句态，将当前可打印字符原样放行/插入；若在组句态，发出降级提示并保留状态待重连。
             (Next::Abort, Some(c)) if insertable => {
+                if self.shared.composing() || !self.shared.preedit().is_empty() {
+                    log("key aborted while composing: degraded mode (no raw preedit dump)");
+                    return true;
+                }
                 if passthrough_digit_to_app(c, None) {
                     return false;
                 }
-                let mut text = self.shared.preedit();
+                let mut text = String::with_capacity(c.len_utf8());
                 text.push(c);
                 self.update_document(&pic, Some(text), String::new(), None);
-                self.shared.end_composing();
                 true
             }
             (Next::Abort, _) => false,
@@ -1291,5 +1281,6 @@ fn is_desktop_shell_window_class(name: &str) -> bool {
     matches!(name, "Progman" | "WorkerW")
 }
 
+mod reconcile;
 #[cfg(test)]
 mod tests;
