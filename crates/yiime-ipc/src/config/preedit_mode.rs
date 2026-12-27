@@ -10,7 +10,7 @@ pub enum PreeditMode {
     /// 只在行内（应用里的 marked text），候选窗口不带拼音行。
     Inline,
 
-    /// 只在候选窗口顶部，应用里不放 marked text（`WBP.1`：默认模式，杜绝宿主强行终止行内组句竞态）。
+    /// 只在候选窗口顶部，应用里不放 marked text（`WBP.1`：Windows 默认模式，杜绝宿主强行终止行内组句竞态）。
     #[default]
     Window,
 
@@ -29,6 +29,15 @@ impl PreeditMode {
         Self::Embedded,
         Self::Blind,
     ];
+
+    /// 配置缺省预编辑模式：Windows 用 `Window`（`WBP.1` 防宿主行内组句竞态），其余平台沿用 `Both`。
+    pub fn platform_default() -> Self {
+        if cfg!(windows) {
+            Self::Window
+        } else {
+            Self::Both
+        }
+    }
 
     pub const fn key(self) -> &'static str {
         match self {

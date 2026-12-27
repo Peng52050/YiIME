@@ -459,7 +459,7 @@ impl Default for GeneralConfig {
             glass_opacity: DEFAULT_GLASS_OPACITY,
             compact_panel: true,
             corner_radius: 0,
-            preedit: PreeditMode::default(),
+            preedit: PreeditMode::platform_default(),
             english_candidates: true,
             chinese_first: false,
             spelling_correction: true,

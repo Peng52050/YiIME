@@ -959,6 +959,7 @@ impl TextService_Impl {
     }
 }
 
+#[cfg(test)]
 fn should_insert_on_abort(character: Option<char>, has_command_key: bool) -> Option<char> {
     let c = character.filter(|c| !c.is_control())?;
     (!has_command_key && !passthrough_digit_to_app(c, None)).then_some(c)
