@@ -24,7 +24,6 @@ pub(crate) struct FocusMachine {
 }
 
 impl FocusMachine {
-    #[cfg(test)]
     pub(crate) fn state(self) -> FocusState {
         self.state
     }

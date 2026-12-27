@@ -135,8 +135,8 @@ pub fn redact_for_cloud(input: &str) -> RedactionResult {
 
     while i < input.len() {
         let rest = &input[i..];
-        let hit: Option<(&'static str, usize)> = if rest.starts_with("```") {
-            rest[3..].find("```").map(|off| ("CODE", i + 3 + off + 3))
+        let hit: Option<(&'static str, usize)> = if let Some(tail) = rest.strip_prefix("```") {
+            tail.find("```").map(|off| ("CODE", i + 3 + off + 3))
         } else if let Some(end) = match_secret_at(input, i) {
             Some(("SECRET", end))
         } else if rest.starts_with("https://") || rest.starts_with("http://") {
