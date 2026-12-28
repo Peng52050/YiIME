@@ -148,6 +148,11 @@ impl Painter {
                                 annotation: annotation.get(),
                             })
                             .with_candidate_weight(settings.candidate_weight)
+                            .with_annotation_weight(settings.annotation_weight)
+                            .with_latin_fonts(
+                                &settings.candidate_latin_font,
+                                &settings.annotation_latin_font,
+                            )
                             .with_user_font(!settings.font.is_empty())
                             .with_animations(settings.animations)
                             .with_density(density)

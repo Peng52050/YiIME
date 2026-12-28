@@ -156,6 +156,31 @@ pub(super) fn cards(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Re
     if let Some(("aux-preview-copy", feedback)) = settings.notice.as_ref() {
         nodes.push(paragraph(ui, theme, feedback, None)?);
     }
+    let pick_btn = Button::new(tr("wave_bw.plain_aux_pick")).build(
+        ui,
+        theme,
+        "aux-plain-pick",
+        Message::PickPlainAuxPreview,
+    )?;
+    nodes.push(pick_btn);
+    if let Some(summary) = &state.plain_aux_summary {
+        let line = match summary {
+            Ok(s) => format!(
+                "编码：{} · 格式：{} · 有效 {} 条 · 跳过 {} 行 · 样例：{}",
+                s.encoding,
+                s.format,
+                s.count,
+                s.skipped,
+                s.samples
+                    .iter()
+                    .map(|(w, c)| format!("{w}={c}"))
+                    .collect::<Vec<_>>()
+                    .join(" / ")
+            ),
+            Err(err) => format!("预览失败：{err}"),
+        };
+        nodes.push(paragraph(ui, theme, &line, None)?);
+    }
     Ok(nodes)
 }
 

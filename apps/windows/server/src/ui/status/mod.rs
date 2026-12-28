@@ -206,10 +206,25 @@ impl StatusBar {
         }
     }
 
-    /// 渲染器要的四格：模式（品牌色）、标点（生效时品牌色，否则灰）、符号面板（灰）、齿轮。
+    /// 仅当首格是纯「中」/「英」（无方案后缀、无注音缩写、无自定义徽标）且开启了图标模式时返回 `StatusCell::ModeIcon`。
+    fn mode_cell(view: &StatusView) -> StatusCell {
+        let plain_mode = view.badge.as_deref().is_none_or(str::is_empty)
+            && !view.zhuyin
+            && view.scheme.is_none()
+            && matches!(view.mode.input.as_str(), "中" | "英");
+        if plain_mode && view.mode_icon != yiime_platform::StatusModeIcon::Off {
+            return StatusCell::ModeIcon {
+                english: view.mode.input == "英",
+                tint: view.mode_icon == yiime_platform::StatusModeIcon::Tint,
+            };
+        }
+        StatusCell::text(Self::mode_text(view), true)
+    }
+
+    /// 渲染器要的四格：模式（品牌色或 `cn/en` 图标）、标点（生效时品牌色，否则灰）、符号面板（灰）、齿轮。
     fn status_cells(view: &StatusView) -> Vec<StatusCell> {
         vec![
-            StatusCell::text(Self::mode_text(view), true),
+            Self::mode_cell(view),
             StatusCell::text(if view.full_width { "，。" } else { ",." }, view.full_width),
             StatusCell::text(PANEL_TEXT, false),
             StatusCell::Gear,
@@ -547,5 +562,63 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             LRESULT(0)
         }
         _ => unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) },
+    }
+}
+
+#[cfg(test)]
+mod mode_icon_tests {
+    use super::*;
+
+    fn base_view(input: &str, mode_icon: yiime_platform::StatusModeIcon) -> StatusView {
+        StatusView {
+            english: input == "英",
+            zhuyin: false,
+            scheme: None,
+            full_width: true,
+            appearance: Appearance::default(),
+            anchor: None,
+            size: 100,
+            mode: yiime_render::Mode {
+                input: input.into(),
+                ..Default::default()
+            },
+            badge: None,
+            tray_icon: false,
+            mode_icon,
+        }
+    }
+
+    #[test]
+    fn mode_cell_uses_icon_only_for_plain_cn_en_and_keeps_scheme_text() {
+        assert_eq!(
+            StatusBar::mode_cell(&base_view("中", yiime_platform::StatusModeIcon::Off)),
+            StatusCell::text("中", true)
+        );
+        assert_eq!(
+            StatusBar::mode_cell(&base_view("中", yiime_platform::StatusModeIcon::Tint)),
+            StatusCell::ModeIcon {
+                english: false,
+                tint: true
+            }
+        );
+        assert_eq!(
+            StatusBar::mode_cell(&base_view("英", yiime_platform::StatusModeIcon::Original)),
+            StatusCell::ModeIcon {
+                english: true,
+                tint: false
+            }
+        );
+        let mut with_scheme = base_view("中", yiime_platform::StatusModeIcon::Tint);
+        with_scheme.scheme = Some("小鹤".into());
+        assert_eq!(
+            StatusBar::mode_cell(&with_scheme),
+            StatusCell::text("中 · 小鹤", true)
+        );
+        let mut with_badge = base_view("中", yiime_platform::StatusModeIcon::Original);
+        with_badge.badge = Some("拼".into());
+        assert_eq!(
+            StatusBar::mode_cell(&with_badge),
+            StatusCell::text("拼", true)
+        );
     }
 }

@@ -13,6 +13,7 @@ mod phrase_aux;
 mod shortcut;
 mod user_code_edit;
 mod vietnamese;
+mod wave_bw;
 
 pub(super) use self::codes::{ESCAPE, RETURN};
 pub(super) use self::effect::Effect;

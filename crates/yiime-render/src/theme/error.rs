@@ -29,4 +29,8 @@ pub enum ThemeError {
     /// `extends` 链太长（多半是互相继承）。
     #[error("theme inheritance too deep at {id:?}")]
     TooDeep { id: String },
+
+    /// 主题要求的最低应用版本高于当前版本（`WBW.4`）。
+    #[error("theme requires YiIME {required} (current: {current})")]
+    VersionTooOld { required: String, current: String },
 }

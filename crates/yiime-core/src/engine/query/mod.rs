@@ -333,10 +333,7 @@ impl Engine {
             // 屏蔽词先过一遍：排在后面几步（重排、补单字、留联系人）之前，省得给不出的词排序
             if !self.blocked.is_empty() {
                 query.candidates.items.retain(|item| {
-                    !self
-                        .blocked
-                        .iter()
-                        .any(|word| item.text.contains(word.as_str()))
+                    !super::wave_bw::is_candidate_blocked(&self.blocked, &item.text)
                 });
             }
             // 辅码态只出命中码的词：自定义短语没有码，不出
@@ -525,6 +522,30 @@ impl Engine {
         }
         // TTL 短期锁定在 `Top` 简码插入之后应用，保证手动调频后短期锁定词绝不被同码简码重新顶回首位后面。
         self.apply_ttl_pin(&mut query.candidates.items);
+        if self.wave_bw.mispronunciation_tolerance {
+            super::wave_bw::insert_mispronunciation_candidates(
+                &mut query.candidates.items,
+                self.composition.scope(),
+            );
+        }
+        super::wave_bw::boost_classifiers_after_digit(
+            &mut query.candidates.items,
+            self.previous_char(),
+        );
+        super::wave_bw::promote_leading_capital_word(
+            &mut query.candidates.items,
+            self.composition.text(),
+        );
+        if let Some(seg) = query.segmentations.first() {
+            super::wave_bw::apply_sentence_window(
+                &mut query.candidates.items,
+                9,
+                seg.last_is_partial(),
+                seg.syllables.len(),
+                None,
+                self.wave_bw.sentence_window,
+            );
+        }
         self.insert_next_marks(&mut query.candidates.items);
         if let Some(code) = self.aux_filter() {
             if self.phrase_aux_focus().is_some() {

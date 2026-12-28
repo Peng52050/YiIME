@@ -547,6 +547,7 @@ impl Router {
                     mode: self.input_mode(),
                     badge: (!badge.is_empty()).then_some(badge),
                     tray_icon: self.config.status_bar.tray_icon,
+                    mode_icon: self.config.status_bar.mode_icon,
                 });
             }
             _ => self.status.hide_status(),

@@ -17,6 +17,10 @@ pub(crate) struct Meta {
     #[serde(default)]
     pub(crate) license: String,
 
+    /// 主题要求的最低应用版本（如 `"1.4.0"`，可选）。
+    #[serde(default)]
+    pub(crate) min_version: Option<String>,
+
     /// 只有一种外观时写 `"light"` / `"dark"`，不再跟随外观设置切换（背景是浅色图片的主题配深色文字就看不清）。
     pub(crate) appearance: Option<LockedAppearance>,
 }

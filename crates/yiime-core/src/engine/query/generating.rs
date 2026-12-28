@@ -90,6 +90,9 @@ impl Engine {
         tail_empty: bool,
         sentences: &[Candidate],
     ) -> GeneratedSentences {
+        if !self.wave_bw.context_recommend.compose {
+            return GeneratedSentences::none();
+        }
         let generator = self.generates_sentences();
         let (model_keys, mode, clean, lead) = if self.shuangpin.is_some() || self.zhuyin {
             if !generator || !tail_empty || corrected || best.incomplete_count() > 0 {

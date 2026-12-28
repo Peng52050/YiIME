@@ -33,4 +33,7 @@ pub struct StatusView {
 
     /// 是否显示独立系统托盘通知区「逸」字主控图标（方案 2）。
     pub tray_icon: bool,
+
+    /// 首格「中/英」图标模式（`off` 文字 / `tint` Alpha 蒙版随主题着色 / `original` 原色翠绿图标）。
+    pub mode_icon: yiime_platform::StatusModeIcon,
 }

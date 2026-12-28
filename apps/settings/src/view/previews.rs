@@ -11,7 +11,17 @@ use yiime_render::{Frame, Layout, Pixmap, Renderer, Theme, sample};
 const MAX_PREVIEW_CACHE: usize = 36;
 
 /// 一张预览的参数：主题 id、深色、紧凑面板、排布、窗口内显示拼音行、显示几个候选、倍数、字号（位模式）与纯 Alpha 面板不透明度。
-type PreviewKey = (String, bool, bool, bool, bool, usize, u32, [u32; 2], Option<u8>);
+type PreviewKey = (
+    String,
+    bool,
+    bool,
+    bool,
+    bool,
+    usize,
+    u32,
+    [u32; 2],
+    Option<u8>,
+);
 
 /// 「主题自定义」实时预览缓存键：以主题内容指纹区分未改名但已调色/改几何的实时帧。
 type StudioKey = (String, u64, u8, usize, usize, u32);

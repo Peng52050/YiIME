@@ -38,6 +38,7 @@ mod switch_key;
 mod third_input_method;
 mod transfer;
 mod update;
+mod wave_bw;
 mod webdav;
 
 use std::collections::BTreeMap;
@@ -99,13 +100,14 @@ pub use spelling_rules::{
     MAX_SPELLING_RULE_BYTES, SpellingInputError, SpellingRulesConfig, SpellingRulesSummary,
     SuperAbbrevRulesConfig,
 };
-pub use status_bar::{BadgeStyle, StatusBarConfig};
+pub use status_bar::{BadgeStyle, StatusBarConfig, StatusModeIcon};
 pub use super_comment::{BUILTIN_MARKER_SYMBOLS, MarkerFactor, SuperCommentConfig};
 pub use super_tips::SuperTipsConfig;
 pub use switch_key::{SwitchKey, SwitchKeys, switch_key_label, switch_keys_describe};
 pub use third_input_method::ThirdInputMethod;
 pub use transfer::{export_settings, import_settings};
 pub use update::{UpdateChannel, UpdateConfig};
+pub use wave_bw::WaveBwConfig;
 pub use webdav::{WEBDAV_PASSWORD_ENV, WebDavConfig, load_webdav_password, save_webdav_password};
 
 /// 方案简码排序位置配置值（兼容旧 `bool` 与新版 `"top"` / `"boost"` / `"normal"`）。
@@ -227,6 +229,8 @@ pub struct Config {
 
     /// 本地整句模型。
     pub model: LocalModelConfig,
+    /// `Wave BW` 净室增量特性配置。
+    pub wave_bw: WaveBwConfig,
 
     /// 逸码剪贴板（实验功能）。
     pub clipboard: ClipboardConfig,

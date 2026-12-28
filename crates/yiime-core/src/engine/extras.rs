@@ -65,11 +65,7 @@ impl Engine {
             return;
         }
         let single_only = self.single_char_lock || self.composition.single_chars();
-        let is_blocked = |word: &str| {
-            self.blocked
-                .iter()
-                .any(|blocked| word.contains(blocked.as_str()))
-        };
+        let is_blocked = |word: &str| super::wave_bw::is_candidate_blocked(&self.blocked, word);
         let make_shortcode = |word: &str| Candidate {
             text: word.to_owned(),
             kind: CandidateKind::Custom(0),

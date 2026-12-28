@@ -55,7 +55,11 @@ impl Settings {
             FieldId::ApiKey => String::new(),
             FieldId::HalfWidthSymbols => self.config.general.half_width_symbols.clone(),
             FieldId::FuzzyCustom => self.config.fuzzy.custom.join(" "),
-            FieldId::VocabularySearch | FieldId::ThemeSearch => String::new(),
+            FieldId::VocabularySearch | FieldId::ThemeSearch | FieldId::UnifiedTableSearch => {
+                String::new()
+            }
+            FieldId::WaveBwCandidateLatinFont => self.config.wave_bw.candidate_latin_font.clone(),
+            FieldId::WaveBwAnnotationLatinFont => self.config.wave_bw.annotation_latin_font.clone(),
             // 屏蔽词输入框每次都是空的，等这一条敲完再提交
             FieldId::BlockedWord => String::new(),
             FieldId::WebDavUrl => self.config.webdav.url.clone(),
@@ -137,7 +141,11 @@ impl Settings {
             | FieldId::PhraseWeight
             | FieldId::PhraseText
             | FieldId::VocabularySearch
-            | FieldId::ThemeSearch => return,
+            | FieldId::ThemeSearch
+            | FieldId::UnifiedTableSearch => return,
+            FieldId::WaveBwCandidateLatinFont | FieldId::WaveBwAnnotationLatinFont => {
+                self.write("wave_bw", id.key(), text);
+            }
             FieldId::ApiKey if text.is_empty() => {}
             // 密码框看不见内容，粘贴多了（带上了终端提示符、命令）用户发现不了
             FieldId::ApiKey if text.chars().any(|c| !c.is_ascii_graphic()) => {

@@ -100,7 +100,11 @@ pub fn could_be_unicode(body: &str) -> bool {
 pub fn is_expression_char(c: char) -> bool {
     // 分隔符不在这里：冒号分号只在子模式名之后才收（见 Engine::expression_input），
     // 否则 `v123` 后面敲 `；` 会把分号收进缓冲区，候选也跟着没了
-    c.is_ascii_digit() || matches!(c, '+' | '-' | '*' | '/' | '(' | ')' | '.' | '^')
+    c.is_ascii_digit()
+        || matches!(
+            c,
+            '+' | '-' | '*' | '/' | '(' | ')' | '.' | '^' | '￥' | '¥'
+        )
 }
 
 /// 屏幕键盘上的 `c` 在算式里当什么：乘除号（`×` `÷`）换成 `*` `/`，其余算式字符原样，不是算式字符为 `None`。

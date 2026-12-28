@@ -63,6 +63,38 @@ impl FontFamilies {
     pub(crate) fn table(&self) -> &Arc<FamilyTable> {
         &self.table
     }
+
+    /// `WBW.7`：为候选与译文样式前置独立英文字体槽位（保留既有中文字体回退链）。
+    pub(crate) fn with_latin_overrides(
+        &self,
+        candidate_latin: &str,
+        annotation_latin: &str,
+    ) -> Self {
+        let mut table = (*self.table).clone();
+        let mut styles = self.styles.clone();
+        for (style_name, raw) in [
+            ("candidate", candidate_latin),
+            ("annotation", annotation_latin),
+        ] {
+            let latin = raw.trim();
+            if latin.is_empty() {
+                continue;
+            }
+            if let Some(spec) = styles.get_mut(style_name) {
+                let mut chain = table.chains()[spec.family.0 as usize].0.clone();
+                if chain.first().map(String::as_str) != Some(latin) {
+                    chain.retain(|f| f != latin);
+                    chain.insert(0, latin.to_owned());
+                    let list = FamilyList(chain);
+                    spec.family = table.intern(&list);
+                }
+            }
+        }
+        Self {
+            table: Arc::new(table),
+            styles,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -148,6 +180,22 @@ mod tests {
             system(&dafeiyu.with_user_font(false), "candidate")[0],
             "PingFang SC"
         );
+    }
+
+    #[test]
+    fn wbw7_independent_latin_fonts_prepend_without_losing_cjk_fallback() {
+        let base = Theme::builtin("sakura", false).unwrap();
+        let updated = base
+            .with_latin_fonts("JetBrains Mono", "Inter")
+            .with_annotation_weight(Some(500));
+        let cand_chain =
+            &updated.families().chains()[updated.font("candidate").family.0 as usize].0;
+        assert_eq!(cand_chain[0], "JetBrains Mono");
+        assert!(cand_chain.iter().any(|f| f == "Songti SC"));
+        let anno_spec = updated.font("annotation");
+        let anno_chain = &updated.families().chains()[anno_spec.family.0 as usize].0;
+        assert_eq!(anno_chain[0], "Inter");
+        assert_eq!(anno_spec.weight.0, 500);
     }
 
     #[test]

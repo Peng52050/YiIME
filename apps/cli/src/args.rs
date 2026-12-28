@@ -332,6 +332,10 @@ pub struct Args {
     #[arg(long, requires = "eval_cold")]
     pub cold_model: Option<PathBuf>,
 
+    /// 可选轻量 MCP (stdio) JSON-RPC 服务（默认关闭；需配置 `[wave_bw] mcp_enabled = true` 或显式校验）
+    #[arg(long)]
+    pub mcp: bool,
+
     /// 直接查询这些拼音后退出；不给则进入交互模式
     pub inputs: Vec<String>,
 }

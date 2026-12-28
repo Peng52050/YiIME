@@ -17,6 +17,8 @@ pub mod studio;
 mod surface_files;
 mod text_sizes;
 mod validate;
+mod version_guard;
+pub use version_guard::check_theme_min_version;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
@@ -350,6 +352,7 @@ pub struct Theme {
 
     /// 设置里的候选字字重，盖过主题 `candidate` 样式的；节点上自己写了字重的（键位提示的键帽字）不动。
     candidate_weight: Option<FontWeight>,
+    annotation_weight: Option<FontWeight>,
 
     /// 设置里选了字体：主题写死的正文字族让给它（见 [`Theme::with_user_font`]）。
     user_font: bool,
@@ -447,6 +450,7 @@ impl Theme {
                 "theme schema is newer than supported; drawing only the parts it knows"
             );
         }
+        check_theme_min_version(file.meta.min_version.as_deref(), env!("CARGO_PKG_VERSION"))?;
         for problem in validate::problems(&file) {
             tracing::warn!(id = file.meta.id, "theme reference problem: {problem}");
         }
@@ -454,6 +458,7 @@ impl Theme {
             families: Arc::new(FontFamilies::new(&file.text, false)),
             sizes: TextSizes::default(),
             candidate_weight: None,
+            annotation_weight: None,
             user_font: false,
             animations: true,
             density: DensityPreset::Comfortable,
@@ -484,6 +489,7 @@ impl Theme {
             families: Arc::clone(&self.families),
             sizes: self.sizes,
             candidate_weight: self.candidate_weight,
+            annotation_weight: self.annotation_weight,
             user_font: self.user_font,
             animations: self.animations,
             density: self.density,
@@ -504,6 +510,24 @@ impl Theme {
     pub fn with_candidate_weight(&self, weight: Option<u16>) -> Self {
         Self {
             candidate_weight: weight.map(FontWeight),
+            ..self.clone()
+        }
+    }
+    pub fn with_annotation_weight(&self, weight: Option<u16>) -> Self {
+        Self {
+            annotation_weight: weight.map(FontWeight),
+            ..self.clone()
+        }
+    }
+    pub fn with_latin_fonts(&self, candidate_latin: &str, annotation_latin: &str) -> Self {
+        if candidate_latin.trim().is_empty() && annotation_latin.trim().is_empty() {
+            return self.clone();
+        }
+        Self {
+            families: Arc::new(
+                self.families
+                    .with_latin_overrides(candidate_latin, annotation_latin),
+            ),
             ..self.clone()
         }
     }
@@ -796,8 +820,13 @@ impl Theme {
     /// 主题里的命名样式，候选字换上设置里的字重。
     fn style(&self, name: &str) -> Option<FontSpec> {
         let spec = self.families.style(name)?;
-        Some(match self.candidate_weight {
-            Some(weight) if name == "candidate" => FontSpec { weight, ..spec },
+        Some(match name {
+            "candidate" => self
+                .candidate_weight
+                .map_or(spec, |weight| FontSpec { weight, ..spec }),
+            "annotation" => self
+                .annotation_weight
+                .map_or(spec, |weight| FontSpec { weight, ..spec }),
             _ => spec,
         })
     }

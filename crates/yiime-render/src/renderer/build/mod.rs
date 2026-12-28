@@ -24,7 +24,9 @@ use bamboo_slip::{Effect, Scene, Visual};
 use bamboo_slip::{TextPainter, TextStyle};
 
 use context::Context;
-pub(super) use frame::{apply_glass_tint_alpha, glass_tint_alpha, panel_surface_alpha, resolve_fill};
+pub(super) use frame::{
+    apply_glass_tint_alpha, glass_tint_alpha, panel_surface_alpha, resolve_fill,
+};
 
 pub(super) struct Builder<'a> {
     pub(super) scene: &'a mut Scene,

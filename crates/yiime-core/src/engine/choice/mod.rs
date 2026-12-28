@@ -215,7 +215,7 @@ impl Engine {
 
     /// 查询的最后一步：这页有分就按模型重排，没分记下等壳来取（返回刚记下的待打分请求，供上层按需留存快照）。
     pub(super) fn rerank_choices(&self, items: &mut [Candidate]) -> Option<ChoiceRequest> {
-        if !self.allows_neural_reranking() {
+        if !self.allows_neural_reranking() || !self.wave_bw.context_recommend.rank {
             return None;
         }
         let choice = self.choice.as_ref()?;
@@ -396,6 +396,10 @@ impl Engine {
             ms,
         }));
         if ranked_order.len() >= 2 {
+            super::wave_bw::apply_rank_position_order(
+                &mut ranked_order,
+                self.wave_bw.context_recommend.clamped_position(),
+            );
             if best != 0 && model_promoted {
                 self.last_reranked
                     .borrow_mut()
@@ -637,6 +641,7 @@ impl Engine {
         // 故不套用要求 `composition.scope()` 非空的 `allows_neural_reranking()`；
         // 只守隐私与特殊模式门禁。
         if page_size == 0
+            || !self.wave_bw.context_recommend.predict
             || self.private
             || self.in_rime_choices()
             || self.in_symbol_guide()

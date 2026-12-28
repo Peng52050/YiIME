@@ -108,6 +108,12 @@ impl Router {
         if let Some((notice, _)) = &self.word_notice {
             frame.notice = Some(notice.clone());
         }
+        // `WBW.5`：句中词光标激活时以 `PreeditKind::Corrected` 高亮当前选中的词段（零破坏 IPC 协议）。
+        if let Some(word_idx) = self.engine.sentence_word_cursor()
+            && let Some(seg) = frame.preedit.get_mut(word_idx)
+        {
+            seg.kind = PreeditKind::Corrected;
+        }
         frame.symbol_panel = self.panel_open();
         if frame.symbol_panel {
             frame.phrase_aux_index = None;

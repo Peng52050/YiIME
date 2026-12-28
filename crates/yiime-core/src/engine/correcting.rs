@@ -254,6 +254,9 @@ impl Engine {
         // 与原样比时不打这个折：要不要纠的门槛不因编辑类型而降（`zhongwne` 原样说得通就不纠成 中文）
         let mut best: Option<(f64, f64, Correction)> = None;
         for candidate in candidates {
+            if !self.wave_bw.autocorrect.allows(&candidate.edit) {
+                continue;
+            }
             // 「删掉刚敲的最后一个字母」不算纠正：用户可能还没敲完，尾巴留着等下一键
             if matches!(candidate.edit, correction::Edit::Delete { index, .. } if index + 1 == scope.len())
             {

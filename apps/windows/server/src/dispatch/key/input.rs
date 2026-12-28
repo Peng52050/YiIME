@@ -54,8 +54,9 @@ impl Router {
             if event.repeat {
                 return Effect::Navigated;
             }
+            let committed = self.maybe_commit_sentence_before_switch();
             self.cycle_scheme_with_hud();
-            return Effect::Changed(None);
+            return Effect::Changed(committed);
         }
         if self
             .config
@@ -83,6 +84,9 @@ impl Router {
             if let Some(index) = self.slot_index(slot) {
                 return Effect::Changed(self.commit_index(index));
             }
+        }
+        if let Some(effect) = self.maybe_ctrl_quick_select(event) {
+            return effect;
         }
         if self
             .config
@@ -729,6 +733,17 @@ impl Router {
                 }
             }
             codes::DOWN if self.config.two_area_arrows() => self.two_area_key(Arrow::Down),
+            _ if matches!(
+                event.virtual_key,
+                codes::UP | codes::DOWN | codes::LEFT | codes::RIGHT | codes::ESCAPE
+            ) && self.engine.sentence_word_cursor().is_some() =>
+            {
+                self.maybe_sentence_word_edit_key(event)
+                    .unwrap_or(Effect::Navigated)
+            }
+            codes::UP if event.modifiers.shift && !event.modifiers.ctrl => self
+                .maybe_sentence_word_edit_key(event)
+                .unwrap_or(Effect::Navigated),
             // 竖排在光标上方倒着排时（1 号在最底）：↓ 没处可去时拿来开符号面板，↑ 改为往序号大的方向走
             codes::DOWN if self.candidates_reversed() && self.open_panel_from_key() => {
                 Effect::Navigated
@@ -1140,6 +1155,20 @@ impl Router {
         let lead = c.is_ascii_alphanumeric() && self.engine.auto_space_before(&c.to_string());
         if !codes::is_keypad(event.virtual_key)
             && !english
+            && self.config.english_auto_punct
+            && self
+                .engine
+                .previous_char()
+                .is_some_and(|ch| ch.is_ascii_alphanumeric())
+        {
+            let mapped = yiime_core::engine::wave_bw::map_english_auto_punct(c);
+            if mapped != c {
+                self.engine.note_passthrough(mapped);
+                return Effect::Changed(Some(mapped.to_string()));
+            }
+        }
+        if !codes::is_keypad(event.virtual_key)
+            && !english
             && self.full_width_for(false)
             && self.engine.should_pass_ascii_after_alnum(c)
         {
@@ -1521,7 +1550,7 @@ impl Router {
     }
 
     /// 上屏高亮候选；没有候选时缓冲原样上屏，形码空码（编码查不到词）时清掉编码、什么都不上屏。
-    fn commit_highlighted(&mut self) -> String {
+    pub(super) fn commit_highlighted(&mut self) -> String {
         if self.engine.composing_code() && self.candidate_count() == 0 {
             self.engine.clear();
             return String::new();

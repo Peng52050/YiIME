@@ -26,6 +26,15 @@ impl Router {
         self.reconcile_candidates(&frame);
     }
 
+    /// `WBW.8`：外部模型/云插件异常（Key 失效/额度耗尽）轻量提示，3 秒自动消隐且绝不阻断打字。
+    pub(in crate::dispatch) fn show_plugin_error_notice(&mut self, reason: &str) {
+        let text = format!("插件提示：{reason}");
+        self.notice = Some(text.clone());
+        self.word_notice = Some((text, Instant::now() + Duration::from_secs(3)));
+        let frame = self.self_drawn_frame();
+        self.reconcile_candidates(&frame);
+    }
+
     /// WBK.6 / M-07: 生成方案切换 HUD 文案，误触进入纯形码模式时附加高辨识警示。
     pub(in crate::dispatch) fn format_scheme_switch_hud(&self, display: Option<&str>) -> String {
         let msg = yiime_platform::scheme_switch_notice(display);

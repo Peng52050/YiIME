@@ -508,15 +508,16 @@ impl Renderer {
                 })
             }
             None => {
-                let fill = resolve_fill(theme, scale, &spec.background, |s| m.color(s)).map(|f| {
-                    match theme.panel_opacity() {
-                        Some(pct) => crate::renderer::build::apply_glass_tint_alpha(
-                            f,
-                            crate::renderer::build::panel_surface_alpha(pct),
-                        ),
-                        None => f,
-                    }
-                });
+                let fill =
+                    resolve_fill(theme, scale, &spec.background, |s| m.color(s)).map(
+                        |f| match theme.panel_opacity() {
+                            Some(pct) => crate::renderer::build::apply_glass_tint_alpha(
+                                f,
+                                crate::renderer::build::panel_surface_alpha(pct),
+                            ),
+                            None => f,
+                        },
+                    );
                 Visual::Box(BoxPaint {
                     fill,
                     border: None,

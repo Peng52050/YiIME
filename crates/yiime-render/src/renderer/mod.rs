@@ -12,7 +12,7 @@ mod keyboard;
 mod menu;
 mod panel;
 mod rendered;
-mod status;
+pub(crate) mod status;
 
 use std::collections::HashMap;
 use std::path::PathBuf;

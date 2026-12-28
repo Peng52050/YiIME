@@ -23,6 +23,7 @@ pub(crate) mod spelling;
 pub mod theme_studio;
 mod themes;
 mod transfer;
+pub mod unified_table;
 mod vocabulary;
 
 #[cfg(test)]
@@ -133,6 +134,7 @@ pub struct Settings {
     pub fields: HashMap<FieldId, TextEdit>,
 
     pub aux_preview: aux_preview::AuxPreview,
+    pub blocked_table: unified_table::UnifiedTable,
 
     pub tolerant_spelling_editor: spelling::SpellingEditor,
     pub spelling_editor: spelling::SpellingEditor,
@@ -359,6 +361,18 @@ impl Settings {
         let dirty_deploy = Vec::new();
         let dirty_deploy_rx = None;
         let library = Library::scan_schemes_only(&config);
+        let blocked_table = unified_table::UnifiedTable::from_entries(
+            config
+                .dictionaries
+                .blocked
+                .iter()
+                .map(|w| unified_table::TableEntry {
+                    key: w.clone(),
+                    value: String::new(),
+                    note: String::new(),
+                })
+                .collect(),
+        );
         Self {
             path,
             config,
@@ -393,6 +407,7 @@ impl Settings {
             expanded: Vec::new(),
             fields: HashMap::new(),
             aux_preview: aux_preview::AuxPreview::default(),
+            blocked_table,
             spelling_editor,
             tolerant_spelling_editor,
             rime_punctuation_editor: None,

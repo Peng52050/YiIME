@@ -58,6 +58,7 @@ impl Router {
                 None => {
                     tracing::info!("翻译选中文字：云端没有给出译文");
                     self.translation = None;
+                    self.show_plugin_error_notice("云端/插件未返回可用结果，已回退本地输入");
                     self.bump_async_frame_seq();
                 }
             }

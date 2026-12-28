@@ -18,3 +18,4 @@ pub mod shortcuts;
 mod spelling;
 pub mod stats;
 pub mod vocabulary;
+pub mod wave_bw;

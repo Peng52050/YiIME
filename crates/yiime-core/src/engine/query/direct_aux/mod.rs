@@ -429,6 +429,9 @@ impl Engine {
             self.insert_emoji(&mut items);
             self.insert_keyword_shortcuts(&mut items);
         }
+        if self.wave_bw.direct_aux_first {
+            crate::engine::wave_bw::promote_aux_matched_first(&mut items);
+        }
 
         let rank = rank_start.elapsed();
 

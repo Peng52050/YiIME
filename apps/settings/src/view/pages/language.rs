@@ -6,7 +6,8 @@ use bamboo_slip::{
 };
 use yiime_platform::language_queue::{HantVariant, InputLanguage};
 use yiime_platform::{
-    BadgeStyle, DEFAULT_ENGLISH_CANDIDATES_ON, ShiftLetter, SwitchKey, ThirdInputMethod,
+    BadgeStyle, DEFAULT_ENGLISH_CANDIDATES_ON, ShiftLetter, StatusModeIcon, SwitchKey,
+    ThirdInputMethod,
 };
 
 use crate::i18n::tr;
@@ -256,6 +257,25 @@ pub fn language(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Render
                 SettingRow::new(tr("language.badge_style"))
                     .control(badge_style)
                     .build(ui, theme)?,
+                {
+                    let mode_icon = choice(
+                        ui,
+                        page,
+                        "status-mode-icon",
+                        &StatusModeIcon::ALL,
+                        config.status_bar.mode_icon,
+                        |m| match m {
+                            StatusModeIcon::Off => tr("language.mode_icon_off"),
+                            StatusModeIcon::Tint => tr("language.mode_icon_tint"),
+                            StatusModeIcon::Original => tr("language.mode_icon_original"),
+                        },
+                        |value| Message::set("status_bar", "mode_icon", value.key()),
+                    )?;
+                    SettingRow::new(tr("language.mode_icon"))
+                        .info(tr("language.mode_icon_info"))
+                        .control(mode_icon)
+                        .build(ui, theme)?
+                },
             ])
         })?];
         let taskbar_badge_row = toggle_info(

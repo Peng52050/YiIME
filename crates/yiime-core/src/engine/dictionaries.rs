@@ -288,6 +288,31 @@ impl Engine {
         self.invalidate_choice_snapshot();
     }
 
+    /// 从 `blocked-words.tsv` 读取并合并屏蔽词（文件不存在返回 `Ok(0)`）。
+    pub fn load_blocked_words_tsv(&mut self, path: &std::path::Path) -> std::io::Result<usize> {
+        let content = match std::fs::read_to_string(path) {
+            Ok(s) => s,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(0),
+            Err(e) => return Err(e),
+        };
+        let mut added = 0usize;
+        for word in super::wave_bw::parse_blocked_words_tsv(&content) {
+            if self.add_blocked_word(&word) {
+                added += 1;
+            }
+        }
+        Ok(added)
+    }
+
+    /// 原子写出当前屏蔽词到 `blocked-words.tsv`。
+    pub fn save_blocked_words_tsv(&self, path: &std::path::Path) -> std::io::Result<()> {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let body = super::wave_bw::format_blocked_words_tsv(&self.blocked);
+        crate::storage::write_atomic_str(path, &body)
+    }
+
     /// 现在的屏蔽词。
     pub fn blocked_words(&self) -> &[String] {
         &self.blocked

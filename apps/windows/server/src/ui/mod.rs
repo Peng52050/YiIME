@@ -10,6 +10,7 @@ mod candidates;
 mod command;
 mod indicator_menu;
 mod layered;
+mod mode_popup;
 mod monitor;
 mod painter;
 mod panel;
@@ -43,6 +44,7 @@ use yiime_render::Mode;
 pub use self::candidates::CandidateClicks;
 use self::candidates::CandidateWindow;
 use self::command::UiCommand;
+use self::mode_popup::ModePopup;
 use self::painter::{Painter, SharedPainter};
 pub use self::panel::PanelEvents;
 use self::panel::PanelWindow;
@@ -294,6 +296,13 @@ fn run(
             None
         }
     };
+    let mode_popup = match ModePopup::new() {
+        Ok(popup) => Some(popup),
+        Err(error) => {
+            tracing::warn!(%error, "建鼠标位置模式图标弹窗失败，将不显示切换图标");
+            None
+        }
+    };
     taskbar_icon::sync();
     if ready.send(Some(thread_id)).is_err() {
         return;
@@ -327,6 +336,7 @@ fn run(
                         &window,
                         panel.as_ref(),
                         status.as_ref(),
+                        mode_popup.as_ref(),
                         &mut tray,
                         &tray_events,
                         &painter,
@@ -376,6 +386,7 @@ fn apply(
     window: &CandidateWindow,
     panel: Option<&PanelWindow>,
     status: Option<&StatusBar>,
+    mode_popup: Option<&ModePopup>,
     tray: &mut Option<TrayIcon>,
     on_status: &StatusEvents,
     painter: &SharedPainter,
@@ -424,6 +435,9 @@ fn apply(
                 format!("逸输入法（{badge}）· 左键切换 / 右键菜单")
             };
             sync_lazy_tray(tray, on_status, view.tray_icon, &badge, &tip);
+            if let Some(popup) = mode_popup {
+                popup.notify_mode(&view.mode.input);
+            }
             if let Some(status) = status {
                 status.update(*view);
             }

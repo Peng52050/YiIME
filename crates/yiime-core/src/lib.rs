@@ -70,6 +70,10 @@ pub use email::{EmailCompletion, email_completions};
 pub use emoji::{EmojiTable, skin_tone_variants};
 pub use engine::CodeWordUndo;
 pub use engine::ranking_policy::{DOMAIN_EXTRA_PENALTY, RankingLayerId, RankingPolicy};
+pub use engine::wave_bw::{
+    AutocorrectFlags, BLOCKED_WORDS_TSV, ContextRecommendConfig, SentenceWindowConfig,
+    format_blocked_words_tsv, is_candidate_blocked, parse_blocked_words_tsv,
+};
 pub use engine::{
     AnnotationReport, AppProfile, AutoWordMode, AuxCodeMode, AuxSegment, BOOKS, Backspace, Book,
     CandidateOrigin, CandidateRankTrace, CharTable, ChoiceModel, ChoiceNote, ChoiceProfile,

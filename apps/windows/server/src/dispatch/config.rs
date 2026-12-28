@@ -69,6 +69,9 @@ pub struct RouterConfig {
 
     /// 候选字字重（`[general] candidate_font_weight`）；只对逸码渲染器生效。
     pub candidate_weight: Option<u16>,
+    pub candidate_latin_font: String,
+    pub annotation_latin_font: String,
+    pub annotation_weight: Option<u16>,
 
     /// 过渡动画（`[general] animations`）。
     pub animations: bool,
@@ -210,6 +213,8 @@ pub struct RouterConfig {
     pub switch_scheme: Option<KeyCombo>,
     pub toggle_status_bar: Option<KeyCombo>,
     pub shift_quick_select: bool,
+    pub ctrl_quick_select: bool,
+    pub english_auto_punct: bool,
 
     /// 组句中按 `Ctrl + 字母` 跳到对应首字母音节前（`[shortcut] syllable_jump`）。
     pub syllable_jump: bool,
@@ -353,6 +358,9 @@ impl RouterConfig {
             },
             font_sizes: self.font_sizes,
             candidate_weight: self.candidate_weight,
+            candidate_latin_font: self.candidate_latin_font.clone(),
+            annotation_latin_font: self.annotation_latin_font.clone(),
+            annotation_weight: self.annotation_weight,
             animations: self.animations,
             glass_backdrop: self.glass_backdrop,
             glass_opacity: self.glass_opacity,
@@ -402,6 +410,11 @@ impl From<&Config> for RouterConfig {
                 config.general.annotation_font_size,
             ),
             candidate_weight: config.general.candidate_font_weight(),
+            candidate_latin_font: config.wave_bw.candidate_latin_font.clone(),
+            annotation_latin_font: config.wave_bw.annotation_latin_font.clone(),
+            annotation_weight: (100..=900)
+                .contains(&config.wave_bw.annotation_font_weight)
+                .then_some(config.wave_bw.annotation_font_weight),
             animations: config.general.animations,
             glass_backdrop: config.general.glass_backdrop,
             glass_opacity: config.general.glass_opacity(),
@@ -517,6 +530,8 @@ impl From<&Config> for RouterConfig {
                 .toggle_status_bar
                 .filter(|_| allowed(KeyBinding::ToggleStatusBar)),
             shift_quick_select: config.shortcut.shift_quick_select,
+            ctrl_quick_select: config.wave_bw.ctrl_quick_select,
+            english_auto_punct: config.wave_bw.english_auto_punct,
             syllable_jump: config.shortcut.syllable_jump,
             pick_char: config
                 .shortcut

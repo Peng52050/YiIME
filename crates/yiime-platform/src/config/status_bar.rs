@@ -13,6 +13,28 @@ pub enum BadgeStyle {
     Combined,
 }
 
+/// 悬浮状态条首格「中/英」图标模式（默认 `Off` 保留主题矢量文字；`Tint` 为 Alpha 蒙版随主题着色；`Original` 为原色翠绿 PNG）。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum StatusModeIcon {
+    #[default]
+    Off,
+    Tint,
+    Original,
+}
+
+impl StatusModeIcon {
+    pub const ALL: [Self; 3] = [Self::Off, Self::Tint, Self::Original];
+
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Tint => "tint",
+            Self::Original => "original",
+        }
+    }
+}
+
 /// `[status_bar]` 分节：桌面上常驻、可拖动的悬浮状态条（显示当前中 / 英，可选双拼方案与自定义关键字）。
 /// 与任务栏的中 / 英指示器（语言栏按钮）并存，各是一条。位置记在这里，重启后回到原处。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -32,6 +54,10 @@ pub struct StatusBarConfig {
 
     /// 首格显示风格：极简短标或语言+方案组合。
     pub badge_style: BadgeStyle,
+
+    /// 首格「中/英」图标模式（`off` 文字 / `tint` Alpha 蒙版随主题着色 / `original` 原始翠绿图标）。
+    #[serde(default)]
+    pub mode_icon: StatusModeIcon,
 
     /// 是否在系统任务栏通知区显示可交互的独立「逸」字主控图标（方案 2，缺省关；开启时按需懒创建，关闭时零句柄零内存占用）。
     #[serde(default)]
@@ -58,6 +84,7 @@ impl Default for StatusBarConfig {
             y: None,
             size: 100,
             badge_style: BadgeStyle::default(),
+            mode_icon: StatusModeIcon::default(),
             tray_icon: false,
             taskbar_scheme_badge: false,
             transient_mode_bubble: false,
@@ -108,6 +135,17 @@ impl StatusBarConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mode_icon_defaults_off_and_roundtrips_toml() {
+        let def = StatusBarConfig::default();
+        assert_eq!(def.mode_icon, StatusModeIcon::Off);
+        for mode in StatusModeIcon::ALL {
+            let parsed: StatusBarConfig =
+                toml::from_str(&format!("mode_icon = \"{}\"", mode.key())).unwrap();
+            assert_eq!(parsed.mode_icon, mode);
+        }
+    }
 
     #[test]
     fn resolves_three_tier_badges_and_clamps_to_four_chars() {

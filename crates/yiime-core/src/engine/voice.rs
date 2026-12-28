@@ -23,4 +23,35 @@ impl Engine {
         self.chain.reset();
         self.traditional.convert(text)
     }
+
+    /// `WBW.8`：语音流式预编辑 2 分钟倒计时提示文案。
+    pub fn voice_streaming_countdown_notice(elapsed_secs: u64) -> String {
+        let rem = super::wave_bw::voice_streaming_remaining_secs(elapsed_secs);
+        if rem == 0 {
+            "语音输入已达 2 分钟上限，已自动收尾".to_owned()
+        } else {
+            format!("语音输入剩余 {rem} 秒")
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn voice_countdown_formats_remaining_and_limit() {
+        assert_eq!(
+            Engine::voice_streaming_countdown_notice(20),
+            "语音输入剩余 100 秒"
+        );
+        assert_eq!(
+            Engine::voice_streaming_countdown_notice(120),
+            "语音输入已达 2 分钟上限，已自动收尾"
+        );
+        assert_eq!(
+            Engine::voice_streaming_countdown_notice(300),
+            "语音输入已达 2 分钟上限，已自动收尾"
+        );
+    }
 }

@@ -24,6 +24,7 @@ pub fn experimental(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Re
         out.push(section_title(ui, theme, tr("experimental.clipboard"))?);
         out.extend(clipboard(ui, page)?);
     }
+    out.extend(super::wave_bw::render(ui, page)?);
     Ok(out)
 }
 

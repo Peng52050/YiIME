@@ -11,6 +11,7 @@ mod display;
 mod error;
 mod eval;
 mod logging;
+mod mcp;
 mod mine;
 mod repl;
 mod replay;
@@ -53,6 +54,15 @@ fn main() {
 fn run() -> Result<(), CliError> {
     dotenvy::dotenv().ok();
     let args = Args::parse();
+    if args.mcp {
+        let cfg = args
+            .config
+            .as_deref()
+            .and_then(|p| Config::load(p).ok())
+            .unwrap_or_default();
+        mcp::run_stdio(cfg.wave_bw.mcp_enabled)?;
+        return Ok(());
+    }
     let _log_guard = logging::init()?;
 
     let started = Instant::now();

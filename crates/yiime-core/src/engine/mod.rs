@@ -91,6 +91,11 @@ mod user_code_edit;
 mod user_words_yaml;
 mod vocabulary;
 mod voice;
+pub mod wave_bw;
+pub use wave_bw::{
+    AutocorrectFlags, BLOCKED_WORDS_TSV, ContextRecommendConfig, SentenceWindowConfig,
+    format_blocked_words_tsv, is_candidate_blocked, parse_blocked_words_tsv,
+};
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -699,6 +704,7 @@ pub struct Engine {
 
     /// 挂载的反查索引表列表（来自 `user/reverse/*.ymrev` 或方案 `reverse` 引用）。
     reverse_tables: Vec<Arc<ReverseTable>>,
+    wave_bw: wave_bw::WaveBwState,
 }
 
 /// 英文补全最多几条（`compa` → company / compare / …）。
@@ -1047,6 +1053,7 @@ impl Engine {
             tips_enabled: true,
             reverse_cfg: ReverseSettings::default(),
             reverse_tables: Vec::new(),
+            wave_bw: wave_bw::WaveBwState::default(),
         }
     }
 

@@ -35,6 +35,21 @@ impl Engine {
                 )
             }
         };
+        if let Some(extra) = crate::engine::wave_bw::eval_v_mode_extra(body)
+            && !items.iter().any(|c| c.text == extra)
+        {
+            items.insert(
+                0,
+                Candidate {
+                    text: extra,
+                    kind: CandidateKind::Shortcut,
+                    syllables: Vec::new(),
+                    reading: Some(body.to_owned()),
+                    translation: None,
+                    aux_code: None,
+                },
+            );
+        }
         // 子模式候选右边那行说明也是中文（「平均数」「降序」）：输出繁体时一起转，
         // 只动快捷候选，英文候选的音标不碰
         if self.traditional.is_on() {

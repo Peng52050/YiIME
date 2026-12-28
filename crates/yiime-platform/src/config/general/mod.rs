@@ -879,7 +879,6 @@ impl GeneralConfig {
         }
     }
 
-    /// 间隔符后候选单字优先策略（缺省 `AuxAndTrailing`）。
     pub fn delimiter_single_char_first_mode(&self) -> yiime_core::DelimiterSingleCharMode {
         match self
             .delimiter_single_char_first
@@ -892,8 +891,6 @@ impl GeneralConfig {
             _ => yiime_core::DelimiterSingleCharMode::AuxAndTrailing,
         }
     }
-
-    /// 连续输入临时单字优先间隔符（缺省 `;`；与当前翻页键冲突或无效时返回 `None`）。
     pub fn single_char_delimiter_char(&self) -> Option<char> {
         let mut chars = self.single_char_delimiter.trim().chars();
         match (chars.next(), chars.next()) {
@@ -903,8 +900,6 @@ impl GeneralConfig {
             _ => None,
         }
     }
-
-    /// 造词策略（缺省 `ExplicitOnly`）。
     pub fn auto_word_mode_value(&self) -> yiime_core::AutoWordMode {
         match self.auto_word_mode.trim().to_ascii_lowercase().as_str() {
             "auto" => yiime_core::AutoWordMode::Auto,
@@ -912,16 +907,12 @@ impl GeneralConfig {
             _ => yiime_core::AutoWordMode::ExplicitOnly,
         }
     }
-
-    /// 组句标点顶字策略（`WBT.3`：兼容旧版 `punct_commits = false`）。
     pub fn punct_commit_policy(&self) -> yiime_core::PunctCommitPolicy {
         if !self.punct_commits {
             return yiime_core::PunctCommitPolicy::RawFallback;
         }
         yiime_core::PunctCommitPolicy::from_config_str(&self.punct_commit_mode)
     }
-
-    /// 显式造词存码规则（缺省 `PerChar`）。
     pub fn user_word_code_rule_value(&self) -> yiime_core::UserWordCodeRule {
         match self
             .user_word_code_rule

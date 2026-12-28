@@ -29,6 +29,10 @@ pub struct RenderSettings {
 
     /// 候选字字重（`[general] candidate_font_weight`，已取整到 100–900），盖过主题；`None` 用主题的。
     pub candidate_weight: Option<u16>,
+    /// `WBW.7`：候选/译文独立英文字体槽位与译文字重。
+    pub candidate_latin_font: String,
+    pub annotation_latin_font: String,
+    pub annotation_weight: Option<u16>,
 
     /// 过渡动画（`[general] animations`）。
     pub animations: bool,

@@ -2,6 +2,7 @@
 //! macOS 用菜单栏状态项，没有这一块。主题没写 `status.root` 时排法固定，尺寸与颜色取 `status` 分节；写了走节点树（`tree.rs`）。
 
 mod cell;
+pub(crate) mod mode_icon;
 mod rendered;
 mod tree;
 
@@ -191,6 +192,7 @@ impl Renderer {
                     .measure(text, &m.text_style(*emphasized))
                     .width
             }
+            StatusCell::ModeIcon { .. } => m.px(m.theme.file().status.gear_size + 2.0),
             StatusCell::Gear => m.px(m.theme.file().status.gear_size),
         }
     }
@@ -233,6 +235,38 @@ fn status_cell(
                 style: m.text_style(*emphasized),
             },
         ),
+        StatusCell::ModeIcon { english, tint } => {
+            let size = m.px(spec.gear_size + 2.0);
+            let style = Style {
+                size: Size {
+                    width: Dimension::length(size),
+                    height: Dimension::length(size),
+                },
+                ..Style::default()
+            };
+            let color = m.theme.color(&spec.emphasized);
+            let visual = match mode_icon::status_mode_pixmap(
+                *english,
+                *tint,
+                color,
+                size.round().max(8.0) as u32,
+            ) {
+                Some(pixmap) => Visual::Box(bamboo_slip::BoxPaint {
+                    fill: Some(bamboo_slip::Fill::Image {
+                        pixmap,
+                        slice: None,
+                        pixels_per_px: 1.0,
+                    }),
+                    border: None,
+                    radius: 0.0,
+                }),
+                None => Visual::Text {
+                    text: if *english { "英" } else { "中" }.to_owned(),
+                    style: m.text_style(true),
+                },
+            };
+            (style, visual)
+        }
         StatusCell::Gear => {
             let size = m.px(spec.gear_size);
             let style = Style {

@@ -21,6 +21,7 @@
 #![forbid(unsafe_code)]
 
 mod aux_code_table;
+pub mod aux_plain_import;
 mod code_boundaries;
 mod code_table;
 mod dictionary;
@@ -35,6 +36,10 @@ pub use aux_code_table::{
     AuxCodeLookup, AuxCodeTable, AuxCodeTableImport, AuxCodeTableImportReport, AuxCodeTableInfo,
     WordRules as AuxWordRules, aux_code_table_info, import_aux_code_table,
     import_character_aux_code_table,
+};
+pub use aux_plain_import::{
+    PlainAuxEncoding, PlainAuxFormat, PlainAuxImportResult, decode_plain_aux_bytes,
+    parse_plain_aux_table,
 };
 pub use code_boundaries::{CodeBoundaries, check_code_boundaries};
 pub use code_table::{CodeTable, WILDCARD_MAX_RESULTS};

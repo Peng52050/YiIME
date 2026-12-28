@@ -516,6 +516,86 @@ impl App for Settings {
                     .to_owned(),
                 ));
             }
+            Message::PickPlainAuxPreview => {
+                let mut dialog =
+                    rfd::FileDialog::new().add_filter("Plain Aux", &["txt", "tsv", "csv", "yaml"]);
+                if let Some(parent) = self.window.as_ref() {
+                    dialog = dialog.set_parent(parent);
+                }
+                if let Some(path) = dialog.pick_file() {
+                    let is_yaml = path
+                        .extension()
+                        .and_then(|e| e.to_str())
+                        .is_some_and(|e| e.eq_ignore_ascii_case("yaml"));
+                    self.aux_preview.plain_aux_summary = Some(
+                        std::fs::read(&path)
+                            .map_err(|e| e.to_string())
+                            .and_then(|b| {
+                                super::aux_preview::inspect_plain_aux_bytes(&b, is_yaml, None)
+                            }),
+                    );
+                }
+            }
+            Message::BlockedTableToggle(index) => self.blocked_table.toggle_select(index),
+            Message::BlockedTableDeleteSelected => {
+                let removed = self.blocked_table.delete_selected();
+                if removed > 0 {
+                    let words: Vec<String> = self
+                        .blocked_table
+                        .entries()
+                        .iter()
+                        .map(|e| e.key.clone())
+                        .collect();
+                    self.config.dictionaries.blocked = words.clone();
+                    self.write_list("dictionaries", "blocked", &words);
+                    self.notice = Some(("wave-bw-table", format!("已批量删除 {removed} 条")));
+                }
+            }
+            Message::BlockedTableUndo => {
+                if self.blocked_table.undo() {
+                    let words: Vec<String> = self
+                        .blocked_table
+                        .entries()
+                        .iter()
+                        .map(|e| e.key.clone())
+                        .collect();
+                    self.config.dictionaries.blocked = words.clone();
+                    self.write_list("dictionaries", "blocked", &words);
+                    self.notice = Some(("wave-bw-table", "已撤销上次操作".to_owned()));
+                }
+            }
+            Message::BlockedTableImportTsv => {
+                let mut dialog = rfd::FileDialog::new().add_filter("TSV", &["tsv", "txt"]);
+                if let Some(parent) = self.window.as_ref() {
+                    dialog = dialog.set_parent(parent);
+                }
+                if let Some(path) = dialog.pick_file()
+                    && let Ok(text) = std::fs::read_to_string(&path)
+                {
+                    let added = self.blocked_table.import_tsv(&text);
+                    let words: Vec<String> = self
+                        .blocked_table
+                        .entries()
+                        .iter()
+                        .map(|e| e.key.clone())
+                        .collect();
+                    self.config.dictionaries.blocked = words.clone();
+                    self.write_list("dictionaries", "blocked", &words);
+                    self.notice = Some(("wave-bw-table", format!("已导入 {added} 条")));
+                }
+            }
+            Message::BlockedTableExportTsv => {
+                let tsv = self.blocked_table.export_tsv();
+                let ok = bamboo_slip::try_set_clipboard(&tsv);
+                self.notice = Some((
+                    "wave-bw-table",
+                    if ok {
+                        "已复制 TSV 至剪贴板".to_owned()
+                    } else {
+                        "导出失败".to_owned()
+                    },
+                ));
+            }
             Message::CopyMarker(symbol) => {
                 let feedback = if bamboo_slip::try_set_clipboard(symbol) {
                     crate::i18n::tr_args("candidates.marker_copied", &[("symbol", &symbol)])
@@ -526,6 +606,11 @@ impl App for Settings {
             }
             Message::Edit(id, edit) => {
                 self.dirty_fields.insert(id);
+                if id == FieldId::UnifiedTableSearch
+                    && let Some(edit) = self.fields.get(&id)
+                {
+                    self.blocked_table.set_query(edit.text().to_owned());
+                }
                 if id == FieldId::VocabularySearch
                     && let Some(vocabulary) = self.vocabulary.as_mut()
                 {

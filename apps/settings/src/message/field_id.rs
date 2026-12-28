@@ -19,6 +19,10 @@ pub enum FieldId {
     VocabularySearch,
     /// 外观页主题卡片搜索框，不存进配置。
     ThemeSearch,
+    /// `Wave BW` 独立英文字体槽位与统一表格搜索框。
+    WaveBwCandidateLatinFont,
+    WaveBwAnnotationLatinFont,
+    UnifiedTableSearch,
 
     /// 词库页「加一条屏蔽词」的输入框：回车加进去、顺手清空，不直接对应某个配置键。
     BlockedWord,
@@ -120,6 +124,9 @@ impl FieldId {
             Self::PhraseText => "text",
             Self::VocabularySearch => "vocabulary-search",
             Self::ThemeSearch => "theme-search",
+            Self::WaveBwCandidateLatinFont => "candidate_latin_font",
+            Self::WaveBwAnnotationLatinFont => "annotation_latin_font",
+            Self::UnifiedTableSearch => "unified-table-search",
             // 屏蔽词输入框不直接对应某个键（提交时整张表一起写）
             Self::BlockedWord => "blocked",
             Self::WebDavUrl => "url",

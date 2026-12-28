@@ -4,6 +4,7 @@
 mod scheme_sources;
 pub(in crate::dispatch) use scheme_sources::{PreparedSources, SchemeSources};
 mod state;
+mod wave_bw;
 
 #[cfg(test)]
 mod tests;
@@ -685,6 +686,7 @@ pub fn apply_engine_settings(engine: &mut Engine, config: &Config) {
     engine.set_pair_rules(pair_disabled, pair_custom);
     engine.set_context_memory(config.model.context_memory_seconds);
     engine.set_scene_global_fallback(config.model.scene_global_fallback);
+    wave_bw::apply_wave_bw(engine, &config.wave_bw);
 }
 
 impl Router {

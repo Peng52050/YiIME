@@ -7,7 +7,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use bamboo_slip::{Edit, TextEdit};
 use yiime_core::{CandidateKind, Engine, ShuangpinLayout};
-use yiime_dictionary::{AuxCodeLookup, AuxCodeTable, Dictionary};
+use yiime_dictionary::{AuxCodeLookup, AuxCodeTable, Dictionary, parse_plain_aux_table};
 use yiime_platform::{AuxCodeConfig, Config};
 
 const DEMO_DICTIONARY: &str = "利\tli\t100\n力\tli\t90\n立\tli\t80\n你\tni\t100\n拟\tni\t80\n权利\tquan li\t100\n权力\tquan li\t90\n全力\tquan li\t80\n";
@@ -31,6 +31,8 @@ pub struct AuxPreview {
     pub fields: [TextEdit; 2],
 
     pub ding: [TextEdit; 3],
+
+    pub plain_aux_summary: Option<Result<PlainAuxSummary, String>>,
 
     cache: RefCell<Option<Cache>>,
 }
@@ -252,6 +254,31 @@ fn replay(engine: &mut Engine, input: &str) -> bool {
     ignored
 }
 
+/// `WBW.6`：设置页纯文本辅助码表直导预览摘要（自动识别 UTF 编码与五种格式）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlainAuxSummary {
+    pub encoding: String,
+    pub format: String,
+    pub count: usize,
+    pub skipped: usize,
+    pub samples: Vec<(String, String)>,
+}
+
+pub fn inspect_plain_aux_bytes(
+    bytes: &[u8],
+    is_yaml_hint: bool,
+    csv_cols: Option<(usize, usize)>,
+) -> Result<PlainAuxSummary, String> {
+    let parsed = parse_plain_aux_table(bytes, is_yaml_hint, csv_cols)?;
+    Ok(PlainAuxSummary {
+        encoding: parsed.encoding.to_string(),
+        format: parsed.format.label().to_owned(),
+        count: parsed.entries.len(),
+        skipped: parsed.skipped_lines,
+        samples: parsed.entries.into_iter().take(5).collect(),
+    })
+}
+
 fn candidates(engine: &Engine) -> Vec<String> {
     engine.query().map_or_else(
         |_| vec![],
@@ -322,5 +349,14 @@ mod tests {
         assert!(trial.direct);
         assert_eq!(trial.sample, "lix");
         assert_eq!(trial.gather_example.as_deref(), Some("nirf="));
+    }
+
+    #[test]
+    fn wbw6_inspect_plain_aux_reports_encoding_and_format() {
+        let sum = inspect_plain_aux_bytes("你=wq\n好=vb\n".as_bytes(), false, None).unwrap();
+        assert_eq!(sum.encoding, "UTF-8");
+        assert_eq!(sum.format, "字=码");
+        assert_eq!(sum.count, 2);
+        assert_eq!(sum.samples.len(), 2);
     }
 }
