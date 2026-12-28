@@ -532,10 +532,14 @@ impl Engine {
             &mut query.candidates.items,
             self.previous_char(),
         );
-        super::wave_bw::promote_leading_capital_word(
-            &mut query.candidates.items,
-            self.composition.text(),
-        );
+        // 问字/Unicode 码点输入（如 `U4e00` → 一）不参与大写开头英文词置顶，
+        // 否则原文 `U4e00` 会被当成英文词排到码点汉字前面。
+        if !self.question_mode() {
+            super::wave_bw::promote_leading_capital_word(
+                &mut query.candidates.items,
+                self.composition.text(),
+            );
+        }
         if let Some(seg) = query.segmentations.first() {
             super::wave_bw::apply_sentence_window(
                 &mut query.candidates.items,

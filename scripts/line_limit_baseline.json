@@ -14,7 +14,7 @@
   "crates/yiime-core/src/engine/composing.rs": 947,
   "crates/yiime-core/src/engine/mod.rs": 1224,
   "crates/yiime-core/src/engine/query/converting.rs": 928,
-  "crates/yiime-core/src/engine/query/mod.rs": 890,
+  "crates/yiime-core/src/engine/query/mod.rs": 894,
   "crates/yiime-core/src/engine/query/phonetic/mod.rs": 914,
   "crates/yiime-core/src/engine/reverse.rs": 1175,
   "crates/yiime-core/src/engine/setup/mod.rs": 957,
