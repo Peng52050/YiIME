@@ -367,7 +367,10 @@ impl Engine {
             let has_user_words = !user_words.is_empty();
             let has_alternatives = positions.iter().any(|p| p.len() > 1);
             scored.reserve(hits.len());
-            for hit in hits {
+            for (hit_idx, hit) in hits.into_iter().enumerate() {
+                if (hit_idx & 127) == 0 && hit_idx > 0 && self.is_query_cancelled() {
+                    break;
+                }
                 let (typed_last, fuzzy_last, last_syllable) = if last.complete {
                     let last_syllable = hit.syllables().nth(count - 1);
                     let typed_last = last_syllable == Some(patterns[count - 1].text);

@@ -568,4 +568,121 @@ mod v5_tests {
         assert_eq!(entry.raw_snapshot_bytes().len(), 29);
         assert_eq!(entry.raw_snapshot_bytes(), &long_input.as_bytes()[3..]);
     }
+
+    #[test]
+    fn triple_buffer_frame_bus_coalesces_to_latest_without_tearing() {
+        let bus = TripleBufferFrameBus::new();
+        assert!(bus.try_read_latest().is_none());
+
+        // 连续发布 3 帧，消费者未及时消费时自动保留最新完整帧，绝不阻塞或撕裂。
+        bus.publish(1, b"y");
+        bus.publish(2, b"yi");
+        bus.publish(3, b"yixia");
+        let (seq, data) = bus.try_read_latest().expect("latest frame must exist");
+        assert_eq!(seq, 3);
+        assert_eq!(data, b"yixia");
+        // 无新帧时返回 None
+        assert!(bus.try_read_latest().is_none());
+
+        // 再次发布并验证 seq 严格单调推进
+        bus.publish(4, b"jianm");
+        let (seq2, data2) = bus.try_read_latest().unwrap();
+        assert_eq!(seq2, 4);
+        assert_eq!(data2, b"jianm");
+    }
+}
+
+/// 无锁三槽帧总线（`WBU.5` / `TripleBufferFrameBus`）：
+/// 写端永远向空闲槽写入完整帧并原子发布最新槽位（保留 `seq` 与字节长度），
+/// 读端仅在存在新 `seq` 时取走最新完整帧，杜绝快打期帧撕裂与管道背压。
+#[derive(Debug)]
+struct FrameSlot {
+    seq: AtomicU64,
+    len: AtomicU32,
+    bytes: std::cell::UnsafeCell<[u8; YIBUS_FRAME_PAYLOAD_CAP]>,
+}
+
+// SAFETY: Single-producer / single-consumer protocol coordinated by `state` atomic index packing.
+unsafe impl Sync for FrameSlot {}
+
+#[repr(C, align(64))]
+#[derive(Debug)]
+pub struct TripleBufferFrameBus {
+    /// bit 0..=1: ready slot index (0..=2); bit 8: has unread frame flag.
+    ready: AtomicU32,
+    writer_idx: std::sync::atomic::AtomicUsize,
+    reader_idx: std::sync::atomic::AtomicUsize,
+    last_read_seq: AtomicU64,
+    slots: [Box<FrameSlot>; 3],
+}
+
+impl Default for TripleBufferFrameBus {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl TripleBufferFrameBus {
+    pub fn new() -> Self {
+        let mk = || {
+            Box::new(FrameSlot {
+                seq: AtomicU64::new(0),
+                len: AtomicU32::new(0),
+                bytes: std::cell::UnsafeCell::new([0u8; YIBUS_FRAME_PAYLOAD_CAP]),
+            })
+        };
+        Self {
+            ready: AtomicU32::new(1), // slot 1 starts as ready (empty)
+            writer_idx: std::sync::atomic::AtomicUsize::new(0),
+            reader_idx: std::sync::atomic::AtomicUsize::new(2),
+            last_read_seq: AtomicU64::new(0),
+            slots: [mk(), mk(), mk()],
+        }
+    }
+
+    /// 写端无阻塞发布最新一帧（超长安全截断至 `YIBUS_FRAME_PAYLOAD_CAP`）。
+    pub fn publish(&self, seq: u64, payload: &[u8]) {
+        let w = self.writer_idx.load(Ordering::Relaxed);
+        let len = payload.len().min(YIBUS_FRAME_PAYLOAD_CAP);
+        // SAFETY: Only producer writes to `writer_idx`, never equal to `ready` or `reader_idx`.
+        unsafe {
+            let dst = &mut *self.slots[w].bytes.get();
+            dst[..len].copy_from_slice(&payload[..len]);
+        }
+        self.slots[w].len.store(len as u32, Ordering::Release);
+        self.slots[w].seq.store(seq, Ordering::Release);
+        let packed_new = (w as u32) | (1 << 8);
+        let prev = self.ready.swap(packed_new, Ordering::AcqRel);
+        self.writer_idx
+            .store((prev & 0b11) as usize, Ordering::Relaxed);
+    }
+
+    /// 读端无阻塞读取最新未消费完整帧；无新帧返回 `None`。
+    pub fn try_read_latest(&self) -> Option<(u64, Vec<u8>)> {
+        let cur = self.ready.load(Ordering::Acquire);
+        if (cur & (1 << 8)) == 0 {
+            return None;
+        }
+        let r = self.reader_idx.load(Ordering::Relaxed);
+        let prev = self.ready.swap(r as u32, Ordering::AcqRel);
+        if (prev & (1 << 8)) == 0 {
+            return None;
+        }
+        let new_r = (prev & 0b11) as usize;
+        self.reader_idx.store(new_r, Ordering::Relaxed);
+        let seq = self.slots[new_r].seq.load(Ordering::Acquire);
+        if seq <= self.last_read_seq.load(Ordering::Relaxed) {
+            return None;
+        }
+        self.last_read_seq.store(seq, Ordering::Release);
+        let len =
+            (self.slots[new_r].len.load(Ordering::Acquire) as usize).min(YIBUS_FRAME_PAYLOAD_CAP);
+        // SAFETY: After swapping into `reader_idx`, producer cannot write to this slot until next swap.
+        let mut out = vec![0u8; len];
+        unsafe {
+            let src = &*self.slots[new_r].bytes.get();
+            out.copy_from_slice(&src[..len]);
+        }
+        Some((seq, out))
+    }
 }

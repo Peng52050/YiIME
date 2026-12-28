@@ -488,6 +488,10 @@ pub struct Engine {
     #[cfg(test)]
     no_pattern_dp_calls: std::cell::Cell<usize>,
 
+    /// 抢占式查询取消令牌（`WBU.4`）：外部每来新键递增 `token`，引擎每 128 步轮询短路。
+    cancel_token: Option<std::sync::Arc<std::sync::atomic::AtomicU64>>,
+    active_cancel_gen: u64,
+
     /// 短语级语言模型（知意的三元 n-gram）：选词重排里给整段候选打 ln P，没接时用二元模型逐词累加。
     phrase_model: Option<std::sync::Arc<dyn sentence::PhraseModel>>,
 
@@ -837,6 +841,24 @@ impl Engine {
         crate::parser::set_zero_initial_abbreviation(on);
     }
 
+    /// 绑定抢占取消令牌与当前代次（`WBU.4`）；当令牌值偏离 `expected_gen` 时长查询主动短路。
+    pub fn set_cancel_token(
+        &mut self,
+        token: Option<std::sync::Arc<std::sync::atomic::AtomicU64>>,
+        expected_gen: u64,
+    ) {
+        self.cancel_token = token;
+        self.active_cancel_gen = expected_gen;
+    }
+
+    /// 当前查询是否已被新键抢占取消（未绑定令牌时零原子读取，恒返回 `false`）。
+    #[inline]
+    pub(in crate::engine) fn is_query_cancelled(&self) -> bool {
+        self.cancel_token
+            .as_ref()
+            .is_some_and(|t| t.load(std::sync::atomic::Ordering::Acquire) != self.active_cancel_gen)
+    }
+
     pub fn new(dictionary: Dictionary) -> Self {
         Self {
             lexicon: dictionaries::LayeredLexicon::new(dictionary),
@@ -911,6 +933,8 @@ impl Engine {
             no_pattern_dp_cache: std::cell::RefCell::new(Vec::new()),
             #[cfg(test)]
             no_pattern_dp_calls: std::cell::Cell::new(0),
+            cancel_token: None,
+            active_cancel_gen: 0,
             phrase_model: None,
             recent_commits: Vec::new(),
             recent_picks: choice::RecentPicks::default(),

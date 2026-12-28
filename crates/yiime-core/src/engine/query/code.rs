@@ -439,6 +439,9 @@ impl Engine {
         });
 
         for i in 0..len {
+            if self.is_query_cancelled() {
+                return Vec::new();
+            }
             if beam[i].is_empty() || !keys.is_char_boundary(i) {
                 continue;
             }

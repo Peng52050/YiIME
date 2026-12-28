@@ -810,6 +810,14 @@ mod no_pattern_tests {
         eng.forget_span_cache();
         let _ = eng.no_pattern_dp("abc", &scheme);
         assert_eq!(eng.no_pattern_dp_calls.get(), 2);
+
+        // 抢占取消令牌偏离后立即短路返回空，且不污染正常结果缓存
+        let token = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(2));
+        eng.set_cancel_token(Some(token), 1);
+        eng.forget_span_cache();
+        assert!(eng.no_pattern_dp("abc", &scheme).is_empty());
+        eng.set_cancel_token(None, 0);
+        assert!(!eng.no_pattern_dp("abc", &scheme).is_empty());
     }
 
     #[test]

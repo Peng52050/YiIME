@@ -268,3 +268,135 @@ fn wbs7_1000_round_chaos_fast_typing_invariants() {
         );
     }
 }
+
+/// `WBU.7`：`Fast-5`（`yixia`/`jianm`/`yao`/`jinzao`/`xia`）+ 顶功 1,000 轮混沌矩阵，
+/// 同步验证 `YiBusKeyEntryV5` 自愈快照、`TripleBufferFrameBus` 最新帧合并与 `ReconcileTerminatedV2` 零吞键。
+#[test]
+fn wbu7_fast5_and_ding_1000_round_chaos_matrix() {
+    use yiime_platform::shm_journal::{TripleBufferFrameBus, YiBusKeyEntryV5};
+
+    let dict = Dictionary::parse(
+        "一下\tyi xia\t5000\n\
+         见面\tjian mian\t5000\n\
+         要\tyao\t5000\n\
+         尽早\tjin zao\t5000\n\
+         下\txia\t5000\n",
+    )
+    .unwrap();
+    let fast5 = [
+        ("yixia", "一下"),
+        ("jianm", "见面"),
+        ("yao", "要"),
+        ("jinzao", "尽早"),
+        ("xia", "下"),
+    ];
+    let mut router = Router::new(Engine::new(dict), RouterConfig::default());
+    let bus = TripleBufferFrameBus::new();
+    let active = SessionId(4001);
+    let stale = SessionId(4002);
+    let key_ctx = SessionKey::new(99, 0xA001, 1);
+    router.handle(ClientMessage::OpenSession {
+        session: active,
+        app: Some("notepad.exe".into()),
+        protocol: PROTOCOL_VERSION,
+    });
+    router.handle(ClientMessage::OpenSession {
+        session: stale,
+        app: Some("other.exe".into()),
+        protocol: PROTOCOL_VERSION,
+    });
+    router.handle(ClientMessage::SetSessionKey {
+        session: active,
+        key: key_ctx,
+        token: 0xFACE_0001,
+    });
+
+    let mut seq = 0u64;
+    for round in 0..1000usize {
+        let (word, expected_hanzi) = fast5[round % fast5.len()];
+        router.reset_composition();
+        for (idx, ch) in word.chars().enumerate() {
+            seq += 1;
+            let mut v5 = YiBusKeyEntryV5 {
+                key_seq: seq,
+                focus_epoch: 1,
+                comp_id: round as u32 + 1,
+                character: ch as u32,
+                vk: ch.to_ascii_uppercase() as u16,
+                ..Default::default()
+            };
+            v5.set_raw_snapshot(&word[..=idx]);
+            assert_eq!(v5.raw_snapshot_bytes(), word[..=idx].as_bytes());
+            bus.publish(seq, v5.raw_snapshot_bytes());
+
+            router.handle(ClientMessage::Key {
+                session: active,
+                event: key_event(ch),
+            });
+
+            // 模拟 4 时序点故障：旧会话 Commit / 未落盘 Terminated / 微失焦对账
+            if (round + idx) % 4 == 0 {
+                let _ = router.handle(ClientMessage::Commit { session: stale });
+            }
+            if (round + idx) % 5 == 0 {
+                let ack = router.handle(ClientMessage::ReconcileTerminatedV2 {
+                    session: active,
+                    key: key_ctx,
+                    comp_gen: router.comp_gen,
+                    edit_seq: seq,
+                    host_flushed_utf16: idx as u32, // 滞后 1 字符模拟未落盘窗口
+                    flushed_op_seq: 0,
+                });
+                assert!(matches!(
+                    ack,
+                    Some(ServerMessage::CommitAck { accepted: true, .. })
+                ));
+            }
+        }
+        assert_eq!(router.engine.composition().text(), word);
+        let (_, frame_tail) = bus.try_read_latest().expect("latest v5 snapshot frame");
+        assert_eq!(frame_tail, word.as_bytes());
+
+        let reply = router.handle(ClientMessage::Key {
+            session: active,
+            event: space_event(),
+        });
+        match reply {
+            Some(ServerMessage::KeyResult { commit, .. }) => {
+                assert_eq!(commit.as_deref(), Some(expected_hanzi));
+            }
+            other => panic!("round={round} word={word} unexpected reply: {other:?}"),
+        }
+    }
+
+    // 顶功连续段边界验证：3 码定长连续打 500 段无吞字、无残余字母。
+    let table = yiime_dictionary::CodeTable::parse("中\tabc\t500\n国\tdef\t500\n").unwrap();
+    let mut scheme = yiime_core::CodeScheme::new("ding3_chaos", table);
+    scheme.code_length = 3;
+    scheme.input_mode = yiime_core::CodeInputMode::Fixed3;
+    scheme.top = true;
+    scheme.auto_commit = false;
+    let mut ding_eng = Engine::new(Dictionary::parse("你\tni\t10\n").unwrap());
+    ding_eng.set_code_scheme(Some(scheme));
+    ding_eng.set_phonetic(false);
+    let mut committed_hanzi = 0usize;
+    for round in 0..500usize {
+        let code = if round % 2 == 0 { "abc" } else { "def" };
+        for ch in code.chars() {
+            if ding_eng.code_tops(ch) {
+                let first = ding_eng.query().unwrap().candidates.items[0].clone();
+                let top = ding_eng.commit(&first);
+                assert!(matches!(top.as_str(), "中" | "国"));
+                committed_hanzi += 1;
+            }
+            ding_eng.push(ch);
+        }
+    }
+    if !ding_eng.composition().is_empty() {
+        let first = ding_eng.query().unwrap().candidates.items[0].clone();
+        let last = ding_eng.commit(&first);
+        assert!(matches!(last.as_str(), "中" | "国"));
+        committed_hanzi += 1;
+    }
+    assert_eq!(committed_hanzi, 500);
+}
