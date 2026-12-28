@@ -91,6 +91,13 @@ impl Router {
             return Effect::Navigated;
         }
         if step > 0 {
+            if self.config.horizontal_candidate_first
+                && self.config.layout == LayoutMode::Horizontal
+                && self.candidate_count() > 0
+            {
+                self.move_cells_or_highlight(1);
+                return Effect::Navigated;
+            }
             if self.move_caret(1) {
                 return Effect::Changed(None);
             }

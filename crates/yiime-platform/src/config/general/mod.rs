@@ -131,8 +131,14 @@ pub struct GeneralConfig {
     /// 玻璃态底色不透明度百分比（20–95，缺省 82）。数值越低越通透。
     pub glass_opacity: u8,
 
-    /// 高占比紧凑候选面板：收紧窗口内边距、行高与页码留白，尽量提升候选词在面板中的显示占比。
+    /// 高占比紧凑候选面板：收紧窗口内边距、行高与页码留白，尽量提升候选词在面板中的显示占比（旧布尔配置兼容）。
     pub compact_panel: bool,
+
+    /// 横排方向键「候选优先」（`WBR.8` / `S07`：开启后横排按 `→` 优先移动候选高亮，再回拼音光标）。
+    pub horizontal_candidate_first: bool,
+
+    /// 三档候选窗密度（`WBR.7` / `U01`：`"comfortable"` / `"compact"` / `"ultra_compact"`；留空时兼容 `compact_panel`）。
+    pub panel_density: String,
 
     /// 水杉风格自定义候选窗圆角半径（0–32 pt；0 表示跟随皮肤默认）。
     pub corner_radius: u8,
@@ -468,6 +474,8 @@ impl Default for GeneralConfig {
             glass_backdrop: true,
             glass_opacity: DEFAULT_GLASS_OPACITY,
             compact_panel: true,
+            horizontal_candidate_first: false,
+            panel_density: String::new(),
             corner_radius: 0,
             preedit: PreeditMode::platform_default(),
             english_candidates: true,
@@ -723,6 +731,16 @@ impl GeneralConfig {
     /// 玻璃态底色不透明度比例（0.20–0.95）。
     pub fn glass_opacity_ratio(&self) -> f32 {
         f32::from(self.glass_opacity()) / 100.0
+    }
+
+    /// 三档候选窗密度（优先读取 `panel_density`，留空或未知值平滑回退至旧 `compact_panel` 布尔值）。
+    pub fn panel_density(&self) -> yiime_ipc::PanelDensity {
+        match self.panel_density.trim().to_ascii_lowercase().as_str() {
+            "comfortable" => yiime_ipc::PanelDensity::Comfortable,
+            "compact" => yiime_ipc::PanelDensity::Compact,
+            "ultra_compact" | "ultra" => yiime_ipc::PanelDensity::UltraCompact,
+            _ => yiime_ipc::PanelDensity::from_legacy_compact(self.compact_panel),
+        }
     }
 
     /// 候选窗圆角半径（0 表示跟随皮肤默认，1–32 pt 覆盖皮肤圆角）。

@@ -130,6 +130,17 @@ impl Painter {
                 if let Some(painter) = painter.as_mut() {
                     let (candidate, annotation) = settings.font_sizes;
                     let themes_dir = yiime_platform::dirs::themes_dir();
+                    let density = match settings.panel_density {
+                        yiime_platform::PanelDensity::Comfortable => {
+                            yiime_render::DensityPreset::Comfortable
+                        }
+                        yiime_platform::PanelDensity::Compact => {
+                            yiime_render::DensityPreset::Compact
+                        }
+                        yiime_platform::PanelDensity::UltraCompact => {
+                            yiime_render::DensityPreset::UltraCompact
+                        }
+                    };
                     let resolve_with_settings = |id: &str| {
                         ThemeLibrary::resolve_one(themes_dir.as_deref(), id, false)
                             .with_text_sizes(TextSizes {
@@ -139,7 +150,7 @@ impl Painter {
                             .with_candidate_weight(settings.candidate_weight)
                             .with_user_font(!settings.font.is_empty())
                             .with_animations(settings.animations)
-                            .with_compact(settings.compact_panel)
+                            .with_density(density)
                             .with_corner_radius(settings.corner_radius.map(f32::from))
                     };
                     painter.theme = resolve_with_settings(&settings.theme);

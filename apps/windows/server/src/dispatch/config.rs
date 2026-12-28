@@ -85,6 +85,12 @@ pub struct RouterConfig {
     /// 紧凑高占比候选面板开关（`[general] compact_panel`）。
     pub compact_panel: bool,
 
+    /// 三档候选窗密度（`WBR.7` / `U01`）。
+    pub panel_density: yiime_platform::PanelDensity,
+
+    /// 横排方向键「候选优先」（`WBR.8` / `S07`）。
+    pub horizontal_candidate_first: bool,
+
     /// 候选窗圆角半径（`[general] corner_radius`）。
     pub corner_radius: Option<u8>,
 
@@ -349,6 +355,7 @@ impl RouterConfig {
             glass_opacity: self.glass_opacity,
             adaptive_backdrop: self.adaptive_backdrop,
             compact_panel: self.compact_panel,
+            panel_density: self.panel_density,
             corner_radius: self.corner_radius,
             reverse_above: self.reverse_above,
             keep_annotation_line: self.keep_annotation_line,
@@ -396,6 +403,8 @@ impl From<&Config> for RouterConfig {
             glass_opacity: config.general.glass_opacity(),
             adaptive_backdrop: config.general.adaptive_backdrop,
             compact_panel: config.general.compact_panel,
+            panel_density: config.general.panel_density(),
+            horizontal_candidate_first: config.general.horizontal_candidate_first,
             corner_radius: (config.general.corner_radius > 0)
                 .then_some(config.general.corner_radius.clamp(2, 32)),
             reverse_above: config.general.vertical_reverse_above,

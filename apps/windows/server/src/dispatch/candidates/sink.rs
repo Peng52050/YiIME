@@ -45,6 +45,9 @@ pub struct RenderSettings {
     /// 紧凑高占比候选面板开关（`[general] compact_panel`）。
     pub compact_panel: bool,
 
+    /// 三档候选窗密度（`WBR.7` / `U01`）。
+    pub panel_density: yiime_platform::PanelDensity,
+
     /// 候选窗圆角半径（`[general] corner_radius`，`None` 跟随皮肤）。
     pub corner_radius: Option<u8>,
 

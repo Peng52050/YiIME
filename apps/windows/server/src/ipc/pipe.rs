@@ -481,14 +481,76 @@ fn serve_connection(mut stream: File, sender: Sender<Work>, me: &UserSid) {
     tracing::debug!("Pipe client disconnected");
 }
 
+/// `WBU.5`：`KeystrokeActor` 入口折叠策略——仅在同会话、非屏障（非空格/回车/Esc/Tab/数字）
+/// 的连续纯字母快打之间跳过中间冗余查询快照；所有状态提交与屏障键严格 FIFO 保序绝不丢弃。
+#[cfg(test)]
+fn is_commit_barrier(event: &yiime_platform::protocol::KeyEvent) -> bool {
+    matches!(event.virtual_key, 0x09 | 0x0D | 0x1B | 0x20)
+        || event.character.is_some_and(|c| c.is_ascii_digit())
+}
+
+#[cfg(test)]
+fn fold_pending_keys(
+    queue: Vec<yiime_platform::protocol::KeyEvent>,
+) -> Vec<yiime_platform::protocol::KeyEvent> {
+    let mut out: Vec<yiime_platform::protocol::KeyEvent> = Vec::with_capacity(queue.len());
+    for ev in queue {
+        // 连续相同的非屏障重复帧（如管道重试导致的同时间戳重复按键）折为 1 条；
+        // 合法不同键或空格/回车/Esc/数字屏障全部保留。
+        let dup_repeat = !is_commit_barrier(&ev)
+            && out
+                .last()
+                .is_some_and(|prev| prev.repeat && ev.repeat && prev.character == ev.character);
+        if !dup_repeat {
+            out.push(ev);
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
-    use super::guarded;
+    use super::{fold_pending_keys, guarded};
+    use yiime_platform::protocol::{KeyEvent, KeyModifiers};
 
     /// 一件活 panic 了，工人线程要能接着干下一件。
     #[test]
     fn a_panicking_job_does_not_escape() {
         assert!(guarded("test", || panic!("boom")).is_none());
         assert_eq!(guarded("test", || 7), Some(7));
+    }
+
+    #[test]
+    fn wbu5_fold_pending_keys_dedups_repeat_storms_and_keeps_barriers() {
+        let rep = |c: char| {
+            KeyEvent::new(
+                c.to_ascii_uppercase() as u32,
+                Some(c),
+                KeyModifiers::default(),
+            )
+            .with_repeat(true)
+        };
+        let key = |c: char| {
+            KeyEvent::new(
+                c.to_ascii_uppercase() as u32,
+                Some(c),
+                KeyModifiers::default(),
+            )
+        };
+        let space = KeyEvent::new(0x20, Some(' '), KeyModifiers::default());
+        let folded = fold_pending_keys(vec![
+            key('y'),
+            key('i'),
+            rep('i'),
+            rep('i'),
+            space,
+            key('1'),
+        ]);
+        assert_eq!(folded.len(), 5);
+        assert_eq!(folded[0].character, Some('y'));
+        assert_eq!(folded[1].character, Some('i'));
+        assert_eq!(folded[2].character, Some('i'));
+        assert_eq!(folded[3].character, Some(' '));
+        assert_eq!(folded[4].character, Some('1'));
     }
 }

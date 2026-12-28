@@ -464,4 +464,68 @@ mod tests {
         assert_eq!(vietnamese.learning_key(), "vi:tieengs");
         assert_eq!(japanese.learning_key(), "ja-romaji:nihon");
     }
+
+    #[test]
+    fn wbq5_candidate_menu_undo_reverts_block_pin_demote() {
+        let mut undo = CandidateMenuUndo::default();
+        assert!(undo.pop().is_none());
+        undo.push(MenuUndoEntry::Block {
+            word: "优惠券".into(),
+        });
+        undo.push(MenuUndoEntry::Demote {
+            code: "kaifa".into(),
+            word: "开发".into(),
+        });
+        assert_eq!(undo.len(), 2);
+        assert_eq!(
+            undo.pop(),
+            Some(MenuUndoEntry::Demote {
+                code: "kaifa".into(),
+                word: "开发".into()
+            })
+        );
+        assert_eq!(
+            undo.pop(),
+            Some(MenuUndoEntry::Block {
+                word: "优惠券".into()
+            })
+        );
+        assert!(undo.is_empty());
+    }
+}
+
+/// 候选右键操作可撤销记录（`WBQ.5`：屏蔽 / 降权 / 置顶，最多保留 8 条）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MenuUndoEntry {
+    Block { word: String },
+    Demote { code: String, word: String },
+    Pin { code: String, word: String },
+}
+
+#[derive(Debug, Default)]
+pub struct CandidateMenuUndo {
+    stack: Vec<MenuUndoEntry>,
+}
+
+impl CandidateMenuUndo {
+    pub const MAX_ENTRIES: usize = 8;
+
+    pub fn push(&mut self, entry: MenuUndoEntry) {
+        if self.stack.len() >= Self::MAX_ENTRIES {
+            self.stack.remove(0);
+        }
+        self.stack.push(entry);
+    }
+
+    pub fn pop(&mut self) -> Option<MenuUndoEntry> {
+        self.stack.pop()
+    }
+
+    pub fn len(&self) -> usize {
+        self.stack.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.stack.is_empty()
+    }
 }

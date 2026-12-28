@@ -40,6 +40,9 @@ pub(crate) struct RenderData {
     /// 屏幕提示（删候选后的「已删除…」），画在拼音行下方。
     pub(super) notice: Option<String>,
 
+    /// 独立上下文/翻译 Tip 槽位（`WBQ.5`：与瞬态 `notice` 分离，避免操作提示覆盖翻译提示）。
+    pub(super) tip: Option<String>,
+
     /// 候选排布。
     pub(super) layout: LayoutMode,
 
@@ -82,6 +85,7 @@ impl RenderData {
             pages_around: (false, false),
             sentence: None,
             notice: None,
+            tip: None,
             layout: LayoutMode::default(),
             columns: 0,
             column_ems: Vec::new(),
@@ -178,14 +182,13 @@ impl RenderData {
             .windows_candidate_chrome()
             .then(|| frame.sentence.clone())
             .flatten();
-        self.notice = if frame.windows_candidate_chrome() {
-            frame
-                .notice
-                .clone()
-                .or_else(|| frame.tip.as_ref().map(|t| format!("💡 {t}")))
+        if frame.windows_candidate_chrome() {
+            self.notice = frame.notice.clone();
+            self.tip = frame.tip.as_ref().map(|t| format!("💡 {t}"));
         } else {
-            None
-        };
+            self.notice = None;
+            self.tip = None;
+        }
     }
 
     /// 渲染器要的帧。提示（删了什么词）在渲染器里画在拼音行右侧，与 macOS 一致。
@@ -217,7 +220,12 @@ impl RenderData {
             previous_page: self.pages_around.0,
             next_page: self.pages_around.1,
             sentence: self.sentence.clone(),
-            status: self.notice.clone(),
+            status: match (&self.notice, &self.tip) {
+                (Some(n), Some(t)) => Some(format!("{n} · {t}")),
+                (Some(n), None) => Some(n.clone()),
+                (None, Some(t)) => Some(t.clone()),
+                (None, None) => None,
+            },
             mode: self.mode.clone(),
             reversed: false,
             keep_annotation_line: self.keep_annotation_line,

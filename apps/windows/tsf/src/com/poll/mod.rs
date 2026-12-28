@@ -36,6 +36,10 @@ static CLASS: WindowClass = WindowClass::new();
 const TIMER_ID: usize = 1;
 const INTERVAL_MS: u32 = 80;
 
+/// `YiBus v5` 事件驱动提交唤醒消息（`WM_APP + 0x51`，`WBU.5`）：
+/// 服务端通过 `PostMessageW` 直推时可立即收帧，无需等待 80ms 定时器节拍。
+pub(crate) const WM_YI_BUS_COMMIT: u32 = 0x8000 + 0x51;
+
 /// 没在组句时每几拍问一次状态条的切模式请求（320 ms 一次，点了状态条肉眼看不出延迟）。
 /// 按键行为设置（切换键、内置英文模式）也跟着这一拍取回，所以设置改完同样是约 320 ms 生效。
 const MODE_SYNC_EVERY: u32 = 4;
@@ -51,6 +55,7 @@ thread_local! {
 pub(crate) struct PollTimer {
     hwnd: HWND,
     active: Cell<bool>,
+    event_driven: Cell<bool>,
 }
 
 impl PollTimer {
@@ -81,6 +86,7 @@ impl PollTimer {
         let timer = Self {
             hwnd,
             active: Cell::new(false),
+            event_driven: Cell::new(false),
         };
         TIMERS.with(|timers| {
             timers.borrow_mut().insert(
@@ -102,12 +108,13 @@ impl PollTimer {
         Ok(timer)
     }
 
-    /// 仅在组句/翻译/待定 Shift 时启用 80ms 定时器，空闲即 `KillTimer` 避免全系统 12.5 Hz 空转唤醒。
+    /// 仅在组句/翻译/待定 Shift 时启用 80ms 定时器，空闲或已进入事件直推模式时 `KillTimer` 避免空转唤醒。
     pub(crate) fn sync_active(&self, active: bool) {
-        if self.active.get() == active {
+        let want_timer = active && !self.event_driven.get();
+        if self.active.get() == want_timer {
             return;
         }
-        if active {
+        if want_timer {
             if unsafe { SetTimer(Some(self.hwnd), TIMER_ID, INTERVAL_MS, None) } != 0 {
                 self.active.set(true);
             }
@@ -117,6 +124,24 @@ impl PollTimer {
             }
             self.active.set(false);
         }
+    }
+
+    /// 切换 `YiBus v5` 事件直推模式（开启后停用高频 `WM_TIMER` 轮询，由 `WM_YI_BUS_COMMIT` 驱动）。
+    #[allow(dead_code)]
+    pub(crate) fn set_event_driven(&self, on: bool) {
+        self.event_driven.set(on);
+        if on && self.active.get() {
+            unsafe {
+                let _ = KillTimer(Some(self.hwnd), TIMER_ID);
+            }
+            self.active.set(false);
+        }
+    }
+
+    /// 当前消息窗口句柄（供 `YiBus v5` 事件通知注册 `PostMessageW` 目标）。
+    #[allow(dead_code)]
+    pub(crate) fn hwnd(&self) -> HWND {
+        self.hwnd
     }
 }
 
@@ -131,7 +156,7 @@ impl Drop for PollTimer {
 }
 
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    if msg == WM_TIMER {
+    if msg == WM_TIMER || msg == WM_YI_BUS_COMMIT {
         // 先 clone 出来放开表的借用。
         let context = TIMERS.with(|timers| timers.borrow().get(&(hwnd.0 as isize)).cloned());
         if let Some(context) = context {

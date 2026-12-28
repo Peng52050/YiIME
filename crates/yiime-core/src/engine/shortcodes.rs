@@ -342,6 +342,75 @@ fn normalize_code(raw: &str) -> String {
     }
 }
 
+/// 简码导入冲突分类摘要（`WBR.5` / `WBR.8`：同名遮蔽透明化 + 前 5 条查询样例）。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ShortcodeConflictReport {
+    /// 与现有表编码与词条完全相同的重复项。
+    pub same_code_same_word: usize,
+    /// 同编码下新增/竞争不同词条（会触发遮蔽或次序变化）。
+    pub same_code_diff_word: usize,
+    /// 全新编码条目数。
+    pub new_entries: usize,
+    /// 前 5 条冲突/合并后的查询样例（`code → existing | incoming`）。
+    pub samples: Vec<String>,
+}
+
+impl ShortcodeTable {
+    /// 对比待导入表与现有表，输出冲突分类统计及前 5 条样例。
+    pub fn classify_conflicts(&self, existing: &ShortcodeTable) -> ShortcodeConflictReport {
+        let mut report = ShortcodeConflictReport::default();
+        let mut keys: Vec<&String> = self.entries.keys().collect();
+        keys.sort_unstable();
+        for code in keys {
+            let incoming = &self.entries[code];
+            let current = existing.lookup(code);
+            if current.is_empty() {
+                report.new_entries += incoming.len();
+                continue;
+            }
+            let mut merged_sample: Vec<String> = Vec::new();
+            for word in incoming {
+                if current.iter().any(|w| w == word) {
+                    report.same_code_same_word += 1;
+                } else {
+                    report.same_code_diff_word += 1;
+                    if merged_sample.len() < 2 {
+                        merged_sample.push(word.clone());
+                    }
+                }
+            }
+            if !merged_sample.is_empty() && report.samples.len() < 5 {
+                let head = current
+                    .iter()
+                    .take(2)
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join("、");
+                let add = merged_sample.join("、");
+                report.samples.push(format!("{code} → {head} | +{add}"));
+            }
+        }
+        report
+    }
+}
+
+#[cfg(test)]
+mod conflict_tests {
+    use super::*;
+
+    #[test]
+    fn wbr5_wbr8_shortcode_conflict_classification_and_samples() {
+        let existing = ShortcodeTable::parse_text("ab\t甲\nac\t乙\n");
+        let incoming = ShortcodeTable::parse_text("ab\t甲\nab\t丙\nad\t丁\n");
+        let report = incoming.classify_conflicts(&existing);
+        assert_eq!(report.same_code_same_word, 1);
+        assert_eq!(report.same_code_diff_word, 1);
+        assert_eq!(report.new_entries, 1);
+        assert_eq!(report.samples.len(), 1);
+        assert_eq!(report.samples[0], "ab → 甲 | +丙");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

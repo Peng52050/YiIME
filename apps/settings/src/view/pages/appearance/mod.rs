@@ -213,13 +213,39 @@ pub fn appearance(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
         )?);
     }
     if Feature::CompactPanel.here() {
+        let density_labels = [
+            tr("appearance.density_comfortable"),
+            tr("appearance.density_compact"),
+            tr("appearance.density_ultra_compact"),
+        ];
+        let density_idx = match general.panel_density() {
+            yiime_platform::PanelDensity::Comfortable => 0,
+            yiime_platform::PanelDensity::Compact => 1,
+            yiime_platform::PanelDensity::UltraCompact => 2,
+        };
+        let density_ctrl = bamboo_slip::Segmented::new(&density_labels, density_idx)
+            .disabled(!own)
+            .build(ui, theme, "panel-density", |index| {
+                let key = match index {
+                    0 => "comfortable",
+                    2 => "ultra_compact",
+                    _ => "compact",
+                };
+                Message::set("general", "panel_density", key.to_owned())
+            })?;
+        glass_rows.push(
+            SettingRow::new(tr("appearance.panel_density"))
+                .info(tr("appearance.compact_panel_info"))
+                .control(density_ctrl)
+                .build(ui, theme)?,
+        );
         glass_rows.push(toggle_info(
             ui,
             page,
-            tr("appearance.compact_panel"),
-            Some(tr("appearance.compact_panel_info")),
-            ("general", "compact_panel"),
-            general.compact_panel,
+            tr("appearance.horizontal_candidate_first"),
+            Some(tr("appearance.horizontal_candidate_first_info")),
+            ("general", "horizontal_candidate_first"),
+            general.horizontal_candidate_first,
             !own,
         )?);
         let radius = general.corner_radius.min(32);

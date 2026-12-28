@@ -99,6 +99,12 @@ impl ShadowComposer {
         &self.raw_keys
     }
 
+    /// `WBU.5`: 本地乐观即时回显编码串（密码态下恒为空，确保零敏感回显）。
+    #[allow(dead_code)]
+    pub(crate) fn optimistic_preedit(&self) -> &str {
+        &self.raw_keys
+    }
+
     pub(crate) fn clear(&mut self) {
         self.comp_id = self.comp_id.wrapping_add(1).max(1);
         self.raw_keys.clear();
@@ -144,6 +150,27 @@ mod tests {
             true,
         );
         assert_eq!(sc.raw_keys(), "");
+        assert_eq!(sc.optimistic_preedit(), "");
         assert!(sc.pending_for_replay(other).is_empty());
+    }
+
+    #[test]
+    fn wbu5_shadow_composer_provides_optimistic_echo_until_ack() {
+        let mut sc = ShadowComposer::default();
+        let key = SessionKey::new(11, 0x4000, 1);
+        for ch in ['y', 'i', 'x', 'i', 'a'] {
+            sc.mint_ticket(
+                key,
+                KeyEvent::new(
+                    ch.to_ascii_uppercase() as u32,
+                    Some(ch),
+                    KeyModifiers::default(),
+                ),
+                false,
+            );
+        }
+        assert_eq!(sc.optimistic_preedit(), "yixia");
+        sc.clear();
+        assert_eq!(sc.optimistic_preedit(), "");
     }
 }

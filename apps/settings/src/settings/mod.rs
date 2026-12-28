@@ -587,6 +587,11 @@ impl Settings {
     /// 当前主题，按外观与设置里的字号换好。
     pub fn theme(&self, id: &str) -> Theme {
         let general = &self.config.general;
+        let density = match general.panel_density() {
+            yiime_platform::PanelDensity::Comfortable => yiime_render::DensityPreset::Comfortable,
+            yiime_platform::PanelDensity::Compact => yiime_render::DensityPreset::Compact,
+            yiime_platform::PanelDensity::UltraCompact => yiime_render::DensityPreset::UltraCompact,
+        };
         self.themes
             .resolve(id, self.candidate_dark())
             .with_text_sizes(TextSizes::new(
@@ -594,7 +599,7 @@ impl Settings {
                 general.annotation_font_size.0,
             ))
             .with_candidate_weight(general.candidate_font_weight())
-            .with_compact(general.compact_panel)
+            .with_density(density)
             .with_corner_radius(general.corner_radius_px())
     }
 

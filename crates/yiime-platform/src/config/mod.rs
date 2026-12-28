@@ -78,7 +78,7 @@ pub use general::{
 pub use highlight_keys::HighlightKeys;
 pub use key_combo::KeyCombo;
 pub use key_hint_mode::KeyHintMode;
-pub use layout_mode::{LayoutMode, layout_mode_label};
+pub use layout_mode::{LayoutMode, PanelDensity, layout_mode_label};
 pub use legacy_traditional::LegacyTraditional;
 pub use log_level::LogLevel;
 pub use model::{LocalModel, LocalModelConfig, ModelFilesStamp, ZhiyiTier, model_dir_stamp};

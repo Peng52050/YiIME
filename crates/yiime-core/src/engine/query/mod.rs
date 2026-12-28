@@ -824,4 +824,42 @@ mod page_cache_tests {
         // WR.3: topn_short_prefix reads embedded TOPN postings when present (or None cleanly)
         let _ = engine.topn_short_prefix("b");
     }
+
+    #[test]
+    fn wbu4_l1_debounce_defers_burst_and_fires_after_25ms_pause() {
+        let mut d = super::L1Debounce::default();
+        let t0 = std::time::Instant::now();
+        d.record_key(t0);
+        assert!(!d.is_ready(t0 + std::time::Duration::from_millis(10)));
+        assert!(!d.is_ready(t0 + std::time::Duration::from_millis(24)));
+        assert!(d.is_ready(t0 + std::time::Duration::from_millis(25)));
+        // 连续击键重置防抖窗口
+        d.record_key(t0 + std::time::Duration::from_millis(20));
+        assert!(!d.is_ready(t0 + std::time::Duration::from_millis(35)));
+        assert!(d.is_ready(t0 + std::time::Duration::from_millis(45)));
+    }
+}
+
+/// L1 重计算（全量拼写纠错、超级简拼、神经重排）防抖器（`WBU.4`，缺省 25ms）。
+#[derive(Debug, Default)]
+pub struct L1Debounce {
+    last_key_at: Option<Instant>,
+}
+
+impl L1Debounce {
+    pub const DEBOUNCE_MS: u64 = 25;
+
+    pub fn record_key(&mut self, now: Instant) {
+        self.last_key_at = Some(now);
+    }
+
+    pub fn clear(&mut self) {
+        self.last_key_at = None;
+    }
+
+    pub fn is_ready(&self, now: Instant) -> bool {
+        self.last_key_at.is_some_and(|at| {
+            now.saturating_duration_since(at) >= std::time::Duration::from_millis(Self::DEBOUNCE_MS)
+        })
+    }
 }

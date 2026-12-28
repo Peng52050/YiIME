@@ -83,7 +83,9 @@ impl ImportTarget {
         let examples = preview.table.preview(8);
         let baseline =
             ShortcodeTable::source_stamp(&self.root, &self.scope).map_err(|e| e.to_string())?;
-        let current = ShortcodeTable::existing_count(&self.root, &self.scope);
+        let current_table = ShortcodeTable::for_scheme(&self.root, &self.scope);
+        let current = current_table.len();
+        let conflicts = preview.table.classify_conflicts(&current_table);
         let mut note = tr_args(
             "shortcodes.preview",
             &[
@@ -97,6 +99,17 @@ impl ImportTarget {
                 ("examples", &examples),
             ],
         );
+        if conflicts.same_code_same_word > 0 || conflicts.same_code_diff_word > 0 {
+            note.push('\n');
+            note.push_str(&format!(
+                "冲突分类：同码同词 {} / 同码异词 {} / 全新 {}",
+                conflicts.same_code_same_word, conflicts.same_code_diff_word, conflicts.new_entries
+            ));
+            if !conflicts.samples.is_empty() {
+                note.push('\n');
+                note.push_str(&conflicts.samples.join("\n"));
+            }
+        }
         if split.semicolon_count > 0 {
             note.push('\n');
             note.push_str(&tr_args(

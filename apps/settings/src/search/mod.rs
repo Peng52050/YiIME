@@ -40,9 +40,29 @@ pub struct Search {
 
     /// 同一结果连续选两次时，第二次仍然要重新定位。
     pub spotlight_revision: u64,
+
+    /// 搜索请求代际（`WBR.7` / `U03`：丢弃过期异步搜索结果避免快打闪回）。
+    pub generation: u64,
 }
 
 impl Search {
+    /// 递增搜索代际并返回本次请求 token，供异步索引/检索回填时核验时效。
+    #[allow(dead_code)]
+    pub fn next_generation(&mut self) -> u64 {
+        self.generation = self.generation.wrapping_add(1).max(1);
+        self.generation
+    }
+
+    /// 仅当 `generation` 与当前最新代际一致时回填结果（丢弃乱序过期帧）。
+    #[allow(dead_code)]
+    pub fn apply_hits_if_current(&mut self, generation: u64, hits: Vec<Hit>) -> bool {
+        if generation != self.generation {
+            return false;
+        }
+        self.hot = None;
+        self.hits = hits;
+        true
+    }
     pub fn query(&self) -> &str {
         self.edit.text().trim()
     }
