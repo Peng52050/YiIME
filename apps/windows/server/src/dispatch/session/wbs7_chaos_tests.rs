@@ -315,7 +315,7 @@ fn wbu7_fast5_and_ding_1000_round_chaos_matrix() {
     for round in 0..1000usize {
         let (word, expected_hanzi) = fast5[round % fast5.len()];
         router.reset_composition();
-        for (idx, ch) in word.chars().enumerate() {
+        for (idx, ch) in word.char_indices() {
             seq += 1;
             let mut v5 = YiBusKeyEntryV5 {
                 key_seq: seq,
@@ -325,8 +325,9 @@ fn wbu7_fast5_and_ding_1000_round_chaos_matrix() {
                 vk: ch.to_ascii_uppercase() as u16,
                 ..Default::default()
             };
-            v5.set_raw_snapshot(&word[..=idx]);
-            assert_eq!(v5.raw_snapshot_bytes(), word[..=idx].as_bytes());
+            let end = idx + ch.len_utf8();
+            v5.set_raw_snapshot(&word[..end]);
+            assert_eq!(v5.raw_snapshot_bytes(), &word.as_bytes()[..end]);
             bus.publish(seq, v5.raw_snapshot_bytes());
 
             router.handle(ClientMessage::Key {

@@ -148,7 +148,7 @@ mod tests {
     #[test]
     fn wbt4_reconcile_recognizes_30_key_composing_bitmap() {
         let mut lo = 0u64;
-        for b in [b';', b',', b'.', b'/'] {
+        for &b in b";,./" {
             lo |= 1u64 << (b as u32);
         }
         let mut hi = 0u64;

@@ -15,6 +15,7 @@ use super::TextService_Impl;
 use crate::com::key::preserved;
 use crate::com::log::log;
 
+#[cfg(test)]
 const ALL_LETTERS_MASK: u32 = (1 << 26) - 1;
 
 /// 当前时刻应该处于登记状态的组句保留键集合。
@@ -203,6 +204,7 @@ impl TextService_Impl {
 
 /// 纯逻辑计算当前应登记的组句期保留键：常驻保留键优先于 `single_chars` / `next_word`，
 /// 显式快捷键全部优先于 `syllable_jump`；不在组句时一律为空。
+#[cfg(test)]
 fn desired_alt_composing_keys(active: bool, input: &InputSettings) -> Vec<KeyCombo> {
     if !active {
         return Vec::new();
@@ -210,6 +212,7 @@ fn desired_alt_composing_keys(active: bool, input: &InputSettings) -> Vec<KeyCom
     super::mode::collect_alt_composing_combos(input)
 }
 
+#[cfg(test)]
 fn desired_composing_keys(
     active: bool,
     input: &InputSettings,
@@ -265,6 +268,7 @@ fn desired_composing_keys(
     }
 }
 
+#[cfg(test)]
 fn ctrl_only_letter_bit(combo: KeyCombo) -> Option<u32> {
     let m = combo.modifiers;
     if !(m.control && !m.option && !m.shift && !m.command) {

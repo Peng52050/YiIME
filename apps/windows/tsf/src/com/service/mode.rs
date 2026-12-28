@@ -10,8 +10,10 @@ use std::time::Instant;
 use windows::Win32::UI::TextServices::{ITfKeystrokeMgr, ITfLangBarItemMgr};
 use windows::core::Interface;
 
+#[cfg(test)]
+use yiime_ipc::Modifiers;
 use yiime_ipc::protocol::InputSettings;
-use yiime_ipc::{KeyCombo, Modifiers, SwitchKeys};
+use yiime_ipc::{KeyCombo, SwitchKeys};
 
 use super::TextService_Impl;
 use crate::com::key::preserved;
@@ -576,6 +578,7 @@ impl TextService_Impl {
     }
 }
 
+#[cfg(test)]
 pub(super) fn collect_alt_composing_combos(input: &InputSettings) -> Vec<KeyCombo> {
     let mut out = Vec::new();
     let mut push_unique = |combo: KeyCombo| {

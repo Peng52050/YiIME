@@ -572,9 +572,9 @@ fn wbr5_d01_lru_invalidates_same_length_replaced_dict() {
     std::fs::create_dir_all(&dir).unwrap();
     let p = dir.join("same.bin");
     std::fs::write(&p, b"AAAAAAAA").unwrap();
-    let s1 = cycle::scheme_bundle_content_stamps(&[p.clone()]);
+    let s1 = cycle::scheme_bundle_content_stamps(std::slice::from_ref(&p));
     std::fs::write(&p, b"BBBBBBBB").unwrap();
-    let s2 = cycle::scheme_bundle_content_stamps(&[p.clone()]);
+    let s2 = cycle::scheme_bundle_content_stamps(std::slice::from_ref(&p));
     assert_ne!(s1, s2, "same-length content replacement must change stamp");
     let _ = std::fs::remove_dir_all(&dir);
 }

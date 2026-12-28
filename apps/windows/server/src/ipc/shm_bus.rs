@@ -138,6 +138,8 @@ impl ShmBusHost {
         Some(host)
     }
 
+    // SAFETY: 映射覆盖整个 YiBusShmLayout，这里只是把共享视图转成可变引用。
+    #[allow(clippy::mut_from_ref)]
     fn layout_mut(&self) -> &mut YiBusShmLayout {
         // SAFETY: Mapping covers full `YiBusShmLayout` and is initialized above.
         unsafe { &mut *self.view.Value.cast::<YiBusShmLayout>() }

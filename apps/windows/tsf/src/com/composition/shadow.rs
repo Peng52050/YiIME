@@ -52,10 +52,9 @@ impl ShadowComposer {
             if let Some(c) = event
                 .character
                 .filter(|c| c.is_ascii_alphanumeric() || *c == '\'')
+                && self.raw_keys.len() < 64
             {
-                if self.raw_keys.len() < 64 {
-                    self.raw_keys.push(c);
-                }
+                self.raw_keys.push(c);
             }
             if self.pending_unacked.len() >= MAX_PENDING_TICKETS {
                 self.pending_unacked.pop_front();
