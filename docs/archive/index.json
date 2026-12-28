@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "description": "Windows 便携版完整使用手册（v1.4.0）：精简版/全量版选择、高速键入底层治本（Wave BP）、方案切换原子性与界面可读性修复（Wave BR）、隐私脱敏与 MCP 造词（Wave BQ）。详见仓库 docs/archive。",
+  "description": "Windows 便携版完整使用手册（v1.5.0）：精简版/全量版选择、高速输入治本（Wave BU）、统一反查与自定义四键引导符（Wave BV）、30 键位与符号顶字（Wave BT/WBQ/WBR）、标点先上屏候选缺省开启。详见仓库 docs/archive。",
   "repository": "https://github.com/Peng52050/YiIME",
   "docs": [
     {
@@ -8,13 +8,13 @@
       "name": "Windows 便携版使用说明",
       "kind": "guide",
       "language": "zh",
-      "version": "1.4.0",
-      "tag": "v1.4.0",
-      "file": "YiIME-1.4.0-portable-guide.md",
-      "bytes": 4408,
-      "sha256": "f9dcacecaac6d348f124c16ef9ed70e984ef59532a4c46a5c8666150e92f364f",
+      "version": "1.5.0",
+      "tag": "v1.5.0",
+      "file": "YiIME-1.5.0-portable-guide.md",
+      "bytes": 5219,
+      "sha256": "ecab0861471c0a6b32885718a730d57cfddb33ef15ed1d017d1dd5e8fa07bf92",
       "license": "GPL-3.0-or-later",
-      "description": "Windows 便携版完整使用手册（v1.4.0）：精简版/全量版选择、Wave BP 高速键入底层治本、Wave BR 方案切换原子性与可读性、Wave BQ 隐私脱敏与 MCP 造词、模型管理、自定义方案与实战范例。详见仓库 docs/archive。",
+      "description": "Windows 便携版完整使用手册（v1.5.0）：精简版/全量版选择、Wave BU 高速输入治本、Wave BV 统一反查与自定义引导符、Wave BT/WBQ/WBR 30 键位与符号顶字、标点先上屏候选缺省开启、模型管理、自定义方案与实战范例。详见仓库 docs/archive。",
       "author": {
         "name": "逸输入法",
         "url": "https://github.com/Peng52050/YiIME"
