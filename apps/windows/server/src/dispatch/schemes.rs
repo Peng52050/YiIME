@@ -378,15 +378,33 @@ impl Router {
             }
             target_paths.extend(precompiled_paths.iter().cloned());
 
-            // WAX.7 / WAZ.12: 优先从零拷贝 LRU-2 整包缓存取回全部已打开的 Dictionary（< 0.1 ms 零磁盘读取）。
-            let bundle_cached = if text_manifest_paths.is_empty() && !target_paths.is_empty() {
+            // WAX.7 / WAZ.12 / WBR.5 (D01): 优先从零拷贝 LRU-2 整包缓存取回（校验长度+mtime+首尾 64B 摘要防同名同长陈旧命中）。
+            let live_stamps = if text_manifest_paths.is_empty() && !target_paths.is_empty() {
+                Some(cycle::scheme_bundle_content_stamps(&target_paths))
+            } else {
+                None
+            };
+            let bundle_cached = if let Some(ref stamps) = live_stamps {
                 self.scheme_dict_lru
                     .iter()
-                    .position(|(paths, _)| paths == &target_paths)
+                    .position(|(paths, _)| {
+                        paths == &target_paths
+                            && self
+                                .scheme_dict_stamps
+                                .get(paths)
+                                .is_some_and(|saved| saved == stamps)
+                    })
                     .and_then(|idx| self.scheme_dict_lru.remove(idx))
             } else {
                 None
             };
+            if bundle_cached.is_none() {
+                self.scheme_dict_lru
+                    .retain(|(paths, _)| paths != &target_paths);
+                self.scheme_dict_stamps.remove(&target_paths);
+            } else {
+                self.scheme_dict_stamps.remove(&target_paths);
+            }
 
             let mut scheme_dicts = if let Some((_, cached_dicts)) = bundle_cached {
                 if let Some(lex_path) = active_lexicon.as_ref() {

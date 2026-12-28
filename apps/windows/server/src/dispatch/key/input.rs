@@ -694,6 +694,12 @@ impl Router {
                     Effect::Changed(Some(self.engine.take_raw()))
                 }
             }
+            // WBQ.5: Insert 只上屏已选片段并丢弃剩余未选拼音。
+            codes::INSERT => {
+                let held = self.engine.take_held();
+                self.engine.clear();
+                Effect::Changed((!held.is_empty()).then_some(held))
+            }
             codes::TAB if event.modifiers.shift => {
                 if self.grid.is_some() {
                     self.move_cells(-1);

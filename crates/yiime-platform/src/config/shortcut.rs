@@ -593,17 +593,37 @@ pub fn validate_key_bindings(config: &Config, overlay: Option<&SchemeOverlay>) -
         }
     }
 
-    // 3. 组句态单字符与键对（ComposingChar）
-    let page_keys = config.general.page_keys();
+    // 3. 组句态单字符与键对（ComposingChar；WBR.4 / S04：先合并方案覆写后的翻页键与附加翻页键再统一校验冲突）
+    let (page_keys, page_from_overlay) = overlay
+        .and_then(|o| o.page_keys.as_deref())
+        .and_then(|raw| {
+            let mut chars = raw.trim().chars();
+            match (chars.next(), chars.next(), chars.next()) {
+                (Some(a), Some(b), None) => Some(((a, b), true)),
+                _ => None,
+            }
+        })
+        .unwrap_or_else(|| (config.general.page_keys(), false));
     let mut composing_chars: Vec<(KeyBinding, char, bool)> = vec![
-        (KeyBinding::PageKeys, page_keys.0, false),
-        (KeyBinding::PageKeys, page_keys.1, false),
+        (KeyBinding::PageKeys, page_keys.0, page_from_overlay),
+        (KeyBinding::PageKeys, page_keys.1, page_from_overlay),
     ];
+    let (effective_extra_page, extra_from_overlay) =
+        match overlay.and_then(|o| o.extra_page_keys.as_ref()) {
+            Some(pairs) => {
+                let mut merged = PageKeys::default();
+                for pair in pairs {
+                    merged = merged.with(pair.trim(), true);
+                }
+                (merged, true)
+            }
+            None => (shortcut.extra_page_keys, false),
+        };
     for pair in PAGE_KEY_OPTIONS {
-        if shortcut.extra_page_keys.contains(pair) {
+        if effective_extra_page.contains(pair) {
             for ch in pair.chars() {
                 if ch != page_keys.0 && ch != page_keys.1 {
-                    composing_chars.push((KeyBinding::ExtraPageKeys, ch, false));
+                    composing_chars.push((KeyBinding::ExtraPageKeys, ch, extra_from_overlay));
                 }
             }
         }
@@ -1201,6 +1221,41 @@ mod tests {
             validate_key_bindings(&config, None)
                 .iter()
                 .all(|c| c.secondary != KeyBinding::NextWord)
+        );
+    }
+
+    #[test]
+    fn wbr4_s04_merged_overlay_page_keys_validates_aux_key() {
+        let mut config = Config::default();
+        config.general.page_keys = "[]".to_owned();
+        config.aux_code.enabled = true;
+        config.general.aux_code_key = ",".to_owned();
+
+        // 全局翻页 `[]`、方案覆写翻页 `,.` 时，辅码设为 `,` 必须报冲突。
+        let overlay_conflict = SchemeOverlay {
+            page_keys: Some(",.".to_owned()),
+            aux_code_key: Some(",".to_owned()),
+            ..SchemeOverlay::default()
+        };
+        let conflicts = validate_key_bindings(&config, Some(&overlay_conflict));
+        assert!(
+            conflicts.iter().any(|c| c.from_overlay
+                && (c.primary == KeyBinding::AuxCodeKey || c.secondary == KeyBinding::AuxCodeKey)),
+            "expected aux_code_key conflict with merged overlay page_keys: {conflicts:?}"
+        );
+
+        // 设为已被覆写释放的 `[` 时应无冲突。
+        let overlay_released = SchemeOverlay {
+            page_keys: Some(",.".to_owned()),
+            aux_code_key: Some("[".to_owned()),
+            ..SchemeOverlay::default()
+        };
+        let ok = validate_key_bindings(&config, Some(&overlay_released));
+        assert!(
+            ok.iter()
+                .all(|c| c.primary != KeyBinding::AuxCodeKey
+                    && c.secondary != KeyBinding::AuxCodeKey),
+            "released `[` should not conflict: {ok:?}"
         );
     }
 }

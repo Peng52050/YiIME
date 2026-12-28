@@ -162,6 +162,7 @@ impl Router {
             applied_reverse_lookup: config.reverse_lookup.clone(),
             applied_scheme_id: config.general.scheme.trim().to_owned(),
             applied_schemes_dir: config.general.schemes_dir.trim().to_owned(),
+            dict_reload_gen: 0,
             pending_dicts_rx: None,
             pending_scheme_compile_gen: 0,
             pending_scheme_compile_rx: None,
@@ -285,6 +286,8 @@ impl Router {
             if all_ok {
                 self.scheme_dict_lru
                     .retain(|(paths, _)| !paths.iter().any(|p| p == &lex_path));
+                self.scheme_dict_stamps
+                    .retain(|paths, _| !paths.iter().any(|p| p == &lex_path));
                 self.engine.replace_scheme_dictionaries(next_dicts);
                 self.active_scheme_lexicon_paths = next_paths;
                 tracing::info!(
@@ -470,6 +473,7 @@ impl Router {
             tracing::info!("英文词表/音标/emoji 资源已热替换");
         }
         self.scheme_dict_lru.clear();
+        self.scheme_dict_stamps.clear();
         let glossaries = reload.dirs.glossary_snapshot();
         if glossaries != reload.glossary_files {
             reload.glossary_files = glossaries;

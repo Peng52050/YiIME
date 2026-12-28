@@ -209,9 +209,12 @@ impl Router {
                     && !self.scheme_dict_lru.is_empty())
             {
                 if let Some((evicted_paths, _)) = self.scheme_dict_lru.pop_front() {
+                    self.scheme_dict_stamps.remove(&evicted_paths);
                     total_bytes = total_bytes.saturating_sub(size_of(&evicted_paths));
                 }
             }
+            let stamp = scheme_bundle_content_stamps(&prev_paths);
+            self.scheme_dict_stamps.insert(prev_paths.clone(), stamp);
             self.scheme_dict_lru.push_back((prev_paths, taken));
         }
     }
@@ -599,4 +602,45 @@ pub(super) fn scheme_bundle_bytes(paths: &[PathBuf]) -> u64 {
         .iter()
         .map(|p| std::fs::metadata(p).map(|m| m.len()).unwrap_or(0))
         .sum()
+}
+
+/// WBR.5 / D01: 计算词库包每文件的轻量内容指纹（长度 + mtime ns + 首尾 64 B FNV-1a），
+/// 即使 A→B→A 期间发生同名、同长度、同秒时间戳替换也能立即使热缓存失效。
+pub(super) fn scheme_bundle_content_stamps(paths: &[PathBuf]) -> Vec<u64> {
+    use std::io::{Read, Seek, SeekFrom};
+    paths
+        .iter()
+        .map(|p| {
+            let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+            let mix = |h: &mut u64, bytes: &[u8]| {
+                for &b in bytes {
+                    *h ^= u64::from(b);
+                    *h = h.wrapping_mul(0x0100_0000_01b3);
+                }
+            };
+            let Ok(meta) = std::fs::metadata(p) else {
+                return 0;
+            };
+            let len = meta.len();
+            mix(&mut h, &len.to_le_bytes());
+            if let Ok(mtime) = meta.modified()
+                && let Ok(dur) = mtime.duration_since(std::time::UNIX_EPOCH)
+            {
+                mix(&mut h, &dur.as_nanos().to_le_bytes());
+            }
+            if let Ok(mut file) = std::fs::File::open(p) {
+                let mut buf = [0u8; 64];
+                if let Ok(n) = file.read(&mut buf) {
+                    mix(&mut h, &buf[..n]);
+                }
+                if len > 64
+                    && file.seek(SeekFrom::End(-64)).is_ok()
+                    && let Ok(n) = file.read(&mut buf)
+                {
+                    mix(&mut h, &buf[..n]);
+                }
+            }
+            h
+        })
+        .collect()
 }

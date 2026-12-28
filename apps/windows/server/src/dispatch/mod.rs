@@ -266,6 +266,8 @@ pub struct Router {
 
     /// 零拷贝 LRU-2 热方案多词库整包缓存（`WAX.7` / `WAZ.12`：切走整包移入槽位，切回 `< 0.1 ms` 零读盘）。
     scheme_dict_lru: std::collections::VecDeque<(Vec<PathBuf>, Vec<yiime_dictionary::Dictionary>)>,
+    /// WBR.5 / D01: 每份热缓存词库包的内容指纹（长度 + mtime + 首尾 64B 哈希），替换同名同长表即刻失效。
+    scheme_dict_stamps: std::collections::HashMap<Vec<PathBuf>, Vec<u64>>,
     active_scheme_lexicon_paths: Vec<PathBuf>,
 
     /// 64 字节跨进程共享可见状态页写入端（`WAX.2`：供 TSF `OnTestKeyDown` 0ms 查 `EatBitmap`）。
@@ -370,6 +372,7 @@ impl Router {
                 },
             )),
             scheme_dict_lru: std::collections::VecDeque::with_capacity(2),
+            scheme_dict_stamps: std::collections::HashMap::new(),
             active_scheme_lexicon_paths: Vec::new(),
             #[cfg(windows)]
             visible_state: visible_state::VisibleStateWriter::create(),

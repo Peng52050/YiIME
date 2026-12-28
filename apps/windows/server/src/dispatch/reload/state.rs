@@ -138,8 +138,9 @@ pub(crate) struct ConfigReload {
     pub(in crate::dispatch) applied_scheme_id: String,
     pub(in crate::dispatch) applied_schemes_dir: String,
 
-    /// 异步单槽词库重载结果接收端（组句空闲时原子切换，不阻塞按键热路径）。
-    pub(super) pending_dicts_rx: Option<mpsc::Receiver<Vec<Dictionary>>>,
+    /// 异步单槽词库重载代际序号与结果接收端（WBR.6 / E01：丢弃过期线程产物，避免旧重载覆盖新状态）。
+    pub(super) dict_reload_gen: u64,
+    pub(super) pending_dicts_rx: Option<mpsc::Receiver<(u64, Vec<Dictionary>)>>,
 
     /// 异步单槽 Rime 方案重编代际序号与接收端（校验 `(gen, scheme_id)` 防旧方案词库错灌，`WAY.9`）。
     pub(in crate::dispatch) pending_scheme_compile_gen: u64,
@@ -205,12 +206,14 @@ impl ConfigReload {
         dictionaries
     }
 
-    /// 投递单槽后台异步词库重载任务（新任务覆盖旧槽位，仅保留最新配置快照）。
+    /// 投递单槽后台异步词库重载任务（新任务递增代际并覆盖旧槽位，仅保留最新配置快照，`WBR.6` / `E01`）。
     pub(super) fn spawn_dict_reload(&mut self) {
         #[cfg(test)]
         {
             self.dict_reload_count += 1;
         }
+        self.dict_reload_gen = self.dict_reload_gen.wrapping_add(1);
+        let req_gen = self.dict_reload_gen;
         let bundled = self.dirs.bundled_dicts.clone();
         let user_dicts = self.dirs.extra_dict_dirs();
         let cfg = self.applied_dictionaries.clone();
@@ -222,8 +225,8 @@ impl ConfigReload {
                 let paths: Vec<&std::path::Path> =
                     user_dicts.iter().map(PathBuf::as_path).collect();
                 let dicts = extra_dictionaries::load(bundled.as_deref(), &paths, &cfg);
-                tracing::info!(count = dicts.len(), "附加词库异步预载完成");
-                let _ = tx.send(dicts);
+                tracing::info!(req_gen, count = dicts.len(), "附加词库异步预载完成");
+                let _ = tx.send((req_gen, dicts));
             });
         if spawned.is_err() {
             self.pending_dicts_rx = None;
@@ -231,13 +234,22 @@ impl ConfigReload {
         }
     }
 
-    /// 尝试非阻塞取出后台预载完成的词库（仅最新槽位有效）。
+    /// 尝试非阻塞取出后台预载完成的词库（严格校验代际号，丢弃过期产物，`WBR.6` / `E01`）。
     pub(super) fn poll_loaded_dicts(&mut self) -> Option<Vec<Dictionary>> {
         let rx = self.pending_dicts_rx.as_ref()?;
         match rx.try_recv() {
-            Ok(dicts) => {
+            Ok((req_gen, dicts)) => {
                 self.pending_dicts_rx = None;
-                Some(dicts)
+                if req_gen == self.dict_reload_gen {
+                    Some(dicts)
+                } else {
+                    tracing::debug!(
+                        got_gen = req_gen,
+                        expected = self.dict_reload_gen,
+                        "丢弃过期词库重载产物"
+                    );
+                    None
+                }
             }
             Err(mpsc::TryRecvError::Empty) => None,
             Err(mpsc::TryRecvError::Disconnected) => {

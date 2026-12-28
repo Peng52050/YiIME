@@ -483,7 +483,8 @@ fn async_dict_reload_preserves_scheme_tail_and_collects_precompiled_binary_dicts
     // 模拟后台异步词库重载完成，回调必须保留方案词库尾部。
     let (tx, rx) = std::sync::mpsc::sync_channel(1);
     let refreshed_base = Dictionary::parse("新基础\tce shi\t5\n").unwrap();
-    tx.send(vec![refreshed_base]).unwrap();
+    let req_gen = router.reload.as_ref().unwrap().dict_reload_gen;
+    tx.send((req_gen, vec![refreshed_base])).unwrap();
     router.reload.as_mut().unwrap().pending_dicts_rx = Some(rx);
     poll(&mut router);
 
@@ -529,6 +530,50 @@ fn async_dict_reload_preserves_scheme_tail_and_collects_precompiled_binary_dicts
     let opened = Dictionary::open_qj(&found[0]).unwrap();
     assert_eq!(opened.len(), 1);
 
+    drop(router);
+    cleanup_temp_dir(&dir);
+}
+
+#[test]
+fn wbr6_e01_discards_stale_dict_reload_generation() {
+    let dir = std::env::temp_dir().join(format!(
+        "yiime-wbr6-e01-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let config_path = dir.join("config.toml");
+    std::fs::write(&config_path, "[general]\nscheme = \"pinyin\"\n").unwrap();
+    let cfg = Config::load(&config_path).unwrap();
+    let mut router = Router::new(
+        yiime_core::Engine::new(Dictionary::parse("你\tni\t1000\n").unwrap()),
+        crate::dispatch::RouterConfig::from(&cfg),
+    );
+    router.watch_config(
+        &cfg,
+        config_path,
+        dir.clone(),
+        DataDirs {
+            user: Some(UserDirs::at(dir.clone())),
+            ..DataDirs::default()
+        },
+    );
+    let reload = router.reload.as_mut().unwrap();
+    reload.dict_reload_gen = 5;
+    let (tx, rx) = std::sync::mpsc::sync_channel(1);
+    tx.send((4, vec![Dictionary::parse("旧词\tjiu\t10\n").unwrap()]))
+        .unwrap();
+    reload.pending_dicts_rx = Some(rx);
+    assert!(reload.poll_loaded_dicts().is_none());
+
+    let (tx2, rx2) = std::sync::mpsc::sync_channel(1);
+    tx2.send((5, vec![Dictionary::parse("新词\txin\t10\n").unwrap()]))
+        .unwrap();
+    reload.pending_dicts_rx = Some(rx2);
+    assert_eq!(reload.poll_loaded_dicts().unwrap().len(), 1);
     drop(router);
     cleanup_temp_dir(&dir);
 }

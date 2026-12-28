@@ -558,3 +558,23 @@ fn wbd14_scheme_overlay_splits_sort_learn_and_auto_word() {
         yiime_core::AutoWordMode::Auto
     );
 }
+
+#[test]
+fn wbr5_d01_lru_invalidates_same_length_replaced_dict() {
+    let dir = std::env::temp_dir().join(format!(
+        "yiime-wbr5-d01-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let p = dir.join("same.bin");
+    std::fs::write(&p, b"AAAAAAAA").unwrap();
+    let s1 = cycle::scheme_bundle_content_stamps(&[p.clone()]);
+    std::fs::write(&p, b"BBBBBBBB").unwrap();
+    let s2 = cycle::scheme_bundle_content_stamps(&[p.clone()]);
+    assert_ne!(s1, s2, "same-length content replacement must change stamp");
+    let _ = std::fs::remove_dir_all(&dir);
+}

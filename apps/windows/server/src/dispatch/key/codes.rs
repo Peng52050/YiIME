@@ -28,6 +28,7 @@ pub(crate) const LEFT: u32 = 0x25;
 pub(crate) const UP: u32 = 0x26;
 pub(crate) const RIGHT: u32 = 0x27;
 pub(crate) const DOWN: u32 = 0x28;
+pub(crate) const INSERT: u32 = 0x2D;
 pub(crate) const DELETE: u32 = 0x2E;
 pub(crate) const KEY_A: u32 = 0x41;
 

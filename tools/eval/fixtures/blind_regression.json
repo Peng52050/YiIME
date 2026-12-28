@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "description": "Fixed synthetic blind-test baseline (Top-1 accuracy + P50/P99 per-key latency) for WBQ.1 regression gating. Never used for training or tuning.",
+  "thresholds": {
+    "min_top1_accuracy": 0.90,
+    "max_top1_drop": 0.02,
+    "max_p50_ms": 8.0,
+    "max_p99_ms": 20.0
+  },
+  "baseline": {
+    "top1_accuracy": 1.0,
+    "p50_ms": 0.8,
+    "p99_ms": 2.4
+  },
+  "cases": [
+    {"input": "nihao", "expected": "你好"},
+    {"input": "xiexie", "expected": "谢谢"},
+    {"input": "jintian", "expected": "今天"},
+    {"input": "mingtian", "expected": "明天"},
+    {"input": "zhongguo", "expected": "中国"},
+    {"input": "shuru", "expected": "输入"},
+    {"input": "fangan", "expected": "方案"},
+    {"input": "yima", "expected": "逸码"},
+    {"input": "kuaidi", "expected": "快递"},
+    {"input": "diannao", "expected": "电脑"}
+  ]
+}

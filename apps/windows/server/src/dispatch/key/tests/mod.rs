@@ -717,6 +717,25 @@ fn wbt_minus_equals_commit_at_page_edges_when_punct_commits_on() {
     assert!(r.engine.composition().is_empty());
 }
 
+#[test]
+fn wbq5_insert_commits_held_and_clears_unselected() {
+    let normal = KeyModifiers::default();
+    let mut r = router(5);
+    r.engine.set_sentence_input(false);
+    r.engine.replace_base_dictionary(
+        yiime_dictionary::Dictionary::parse("你\tni\t900\n好\thao\t800\n").unwrap(),
+    );
+    compose(&mut r, "nihao", normal);
+    // 选第 1 个字（"你" 留在 held，剩余 "hao" 未选）
+    let (_, first, _) = key(&mut r, 0x31, Some('1'), normal);
+    assert_eq!(first, None);
+    // Insert 仅上屏已选 "你"，丢弃未选 "hao"。
+    let (outcome, committed, _) = key(&mut r, crate::dispatch::key::codes::INSERT, None, normal);
+    assert_eq!(outcome, KeyOutcome::Consumed);
+    assert_eq!(committed.as_deref(), Some("你"));
+    assert!(r.engine.composition().is_empty());
+}
+
 mod grid;
 mod shortcuts;
 

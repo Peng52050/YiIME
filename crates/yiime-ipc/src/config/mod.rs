@@ -10,7 +10,7 @@ mod third_input_method;
 pub use appearance::Appearance;
 pub use font_size::FontSize;
 pub use key_combo::KeyCombo;
-pub use layout_mode::LayoutMode;
+pub use layout_mode::{LayoutMode, PanelDensity};
 pub use modifiers::Modifiers;
 pub use preedit_mode::PreeditMode;
 pub use switch_key::{SwitchKey, SwitchKeys};

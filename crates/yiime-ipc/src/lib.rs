@@ -26,6 +26,6 @@ pub use candidate::{
     UnknownPartOfSpeech, blockable, furigana,
 };
 pub use config::{
-    Appearance, FontSize, KeyCombo, LayoutMode, MAX_PAGE_SIZE, Modifiers, PreeditMode, SwitchKey,
-    SwitchKeys, ThirdInputMethod, slot_label,
+    Appearance, FontSize, KeyCombo, LayoutMode, MAX_PAGE_SIZE, Modifiers, PanelDensity,
+    PreeditMode, SwitchKey, SwitchKeys, ThirdInputMethod, slot_label,
 };

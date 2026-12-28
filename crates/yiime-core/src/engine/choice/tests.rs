@@ -520,3 +520,49 @@ fn wbq2_choice_model_contract_rerank_only_and_graceful_fallback() {
     let q = engine.query().unwrap();
     assert_eq!(q.candidates.items[0].text, "你");
 }
+
+/// WBQ.1 固定盲测集核心回归：验证 Top-1 首选率与每键 P99 耗时均在门禁预算内。
+#[test]
+fn wbq1_fixed_blind_corpus_top1_and_latency_budget() {
+    let dict = yiime_dictionary::Dictionary::parse(
+        "你好\tni hao\t9000\n泥好\tni hao\t100\n谢谢\txie xie\t8500\n今天\tjin tian\t8200\n明天\tming tian\t8100\n中国\tzhong guo\t9500\n输入\tshu ru\t7800\n方案\tfang an\t7600\n逸码\tyi ma\t7500\n电脑\tdian nao\t7400\n",
+    )
+    .unwrap();
+    let mut engine = crate::Engine::new(dict);
+    let cases = [
+        ("nihao", "你好"),
+        ("xiexie", "谢谢"),
+        ("jintian", "今天"),
+        ("mingtian", "明天"),
+        ("zhongguo", "中国"),
+        ("shuru", "输入"),
+        ("fangan", "方案"),
+        ("yima", "逸码"),
+        ("diannao", "电脑"),
+    ];
+    let mut hits = 0usize;
+    let mut samples = Vec::with_capacity(cases.len());
+    for (input, expected) in cases {
+        let start = std::time::Instant::now();
+        engine.clear();
+        for ch in input.chars() {
+            engine.push(ch);
+        }
+        let top1 = engine
+            .query()
+            .ok()
+            .and_then(|q| q.candidates.items.into_iter().next())
+            .map(|c| c.text);
+        samples.push(start.elapsed().as_secs_f64() * 1000.0);
+        if top1.as_deref() == Some(expected) {
+            hits += 1;
+        }
+    }
+    samples.sort_by(f64::total_cmp);
+    let p99 = samples[(samples.len() * 99 / 100).min(samples.len() - 1)];
+    assert_eq!(hits, cases.len(), "blind Top-1 accuracy regressed");
+    assert!(
+        p99 < 25.0,
+        "blind per-word P99 latency too high: {p99:.3}ms"
+    );
+}
