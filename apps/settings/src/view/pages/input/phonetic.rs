@@ -424,7 +424,7 @@ pub(super) fn render(
         Some(tr("input.letter_guide_runv_info")),
         ("general", "letter_guide_runv"),
         general.letter_guide_runv,
-        false,
+        !page.settings.config.reverse_lookup.enabled,
     )?));
     if scheme == yiime_platform::Scheme::Zhuyin {
         const LAYOUTS: [(&str, &str); 6] = [

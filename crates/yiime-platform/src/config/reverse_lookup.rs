@@ -5,8 +5,12 @@ use yiime_core::ReverseSettings;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ReverseLookupConfig {
-    /// 是否启用多路反查（缺省开）。
+    /// 是否启用多路反查（缺省开；总开关关闭时联动禁用 `?` 问字与 `R/U/N/V` 引导）。
     pub enabled: bool,
+
+    /// 总引导符（默认 `` "`" ``）：修改一处可同步替换拆字/笔画/形码/独立拼音 4 路前缀的基础引导符。
+    #[serde(default = "default_master_prefix")]
+    pub master_prefix: String,
 
     /// 是否启用部件拆字 / 构字部件反查（缺省开）。
     #[serde(default = "default_true")]
@@ -62,6 +66,10 @@ fn default_true() -> bool {
     true
 }
 
+fn default_master_prefix() -> String {
+    "`".to_owned()
+}
+
 fn default_standalone_pinyin_prefix() -> String {
     "`y".to_owned()
 }
@@ -74,6 +82,7 @@ impl Default for ReverseLookupConfig {
     fn default() -> Self {
         Self {
             enabled: true,
+            master_prefix: default_master_prefix(),
             chaizi_enabled: true,
             chaizi_prefix: "`".to_owned(),
             stroke_enabled: true,
@@ -93,6 +102,33 @@ impl Default for ReverseLookupConfig {
 }
 
 impl ReverseLookupConfig {
+    /// 批量替换 4 路基础引导符（保持各自第二位区分符不变，如 `` `b `` → `\b`）。
+    pub fn apply_master_prefix(&mut self, raw: &str) -> Result<String, &'static str> {
+        let trimmed = raw.trim();
+        let mut chars = trimmed.chars();
+        let Some(base) = chars.next() else {
+            return Err("empty");
+        };
+        if chars.next().is_some() || !base.is_ascii_graphic() {
+            return Err("invalid");
+        }
+        let base_str = base.to_string();
+        let swap_head = |cur: &str, fallback_tail: &str| -> String {
+            let tail = cur
+                .chars()
+                .nth(1)
+                .map(|c| c.to_string())
+                .unwrap_or_else(|| fallback_tail.to_owned());
+            format!("{base_str}{tail}")
+        };
+        self.master_prefix = base_str.clone();
+        self.chaizi_prefix = base_str.clone();
+        self.stroke_prefix = swap_head(&self.stroke_prefix, "b");
+        self.shape_prefix = swap_head(&self.shape_prefix, "x");
+        self.standalone_pinyin_prefix = swap_head(&self.standalone_pinyin_prefix, "y");
+        Ok(base_str)
+    }
+
     pub fn to_core_settings(&self) -> ReverseSettings {
         ReverseSettings {
             enabled: self.enabled,
@@ -154,6 +190,15 @@ mod tests {
         assert_eq!(core.standalone_pinyin_prefix, "`y");
         assert_eq!(core.pinyin_prefix, "z");
         assert!(core.show_main_code && core.show_toned_pinyin);
+
+        let mut moved = ReverseLookupConfig::default();
+        assert_eq!(moved.apply_master_prefix(r"\"), Ok(r"\".to_owned()));
+        assert_eq!(moved.chaizi_prefix, r"\");
+        assert_eq!(moved.stroke_prefix, r"\b");
+        assert_eq!(moved.shape_prefix, r"\x");
+        assert_eq!(moved.standalone_pinyin_prefix, r"\y");
+        assert!(moved.apply_master_prefix("ab").is_err());
+        assert!(moved.apply_master_prefix(" ").is_err());
 
         let disabled_single = ReverseLookupConfig {
             chaizi_prefix: "".to_owned(),

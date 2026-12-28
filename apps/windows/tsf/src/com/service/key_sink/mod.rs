@@ -347,6 +347,7 @@ impl TextService_Impl {
     }
 
     fn note_key_down(&self, vk: u32, lparam: LPARAM) {
+        self.last_key_at.set(Some(Instant::now()));
         let shift = is_shift(vk);
         // 给 Chromium 系应用挪光标时模拟的 Shift（见 `key::inject`）不是用户按的
         if shift && self.shared.take_injected_shift() {
@@ -494,30 +495,47 @@ impl TextService_Impl {
         if hwnd.is_invalid() || is_desktop_shell_window(hwnd) {
             return false;
         }
-        let zoomed_with_caption = unsafe { IsZoomed(hwnd) }.as_bool()
-            && (unsafe { GetWindowLongW(hwnd, GWL_STYLE) } as u32 & WS_CAPTION.0) == WS_CAPTION.0;
-        if zoomed_with_caption {
-            return false;
+        let hwnd_raw = hwnd.0 as usize;
+        let now = Instant::now();
+        if let Some((cached_hwnd, sampled_at, result)) = self.fullscreen_cache.get()
+            && cached_hwnd == hwnd_raw
+            && now.duration_since(sampled_at) < std::time::Duration::from_millis(500)
+        {
+            return result;
         }
-        let mut window = RECT::default();
-        let mut info = MONITORINFO {
-            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
-            ..Default::default()
+        let result = {
+            let zoomed_with_caption = unsafe { IsZoomed(hwnd) }.as_bool()
+                && (unsafe { GetWindowLongW(hwnd, GWL_STYLE) } as u32 & WS_CAPTION.0)
+                    == WS_CAPTION.0;
+            if zoomed_with_caption {
+                false
+            } else {
+                let mut window = RECT::default();
+                let mut info = MONITORINFO {
+                    cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+                    ..Default::default()
+                };
+                let ok = unsafe {
+                    GetWindowRect(hwnd, &mut window).is_ok()
+                        && GetMonitorInfoW(
+                            MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST),
+                            &mut info,
+                        )
+                        .as_bool()
+                };
+                if ok {
+                    let screen = info.rcMonitor;
+                    window.left <= screen.left
+                        && window.top <= screen.top
+                        && window.right >= screen.right
+                        && window.bottom >= screen.bottom
+                } else {
+                    false
+                }
+            }
         };
-        unsafe {
-            if GetWindowRect(hwnd, &mut window).is_err() {
-                return false;
-            }
-            let monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
-            if !GetMonitorInfoW(monitor, &mut info).as_bool() {
-                return false;
-            }
-        }
-        let screen = info.rcMonitor;
-        window.left <= screen.left
-            && window.top <= screen.top
-            && window.right >= screen.right
-            && window.bottom >= screen.bottom
+        self.fullscreen_cache.set(Some((hwnd_raw, now, result)));
+        result
     }
 
     /// WAX.2 / WBI.8: 0ms 无锁直读 `EatBitmap`，提前吃下 30 键扩展符号键及大写 ASCII 反查起手键。
@@ -765,7 +783,8 @@ impl TextService_Impl {
     }
 
     fn fallback_insert_printable(&self, _pic: &Ref<ITfContext>, event: &KeyEvent) -> bool {
-        reconcile::fallback_eat(&self.shared, self.mode_state.english(), event)
+        let snap = self.visible_state.borrow_mut().read();
+        reconcile::fallback_eat(&self.shared, self.mode_state.english(), event, snap)
     }
 
     /// 向 Server 问一次按键，在引擎借用里做完；调用方再按 [`Next`] 更新文档。
@@ -959,8 +978,13 @@ impl TextService_Impl {
                     log("key aborted while composing: degraded mode (no raw preedit dump)");
                     return true;
                 }
-                // P0-1 / WBS.2: 中文首键转发异常禁止单写裸英文字母。
-                if !self.mode_state.english() && c.is_ascii_alphabetic() {
+                // P0-1 / WBS.2 / WBU.2: 中文首键及 30 键起手符号转发异常禁止单写裸字符。
+                let is_starter =
+                    c.is_ascii_alphabetic()
+                        || self.visible_state.borrow_mut().read().is_some_and(|s| {
+                            !s.has_flag(yiime_ipc::FLAG_ENGLISH) && s.eats_ascii(c)
+                        });
+                if !self.mode_state.english() && is_starter {
                     return true;
                 }
                 if passthrough_digit_to_app(c, None) {

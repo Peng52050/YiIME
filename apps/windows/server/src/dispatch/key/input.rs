@@ -910,10 +910,7 @@ impl Router {
                 self.engine.push(c);
                 return Effect::Changed(None);
             }
-            if !self.composing()
-                && self.engine.letter_guide_runv_enabled()
-                && matches!(c, 'R' | 'U' | 'N' | 'V')
-            {
+            if !self.composing() && self.engine.letter_guide_runv_starts_with(c) {
                 self.engine.push(c);
                 return Effect::Changed(None);
             }
@@ -922,6 +919,11 @@ impl Router {
             return with_prefix(raw, effect, c);
         }
         if !self.composing() {
+            if !codes::is_keypad(event.virtual_key) && self.engine.letter_guide_runv_starts_with(c)
+            {
+                self.engine.push(c);
+                return Effect::Changed(None);
+            }
             if c == ';'
                 && !codes::is_keypad(event.virtual_key)
                 && self.engine.has_semicolon_phrases()

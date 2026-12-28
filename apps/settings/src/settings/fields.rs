@@ -74,6 +74,7 @@ impl Settings {
             FieldId::DingMinorKeys => self.current_ding_rule().minor_keys,
             FieldId::DingPattern => self.current_ding_rule().pattern,
             FieldId::SuperTipsCommitKey => self.config.super_tips.commit_key.clone(),
+            FieldId::ReverseMasterPrefix => self.config.reverse_lookup.master_prefix.clone(),
             FieldId::ReverseChaiziPrefix => self.config.reverse_lookup.chaizi_prefix.clone(),
             FieldId::ReverseStrokePrefix => self.config.reverse_lookup.stroke_prefix.clone(),
             FieldId::ReverseShapePrefix => self.config.reverse_lookup.shape_prefix.clone(),
@@ -81,6 +82,7 @@ impl Settings {
                 self.config.reverse_lookup.standalone_pinyin_prefix.clone()
             }
             FieldId::ReversePinyinPrefix => self.config.reverse_lookup.pinyin_prefix.clone(),
+            FieldId::LetterGuideRunvKeys => self.config.general.letter_guide_runv_keys.clone(),
             FieldId::DownloadCustomMirror => self.config.download.custom_mirror_url.clone(),
             FieldId::DownloadProxy => self.config.download.proxy.clone(),
             FieldId::PairDisabled => self.config.general.pair_disabled.join(" "),
@@ -329,6 +331,83 @@ impl Settings {
                         self.notice =
                             Some(("super_tips", tr("notice.tips_key_invalid").to_owned()));
                     }
+                }
+            }
+            FieldId::ReverseMasterPrefix => {
+                let mut draft = self.config.reverse_lookup.clone();
+                match draft.apply_master_prefix(&text) {
+                    Ok(base) => {
+                        let edits = vec![
+                            (
+                                "reverse_lookup",
+                                "master_prefix",
+                                draft.master_prefix.clone().into(),
+                            ),
+                            (
+                                "reverse_lookup",
+                                "chaizi_prefix",
+                                draft.chaizi_prefix.clone().into(),
+                            ),
+                            (
+                                "reverse_lookup",
+                                "stroke_prefix",
+                                draft.stroke_prefix.clone().into(),
+                            ),
+                            (
+                                "reverse_lookup",
+                                "shape_prefix",
+                                draft.shape_prefix.clone().into(),
+                            ),
+                            (
+                                "reverse_lookup",
+                                "standalone_pinyin_prefix",
+                                draft.standalone_pinyin_prefix.clone().into(),
+                            ),
+                        ];
+                        if self.write_many(edits) {
+                            for fid in [
+                                FieldId::ReverseMasterPrefix,
+                                FieldId::ReverseChaiziPrefix,
+                                FieldId::ReverseStrokePrefix,
+                                FieldId::ReverseShapePrefix,
+                                FieldId::ReverseStandalonePinyinPrefix,
+                            ] {
+                                self.reset_field(fid);
+                            }
+                            self.notice = Some((
+                                "reverse_lookup",
+                                format!("总引导符已改为「{base}」，已同步更新 4 路前缀"),
+                            ));
+                        }
+                    }
+                    Err(_) => {
+                        self.notice = Some((
+                            "reverse_lookup",
+                            "总引导符需为单个可见 ASCII 字符（如 ` / \\ / ;）".to_owned(),
+                        ));
+                    }
+                }
+            }
+            FieldId::LetterGuideRunvKeys => {
+                let norm = text.trim();
+                let chars: Vec<char> = norm.chars().collect();
+                let distinct = chars.len() == 4
+                    && chars.iter().all(|c| c.is_ascii_graphic())
+                    && (0..4).all(|i| !chars[(i + 1)..].contains(&chars[i]));
+                if distinct {
+                    self.write("general", "letter_guide_runv_keys", norm);
+                    self.reset_field(FieldId::LetterGuideRunvKeys);
+                    self.notice = Some((
+                        "reverse_lookup",
+                        format!(
+                            "自定义引导符已设为：{norm}（依次对应 金额 / Unicode / 日期 / 计算器）"
+                        ),
+                    ));
+                } else {
+                    self.notice = Some((
+                        "reverse_lookup",
+                        "引导符需为 4 个不重复的可见 ASCII 字符（默认 RUNV）".to_owned(),
+                    ));
                 }
             }
             FieldId::ReverseChaiziPrefix

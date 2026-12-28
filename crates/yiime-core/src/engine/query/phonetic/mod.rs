@@ -210,9 +210,21 @@ impl Engine {
         let inner_unlikely = correction::unlikely_pinyin(judged, tail);
         let trailing_single = correction::trailing_single_letter(judged);
         let unlikely = inner_unlikely || trailing_single;
+        // WBU.4: L0 快轨拦截 2 音节「完整音节 + 落单声母」过渡键（yix/jinz/jianm），
+        // 避免高速键入时同步触发拼写纠错 Viterbi 卡顿；3 音节换位（mingtain）与内部拼错（nihoa/mignt）照旧纠正。
+        let transition_lone_initial = !sp
+            && !inner_unlikely
+            && trailing_single
+            && judged.is_some_and(|best| {
+                best.syllables.len() == 2
+                    && best.syllables[0].complete
+                    && best.last_is_partial()
+                    && best.syllables[1].text.len() == 1
+                    && parser::INITIALS.contains(&best.syllables[1].text.as_str())
+            });
         let correction = if early_correction.is_some() {
             early_correction
-        } else if unlikely && !head_wins {
+        } else if unlikely && !transition_lone_initial && !head_wins {
             let target = if sp { keys } else { scope };
             self.active_correction(target)
         } else {

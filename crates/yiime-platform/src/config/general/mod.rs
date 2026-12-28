@@ -196,8 +196,12 @@ pub struct GeneralConfig {
     /// `/` 动态时间与日期引导（`/sj` `/rq` `/nl` `/xq` `/jq` `/ww` `/dt` `/tt` `/jr` `/day`），缺省开。
     pub slash_dynamic_time: bool,
 
-    /// 万象 `R/U/N/V` 大写字母引导（金额大写 / Unicode / 指定日期 / 计算器），缺省开。
+    /// 万象 `R/U/N/V` 大写字母引导（金额大写 / Unicode / 指定日期 / 计算器），缺省开（受 `[reverse_lookup] enabled` 总开关联动控制）。
     pub letter_guide_runv: bool,
+
+    /// 自定义 `R/U/N/V` 四键引导符（顺序：金额 / Unicode / 日期 / 计算器，默认 `"RUNV"`）。
+    #[serde(default = "default_letter_guide_runv_keys")]
+    pub letter_guide_runv_keys: String,
 
     /// 符号引导键（读取 `user/schemes/symbols.yaml`，默认 `"/"`，空串关闭，支持任意单个 ASCII 标点符号）。
     pub symbol_guide_key: String,
@@ -424,6 +428,10 @@ fn default_auto_frequency() -> bool {
     true
 }
 
+fn default_letter_guide_runv_keys() -> String {
+    "RUNV".to_owned()
+}
+
 /// 配置里没写界面语言时用的语言。
 pub const UI_LANGUAGE_DEFAULT: &str = "zh-Hans";
 
@@ -480,6 +488,7 @@ impl Default for GeneralConfig {
             shift_letter: ShiftLetter::default(),
             slash_dynamic_time: true,
             letter_guide_runv: true,
+            letter_guide_runv_keys: default_letter_guide_runv_keys(),
             symbol_guide_key: "/".to_owned(),
             word_making_key: "``".to_owned(),
             delimiter_single_char_first: "aux_and_trailing".to_owned(),

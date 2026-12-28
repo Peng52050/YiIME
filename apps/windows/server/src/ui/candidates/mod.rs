@@ -268,14 +268,17 @@ impl CandidateWindow {
                 );
                 self.position.set(position);
                 self.schedule(rendered.next_frame);
-                // 先垫材质再贴图：反过来的话刚换到玻璃主题那一帧会闪一下没底色的字
-                let opacity = self
-                    .painter
-                    .borrow()
-                    .as_ref()
-                    .map_or(yiime_platform::DEFAULT_GLASS_OPACITY, |p| p.glass_opacity);
-                self.backdrop
-                    .update(rendered.material, self.dark.get(), opacity);
+                // 先垫材质再贴图：反过来的话刚换到玻璃主题那一帧会闪一下没底色的字；
+                // WBU.6: 已显示状态下的 <55ms 连击爆发期冻结 DWM/亚克力材质切换避免闪烁与重算尖峰。
+                if !self.burst_typing.get() || !self.shown_visible.get() {
+                    let opacity = self
+                        .painter
+                        .borrow()
+                        .as_ref()
+                        .map_or(yiime_platform::DEFAULT_GLASS_OPACITY, |p| p.glass_opacity);
+                    self.backdrop
+                        .update(rendered.material, self.dark.get(), opacity);
+                }
                 layered::present(self.hwnd, &rendered.pixmap, position).map(|()| {
                     click::set_hits(rendered.hits, (content_x, content_y), self.generation.get());
                     Some(RECT {

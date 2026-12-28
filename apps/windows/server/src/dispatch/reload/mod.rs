@@ -663,6 +663,7 @@ pub fn apply_engine_settings(engine: &mut Engine, config: &Config) {
     engine.set_english_punct_after_alnum(config.general.english_punct_after_alnum);
     engine.set_half_width_symbols(&config.general.half_width_symbols);
     engine.set_letter_guide_runv(config.general.letter_guide_runv);
+    engine.set_letter_guide_runv_keys(&config.general.letter_guide_runv_keys);
     engine.set_symbol_guide_key(config.general.symbol_guide_key());
     engine.set_stats_enabled(config.general.stats_enabled);
     engine.set_shuangpin_raw_preedit(config.general.shuangpin_raw_preedit);

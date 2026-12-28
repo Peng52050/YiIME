@@ -40,17 +40,25 @@ pub(super) fn is_composing_code_key(event: &KeyEvent, ext: Option<VisibleStateEx
     }
 }
 
-/// WBP.2 / WBS.2: 断连兜底严禁写裸英文字母，也严禁写单字符后又返 false 双写。
-pub(super) fn fallback_eat(shared: &Shared, english_mode: bool, event: &KeyEvent) -> bool {
+/// WBP.2 / WBS.2 / WBU.2: 断连兜底严禁写裸英文字母或 30 键起手符号（读取 `eat_bitmap`），也严禁写单字符后又返 false 双写。
+pub(super) fn fallback_eat(
+    shared: &Shared,
+    english_mode: bool,
+    event: &KeyEvent,
+    snap: Option<yiime_ipc::VisibleStateSnapshot>,
+) -> bool {
     if shared.composing() || !shared.preedit().is_empty() {
         log("server unavailable while composing: holding buffer (degraded hold, no raw dump)");
         return true;
     }
     if !english_mode
         && !event.modifiers.has_command_key()
-        && event.character.is_some_and(|c| c.is_ascii_alphabetic())
+        && event.character.is_some_and(|c| {
+            c.is_ascii_alphabetic()
+                || snap.is_some_and(|s| !s.has_flag(yiime_ipc::FLAG_ENGLISH) && s.eats_ascii(c))
+        })
     {
-        log("server unavailable on chinese first letter: refusing raw latin dump");
+        log("server unavailable on chinese/30-key first key: refusing raw dump");
         return true;
     }
     false

@@ -789,6 +789,83 @@ mod no_pattern_tests {
     }
 
     #[test]
+    fn wbu4_no_pattern_dp_memoizes_three_calls_to_one_and_invalidates_on_cache_clear() {
+        let mut eng = no_pattern_engine("中\tabc\t5000\n国\tdefg\t5000\n人\th\t5000\n");
+        eng.no_pattern_dp_calls.set(0);
+        for ch in ['a', 'b', 'c'] {
+            eng.push(ch);
+        }
+        // 模拟同一键周期内 try_no_pattern_top / commit_unique_code / query_code_counted 连续调用 3 次
+        let scheme = eng.code.as_ref().unwrap().clone();
+        let _ = eng.no_pattern_dp("abc", &scheme);
+        let _ = eng.no_pattern_dp("abc", &scheme);
+        let _ = eng.no_pattern_dp("abc", &scheme);
+        assert_eq!(
+            eng.no_pattern_dp_calls.get(),
+            1,
+            "same (keys, epoch) must compute no_pattern_dp exactly once"
+        );
+
+        // 触发词库/学习失效后必须重算，不读脏结果
+        eng.forget_span_cache();
+        let _ = eng.no_pattern_dp("abc", &scheme);
+        assert_eq!(eng.no_pattern_dp_calls.get(), 2);
+    }
+
+    #[test]
+    fn wbu7_fast5_transition_keys_and_sentence_stability() {
+        const DICT_TSV: &str = "\
+一下\tyi xia\t5000\n\
+易\tyi\t1000\n\
+下\txia\t3000\n\
+见面\tjian mian\t5000\n\
+要\tyao\t5000\n\
+尽早\tjin zao\t5000\n\
+明天\tming tian\t5000\n";
+        // Fast-5 全拼音输入下，过渡键（yix/jinz/jianm）不得触发同步纠错覆盖原键串，最终词准确命中首选。
+        for (input, expected) in [
+            ("yixia", "一下"),
+            ("jianm", "见面"),
+            ("yao", "要"),
+            ("jinzao", "尽早"),
+            ("xia", "下"),
+        ] {
+            let dict = yiime_dictionary::Dictionary::parse(DICT_TSV).unwrap();
+            let mut eng = Engine::new(dict);
+            for ch in input.chars() {
+                eng.push(ch);
+                let q = eng.query().unwrap();
+                if matches!(eng.composition().scope(), "yix" | "jinz" | "jianm") {
+                    assert!(
+                        q.correction.is_none(),
+                        "transition key {} must not trigger synchronous L0 correction",
+                        eng.composition().scope()
+                    );
+                }
+            }
+            let final_q = eng.query().unwrap();
+            assert_eq!(
+                final_q.candidates.items.first().map(|c| c.text.as_str()),
+                Some(expected),
+                "unexpected top candidate for {input}"
+            );
+        }
+
+        // 3 音节换位拼错（mingtain -> mingtian）仍正常纠正。
+        let dict = yiime_dictionary::Dictionary::parse(DICT_TSV).unwrap();
+        let mut eng = Engine::new(dict);
+        for ch in "mingtain".chars() {
+            eng.push(ch);
+        }
+        let q = eng.query().unwrap();
+        assert_eq!(
+            q.candidates.items.first().map(|c| c.text.as_str()),
+            Some("明天"),
+            "3-syllable transposition mingtain must still recover 明天"
+        );
+    }
+
+    #[test]
     fn was1_phonetic_only_switching_ding_rules_never_drops_jianma() {
         let dict = yiime_dictionary::Dictionary::parse("简码\tjian ma\t1000\n").unwrap();
         let mut eng = Engine::new(dict);

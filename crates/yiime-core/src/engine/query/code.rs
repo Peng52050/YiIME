@@ -140,7 +140,7 @@ impl Engine {
             annotate_code_hints(scheme, &mut query.candidates.items);
         }
         if self.reverse_cfg.show_toned_pinyin {
-            for cand in &mut query.candidates.items {
+            for cand in query.candidates.items.iter_mut().take(12) {
                 if cand.reading.is_none()
                     && cand.kind == CandidateKind::Chinese
                     && cand.text.chars().count() == 1
@@ -405,6 +405,7 @@ impl Engine {
     }
 
     /// 无格式顶功 DP 整句切分（在允许任意编码长度共存的码表上寻找最优路径）。
+    /// `WBU.4`：按 `(keys, page_cache_epoch)` 缓存最近 2 项，将同键 3 遍 DP 压为 1 遍。
     pub(in crate::engine) fn no_pattern_dp(
         &self,
         keys: &str,
@@ -413,6 +414,18 @@ impl Engine {
         if keys.is_empty() || !keys.chars().all(|c| scheme.table.accepts_key(c)) {
             return Vec::new();
         }
+        let epoch = self.page_cache_epoch.get();
+        if let Some((_, _, cached)) = self
+            .no_pattern_dp_cache
+            .borrow()
+            .iter()
+            .find(|(k, e, _)| *e == epoch && k == keys)
+        {
+            return cached.clone();
+        }
+        #[cfg(test)]
+        self.no_pattern_dp_calls
+            .set(self.no_pattern_dp_calls.get().saturating_add(1));
         let len = keys.len();
         let max_seg = scheme.effective_code_length().clamp(4, 8);
         let log_total = (scheme.table.total_frequency() as f64).max(1.0).ln();
@@ -550,6 +563,13 @@ impl Engine {
                     .unwrap_or(std::cmp::Ordering::Equal)
             });
         }
+        {
+            let mut cache = self.no_pattern_dp_cache.borrow_mut();
+            if cache.len() >= 2 {
+                cache.remove(0);
+            }
+            cache.push((keys.to_owned(), epoch, paths.clone()));
+        }
         paths
     }
 
@@ -603,9 +623,10 @@ impl Engine {
     }
 }
 
-/// 给中文候选（字词、整句、生成）标上形码编码，已带码段的不动。
+/// 给首屏中文候选（字词、整句、生成）标上形码编码，已带码段的不动（`WBU.6` 惰性窄化至前 12 条）。
 fn annotate_code_hints(scheme: &CodeScheme, items: &mut [Candidate]) {
-    for candidate in items {
+    let limit = items.len().min(12);
+    for candidate in &mut items[..limit] {
         if matches!(
             candidate.kind,
             CandidateKind::Chinese | CandidateKind::Sentence | CandidateKind::Generated

@@ -164,6 +164,12 @@ pub struct TextService {
 
     /// 64 字节跨进程共享内存可见状态读取端（`WAX.2`：0ms 查 `EatBitmap`）。
     visible_state: RefCell<super::visible_state::VisibleStateReader>,
+
+    /// 全屏直通检测 500ms TTL 缓存 `(hwnd_raw, sampled_at, is_fullscreen)`（`WBU.5`）。
+    fullscreen_cache: Cell<Option<(usize, Instant, bool)>>,
+
+    /// 最近一次物理按键时刻，供失焦宽限期因果判定避免快打误倾倒裸拼音（`WBU.2`）。
+    last_key_at: Cell<Option<Instant>>,
 }
 
 thread_local! {
@@ -285,10 +291,33 @@ fn thread_still_focused(service: &TextService_Impl) -> bool {
     false
 }
 
-/// 微失焦宽限期（120ms）真正到期：先复核真实焦点，原输入框仍持焦时取消失焦提交（`P0-4` / `WBS.2`）。
+/// 微失焦宽限期（120ms）真正到期：先复核真实焦点与同进程前台因果（`P0-4` / `WBS.2` / `WBU.2`），
+/// 原输入框仍持焦或同进程快打期间发生浮层微失焦时绝不盲目倾倒半截裸拼音。
 pub(super) fn on_focus_grace_expired() {
     with_active(|service| {
         if thread_still_focused(service) {
+            let _ = service.shared.focus_on_gain(Instant::now());
+            return;
+        }
+        let fg = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
+        let same_process_fg = if !fg.is_invalid() {
+            let mut fg_pid = 0u32;
+            unsafe {
+                windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId(
+                    fg,
+                    Some(&mut fg_pid),
+                );
+            }
+            fg_pid != 0
+                && fg_pid == unsafe { windows::Win32::System::Threading::GetCurrentProcessId() }
+        } else {
+            false
+        };
+        let typing_recently = service
+            .last_key_at
+            .get()
+            .is_some_and(|at| at.elapsed() <= Duration::from_millis(250));
+        if same_process_fg && typing_recently {
             let _ = service.shared.focus_on_gain(Instant::now());
             return;
         }
@@ -340,6 +369,8 @@ impl TextService {
             last_passthrough_key: Cell::new(None),
             synced_session_key: Cell::new(yiime_ipc::protocol::SessionKey::default()),
             visible_state: RefCell::new(super::visible_state::VisibleStateReader::default()),
+            fullscreen_cache: Cell::new(None),
+            last_key_at: Cell::new(None),
         }
     }
 }

@@ -58,6 +58,7 @@ pub(crate) fn apply(
     preedit: &str,
     caret: Option<CaretEdit>,
 ) -> Result<()> {
+    let mut atomic_handoff_done = false;
     match (commit, caret) {
         // 最后一个字是补上过的右半边：前面的照常上屏，光标后面正是它就跳过、不是就照常插入
         (Some(text), Some(CaretEdit::Skip(closer))) if text.ends_with(closer) => {
@@ -74,6 +75,18 @@ pub(crate) fn apply(
                 move_caret(shared, context, ec, 1)?;
             } else {
                 commit_text(shared, context, ec, closer.encode_utf8(&mut [0; 4]))?;
+            }
+        }
+        // WBU.3: 顶功/连续词边界（同一 DoEditSession 同时带 commit 与新 preedit 且无光标回退）
+        // 在原 ITfComposition 范围原地 SetText(commit + preedit) 并 ShiftStart 缩容，
+        // 彻底消除 EndComposition + StartComposition 留出的 Terminated 抢占窗口。
+        (Some(text), None)
+            if !text.is_empty() && !preedit.is_empty() && shared.has_composition() =>
+        {
+            if try_atomic_commit_and_preedit(shared, context, ec, text, preedit).is_ok() {
+                atomic_handoff_done = true;
+            } else {
+                commit_text(shared, context, ec, text)?;
             }
         }
         (Some(text), caret) => {
@@ -110,7 +123,9 @@ pub(crate) fn apply(
     });
     // 行内拼音写不进去（个别系统界面宿主拒绝组句范围）不能连累候选窗口：记一笔照常往下走，
     // 候选照旧按帧画，只是应用里看不到行内拼音。
-    let inline = if preedit.is_empty() {
+    let inline = if atomic_handoff_done {
+        Ok(())
+    } else if preedit.is_empty() {
         end_composition(shared, context, ec)
     } else {
         update_preedit(shared, context, ec, preedit)
@@ -272,27 +287,39 @@ pub(crate) fn apply_commit_only(
     commit_text(shared, context, ec, text)
 }
 
-/// 尝试向左回扩并核对宿主固化的行内孤儿前缀（`P0-5` / `WBS.3`）：
-/// 仅在 `GetText` UTF-16 内容精确匹配时返回回扩后的范围供原地替换或重新 `StartComposition`。
+/// 尝试非破坏性双锚点回收宿主固化的行内孤儿前缀（`P0-5` / `WBU.2`）：
+/// 先 `peek` 校验内容（优先复用 `orphan_range_backup`，失配再回退 `ShiftStart(-want)`），
+/// 确认 UTF-16 精确匹配后才 `take` 消费账本，防止选区微调造成孤儿永久残留。
 fn try_absorb_baked_orphan(shared: &Shared, context: &ITfContext, ec: u32) -> Option<ITfRange> {
-    let orphan = shared.take_baked_orphan_text()?;
+    let orphan = shared.baked_orphan_text()?;
     let expected: Vec<u16> = orphan.encode_utf16().collect();
     if expected.is_empty() || expected.len() > i32::MAX as usize {
         return None;
+    }
+    let matches_exact = |range: &ITfRange| -> bool {
+        let mut buf = vec![0u16; expected.len()];
+        let mut fetched = 0u32;
+        unsafe { range.GetText(ec, 0, &mut buf, &mut fetched) }.is_ok()
+            && fetched as usize == expected.len()
+            && buf == expected
+    };
+    if let Some(backup) = shared.peek_orphan_range_backup()
+        && matches_exact(&backup)
+    {
+        let _ = shared.take_baked_orphan_text();
+        let _ = shared.take_orphan_range_backup();
+        super::log::log("absorbed baked inline orphan prefix via backup range");
+        return Some(backup);
     }
     let insert: ITfInsertAtSelection = context.cast().ok()?;
     let probe = unsafe { insert.InsertTextAtSelection(ec, TF_IAS_QUERYONLY, &[]) }.ok()?;
     let mut shifted = 0i32;
     let want = expected.len() as i32;
     unsafe { probe.ShiftStart(ec, -want, &mut shifted, std::ptr::null()) }.ok()?;
-    if shifted != -want {
-        return None;
-    }
-    let mut buf = vec![0u16; expected.len()];
-    let mut fetched = 0u32;
-    unsafe { probe.GetText(ec, 0, &mut buf, &mut fetched) }.ok()?;
-    if fetched as usize == expected.len() && buf == expected {
-        super::log::log("absorbed baked inline orphan prefix");
+    if shifted == -want && matches_exact(&probe) {
+        let _ = shared.take_baked_orphan_text();
+        let _ = shared.take_orphan_range_backup();
+        super::log::log("absorbed baked inline orphan prefix via ShiftStart");
         Some(probe)
     } else {
         None
@@ -328,6 +355,39 @@ fn commit_text(shared: &Shared, context: &ITfContext, ec: u32, text: &str) -> Re
             move_selection_to_end(shared, context, ec, &range, utf16.len(), false)?;
         }
     }
+    Ok(())
+}
+
+/// WBU.3: 同会话原子交接 `commit + 新首码 preedit`（复用现有 `ITfComposition` 原地 `ShiftStart` 缩容）。
+fn try_atomic_commit_and_preedit(
+    shared: &Shared,
+    context: &ITfContext,
+    ec: u32,
+    commit: &str,
+    preedit: &str,
+) -> Result<()> {
+    let composition = shared
+        .composition()
+        .ok_or_else(|| windows::core::Error::from(windows::Win32::Foundation::E_FAIL))?;
+    let range = unsafe { composition.GetRange()? };
+    let commit_utf16: Vec<u16> = commit.encode_utf16().collect();
+    let preedit_utf16: Vec<u16> = preedit.encode_utf16().collect();
+    let commit_len = i32::try_from(commit_utf16.len())
+        .map_err(|_| windows::core::Error::from(windows::Win32::Foundation::E_FAIL))?;
+    let mut combined = Vec::with_capacity(commit_utf16.len() + preedit_utf16.len());
+    combined.extend_from_slice(&commit_utf16);
+    combined.extend_from_slice(&preedit_utf16);
+    unsafe { range.SetText(ec, 0, &combined)? };
+    let mut shifted = 0i32;
+    unsafe { range.ShiftStart(ec, commit_len, &mut shifted, std::ptr::null())? };
+    if shifted != commit_len {
+        return Err(windows::core::Error::from(
+            windows::Win32::Foundation::E_FAIL,
+        ));
+    }
+    super::display_attribute::mark(context, ec, &range);
+    shared.set_orphan_range_backup(unsafe { composition.GetRange() }.ok());
+    move_selection_to_end(shared, context, ec, &range, preedit_utf16.len(), false)?;
     Ok(())
 }
 
@@ -367,6 +427,8 @@ fn start_composition(shared: &Rc<Shared>, context: &ITfContext, ec: u32) -> Resu
     };
     let sink: ITfCompositionSink = CompositionSink::new(shared.clone(), comp_gen).into();
     let composition = unsafe { context_composition.StartComposition(ec, &range, &sink)? };
+    // WBU.2: 留存范围克隆供宿主终止后非破坏性孤儿回收。
+    shared.set_orphan_range_backup(unsafe { composition.GetRange() }.ok());
     shared.set_composition(Some(composition.clone()));
     Ok(composition)
 }

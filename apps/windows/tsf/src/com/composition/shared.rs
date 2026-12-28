@@ -3,7 +3,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::TextServices::{ITfComposition, ITfContext};
+use windows::Win32::UI::TextServices::{ITfComposition, ITfContext, ITfRange};
 use windows::core::Interface;
 
 use yiime_ipc::protocol::{Frame, InputPrivacy, ScreenRect, SessionKey};
@@ -26,6 +26,9 @@ pub(crate) struct Shared {
 
     /// 实际已成功写入宿主文档的行内预编辑账本（`WBI.1`）。
     ledger: RefCell<super::ledger::DocPreeditLedger>,
+
+    /// 组句起始时的范围克隆备份，供宿主终止后非破坏性双锚点孤儿回收（`WBU.2`）。
+    orphan_range_backup: RefCell<Option<ITfRange>>,
 
     /// Server 上次回的帧非空；决定 `OnTestKeyDown` 要不要吃功能键。
     composing: Cell<bool>,
@@ -142,6 +145,7 @@ impl Shared {
             composition: RefCell::new(None),
             preedit: RefCell::new(String::new()),
             ledger: RefCell::new(super::ledger::DocPreeditLedger::default()),
+            orphan_range_backup: RefCell::new(None),
             composing: Cell::new(false),
             emptied_backspace: Cell::new(false),
             anchor: Cell::new(None),
@@ -762,12 +766,26 @@ impl Shared {
         self.end_composing();
     }
 
-    /// 组句被应用强行终止：冻结 `flushed_inline` 至 `baked_orphan` 并推进 `edit_seq_floor`（`P0-5`）。
+    pub(super) fn set_orphan_range_backup(&self, range: Option<ITfRange>) {
+        *self.orphan_range_backup.borrow_mut() = range;
+    }
+
+    pub(super) fn peek_orphan_range_backup(&self) -> Option<ITfRange> {
+        self.orphan_range_backup.borrow().clone()
+    }
+
+    pub(super) fn take_orphan_range_backup(&self) -> Option<ITfRange> {
+        self.orphan_range_backup.borrow_mut().take()
+    }
+
+    /// 组句被应用强行终止：冻结 `flushed_inline` 至 `baked_orphan` 并推进 `edit_seq_floor`（`P0-5` / `WBU.2`）。
+    /// 若存在已受理但尚未落盘的目标行内串（`intended_inline` 非空），同样保持逻辑组句态不误落回空闲直通。
     pub(crate) fn terminated_if_current(&self, comp_gen: u64) {
         if comp_gen != 0 && comp_gen != self.comp_gen.get() {
             return;
         }
         let seq = self.edit_seq.get();
+        let had_intended = !self.preedit.borrow().is_empty();
         let mut ledger = self.ledger.borrow_mut();
         let has_orphan = ledger.freeze_orphan(seq).is_some();
         ledger.reset_preedit_seq();
@@ -776,7 +794,8 @@ impl Shared {
         self.set_preedit("");
         self.set_last_selection_utf16(None);
         self.edit_seq_floor.set(seq);
-        if !has_orphan {
+        if !has_orphan && !had_intended {
+            self.orphan_range_backup.borrow_mut().take();
             self.focus_terminate();
             self.end_composing();
         }

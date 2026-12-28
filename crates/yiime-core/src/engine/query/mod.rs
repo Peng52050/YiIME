@@ -33,6 +33,7 @@ pub mod reading_match;
 mod result;
 mod snapshot;
 
+pub(in crate::engine) use code::NoPatternPath;
 pub(in crate::engine) use direct_aux::DirectAuxSnapshot;
 pub(in crate::engine) use nine_key::KeypadWordIndex;
 
@@ -94,7 +95,9 @@ impl Engine {
             || self.in_rime_choices()
             || (self.has_semicolon_phrases() && scope.starts_with(';'))
             || (self.has_symbol_guide() && self.symbol_guide.is_active(scope))
-            || (self.letter_guide_runv && super::slash_symbols::query_runv(scope).is_some())
+            || (self.letter_guide_runv_enabled()
+                && super::slash_symbols::query_runv_with_keys(scope, self.letter_guide_runv_keys)
+                    .is_some())
             || (self.slash_dynamic_time && scope.starts_with('/'))
             || crate::shortcut::clipboard::requested(scope)
             || self.modes().is_expression(scope, self.zhuyin)
@@ -690,8 +693,9 @@ impl Engine {
         if self.has_symbol_guide() && self.symbol_guide.is_active(keys) {
             return Ok(self.query_symbol_guide(keys, rest, start));
         }
-        if self.letter_guide_runv
-            && let Some(items) = super::slash_symbols::query_runv(keys)
+        if self.letter_guide_runv_enabled()
+            && let Some(items) =
+                super::slash_symbols::query_runv_with_keys(keys, self.letter_guide_runv_keys)
         {
             return Ok(self.query_runv_mode(keys, rest, items, start));
         }

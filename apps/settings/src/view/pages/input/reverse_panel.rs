@@ -28,6 +28,27 @@ pub(super) fn render(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, R
         rev.enabled,
         false,
     )?);
+    // 总引导符：一键批量替换 ` / `b / `x / `y 四路基础引导符
+    if let Some(edit) = page.settings.fields.get(&FieldId::ReverseMasterPrefix) {
+        let input = TextField::new(edit)
+            .placeholder("`")
+            .width(84.0)
+            .disabled(!rev.enabled)
+            .build(
+                ui,
+                theme,
+                ("field", FieldId::ReverseMasterPrefix),
+                |edit| Message::Edit(FieldId::ReverseMasterPrefix, edit),
+                Some(Message::Commit(FieldId::ReverseMasterPrefix)),
+                Some(Message::Cancel(FieldId::ReverseMasterPrefix)),
+            )?;
+        rows.push(
+            SettingRow::new(tr("input.reverse_master_prefix"))
+                .info(tr("input.reverse_master_prefix_info"))
+                .control(input)
+                .build(ui, theme)?,
+        );
+    }
     rows.push(toggle_info(
         ui,
         page,
@@ -249,7 +270,7 @@ pub(super) fn render(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, R
         );
     }
 
-    // 聚合关联的 `?` 问字反查与大写 `R/U/N/V` 引导开关（同源数据，免跨页寻找）
+    // 聚合关联的 `?` 问字反查与自定义 `R/U/N/V` 引导开关（均跟随反查总开关联动关闭，总开关开时可各自单独关闭）
     rows.push(toggle_info(
         ui,
         page,
@@ -257,7 +278,7 @@ pub(super) fn render(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, R
         Some(tr("input.reverse_question_mark_info")),
         ("shortcut", "question_mark"),
         page.settings.config.shortcut.mode.question_mark,
-        false,
+        !rev.enabled,
     )?);
     rows.push(toggle_info(
         ui,
@@ -266,8 +287,28 @@ pub(super) fn render(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, R
         Some(tr("input.letter_guide_runv_info")),
         ("general", "letter_guide_runv"),
         general.letter_guide_runv,
-        false,
+        !rev.enabled,
     )?);
+    if let Some(edit) = page.settings.fields.get(&FieldId::LetterGuideRunvKeys) {
+        let input = TextField::new(edit)
+            .placeholder("RUNV")
+            .width(96.0)
+            .disabled(!rev.enabled || !general.letter_guide_runv)
+            .build(
+                ui,
+                theme,
+                ("field", FieldId::LetterGuideRunvKeys),
+                |edit| Message::Edit(FieldId::LetterGuideRunvKeys, edit),
+                Some(Message::Commit(FieldId::LetterGuideRunvKeys)),
+                Some(Message::Cancel(FieldId::LetterGuideRunvKeys)),
+            )?;
+        rows.push(
+            SettingRow::new(tr("input.letter_guide_runv_keys"))
+                .info(tr("input.letter_guide_runv_keys_info"))
+                .control(input)
+                .build(ui, theme)?,
+        );
+    }
 
     let (global_count, scheme_count) = page.settings.reverse_counts();
     let scope = page.settings.config.shortcode_scope();

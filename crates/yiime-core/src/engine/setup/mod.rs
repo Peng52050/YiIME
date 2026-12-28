@@ -386,9 +386,9 @@ impl Engine {
             && (c == modes.expression || c == modes.question)
     }
 
-    /// 缓冲区为空时敲 `?` 该不该进问字模式（配置 `[shortcut] question_mark`）：壳据此决定问号是入口还是标点。
+    /// 缓冲区为空时敲 `?` 该不该进问字模式（受 `[reverse_lookup] enabled` 总开关与 `[shortcut] question_mark` 共同控制）。
     pub fn takes_question_mark(&self) -> bool {
-        self.modes().question_mark
+        self.reverse_cfg.enabled && self.modes().question_mark
     }
 
     /// 模式里的用法提示，壳画在拼音行下方；别的输入为 `None`。

@@ -49,12 +49,16 @@ pub enum FieldId {
     /// Super Tips 快捷上屏单键。
     SuperTipsCommitKey,
 
-    /// `[reverse_lookup]` 多路反查前缀（拆字 / 独立笔画 / 形码 / 独立拼音 / 形码临时拼音）。
+    /// `[reverse_lookup]` 多路反查总引导符与 5 路前缀（总引导符 / 拆字 / 独立笔画 / 形码 / 独立拼音 / 形码临时拼音）。
+    ReverseMasterPrefix,
     ReverseChaiziPrefix,
     ReverseStrokePrefix,
     ReverseShapePrefix,
     ReverseStandalonePinyinPrefix,
     ReversePinyinPrefix,
+
+    /// 自定义 `R/U/N/V` 四键引导符。
+    LetterGuideRunvKeys,
 
     /// `[download]` 自定义镜像基址与代理地址。
     DownloadCustomMirror,
@@ -67,7 +71,7 @@ pub enum FieldId {
 
 impl FieldId {
     /// 存进配置的那几个（短语的几个随卡片一起存）。
-    pub const ALL: [Self; 31] = [
+    pub const ALL: [Self; 33] = [
         Self::BaseUrl,
         Self::Model,
         Self::ApiKey,
@@ -90,11 +94,13 @@ impl FieldId {
         Self::DingMinorKeys,
         Self::DingPattern,
         Self::SuperTipsCommitKey,
+        Self::ReverseMasterPrefix,
         Self::ReverseChaiziPrefix,
         Self::ReverseStrokePrefix,
         Self::ReverseShapePrefix,
         Self::ReverseStandalonePinyinPrefix,
         Self::ReversePinyinPrefix,
+        Self::LetterGuideRunvKeys,
         Self::DownloadCustomMirror,
         Self::DownloadProxy,
         Self::PairDisabled,
@@ -131,12 +137,14 @@ impl FieldId {
             Self::DingMajorKeys => "ding_major_keys",
             Self::DingMinorKeys => "ding_minor_keys",
             Self::DingPattern => "ding_pattern",
-            Self::SuperTipsCommitKey => "commit_key",
+            FieldId::SuperTipsCommitKey => "commit_key",
+            Self::ReverseMasterPrefix => "master_prefix",
             Self::ReverseChaiziPrefix => "chaizi_prefix",
             Self::ReverseStrokePrefix => "stroke_prefix",
             Self::ReverseShapePrefix => "shape_prefix",
             Self::ReverseStandalonePinyinPrefix => "standalone_pinyin_prefix",
             Self::ReversePinyinPrefix => "pinyin_prefix",
+            Self::LetterGuideRunvKeys => "letter_guide_runv_keys",
             Self::DownloadCustomMirror => "custom_mirror_url",
             Self::DownloadProxy => "proxy",
             Self::PairDisabled => "pair_disabled",

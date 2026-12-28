@@ -80,7 +80,7 @@ impl ITfEditSession_Impl for UpdateSession_Impl {
                 self.caret,
             ),
         };
-        let _guard = self.coalesced.then_some(InFlightGuard(ctx_key));
+        let mut guard = self.coalesced.then_some(InFlightGuard(ctx_key));
         // WBK.4: 序号栅栏拦截被终止/覆盖的迟到 DoEditSession，杜绝旧 `ji` / `y` 死灰复燃。
         let seq_fresh = self.shared.is_edit_seq_fresh(eff_seq);
         let current = seq_fresh
@@ -128,29 +128,38 @@ impl ITfEditSession_Impl for UpdateSession_Impl {
                 )
             }
         }));
-        drop(_guard);
-        if self.coalesced
-            && let Some(next) = single_flight::drain_for_execution(ctx_key)
-        {
-            let _ = request(
+        // WBU.1: 彻底消除 coalesced:false 永久锁死漏洞！
+        // 先解除 Drop 守卫以免双重调用 finish_in_flight；若返回 true（RunningDirty -> Scheduled），
+        // 必须以 coalesced: true 接力托管下一个会话，确保槽位最终必然回归 Idle。
+        let needs_followup = if guard.take().is_some() {
+            single_flight::finish_in_flight(ctx_key)
+        } else {
+            false
+        };
+        if needs_followup {
+            let followup = UpdateSession {
+                context: self.context.clone(),
+                engine: self.engine.clone(),
+                focus_epoch: self.focus_epoch,
+                edit_seq: eff_seq,
+                shared: self.shared.clone(),
+                focus_loss: false,
+                commit: None,
+                preedit: String::new(),
+                caret: None,
+                coalesced: true,
+                client_id: self.client_id,
+            };
+            if request(
                 &self.context,
                 self.client_id,
-                UpdateSession {
-                    context: self.context.clone(),
-                    engine: self.engine.clone(),
-                    focus_epoch: self.focus_epoch,
-                    edit_seq: next.edit_seq,
-                    shared: self.shared.clone(),
-                    focus_loss: false,
-                    commit: next.commit,
-                    preedit: next.preedit,
-                    caret: next.caret,
-                    coalesced: false,
-                    client_id: self.client_id,
-                }
-                .into(),
+                followup.into(),
                 TF_ES_READWRITE,
-            );
+            )
+            .is_err()
+            {
+                let _ = single_flight::mark_retry_or_drop(ctx_key);
+            }
         }
         match result {
             Ok(Ok(())) => Ok(()),
@@ -197,7 +206,8 @@ pub(crate) fn request_update(
     };
     let res = request(context, client_id, session.into(), TF_ES_READWRITE);
     if res.is_err() {
-        single_flight::abort_in_flight(ctx_key);
+        // WBU.1: 同步拒绝/锁冲突时保留待上屏队列进入 RetryPending，绝不静默清空。
+        let _ = single_flight::mark_retry_or_drop(ctx_key);
     }
     res
 }

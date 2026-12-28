@@ -489,3 +489,83 @@ impl YiBusShmLayout {
         self.header.heartbeat_qpc.load(Ordering::Acquire)
     }
 }
+
+/// `YiBus v5` 64 字节对齐击键条目（`WBU.5`）：携带 `raw_len` + `raw_snapshot`（29 B），
+/// 支持 State+Delta 瞬时自愈，无需额外管道回读全缓冲即可恢复 30 键级输入上下文。
+#[repr(C, align(64))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct YiBusKeyEntryV5 {
+    pub key_seq: u64,
+    pub focus_epoch: u64,
+    pub comp_id: u32,
+    pub character: u32,
+    pub vk: u16,
+    pub modifiers: u16,
+    pub flags: u16,
+    pub raw_len: u8,
+    pub op_kind: u8,
+    pub raw_snapshot: [u8; 29],
+    pub _pad: [u8; 3],
+}
+
+impl Default for YiBusKeyEntryV5 {
+    fn default() -> Self {
+        Self {
+            key_seq: 0,
+            focus_epoch: 0,
+            comp_id: 0,
+            character: 0,
+            vk: 0,
+            modifiers: 0,
+            flags: 0,
+            raw_len: 0,
+            op_kind: JournalOp::KeyDown as u8,
+            raw_snapshot: [0; 29],
+            _pad: [0; 3],
+        }
+    }
+}
+
+impl YiBusKeyEntryV5 {
+    /// 从 UTF-8/ASCII 原始键串写入尾部快照（最多 29 字节），超长自动保留最新尾部。
+    pub fn set_raw_snapshot(&mut self, raw: &str) {
+        let bytes = raw.as_bytes();
+        let len = bytes.len().min(self.raw_snapshot.len());
+        let start = bytes.len() - len;
+        self.raw_snapshot.fill(0);
+        self.raw_snapshot[..len].copy_from_slice(&bytes[start..]);
+        self.raw_len = len as u8;
+    }
+
+    /// 读取当前快照切片。
+    pub fn raw_snapshot_bytes(&self) -> &[u8] {
+        let len = usize::from(self.raw_len).min(self.raw_snapshot.len());
+        &self.raw_snapshot[..len]
+    }
+}
+
+#[cfg(test)]
+mod v5_tests {
+    use super::*;
+
+    #[test]
+    fn yibus_key_entry_v5_is_64_bytes_and_roundtrips_snapshot() {
+        assert_eq!(std::mem::align_of::<YiBusKeyEntryV5>(), 64);
+        assert_eq!(std::mem::size_of::<YiBusKeyEntryV5>(), 64);
+        let mut entry = YiBusKeyEntryV5 {
+            key_seq: 42,
+            focus_epoch: 3,
+            comp_id: 9,
+            character: 'a' as u32,
+            vk: b'A' as u16,
+            ..Default::default()
+        };
+        entry.set_raw_snapshot("yixia");
+        assert_eq!(entry.raw_snapshot_bytes(), b"yixia");
+
+        let long_input = "abcdefghijklmnopqrstuvwxyz012345";
+        entry.set_raw_snapshot(long_input);
+        assert_eq!(entry.raw_snapshot_bytes().len(), 29);
+        assert_eq!(entry.raw_snapshot_bytes(), &long_input.as_bytes()[3..]);
+    }
+}

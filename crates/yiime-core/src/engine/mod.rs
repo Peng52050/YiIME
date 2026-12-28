@@ -481,6 +481,13 @@ pub struct Engine {
     /// 整句转换的格子候选缓存：跨按键复用，学习数据一变就清（见 [`Self::forget_span_cache`]）。
     span_cache: std::cell::RefCell<sentence::SpanCache>,
 
+    /// 无格式顶功 DP 最近 2 键缓存 `(keys, epoch, paths)`（`WBU.4`：将单键 3 遍 DP 压为 1 遍）。
+    no_pattern_dp_cache: std::cell::RefCell<Vec<(String, u64, Vec<query::NoPatternPath>)>>,
+
+    /// 供回归单测验证 `no_pattern_dp` 记忆化命中次数。
+    #[cfg(test)]
+    no_pattern_dp_calls: std::cell::Cell<usize>,
+
     /// 短语级语言模型（知意的三元 n-gram）：选词重排里给整段候选打 ln P，没接时用二元模型逐词累加。
     phrase_model: Option<std::sync::Arc<dyn sentence::PhraseModel>>,
 
@@ -646,6 +653,9 @@ pub struct Engine {
 
     /// 万象 `R/U/N/V` 大写字母引导开关。
     letter_guide_runv: bool,
+
+    /// 自定义 `R/U/N/V` 四键引导符（顺序：金额 / Unicode / 日期 / 计算器，默认 `['R','U','N','V']`）。
+    letter_guide_runv_keys: [char; 4],
 
     /// 主动造词标记（反引号 `` ` `` 触发）：本次整段上屏立即按阈值 1 合成用户词并落盘。
     making_word: bool,
@@ -898,6 +908,9 @@ impl Engine {
             neural_context: RESCORE_CONTEXT_CHARS,
             correction_cache: std::cell::RefCell::new(None),
             span_cache: std::cell::RefCell::new(sentence::SpanCache::default()),
+            no_pattern_dp_cache: std::cell::RefCell::new(Vec::new()),
+            #[cfg(test)]
+            no_pattern_dp_calls: std::cell::Cell::new(0),
             phrase_model: None,
             recent_commits: Vec::new(),
             recent_picks: choice::RecentPicks::default(),
@@ -993,6 +1006,7 @@ impl Engine {
             charset_filter: false,
             single_char_lock: false,
             letter_guide_runv: true,
+            letter_guide_runv_keys: ['R', 'U', 'N', 'V'],
             making_word: false,
             delimiter_single_char_first: DelimiterSingleCharMode::Off,
             delimiter_single_first: false,

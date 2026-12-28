@@ -897,23 +897,42 @@ fn make_candidate(text: &str, code: Option<String>) -> Candidate {
     }
 }
 
-/// 万象 `R / U / N / V` 大写字母引导查询：
-/// - `R1234`：中文金额大写 / 大写 / 小写；
-/// - `N20260606`：指定日期（公历 + 农历 + 星期）；
-/// - `V3+5`：算式计算与大写数字；
-/// - `U4e2d`：Unicode 码点反查。
-///
-/// 未命中时原样返回输入文本（不误伤 `Rust`、`VSCode` 等普通英文词）。
+/// 解析 4 个不重复的可见 ASCII 字符作为自定义 `R/U/N/V` 引导符（顺序：金额/Unicode/日期/计算器）。
+pub(super) fn parse_runv_keys(raw: &str) -> Option<[char; 4]> {
+    let chars: Vec<char> = raw.trim().chars().collect();
+    if chars.len() != 4 || !chars.iter().all(|c| c.is_ascii_graphic()) {
+        return None;
+    }
+    for i in 0..4 {
+        if chars[(i + 1)..].contains(&chars[i]) {
+            return None;
+        }
+    }
+    Some([chars[0], chars[1], chars[2], chars[3]])
+}
+
+/// 万象 `R / U / N / V` 可自定义四键引导查询（默认 `['R', 'U', 'N', 'V']`）。
+#[cfg(test)]
 pub(super) fn query_runv(keys: &str) -> Option<Vec<Candidate>> {
+    query_runv_with_keys(keys, ['R', 'U', 'N', 'V'])
+}
+
+/// 按自定义四键 `[金额, Unicode, 日期, 计算器]` 执行引导查询。
+/// 未命中时原样返回输入文本（不误伤 `Rust`、`VSCode` 等普通英文词）。
+pub(super) fn query_runv_with_keys(keys: &str, guide: [char; 4]) -> Option<Vec<Candidate>> {
     let mut chars = keys.chars();
     let head = chars.next()?;
-    if !matches!(head, 'R' | 'U' | 'N' | 'V') {
+    let [amount_key, unicode_key, date_key, calc_key] = guide;
+    if head != amount_key && head != unicode_key && head != date_key && head != calc_key {
         return None;
     }
     let body = chars.as_str();
     let mut items = Vec::new();
     match head {
-        'R' if !body.is_empty() && body.chars().all(|c| c.is_ascii_digit() || c == '.') => {
+        h if h == amount_key
+            && !body.is_empty()
+            && body.chars().all(|c| c.is_ascii_digit() || c == '.') =>
+        {
             let (int_part, frac_part) = body.split_once('.').unwrap_or((body, ""));
             if !int_part.is_empty() {
                 items.push(make_candidate(
@@ -937,7 +956,7 @@ pub(super) fn query_runv(keys: &str) -> Option<Vec<Candidate>> {
                 }
             }
         }
-        'N' if body.len() >= 4 && body.chars().all(|c| c.is_ascii_digit()) => {
+        h if h == date_key && body.len() >= 4 && body.chars().all(|c| c.is_ascii_digit()) => {
             let now = jiff::ZonedDateTime::now();
             if let Some(forms) = crate::shortcut::input_date_forms(body, &now) {
                 for f in forms {
@@ -945,13 +964,13 @@ pub(super) fn query_runv(keys: &str) -> Option<Vec<Candidate>> {
                 }
             }
         }
-        'V' if !body.is_empty() => {
+        h if h == calc_key && !body.is_empty() => {
             if let Some(val) = crate::shortcut::evaluate(body) {
                 items.push(make_candidate(&val, Some(format!("{body}="))));
                 items.push(make_candidate(&format!("{body}={val}"), None));
             }
         }
-        'U' if !body.is_empty() => {
+        h if h == unicode_key && !body.is_empty() => {
             if let Some(ch) = crate::shortcut::unicode_form(body) {
                 items.push(make_candidate(
                     &ch,
@@ -1103,8 +1122,23 @@ impl Engine {
         self.letter_guide_runv = enabled;
     }
 
+    /// 解析并设置自定义 `R/U/N/V` 四键引导符（顺序：金额/Unicode/日期/计算器；需 4 个不重复可见 ASCII 字符，否则回退默认 `"RUNV"`）。
+    pub fn set_letter_guide_runv_keys(&mut self, raw: &str) {
+        self.letter_guide_runv_keys = parse_runv_keys(raw).unwrap_or(['R', 'U', 'N', 'V']);
+    }
+
+    pub fn letter_guide_runv_keys(&self) -> [char; 4] {
+        self.letter_guide_runv_keys
+    }
+
+    /// 是否启用 `R/U/N/V` 引导（同时受 `[reverse_lookup] enabled` 总开关联动控制）。
     pub fn letter_guide_runv_enabled(&self) -> bool {
-        self.letter_guide_runv
+        self.reverse_cfg.enabled && self.letter_guide_runv
+    }
+
+    /// 空闲态字符 `c` 是否命中当前自定义 `R/U/N/V` 引导符（受总开关与独立开关双重控制）。
+    pub fn letter_guide_runv_starts_with(&self, c: char) -> bool {
+        self.letter_guide_runv_enabled() && self.letter_guide_runv_keys.contains(&c)
     }
 
     pub(super) fn query_semicolon_phrases(
@@ -1194,6 +1228,43 @@ mod tests {
         assert_eq!(guide.entries["jt"], ["→", "←", "↑", "↓"]);
         guide.set_trigger(None);
         assert!(!guide.is_active("/jt"));
+    }
+
+    #[test]
+    fn custom_runv_keys_and_master_reverse_switch_linkage() {
+        let dict = yiime_dictionary::Dictionary::parse("你\tni\t5000\n").unwrap();
+        let mut engine = Engine::new(dict);
+        engine.set_mode_keys(crate::engine::mode_keys::ModeKeys {
+            question_mark: true,
+            ..Default::default()
+        });
+        assert!(engine.takes_question_mark());
+        assert!(engine.letter_guide_runv_enabled());
+        assert!(engine.letter_guide_runv_starts_with('R'));
+
+        // 自定义四键引导符：A=金额, B=Unicode, C=日期, D=计算器
+        engine.set_letter_guide_runv_keys("ABCD");
+        assert!(!engine.letter_guide_runv_starts_with('R'));
+        assert!(engine.letter_guide_runv_starts_with('A'));
+        assert!(engine.letter_guide_runv_starts_with('D'));
+        let calc = query_runv_with_keys("D3+5", engine.letter_guide_runv_keys()).unwrap();
+        assert_eq!(calc[0].text, "8");
+        let uni = query_runv_with_keys("B4e2d", engine.letter_guide_runv_keys()).unwrap();
+        assert_eq!(uni[0].text, "中");
+
+        // 总开关关闭时，? 问字反查与自定义 RUNV 同步关闭；总开关打开时恢复
+        engine.set_reverse_settings(crate::ReverseSettings {
+            enabled: false,
+            ..Default::default()
+        });
+        assert!(!engine.takes_question_mark());
+        assert!(!engine.letter_guide_runv_enabled());
+        assert!(!engine.letter_guide_runv_starts_with('A'));
+
+        // 重复或长度不对回退默认 RUNV
+        engine.set_reverse_settings(crate::ReverseSettings::default());
+        engine.set_letter_guide_runv_keys("AA12");
+        assert_eq!(engine.letter_guide_runv_keys(), ['R', 'U', 'N', 'V']);
         let imported = SymbolGuide::parse("\u{feff}'/jt': ['⇒']\n");
         assert_eq!(imported.entries["jt"], ["⇒"]);
     }

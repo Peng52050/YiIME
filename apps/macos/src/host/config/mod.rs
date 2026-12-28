@@ -94,6 +94,8 @@ impl Host {
         self.engine
             .set_letter_guide_runv(config.general.letter_guide_runv);
         self.engine
+            .set_letter_guide_runv_keys(&config.general.letter_guide_runv_keys);
+        self.engine
             .set_symbol_guide_key(config.general.symbol_guide_key());
         self.engine.set_stats_enabled(config.general.stats_enabled);
         self.engine

@@ -43,3 +43,18 @@ fn wbs2_terminated_without_orphan_ends_composing() {
     assert!(!shared.composing());
     assert!(shared.baked_orphan_text().is_none());
 }
+
+#[test]
+fn wbu2_terminated_during_unflushed_preedit_keeps_composing() {
+    let shared = Shared::new(Rc::new(RefCell::new(None)));
+    let comp_gen = shared.next_comp_gen();
+    shared.set_composing(true);
+    // 模拟首键 "x" 尚未被异步 DoEditSession 落盘（flushed_inline 为空），宿主提前回调 Terminated。
+    shared.set_preedit("x");
+    shared.terminated_if_current(comp_gen);
+    assert!(
+        shared.composing(),
+        "must keep logical composing while preedit was intended"
+    );
+    assert!(shared.baked_orphan_text().is_none());
+}
