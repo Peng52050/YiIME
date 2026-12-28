@@ -2,6 +2,53 @@
   "schema_version": 1,
   "releases": [
     {
+      "version": "1.5.1",
+      "date": "2026-12-28",
+      "channel": "stable",
+      "notes": [
+        "**内置与外部主题库全面精修（`v2.3.0`）**（Windows / 全平台）：9 套核心内置主题（`yima`、`glass`、`shuishan-glass`、`slate`、`zhiyi`、`wechat`、`sujian`、`system-blue`、`liquid-highlight`）升级为 `135°` 三色标渐变高亮胶囊与贴身三层光效、移除竖条 `hl_indicator` 碰撞节点与外层投影（保留 3 套毛玻璃材质门禁及 `hl_indicator` 变量定义）；`yima` 软键盘高亮与面板下划线对齐 `@status_accent`；配套外部 148 套主题同步升级至 `v2.3.0`（仅首选高亮词鲜明彩字、次选低饱和贴合底色、修复 96 套深色主题 `@preedit_typed`、精简冗余组件、差异化 9 组同质主题、规范名称与语义标签、修正文楷/楷体优先于 `Consolas` 的中西文回退链）",
+        "**纯像素半透明候选面板与全局调节滑块（`v2.4.0` / `panel_opacity`）**（Windows / 全平台）：新增 `[general] panel_opacity`（`0` 跟随皮肤默认，`40%–100%` 纯像素 Alpha 覆盖无材质面板底色，不开 DWM 毛玻璃、零外圈发光零残影），覆盖候选窗、状态条、符号面板与设置页预览；外观页「玻璃态与面板优化」新增「面板不透明度」滑块与「跟随当前皮肤」复位按钮（同步 7 语种语言包）；内置 `yima`、`sujian`、`slate` 与配套 148 套外部主题升级至 `v2.4.0` 黄金微透配比（深色 `89%` `0xE3` / 浅色 `92%` `0xEB`、外框边 `85%`、高亮胶囊与文字保持 `100%` 实心）",
+        "**大文件拆分治理**（全平台）：拆分超 800 行的 `crates/yiime-core/src/engine/code_keys.rs`（961 → 666 行，测试拆至 `code_keys_tests.rs`）与 `apps/windows/tsf/src/com/composition/shared.rs`（818 → 647 行，进程内候选窗与翻译状态拆至 `shared_candidates.rs`），全部源码单文件回归 800 行以内",
+        "**Wave BW 核心能力净室吸收**（全平台）：新增 `[wave_bw]` 统一配置节与 `wave_bw` 核心模块，落地长句首屏防拥挤排版、上文推荐三开关独立与第 1/2 推荐位次、全拼漏键/多键纠错独立开关与大写开头英文词置顶、主题加载期 `min_version` 校验、`blocked-words.tsv` 英文整词精确拦截、句中词光标状态机、辅助码纯文本直导（自动识别 UTF-8/BOM/UTF-16LE/UTF-16BE 及 5 种文本格式并跳过 CSV 表头）、`direct_aux_first` 排序开关、18 组高频错音容错与正音提示、V 模式 `^`/`%`/`￥` 金额大写、数字后量词提权，以及默认关闭的 `yiime-cli --mcp` stdio JSON-RPC 服务（密码态严格拒写）；完成 `WBQ.6` 三项兼容核查（`release.yml` 含 `i686` TSF 构建、`--unregister-portable --silent` 静默清理、`keyboard_disabled` 全入口直通）",
+        "**Weasel 风格鼠标位置中/英切换图标弹窗**（Windows）：新增跟随鼠标位置的轻量中/英切换图标弹窗（`ico/cn.ico` / `ico/en.ico` 编译期内嵌的 8-bit RGBA PNG，不当 ICO 重转换），切换中英文时即时给出就近视觉反馈",
+        "**悬浮状态条首格 `mode_icon` 三选一**（Windows）：悬浮状态条首格支持「文字（默认）/ 随主题着色 / 原始图标」三选一（`off` 文字、`tint` Alpha 蒙版随主题着色、`original` 原始翠绿图标）",
+        "**设置页 Wave BW 卡片与工具增强**（全平台）：新增 `Wave BW` 特性卡片、屏蔽词统一表格管理（`unified_table.rs`）、独立英文字体输入框与字重步进器，以及纯文本辅码直导预览按钮（`aux_preview.rs`）",
+        "**7 份语言文件对齐**（全平台）：`apps/settings/locales/*.toml` 7 语种全部对齐至 `1,907` 条"
+      ],
+      "mirrors": [],
+      "commit": "3edf564d9422c2d32a3f35054598382a565a44d4",
+      "built_at": "2026-12-28T13:56:06Z",
+      "toolchain": "rustc 1.100.0 (x86_64-pc-windows-gnu)",
+      "assets": [
+        {
+          "platform": "windows",
+          "arch": "x64 portable",
+          "cpu": "x86_64",
+          "file": "YiIME-1.5.1-windows-x86_64-portable.zip",
+          "url": "https://github.com/Peng52050/YiIME/releases/download/v1.5.1/YiIME-1.5.1-windows-x86_64-portable.zip",
+          "size": 108799158,
+          "sha256": "6670c32b4b2da5d65066c1e318fe59aab8f590a27f2076255331aa50563346de",
+          "name": "YiIME-1.5.1-windows-x86_64-portable.zip",
+          "bytes": 108799158,
+          "tag": "v1.5.1",
+          "variant": "portable"
+        },
+        {
+          "platform": "windows",
+          "arch": "x64 portable lite",
+          "cpu": "x86_64",
+          "file": "YiIME-1.5.1-windows-x86_64-portable-lite.zip",
+          "url": "https://github.com/Peng52050/YiIME/releases/download/v1.5.1/YiIME-1.5.1-windows-x86_64-portable-lite.zip",
+          "size": 30801396,
+          "sha256": "710afef975c6bc86334588157eb21d70557d336c3ef41634c344e7a8f631c625",
+          "name": "YiIME-1.5.1-windows-x86_64-portable-lite.zip",
+          "bytes": 30801396,
+          "tag": "v1.5.1",
+          "variant": "portable-lite"
+        }
+      ]
+    },
+    {
       "version": "1.5.0",
       "date": "2026-12-28",
       "channel": "stable",
@@ -764,6 +811,6 @@
       ]
     }
   ],
-  "latest": "1.5.0",
-  "generated": "2026-12-28T05:09:29Z"
+  "latest": "1.5.1",
+  "generated": "2026-12-28T14:45:39Z"
 }
