@@ -26,6 +26,7 @@
     "divider": { "light": "#e5e7eb", "dark": "#ffffff1a" },
     "accent": { "light": "#2d52c9", "dark": "#415fcd" },
     "hl_bg_top": { "light": "#2e54cf", "dark": "#3856c3" },
+    "hl_bg_mid": { "light": "#2a4ec3", "dark": "#3351c1" },
     "hl_bg_bottom": { "light": "#2648b8", "dark": "#2e4cbf" },
     "hl_border": { "light": "#264bb8", "dark": "#6b84ee" },
     "hl_shine": { "light": "#ffffff38", "dark": "#ffffff36" },
@@ -345,13 +346,14 @@
           "margin": [0.5, 0.5, 0.5, 0.5],
           "fill": {
             "light": { "image": "images/highlight.svg", "slice": [6, 6, 6, 6] },
-            "dark": { "linear": 180, "stops": ["@hl_bg_top", "@hl_bg_bottom"] }
+            "dark": { "linear": 135, "stops": ["@hl_bg_top", "@hl_bg_mid", "@hl_bg_bottom"] }
           },
           "border": { "width": 1, "color": "@hl_border" },
           "radius": 5.5,
           "effects": [
-            { "type": "inner-shadow", "x": 0, "y": 1, "blur": 0, "color": "@hl_shine" },
-            { "type": "drop-shadow", "x": 0, "y": 1.5, "blur": 2.5, "color": "@hl_glow" }
+            { "type": "drop-shadow", "x": 0, "y": 0, "blur": 1.5, "color": "@hl_glow" },
+            { "type": "inner-shadow", "x": 0, "y": 1, "blur": 1.0, "color": "@hl_shine" },
+            { "type": "inner-shadow", "x": 0, "y": -1, "blur": 2.0, "color": "@hl_glow" }
           ]
         },
         {
@@ -392,13 +394,14 @@
           "inset": [0.5, 0, 0.5, 0],
           "fill": {
             "light": { "image": "images/highlight.svg", "slice": [6, 6, 6, 6] },
-            "dark": { "linear": 180, "stops": ["@hl_bg_top", "@hl_bg_bottom"] }
+            "dark": { "linear": 135, "stops": ["@hl_bg_top", "@hl_bg_mid", "@hl_bg_bottom"] }
           },
           "border": { "width": 1, "color": "@hl_border" },
           "radius": 5.5,
           "effects": [
-            { "type": "inner-shadow", "x": 0, "y": 1, "blur": 0, "color": "@hl_shine" },
-            { "type": "drop-shadow", "x": 0, "y": 1.5, "blur": 2.5, "color": "@hl_glow" }
+            { "type": "drop-shadow", "x": 0, "y": 0, "blur": 1.5, "color": "@hl_glow" },
+            { "type": "inner-shadow", "x": 0, "y": 1, "blur": 1.0, "color": "@hl_shine" },
+            { "type": "inner-shadow", "x": 0, "y": -1, "blur": 2.0, "color": "@hl_glow" }
           ]
         },
         {
@@ -424,7 +427,7 @@
       "fill": "@surface",
       "radius": 8,
       "border": { "width": 1, "color": "@edge" },
-      "effects": [{ "type": "drop-shadow", "y": 3, "blur": 8, "color": "#00000022" }],
+      "effects": [],
       "children": [
         { "type": "use", "component": "header_line" },
         {
@@ -445,7 +448,7 @@
       "fill": "@surface",
       "radius": 8,
       "border": { "width": 1, "color": "@edge" },
-      "effects": [{ "type": "drop-shadow", "y": 3, "blur": 8, "color": "#00000022" }],
+      "effects": [],
       "children": [
         { "type": "use", "component": "header_line" },
         {
@@ -479,7 +482,7 @@
     "separator": "@divider",
     "emphasized": "@status_accent",
     "gear_size": 14,
-    "effects": [{ "type": "drop-shadow", "y": 4, "blur": 12, "color": "#0000001c" }]
+    "effects": []
   },
 
   "panel": {
@@ -488,13 +491,13 @@
     "background": "@surface",
     "divider": "@divider",
     "close_fill": "@edge",
-    "effects": [{ "type": "drop-shadow", "y": 4, "blur": 12, "color": "#0000001c" }]
+    "effects": []
   },
 
   "keyboard": {
     "radius": 10,
     "key_radius": 6,
-    "effects": [{ "type": "drop-shadow", "y": 4, "blur": 12, "color": "#0000001c" }]
+    "effects": []
   },
 
   "menu": {

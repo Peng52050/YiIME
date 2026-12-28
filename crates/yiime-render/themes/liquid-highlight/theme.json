@@ -22,6 +22,7 @@
     "divider": { "light": "#0f172a1c", "dark": "#ffffff24" },
     "accent": { "light": "#1d54cf", "dark": "#2d65e2" },
     "hl_bg_top": { "light": "#225ad4", "dark": "#225ad4" },
+    "hl_bg_mid": { "light": "#1b52cb", "dark": "#1b52cb" },
     "hl_bg_bottom": { "light": "#154ac2", "dark": "#154ac2" },
     "hl_border": { "light": "#1a4cb8", "dark": "#6096ff" },
     "hl_shine": { "light": "#ffffff48", "dark": "#ffffff40" },

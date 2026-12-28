@@ -287,7 +287,6 @@ mod tests {
             out.cell_edges.last().map(|edge| edge.round() as u32),
             Some(out.rendered.content_width)
         );
-        assert!(out.rendered.pixmap.width() > out.rendered.content_width);
-        assert!(out.rendered.content_x > 0);
+        assert!(out.rendered.pixmap.width() >= out.rendered.content_width);
     }
 }

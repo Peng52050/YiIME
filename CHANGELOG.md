@@ -13,6 +13,11 @@
 
 `python3 tools/release/releases_json.py --check` 按这些写法检查全部版本。
 
+## 1.5.1 · 2026-12-28 · stable
+
+- **内置与外部主题库全面精修（`v2.3.0`）**（Windows / 全平台）：9 套核心内置主题（`yima`、`glass`、`shuishan-glass`、`slate`、`zhiyi`、`wechat`、`sujian`、`system-blue`、`liquid-highlight`）升级为 `135°` 三色标渐变高亮胶囊与贴身三层光效、移除竖条 `hl_indicator` 碰撞节点与外层投影（保留 3 套毛玻璃材质门禁及 `hl_indicator` 变量定义）；`yima` 软键盘高亮与面板下划线对齐 `@status_accent`；配套外部 148 套主题同步升级至 `v2.3.0`（仅首选高亮词鲜明彩字、次选低饱和贴合底色、修复 96 套深色主题 `@preedit_typed`、精简冗余组件、差异化 9 组同质主题、规范名称与语义标签、修正文楷/楷体优先于 `Consolas` 的中西文回退链）
+- **大文件拆分治理**（全平台）：拆分超 800 行的 `crates/yiime-core/src/engine/code_keys.rs`（961 → 666 行，测试拆至 `code_keys_tests.rs`）与 `apps/windows/tsf/src/com/composition/shared.rs`（818 → 647 行，进程内候选窗与翻译状态拆至 `shared_candidates.rs`），全部源码单文件回归 800 行以内
+
 ## 1.5.0 · 2026-12-28 · stable
 
 - **全拼与顶功/形码一体化高速输入治本（Wave BU：`YiInput Architecture v5.0`）**（Windows / 全平台）：将 `SingleFlightEditor v2` 重构为五态闭环（`Idle`/`Scheduled`/`Running`/`RunningDirty`/`RetryPending`）消除连击接力死锁与同步拒绝丢字；分离未落盘 `preedit` 与 `orphan_range_backup` 非破坏双锚点回收并加入同进程前台 + `250ms` 快打窗口因果保护；顶功段边界改为单会话原地 `SetText + ShiftStart` 原子交接；`no_pattern_dp` 增加 2 槽记忆化（3 遍压为 1 遍），L0 过渡键短路同步纠错并补齐 `AtomicU64` 抢占取消令牌、Top-K 桶上限（精确 64 + 前缀 32）与 `L1Debounce`（`25ms`）；新增 64 B `YiBusKeyEntryV5` 自愈快照、无锁三槽 `TripleBufferFrameBus`、`WM_YI_BUS_COMMIT` 事件唤醒、`ShadowComposer` 乐观回显、屏障保序折叠与全屏检测 `500ms` 缓存；首屏标注窄化至前 12 条并冻结爆发期背景材质切换，配套 `Fast-5 + 顶功` 1,000 轮混沌矩阵回归

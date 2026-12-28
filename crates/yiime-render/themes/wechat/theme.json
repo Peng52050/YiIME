@@ -7,6 +7,7 @@
     "edge": { "light": "#c6dfd0", "dark": "#2d3f35" },
     "accent": { "light": "#017538", "dark": "#25794c" },
     "hl_bg_top": { "light": "#0d783d", "dark": "#1a5033" },
+    "hl_bg_mid": { "light": "#067137", "dark": "#16462c" },
     "hl_bg_bottom": { "light": "#006b32", "dark": "#123c25" },
     "hl_border": { "light": "#016931", "dark": "#39d982cc" },
     "hl_shine": { "light": "#ffffff38", "dark": "#92ffbc30" },

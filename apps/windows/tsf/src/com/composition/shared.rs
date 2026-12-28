@@ -2,7 +2,6 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::TextServices::{ITfComposition, ITfContext, ITfRange};
 use windows::core::Interface;
 
@@ -11,7 +10,6 @@ use yiime_ipc::protocol::{Frame, InputPrivacy, ScreenRect, SessionKey};
 use crate::com::candidate_list::CandidateList;
 use crate::com::candidates::{CandidateWindow, Style};
 use crate::com::edit::CompositionAnchorTracker;
-use crate::com::log::log;
 use crate::com::service::SharedClient;
 
 use super::recent_lefts::RecentLefts;
@@ -76,7 +74,7 @@ pub(crate) struct Shared {
     resume_token_key: Cell<SessionKey>,
 
     /// Server 上次回的帧说面板停在翻译框（[`Frame::panel_text_box`]）：Ctrl+A 交给 Server 全选框里的字。
-    text_box: Cell<bool>,
+    pub(super) text_box: Cell<bool>,
 
     /// Server 上次回的帧说仍有异步任务在飞（本地模型重排 / 云联想 / 翻译评审）：驱动 TSF 按需轮询节奏。
     async_pending: Cell<bool>,
@@ -85,7 +83,7 @@ pub(crate) struct Shared {
     syllable_jump_mask: Cell<u32>,
 
     /// 「翻译选中文字」评审进行中：所有键交给 Server 定接受 / 取消，轮询定时器照常拉云端译文。
-    translating: Cell<bool>,
+    pub(super) translating: Cell<bool>,
 
     /// 最近一次收键的文档上下文；失焦 / 停用回调不带上下文，落定拼音要用它。
     last_context: RefCell<Option<ITfContext>>,
@@ -118,25 +116,25 @@ pub(crate) struct Shared {
     injected_backspace: Cell<bool>,
 
     /// 与 `TextService` 共用的引擎客户端；DLL 侧结束组句时要通知 Server 收候选窗口（它无从知晓）。
-    client: SharedClient,
+    pub(super) client: SharedClient,
 
     /// 给自己画候选的应用（全屏游戏）的候选列表；应用自己画时不报光标位置，Server 就不画候选窗。
     candidate_list: CandidateList,
 
     /// 系统界面宿主里的进程内候选窗；只在 `immersive` 为真时建、显示。
-    candidate_window: RefCell<Option<CandidateWindow>>,
+    pub(super) candidate_window: RefCell<Option<CandidateWindow>>,
 
     /// 最近一帧：轮询送来新帧时进程内候选窗按它原地重画（那时没有按键、也没有编辑会话）。
-    last_frame: RefCell<Frame>,
+    pub(super) last_frame: RefCell<Frame>,
 
     /// 进程内候选窗这一段的锚点（组句范围的屏幕矩形）。
-    candidate_anchor: Cell<Option<ScreenRect>>,
+    pub(super) candidate_anchor: Cell<Option<ScreenRect>>,
 
     /// Server 下发的候选窗画法（字号 / 字重 / 倒排）。
-    candidate_style: Cell<Style>,
+    pub(super) candidate_style: Cell<Style>,
 
     /// 当前这一段是不是系统界面宿主（Server 自绘窗会被盖住）。
-    immersive: Cell<bool>,
+    pub(super) immersive: Cell<bool>,
 }
 
 impl Shared {
@@ -539,94 +537,6 @@ impl Shared {
                 .all(|c| c.kind == yiime_ipc::candidate::CandidateKind::Shortcut)
     }
 
-    /// 这一段落在系统界面宿主里：候选窗改由本进程画，不把光标位置报给 Server（它那扇会被盖住）。
-    pub(crate) fn show_remote_candidates(&self, anchor: ScreenRect, host: u64) {
-        if !self.last_frame.borrow().windows_candidate_window_visible() {
-            self.hide_remote_candidates();
-            return;
-        }
-        // 换宿主（开始屏幕 → 任务栏搜索等）：旧窗的 owner 是旧宿主，z-band 跟着旧的走，重建。
-        let same_host = self
-            .candidate_window
-            .borrow()
-            .as_ref()
-            .is_some_and(|window| window.host().0 as u64 == host);
-        if !same_host {
-            self.hide_remote_candidates();
-            // 先放掉旧窗：它的 `Drop` 会清掉点击状态，不能让它清到新窗头上。
-            *self.candidate_window.borrow_mut() = None;
-            match CandidateWindow::new(HWND(host as _), self.client.clone()) {
-                Ok(window) => {
-                    window.set_style(self.candidate_style.get());
-                    *self.candidate_window.borrow_mut() = Some(window);
-                    log(&format!("tsf candidate window created host={host:#x}"));
-                }
-                Err(error) => log(&format!(
-                    "failed to create tsf candidate window, keeping server drawing: {error}"
-                )),
-            }
-        }
-        self.immersive.set(self.candidate_window.borrow().is_some());
-        self.candidate_anchor.set(Some(anchor));
-        self.refresh_remote();
-    }
-
-    /// 按最近一帧与锚点重画进程内候选窗；没在组句 / 没有锚点时收起。
-    pub(crate) fn refresh_remote(&self) {
-        if !self.immersive.get() {
-            return;
-        }
-        let anchor = self.candidate_anchor.get();
-        let window = self.candidate_window.borrow();
-        let Some(window) = window.as_ref() else {
-            return;
-        };
-        let frame = self.last_frame.borrow();
-        // 符号面板由 Server 画（这一帧的候选是空壳），本进程这扇窗让位。
-        match anchor {
-            Some(anchor) if frame.windows_candidate_window_visible() => {
-                window.show(&frame, rect(anchor));
-            }
-            _ => window.hide(),
-        }
-    }
-
-    /// 候选是不是正由本进程这扇窗画。
-    pub(crate) fn remote_active(&self) -> bool {
-        self.immersive.get() && self.candidate_window.borrow().is_some()
-    }
-
-    /// 收起进程内候选窗（组句结束 / 换回普通宿主）。
-    pub(crate) fn hide_remote_candidates(&self) {
-        self.immersive.set(false);
-        if let Some(window) = self.candidate_window.borrow().as_ref() {
-            window.hide();
-        }
-    }
-
-    pub(crate) fn text_box(&self) -> bool {
-        self.text_box.get()
-    }
-
-    pub(crate) fn translating(&self) -> bool {
-        self.translating.get()
-    }
-
-    pub(crate) fn set_translating(&self, value: bool) {
-        if self.translating.replace(value) != value {
-            crate::com::service::on_composing_keys_changed();
-        }
-    }
-
-    /// 通知 Server 收起候选窗口。引擎正被别处借着或没连上时静默跳过。
-    pub(crate) fn hide_candidates(&self) {
-        if let Ok(mut guard) = self.client.try_borrow_mut()
-            && let Some(client) = guard.as_mut()
-        {
-            let _ = client.hide_candidates();
-        }
-    }
-
     pub(crate) fn ignore_shift_events(&self, count: u32) {
         self.injected_shift.set(self.injected_shift.get() + count);
     }
@@ -800,16 +710,6 @@ impl Shared {
             self.end_composing();
         }
         self.server_stale.set(true);
-    }
-}
-
-/// 协议里的屏幕矩形换成 Win32 矩形（进程内候选窗摆位用）。
-fn rect(anchor: ScreenRect) -> windows::Win32::Foundation::RECT {
-    windows::Win32::Foundation::RECT {
-        left: anchor.left,
-        top: anchor.top,
-        right: anchor.right,
-        bottom: anchor.bottom,
     }
 }
 

@@ -8,6 +8,7 @@ pub(crate) mod ledger;
 mod recent_lefts;
 pub(crate) mod shadow;
 mod shared;
+mod shared_candidates;
 mod sink;
 
 use std::mem::ManuallyDrop;
