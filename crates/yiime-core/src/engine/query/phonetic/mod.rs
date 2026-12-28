@@ -373,6 +373,9 @@ impl Engine {
                 && !has_weights
                 && !has_tones
                 && !mixed_readings
+                // 辅码筛选要在显示上限之外召回命中码的词（词尾严格筛选），这两条路径不截断
+                && self.aux_filter().is_none()
+                && !self.direct_aux_active()
                 && hits.len() > L0_EXACT_TOP_K + L0_PREFIX_TOP_K + 64
             {
                 cap_l0_hits_topk(&mut hits, L0_EXACT_TOP_K, L0_PREFIX_TOP_K);

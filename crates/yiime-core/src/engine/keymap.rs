@@ -459,13 +459,8 @@ impl CompiledKeymap {
                                     }
                                 }
                             }
-                            PunctCommitPolicy::RawFallback => {
-                                if ctx.converts_fullwidth || ctx.has_rime_punct {
-                                    KeyIntent::AppendRawAscii(c)
-                                } else {
-                                    KeyIntent::AppendRawAscii(c)
-                                }
-                            }
+                            // 英文直输段：无论会不会转全角，标点都原样进缓冲区
+                            PunctCommitPolicy::RawFallback => KeyIntent::AppendRawAscii(c),
                         }
                     }
                     _ => KeyIntent::EncodeChar(c),

@@ -77,6 +77,8 @@ impl ShadowComposer {
     }
 
     /// 返回当前仍属于 `session_key` 的待重放票据快照（用于断管重连后零丢键补发）。
+    /// 回放用的待处理票据查询：这一版还没接进重放路径（只在测试里用），接线时删掉豁免。
+    #[allow(dead_code)]
     pub(crate) fn pending_for_replay(&self, session_key: SessionKey) -> Vec<KeyTicket> {
         if self.session_key != session_key {
             return Vec::new();

@@ -841,11 +841,15 @@ mod page_cache_tests {
 }
 
 /// L1 重计算（全量拼写纠错、超级简拼、神经重排）防抖器（`WBU.4`，缺省 25ms）。
+///
+/// 这一版还没接进重计算路径，只随代码一起备着；接线时删掉这两处豁免。
+#[allow(dead_code)]
 #[derive(Debug, Default)]
 pub struct L1Debounce {
     last_key_at: Option<Instant>,
 }
 
+#[allow(dead_code)]
 impl L1Debounce {
     pub const DEBOUNCE_MS: u64 = 25;
 
