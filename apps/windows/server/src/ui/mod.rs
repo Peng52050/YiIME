@@ -382,6 +382,7 @@ fn sync_lazy_tray(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn apply(
     window: &CandidateWindow,
     panel: Option<&PanelWindow>,

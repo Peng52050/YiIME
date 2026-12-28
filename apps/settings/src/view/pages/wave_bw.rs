@@ -106,11 +106,7 @@ pub(super) fn render(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, R
             Message::set(
                 "wave_bw",
                 "annotation_font_weight",
-                (if anno_weight <= 100 {
-                    0
-                } else {
-                    anno_weight - 100
-                }) as i64,
+                anno_weight.saturating_sub(100) as i64,
             ),
             Message::set(
                 "wave_bw",
