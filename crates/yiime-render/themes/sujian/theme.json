@@ -5,7 +5,7 @@
 
   "variables": {
     "text": { "light": "#1c1c1e", "dark": "#f2f2f7" },
-    "surface": { "light": "#ffffff", "dark": "#2c2c2e" },
+    "surface": { "light": "#ffffffeb", "dark": "#2c2c2ee3" },
     "edge": { "light": "#c8d8cf", "dark": "#ffffff26" },
     "accent": { "light": "#49a072", "dark": "#37845c" },
     "hl_bg_top": { "light": "#e3f4eb", "dark": "#24523b" },

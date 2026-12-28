@@ -10,7 +10,7 @@
     "cloud": { "light": "#00818a", "dark": "#00d2e0" },
     "status_accent": { "light": "#00818a", "dark": "#00d2e0" },
     "diff": { "light": "#d63941", "dark": "#ff6b6b" },
-    "surface": { "light": "#ffffff", "dark": "#181c19" },
+    "surface": { "light": "#ffffffeb", "dark": "#181c19e3" },
     "edge": { "light": "#cbd8c8", "dark": "#303b32" },
     "accent": { "light": "#6a9e38", "dark": "#417643" },
     "hl_bg_top": { "light": "#e4f4d5", "dark": "#264f2a" },

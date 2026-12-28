@@ -220,6 +220,7 @@ fn cache_fingerprint_tracks_live_theme_edits() {
             .cache_fingerprint()
     );
     assert_ne!(fp0, base.with_corner_radius(Some(12.0)).cache_fingerprint());
+    assert_ne!(fp0, base.with_panel_opacity(Some(85)).cache_fingerprint());
     let mut ov = ThemeColorOverrides::default();
     ov.set("accent", "#123456");
     assert_ne!(fp0, base.with_color_overrides(&ov).cache_fingerprint());
@@ -248,5 +249,58 @@ fn wbf3_smart_glass_gate_skips_opaque_surface_and_keeps_translucent_glass() {
     assert!(
         !opaque.has_material(),
         "alpha=242 (>=237) must skip DWM blur"
+    );
+}
+
+#[test]
+fn pure_alpha_panel_opacity_overrides_surface_without_enabling_dwm_material() {
+    let mut renderer = Renderer::new(FontLibrary::system("zh-CN").unwrap());
+    renderer.set_material_support(true);
+    let theme = Theme::builtin("yima", false)
+        .unwrap()
+        .with_animations(false)
+        .with_panel_opacity(Some(80));
+    let frame = Frame {
+        rows: vec![Row::plain(1, "你好"), Row::plain(2, "世界")],
+        highlighted: Some(0),
+        ..Frame::default()
+    };
+    let rendered = renderer
+        .render(&frame, Layout::Vertical, &theme, 1.0)
+        .unwrap();
+    assert!(
+        rendered.material.is_none(),
+        "panel_opacity must stay pure per-pixel alpha without DWM material"
+    );
+    let hit1 = rendered
+        .hits
+        .iter()
+        .find(|h| h.target == HitTarget::Candidate(1))
+        .expect("second candidate hit");
+    let sx = (rendered.content_x as f32 + hit1.x + hit1.width - 3.0)
+        .round()
+        .clamp(0.0, (rendered.pixmap.width() - 1) as f32) as u32;
+    let sy = (rendered.content_y as f32 + hit1.y + 2.0)
+        .round()
+        .clamp(0.0, (rendered.pixmap.height() - 1) as f32) as u32;
+    let bg_px = rendered.pixmap.pixel(sx, sy).unwrap();
+    assert_eq!(bg_px.alpha(), 204, "80% pure-alpha surface should be 204");
+
+    let hit0 = rendered
+        .hits
+        .iter()
+        .find(|h| h.target == HitTarget::Candidate(0))
+        .expect("highlighted candidate hit");
+    let hx = (rendered.content_x as f32 + hit0.x + hit0.width - 3.0)
+        .round()
+        .clamp(0.0, (rendered.pixmap.width() - 1) as f32) as u32;
+    let hy = (rendered.content_y as f32 + hit0.y + hit0.height / 2.0)
+        .round()
+        .clamp(0.0, (rendered.pixmap.height() - 1) as f32) as u32;
+    let hl_px = rendered.pixmap.pixel(hx, hy).unwrap();
+    assert!(
+        hl_px.alpha() >= 245,
+        "highlighted capsule should stay solid (got alpha={})",
+        hl_px.alpha()
     );
 }

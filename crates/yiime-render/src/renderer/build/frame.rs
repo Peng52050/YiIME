@@ -64,6 +64,8 @@ impl Builder<'_> {
         let material = self.material_root.take();
         let tint_alpha = if material.is_some() {
             self.material_tint_opacity.map(glass_tint_alpha)
+        } else if is_root {
+            self.theme.panel_opacity().map(panel_surface_alpha)
         } else {
             None
         };
@@ -373,6 +375,12 @@ fn slice_repeat(repeat: RepeatSpec) -> SliceRepeat {
 /// 将玻璃不透明度百分比换算为通透且可读的 alpha（`35%..=96%` -> `89..=245`，`WBA.2`）。
 pub(in crate::renderer) fn glass_tint_alpha(opacity_pct: u8) -> u8 {
     let pct = u16::from(opacity_pct.clamp(35, 96));
+    ((pct * 255 + 50) / 100) as u8
+}
+
+/// 将纯 Alpha 面板不透明度百分比换算为 alpha（`40%..=100%` -> `102..=255`）。
+pub(in crate::renderer) fn panel_surface_alpha(opacity_pct: u8) -> u8 {
+    let pct = u16::from(opacity_pct.clamp(40, 100));
     ((pct * 255 + 50) / 100) as u8
 }
 

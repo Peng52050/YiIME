@@ -90,6 +90,7 @@ impl Theme {
         self.dark.hash(&mut h);
         self.density.hash(&mut h);
         self.corner_radius.map(f32::to_bits).hash(&mut h);
+        self.panel_opacity.hash(&mut h);
         self.animations.hash(&mut h);
         self.sizes.candidate.map(f32::to_bits).hash(&mut h);
         self.sizes.annotation.map(f32::to_bits).hash(&mut h);

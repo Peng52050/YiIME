@@ -79,6 +79,9 @@ pub struct RouterConfig {
     /// 玻璃态底色不透明度（`[general] glass_opacity`，20–95）。
     pub glass_opacity: u8,
 
+    /// 候选面板纯 Alpha 底色不透明度覆盖（`[general] panel_opacity`）。
+    pub panel_opacity: Option<u8>,
+
     /// 根据宿主背景色自动切换深浅开关（`[general] adaptive_backdrop`）。
     pub adaptive_backdrop: bool,
 
@@ -353,6 +356,7 @@ impl RouterConfig {
             animations: self.animations,
             glass_backdrop: self.glass_backdrop,
             glass_opacity: self.glass_opacity,
+            panel_opacity: self.panel_opacity,
             adaptive_backdrop: self.adaptive_backdrop,
             compact_panel: self.compact_panel,
             panel_density: self.panel_density,
@@ -401,6 +405,9 @@ impl From<&Config> for RouterConfig {
             animations: config.general.animations,
             glass_backdrop: config.general.glass_backdrop,
             glass_opacity: config.general.glass_opacity(),
+            panel_opacity: (!config.general.theme_id().starts_with("high-contrast"))
+                .then(|| config.general.panel_opacity_pct())
+                .flatten(),
             adaptive_backdrop: config.general.adaptive_backdrop,
             compact_panel: config.general.compact_panel,
             panel_density: config.general.panel_density(),

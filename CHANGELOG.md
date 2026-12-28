@@ -16,6 +16,7 @@
 ## 1.5.1 · 2026-12-28 · stable
 
 - **内置与外部主题库全面精修（`v2.3.0`）**（Windows / 全平台）：9 套核心内置主题（`yima`、`glass`、`shuishan-glass`、`slate`、`zhiyi`、`wechat`、`sujian`、`system-blue`、`liquid-highlight`）升级为 `135°` 三色标渐变高亮胶囊与贴身三层光效、移除竖条 `hl_indicator` 碰撞节点与外层投影（保留 3 套毛玻璃材质门禁及 `hl_indicator` 变量定义）；`yima` 软键盘高亮与面板下划线对齐 `@status_accent`；配套外部 148 套主题同步升级至 `v2.3.0`（仅首选高亮词鲜明彩字、次选低饱和贴合底色、修复 96 套深色主题 `@preedit_typed`、精简冗余组件、差异化 9 组同质主题、规范名称与语义标签、修正文楷/楷体优先于 `Consolas` 的中西文回退链）
+- **纯像素半透明候选面板与全局调节滑块（`v2.4.0` / `panel_opacity`）**（Windows / 全平台）：新增 `[general] panel_opacity`（`0` 跟随皮肤默认，`40%–100%` 纯像素 Alpha 覆盖无材质面板底色，不开 DWM 毛玻璃、零外圈发光零残影），覆盖候选窗、状态条、符号面板与设置页预览；外观页「玻璃态与面板优化」新增「面板不透明度」滑块与「跟随当前皮肤」复位按钮（同步 7 语种语言包）；内置 `yima`、`sujian`、`slate` 与配套 148 套外部主题升级至 `v2.4.0` 黄金微透配比（深色 `89%` `0xE3` / 浅色 `92%` `0xEB`、外框边 `85%`、高亮胶囊与文字保持 `100%` 实心）
 - **大文件拆分治理**（全平台）：拆分超 800 行的 `crates/yiime-core/src/engine/code_keys.rs`（961 → 666 行，测试拆至 `code_keys_tests.rs`）与 `apps/windows/tsf/src/com/composition/shared.rs`（818 → 647 行，进程内候选窗与翻译状态拆至 `shared_candidates.rs`），全部源码单文件回归 800 行以内
 
 ## 1.5.0 · 2026-12-28 · stable

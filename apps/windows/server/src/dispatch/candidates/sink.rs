@@ -39,6 +39,9 @@ pub struct RenderSettings {
     /// 玻璃态底色不透明度（`[general] glass_opacity`，20–95）。
     pub glass_opacity: u8,
 
+    /// 候选面板纯 Alpha 底色不透明度覆盖（`[general] panel_opacity`，`None` 跟随皮肤默认，`Some(40..=100)` 覆盖无材质底色）。
+    pub panel_opacity: Option<u8>,
+
     /// 根据宿主背景色自动切换深浅开关（`[general] adaptive_backdrop`；关闭即回退主题默认设置）。
     pub adaptive_backdrop: bool,
 

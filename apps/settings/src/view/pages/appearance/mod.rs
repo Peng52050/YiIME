@@ -211,6 +211,36 @@ pub fn appearance(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
             (20.0, 95.0),
             !own || !general.glass_backdrop || high_contrast,
         )?);
+        let native_pct = page
+            .settings
+            .theme(general.theme_id())
+            .theme_surface_opacity_pct()
+            .clamp(40, 100);
+        let custom_pct = general.panel_opacity_pct();
+        let shown_pct = custom_pct.unwrap_or(native_pct);
+        let panel_label = format!("{shown_pct}%");
+        let panel_slider = bamboo_slip::Slider::new(f32::from(shown_pct), 40.0, 100.0)
+            .step(1.0)
+            .label(&panel_label)
+            .disabled(!own || high_contrast)
+            .build(ui, &page.theme, "panel_opacity", |value| {
+                Message::set("general", "panel_opacity", value.round() as i64)
+            })?;
+        let reset_panel = Button::new(tr("common.follow_theme"))
+            .disabled(!own || high_contrast || custom_pct.is_none())
+            .build(
+                ui,
+                &page.theme,
+                "reset-panel-opacity",
+                Message::set("general", "panel_opacity", 0_i64),
+            )?;
+        glass_rows.push(
+            SettingRow::new(tr("appearance.panel_opacity"))
+                .info(tr("appearance.panel_opacity_info"))
+                .control(panel_slider)
+                .below(reset_panel)
+                .build(ui, theme)?,
+        );
     }
     if Feature::CompactPanel.here() {
         let density_labels = [

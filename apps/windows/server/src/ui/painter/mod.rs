@@ -152,6 +152,7 @@ impl Painter {
                             .with_animations(settings.animations)
                             .with_density(density)
                             .with_corner_radius(settings.corner_radius.map(f32::from))
+                            .with_panel_opacity(settings.panel_opacity)
                     };
                     painter.theme = resolve_with_settings(&settings.theme);
                     painter.theme_light_override = (!settings.theme_light.is_empty()

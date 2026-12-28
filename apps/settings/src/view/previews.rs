@@ -10,8 +10,8 @@ use yiime_render::{Frame, Layout, Pixmap, Renderer, Theme, sample};
 /// 最多保留最近渲染过的 36 张候选窗预览位图（严格覆盖单页 16 张卡片 + 顶部主预览，消除切页与悬停 LRU 颠簸）。
 const MAX_PREVIEW_CACHE: usize = 36;
 
-/// 一张预览的参数：主题 id、深色、紧凑面板、排布、窗口内显示拼音行、显示几个候选、倍数与字号（位模式）。
-type PreviewKey = (String, bool, bool, bool, bool, usize, u32, [u32; 2]);
+/// 一张预览的参数：主题 id、深色、紧凑面板、排布、窗口内显示拼音行、显示几个候选、倍数、字号（位模式）与纯 Alpha 面板不透明度。
+type PreviewKey = (String, bool, bool, bool, bool, usize, u32, [u32; 2], Option<u8>);
 
 /// 「主题自定义」实时预览缓存键：以主题内容指纹区分未改名但已调色/改几何的实时帧。
 type StudioKey = (String, u64, u8, usize, usize, u32);
@@ -117,6 +117,7 @@ impl Previews {
             rows,
             scale.to_bits(),
             sizes.map(f32::to_bits),
+            theme.panel_opacity(),
         ));
         if let Some(pixmap) = self.touch_existing(&key) {
             return Some(pixmap);
@@ -168,6 +169,7 @@ impl Previews {
             rows,
             scale.to_bits(),
             sizes.map(f32::to_bits),
+            theme.panel_opacity(),
         ));
         if let Some(full) = self.cache.get(&base_key).map(Arc::clone) {
             let ratio = (fit.0 / full.width() as f32).min(fit.1 / full.height() as f32);
@@ -184,6 +186,7 @@ impl Previews {
                 rows,
                 (scale * ratio).to_bits(),
                 sizes.map(f32::to_bits),
+                theme.panel_opacity(),
             ));
             return self.cache.get(&scaled_key).map(Arc::clone);
         }
@@ -405,6 +408,7 @@ mod tests {
                 5,
                 1.0f32.to_bits(),
                 [14.0f32.to_bits(), 11.0f32.to_bits()],
+                None,
             ));
             previews.touch_or_insert(key, Arc::clone(&px));
         }

@@ -362,6 +362,9 @@ pub struct Theme {
 
     /// 水杉风格自定义候选窗圆角（点，0–32）；`None` 表示跟随皮肤/系统默认。
     corner_radius: Option<f32>,
+
+    /// 无系统材质时的面板纯 Alpha 底色不透明度覆盖（40–100；`None` 跟随皮肤 `@surface` 默认）。
+    panel_opacity: Option<u8>,
 }
 
 impl Theme {
@@ -455,6 +458,7 @@ impl Theme {
             animations: true,
             density: DensityPreset::Comfortable,
             corner_radius: None,
+            panel_opacity: None,
             file: Arc::new(file),
             dark,
             assets: Arc::default(),
@@ -484,6 +488,7 @@ impl Theme {
             animations: self.animations,
             density: self.density,
             corner_radius: self.corner_radius,
+            panel_opacity: self.panel_opacity,
         }
     }
 
@@ -556,6 +561,24 @@ impl Theme {
 
     pub fn corner_radius(&self) -> Option<f32> {
         self.corner_radius
+    }
+
+    /// 覆盖无系统材质时的面板纯 Alpha 底色不透明度百分比（40–100；`None` 跟随皮肤 `@surface` 默认）。
+    pub fn with_panel_opacity(&self, opacity_pct: Option<u8>) -> Self {
+        Self {
+            panel_opacity: opacity_pct.map(|p| p.clamp(40, 100)),
+            ..self.clone()
+        }
+    }
+
+    pub fn panel_opacity(&self) -> Option<u8> {
+        self.panel_opacity
+    }
+
+    /// 当前外观下皮肤原生 `@surface` 的不透明度整数百分比（0–100）。
+    pub fn theme_surface_opacity_pct(&self) -> u8 {
+        let a = u16::from(self.color(&ColorRef::Variable("surface".into())).a);
+        ((a * 100 + 127) / 255) as u8
     }
 
     /// 主题是否开启可选 `1.5pt` 挤压高亮呼吸感预设（`WAN.4`）；关闭动效时联动禁用。

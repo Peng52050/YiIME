@@ -601,6 +601,11 @@ impl Settings {
             .with_candidate_weight(general.candidate_font_weight())
             .with_density(density)
             .with_corner_radius(general.corner_radius_px())
+            .with_panel_opacity(
+                (!id.starts_with("high-contrast"))
+                    .then(|| general.panel_opacity_pct())
+                    .flatten(),
+            )
     }
 
     /// 字重框里显示的数：设置里写了用它，没写用主题的。

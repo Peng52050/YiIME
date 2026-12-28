@@ -18,7 +18,7 @@ impl Settings {
             (section, key),
             (
                 "general",
-                "glass_opacity" | "key_hint_opacity" | "key_hint_size"
+                "glass_opacity" | "panel_opacity" | "key_hint_opacity" | "key_hint_size"
             ) | ("status_bar", "size")
         )
     }
@@ -34,6 +34,7 @@ impl Settings {
             let clamped = raw.clamp(0, 255) as u8;
             match (section, key) {
                 ("general", "glass_opacity") => self.config.general.glass_opacity = clamped,
+                ("general", "panel_opacity") => self.config.general.panel_opacity = clamped,
                 ("general", "key_hint_opacity") => self.config.general.key_hint_opacity = clamped,
                 ("general", "key_hint_size") => self.config.general.key_hint_size = clamped,
                 ("status_bar", "size") => self.config.status_bar.size = clamped,
@@ -147,6 +148,7 @@ impl Settings {
                 "glass_opacity",
                 i64::from(yiime_platform::DEFAULT_GLASS_OPACITY).into(),
             ),
+            ("general", "panel_opacity", 0_i64.into()),
             ("general", "corner_radius", 0_i64.into()),
             ("general", "candidate_font_size", 0.0_f64.into()),
             ("general", "annotation_font_size", 0.0_f64.into()),

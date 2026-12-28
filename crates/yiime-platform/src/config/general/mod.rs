@@ -131,6 +131,10 @@ pub struct GeneralConfig {
     /// 玻璃态底色不透明度百分比（20–95，缺省 82）。数值越低越通透。
     pub glass_opacity: u8,
 
+    /// 候选面板纯 Alpha 底色不透明度百分比（0 表示跟随皮肤默认，40–100 覆盖无材质面板底色不透明度）。
+    #[serde(default)]
+    pub panel_opacity: u8,
+
     /// 高占比紧凑候选面板：收紧窗口内边距、行高与页码留白，尽量提升候选词在面板中的显示占比（旧布尔配置兼容）。
     pub compact_panel: bool,
 
@@ -473,6 +477,7 @@ impl Default for GeneralConfig {
             animations: true,
             glass_backdrop: true,
             glass_opacity: DEFAULT_GLASS_OPACITY,
+            panel_opacity: 0,
             compact_panel: true,
             horizontal_candidate_first: false,
             panel_density: String::new(),
@@ -731,6 +736,11 @@ impl GeneralConfig {
     /// 玻璃态底色不透明度比例（0.20–0.95）。
     pub fn glass_opacity_ratio(&self) -> f32 {
         f32::from(self.glass_opacity()) / 100.0
+    }
+
+    /// 候选面板纯 Alpha 底色不透明度覆盖（`None` 跟随皮肤默认，`Some(40..=100)` 覆盖无材质面板底色 alpha）。
+    pub fn panel_opacity_pct(&self) -> Option<u8> {
+        (self.panel_opacity > 0).then(|| self.panel_opacity.clamp(40, 100))
     }
 
     /// 三档候选窗密度（优先读取 `panel_density`，留空或未知值平滑回退至旧 `compact_panel` 布尔值）。

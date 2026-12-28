@@ -140,7 +140,13 @@ impl Renderer {
                 }
                 (None, None) => bamboo_slip::Color::rgba(0, 0, 0, 0),
             },
-            None => theme.color(&spec.background),
+            None => {
+                let mut c = theme.color(&spec.background);
+                if let Some(pct) = theme.panel_opacity() {
+                    c.a = crate::renderer::build::panel_surface_alpha(pct);
+                }
+                c
+            }
         };
         let root = scene.node(
             Style {

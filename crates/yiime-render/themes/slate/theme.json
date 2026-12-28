@@ -17,7 +17,7 @@
     "status_accent": { "light": "#1d7d8c", "dark": "#58c9d8" },
     "diff":  { "light": "#c62f3a", "dark": "#ff8a80" },
 
-    "surface": { "light": "#ffffff", "dark": "#16242b" },
+    "surface": { "light": "#ffffffeb", "dark": "#16242be3" },
     "accent":  { "light": "#1e3a46", "dark": "#38758a" },
     "hl_bg_top": { "light": "#26404c", "dark": "#2c5463" },
     "hl_bg_mid": { "light": "#1e3a46", "dark": "#254956" },

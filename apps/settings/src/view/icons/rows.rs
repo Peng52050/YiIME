@@ -10,7 +10,7 @@ use crate::i18n::tr;
 use crate::page_id::PageId;
 
 /// （页，行标题的文案键，图标名）。文案带参数（`{key}`）的按参数前后的字比。
-const ROWS: [(PageId, &str, &str); 95] = [
+const ROWS: [(PageId, &str, &str); 96] = [
     (PageId::Input, "input.pinyin", "keyboard"),
     (PageId::Input, "input.zero_initial_abbreviation", "abc"),
     (PageId::Input, "input.hold_selections", "pages"),
@@ -63,6 +63,7 @@ const ROWS: [(PageId, &str, &str); 95] = [
     (PageId::Appearance, "appearance.preedit", "edit"),
     (PageId::Appearance, "appearance.glass_backdrop", "window"),
     (PageId::Appearance, "appearance.glass_opacity", "sun"),
+    (PageId::Appearance, "appearance.panel_opacity", "sun"),
     (PageId::Appearance, "appearance.compact_panel", "layout"),
     (PageId::Appearance, "appearance.renderer", "window"),
     (PageId::Appearance, "appearance.font", "text"),
