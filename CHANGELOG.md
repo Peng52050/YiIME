@@ -13,6 +13,12 @@
 
 `python3 tools/release/releases_json.py --check` 按这些写法检查全部版本。
 
+## 1.5.0 · 2026-12-28 · stable
+
+- **全拼与顶功/形码一体化高速输入治本（Wave BU：`YiInput Architecture v5.0`）**（Windows / 全平台）：将 `SingleFlightEditor v2` 重构为五态闭环（`Idle`/`Scheduled`/`Running`/`RunningDirty`/`RetryPending`）消除连击接力死锁与同步拒绝丢字；分离未落盘 `preedit` 与 `orphan_range_backup` 非破坏双锚点回收并加入同进程前台 + `250ms` 快打窗口因果保护；顶功段边界改为单会话原地 `SetText + ShiftStart` 原子交接；`no_pattern_dp` 增加 2 槽记忆化（3 遍压为 1 遍），L0 过渡键短路同步纠错并补齐 `AtomicU64` 抢占取消令牌、Top-K 桶上限（精确 64 + 前缀 32）与 `L1Debounce`（`25ms`）；新增 64 B `YiBusKeyEntryV5` 自愈快照、无锁三槽 `TripleBufferFrameBus`、`WM_YI_BUS_COMMIT` 事件唤醒、`ShadowComposer` 乐观回显、屏障保序折叠与全屏检测 `500ms` 缓存；首屏标注窄化至前 12 条并冻结爆发期背景材质切换，配套 `Fast-5 + 顶功` 1,000 轮混沌矩阵回归
+- **统一反查与自定义四键引导符（Wave BV：`WBV.1`–`WBV.3`）**（全平台）：新增反查「总引导符」`master_prefix` 一键批量替换 4 路前缀（保留第二位区分符）；`?` 问字反查与 `R/U/N/V` 随 `[reverse_lookup] enabled` 总开关联动关闭且打开时仍可独立关闭；新增可自定义四键引导符 `[general] letter_guide_runv_keys`（默认 `"RUNV"`，区分大小写，支持字母或符号）
+- **30 键位与符号顶字协议及体验精修（Wave BT / WBQ / WBR）**（全平台）：打通最大 30 键位与全拼符号智能顶字上屏及 Rime `speller` 三元组导入；补齐 `WBQ.1` 盲测门禁、`WBQ.2` 智能模型只重排不生成硬契约、`Insert` 仅上屏已选片段、翻译 Tip 独立槽位与 8 步右键撤销快照；打通 `PanelDensity` 三档密度（舒适 / 紧凑 / 极紧凑）全链路接线与横排方向键「候选优先」开关、简码导入冲突分类与前 5 条样例、LRU 内容指纹与后台重载代际守卫、设置搜索过期结果丢弃
+
 ## 1.4.1 · 2026-12-27 · stable
 
 - **全面落地 Wave BS（`WBS.1`–`WBS.7`）底层治理与行内/高速输入根治**（Windows / 全平台）：修复 `P0-3` 旧会话迟到 `Commit` 跨会话清空（`commit_raw_for` 校验所有者）；落地 `ShadowComposer` 客户端权威微内核与 `KeyTicket` 票据模型（任意击键无条件拆弹 `GraceParked(120ms)`、到期前复核 `IsThreadFocus`/`hwndFocus`、`baked_orphan` 终止保留 `OrphanedActive` 逻辑组句态防尾键空格直出英文、断连退避期 `OnTestKeyDown` 直放行且中文首键 `Abort` 禁单写裸字母）；落地 `SingleFlightEditor` 单飞合并编辑会话（连续预编辑原地合批、FIFO 提交不丢）与 `ShiftStart` 孤儿前缀吸纳（补全 `end_composition` `Esc`/删空擦除、交互键保留缓冲不误清、二次终止复用 `comp_gen`、修复 `commit_pending` 错读空 `flushed_inline`、服务端新起组句同步递增 `comp_gen`）；上线 `YiBus v4` 固定布局跨进程共享内存总线（`ServerHeader`/`ContextSlot`/`KeyJournalRing`/`CommitJournalRing`/`FrameSeqlock` + `ShmBusHost`/`ShmBusClient` 心跳与零管道光标隐私同步）并将 UI 线程 `WaitNamedPipeW` 重连忙等从 `1,500ms` 压至 `60ms`；清零 `composing_keys.rs` 组句边界动态 `PreserveKey` COM 调用并新增仅内存脱敏环形诊断记录 `DiagRing`；移除 `Router` 跨线程 `caret_or_window_fallback_rect` 探测、`adaptive_backdrop` `BitBlt` 改为窗口已显示 5s TTL 节流、修复 `Engine::query()` 第 255 行 Round-1 缓存短路 Round-2 重排；新增三模式 264 故障注入矩阵与 1,000 轮混沌快打回归门禁
