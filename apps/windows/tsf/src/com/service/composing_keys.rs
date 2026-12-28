@@ -38,17 +38,17 @@ impl TextService_Impl {
     /// 按当前组句状态、配置与常驻保留键差量同步组句期保留键。
     pub(super) fn sync_composing_preserved_keys(&self) {
         self.sync_poll_timer();
-        let input = self.input_settings.get().unwrap_or_default();
+        // WBS.6: 彻底清零 0 ↔ 1 组句边界动态 PreserveKey / UnpreserveKey COM RPC 风暴！
+        // single_chars / next_word / syllable_jump / alt_composing_combos 均在 OnTestKeyDown 中 O(1) 拦截，
+        // 此处仅保留组句外空对括号的瞬态 pair_backspace 保留键。
         let active = self.shared.composing()
             && !self.shared.translating()
             && !self.shared.text_box()
             && !self.mode_state.vietnamese();
-        let reserved = self.always_on_preserved_combos(&input);
-        let alt_desired = desired_alt_composing_keys(active, &input);
+        let _ = active;
+        let alt_desired: Vec<KeyCombo> = Vec::new();
         self.sync_alt_composing_keys(&alt_desired);
-        // WBP.5: 消除 0 ↔ 1 组句切换时的 26× PreserveKey COM RPC 风暴！
-        // 普通 Ctrl+<letter> 音节跳由 OnTestKeyDown 零 IPC 读取位图拦截，不再在首键动态注册/注销 26 个保留键。
-        let desired = desired_composing_keys(active, &input, 0, &reserved);
+        let desired = ComposingKeysPlan::default();
         let current = ComposingKeysPlan {
             single_chars: self.single_chars_preserved.get(),
             next_word: self.next_word_preserved.get(),
@@ -181,6 +181,7 @@ impl TextService_Impl {
         }
     }
 
+    #[allow(dead_code)]
     fn always_on_preserved_combos(&self, input: &InputSettings) -> Vec<Option<KeyCombo>> {
         let mut combos = vec![
             self.translate_combo.get(),

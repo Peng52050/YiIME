@@ -76,6 +76,13 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
             }
         }
         let event = self.key_event(vk, is_repeat(lparam));
+        if reconcile::should_passthrough_disconnected(
+            self.shared.composing(),
+            self.engine.borrow().is_some(),
+            self.last_connect_failure.get(),
+        ) {
+            return Ok(FALSE);
+        }
         if self
             .pending_preflight
             .borrow()
@@ -447,6 +454,9 @@ impl TextService_Impl {
     /// 随后直接把焦点切进 `SysListView32` 的短暂 `Edit` 控件而不重发 `OnSetThreadFocus`。
     /// 收到按键时再核对一次真实线程焦点，防止「Test 阶段吃了键、KeyDown 却 Abort 吞字」。
     fn ensure_foreground_from_keystroke(&self) -> bool {
+        if self.shared.is_grace_parked() {
+            let _ = self.shared.focus_on_gain(Instant::now());
+        }
         if self.shared.foreground() {
             return true;
         }
@@ -754,14 +764,8 @@ impl TextService_Impl {
         }
     }
 
-    /// WBP.2 / P0-2: 超时/断连兜底严禁将原始缓冲直塞宿主文档，也严禁「写单字符后又返回 false 交给宿主」双写！
-    /// 组句态保持安全降级并拦截（待重连恢复）；非组句态纯返回 `false` 交给宿主原生处理。
-    fn fallback_insert_printable(&self, _pic: &Ref<ITfContext>, _event: &KeyEvent) -> bool {
-        if self.shared.composing() || !self.shared.preedit().is_empty() {
-            log("server unavailable while composing: holding buffer (degraded hold, no raw dump)");
-            return true;
-        }
-        false
+    fn fallback_insert_printable(&self, _pic: &Ref<ITfContext>, event: &KeyEvent) -> bool {
+        reconcile::fallback_eat(&self.shared, self.mode_state.english(), event)
     }
 
     /// 向 Server 问一次按键，在引擎借用里做完；调用方再按 [`Next`] 更新文档。
@@ -805,8 +809,15 @@ impl TextService_Impl {
         }
         let mut guard = self.engine.borrow_mut();
         let client = guard.as_mut()?;
+        // P0-2 / WBS.4: 首键获得真实文档上下文后、发键前同步绑定 SessionKey。
+        self.sync_session_key_if_needed(client);
+        let ext = self
+            .visible_state
+            .borrow_mut()
+            .read_v2()
+            .and_then(|(_, e)| e);
         let (response, stale_unflushed) =
-            reconcile::reconcile_and_send_key(&self.shared, client, event);
+            reconcile::reconcile_and_send_key(&self.shared, client, event, ext);
         Some(match response {
             Ok(KeyReply::Result(response)) => {
                 // 「只在候选窗口」模式应用里不放行内拼音（那一行由 Server 画在候选窗口顶部）。
@@ -880,6 +891,8 @@ impl TextService_Impl {
                     "forwarding the key failed, holding composing state for reconnect: {error}"
                 ));
                 *guard = None;
+                self.synced_session_key
+                    .set(yiime_ipc::protocol::SessionKey::default());
                 self.last_connect_failure.set(None);
                 // WBP.2: 严禁在返回 Next::Abort 前调用 end_composing()！
                 // 否则 preedit="window" 模式下 apply_key_outcome 会误判为非组句态而把首字母 'j' 自动上屏。
@@ -944,6 +957,10 @@ impl TextService_Impl {
             (Next::Abort, Some(c)) if insertable => {
                 if self.shared.composing() || !self.shared.preedit().is_empty() {
                     log("key aborted while composing: degraded mode (no raw preedit dump)");
+                    return true;
+                }
+                // P0-1 / WBS.2: 中文首键转发异常禁止单写裸英文字母。
+                if !self.mode_state.english() && c.is_ascii_alphabetic() {
                     return true;
                 }
                 if passthrough_digit_to_app(c, None) {

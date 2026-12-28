@@ -181,12 +181,10 @@ impl Write for PipeStream {
     }
 }
 
-/// 实例全忙时单次 `WaitNamedPipeW` 等待上限与总等待预算。
-/// 借鉴水杉 `v0.15.0` 的 1500ms 总容忍窗口：足以覆盖 Server 瞬时建实例 / 忙碌窗口，
-/// 同时控制在 TSF 看门狗阈值之内；超时后仍由上层非阻塞 `disconnect()` + 退避重连兜底，不拖死宿主重绘。
-const BUSY_WAIT_SLICE_MS: u32 = 250;
-const TOTAL_BUSY_WAIT: Duration = Duration::from_millis(1500);
-const MAX_BUSY_ATTEMPTS: u32 = 12;
+/// WBS.4: UI 线程重连忙等预算由 1500ms 压至 60ms，严禁冻结宿主应用输入线程。
+const BUSY_WAIT_SLICE_MS: u32 = 20;
+const TOTAL_BUSY_WAIT: Duration = Duration::from_millis(60);
+const MAX_BUSY_ATTEMPTS: u32 = 3;
 
 /// 计算下一次 `WaitNamedPipeW` 等待毫秒数；保证返回值 >= 1（避免传入 0 触发 `NMPWAIT_USE_DEFAULT_WAIT`）。
 fn next_busy_wait_ms(elapsed: Duration, attempts: u32) -> Option<u32> {
@@ -259,7 +257,7 @@ mod tests {
     };
 
     #[test]
-    fn busy_wait_budget_totals_1500ms_and_never_passes_zero() {
+    fn busy_wait_budget_totals_60ms_and_never_passes_zero() {
         let mut elapsed = Duration::ZERO;
         let mut attempts = 0;
         while let Some(slice) = next_busy_wait_ms(elapsed, attempts) {
@@ -268,9 +266,9 @@ mod tests {
             attempts += 1;
         }
         assert_eq!(elapsed, TOTAL_BUSY_WAIT);
-        assert_eq!(attempts, 6);
+        assert_eq!(attempts, 3);
 
-        assert_eq!(next_busy_wait_ms(Duration::from_millis(1400), 5), Some(100));
+        assert_eq!(next_busy_wait_ms(Duration::from_millis(50), 2), Some(10));
         assert_eq!(next_busy_wait_ms(TOTAL_BUSY_WAIT, 0), None);
         assert_eq!(
             next_busy_wait_ms(Duration::from_millis(10), MAX_BUSY_ATTEMPTS),

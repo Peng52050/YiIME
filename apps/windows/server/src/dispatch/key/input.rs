@@ -844,8 +844,17 @@ impl Router {
             self.engine.push(c);
             return Effect::Changed(None);
         }
-        // 组句态或空闲态下命中带标点简码前缀时收进缓冲区。
-        if !codes::is_keypad(event.virtual_key)
+        // 组句态或空闲态下命中带标点简码前缀时收进缓冲区（全拼/双拼开启标点顶字时不劫持 L5 标点）。
+        let phonetic_punct_protects = self.composing()
+            && self.config.punct_commits
+            && self.config.punct_commit_policy != yiime_core::PunctCommitPolicy::RawFallback
+            && matches!(
+                self.engine.active_input_family(),
+                yiime_core::ActiveInputFamily::FullPinyin
+                    | yiime_core::ActiveInputFamily::Shuangpin { .. }
+            );
+        if !phonetic_punct_protects
+            && !codes::is_keypad(event.virtual_key)
             && c.is_ascii_punctuation()
             && !self.engine.in_aux()
             && !self.engine.code_accepts_extra_key(c)
@@ -1289,8 +1298,17 @@ impl Router {
         if self.engine.in_aux() && c == self.config.aux_code_key {
             return Effect::Changed(None);
         }
-        // 连续输入间隔符（如 `;`）触发临时单字优先，不进缓冲区也不当标点
+        // 连续输入间隔符（如 `;`）触发临时单字优先，不进缓冲区也不当标点；
+        // 全拼开启标点顶字时解耦 `speller.delimiter` 与 `;`，避免静默吞掉分号顶字。
+        let full_pinyin_owns_semicolon = c == ';'
+            && matches!(
+                self.engine.active_input_family(),
+                yiime_core::ActiveInputFamily::FullPinyin
+            )
+            && self.config.punct_commits
+            && self.config.punct_commit_policy != yiime_core::PunctCommitPolicy::RawFallback;
         if self.config.single_char_delimiter == Some(c)
+            && !full_pinyin_owns_semicolon
             && !expression
             && !self.engine.question_mode()
             && !self.engine.raw_mode()
@@ -1380,27 +1398,50 @@ impl Router {
             }
             return Effect::Changed(Some(self.commit_highlighted()));
         }
-        // 会转全角的标点（非隔音符）先把高亮候选上屏再补标点（`punct_commits` 或纯形码/形码高亮）。
+        // WBT.2 / WBT.3 / WBT.5: 统一经 `Engine::classify_key` 仲裁 L5 标点顶字。
+        // 全拼/双拼开启 `punct_commits`（缺省 SmartCommit）时，全部非 L2/L3/L4 可见符号均顶出高亮候选：
+        // 可转全角/Rime 标点的做标点转换，其余 `/ - + * @ # % & | =` 顶字并原样半角附着；
+        // `SmartCommit` 保护 `C++`、`GitHub-CLI`、`https://`、`www.`、`v1.2` 等显式英文令牌。
         let code_highlighted = self
             .layout_candidate(self.highlight)
             .is_some_and(|cand| cand.kind == CandidateKind::Code);
-        if (c != '\''
+        let converts_fw = punctuation::converts(c);
+        let has_rime = self
+            .engine
+            .has_rime_punctuation(c, self.full_width_for(false));
+        let force_punct_commit = c != '\''
             && (expression
                 || self.engine.question_mode()
-                || ((self.config.punct_commits
-                    || self.engine.composing_code()
+                || self.engine.in_aux()
+                || ((self.engine.composing_code()
                     || (code_highlighted && !self.engine.raw_mode()))
                     && !self.engine.offers_custom_spelling()
-                    && (punctuation::converts(c)
-                        || self
-                            .engine
-                            .has_rime_punctuation(c, self.full_width_for(false))))))
-            || self.engine.in_aux()
-        {
-            // 高亮候选没吃完拼音时它留在组句里：连同前面留着的先交给应用，标点才接得在后面
+                    && (converts_fw || has_rime)));
+        let smart_intent = self.engine.classify_key(
+            &self.compiled_keymap,
+            c,
+            self.can_page(-1) || self.can_page(1),
+            self.engine.code_accepts_extra_key(c),
+            converts_fw,
+            has_rime,
+        );
+        if force_punct_commit {
             let committed = self.commit_highlighted() + &self.engine.take_held();
             let effect = self.apply_punctuation(c, event);
             return with_prefix(Some(committed), effect, c);
+        }
+        if c != '\''
+            && self.config.punct_commits
+            && self.config.punct_commit_policy != yiime_core::PunctCommitPolicy::RawFallback
+            && let yiime_core::KeyIntent::CommitAndPunct { convert_fullwidth } = smart_intent
+        {
+            let committed = self.commit_highlighted() + &self.engine.take_held();
+            if convert_fullwidth {
+                let effect = self.apply_punctuation(c, event);
+                return with_prefix(Some(committed), effect, c);
+            }
+            self.engine.note_passthrough(c);
+            return with_prefix(Some(committed), Effect::Passthrough, c);
         }
         self.engine.push(c);
         Effect::Changed(None)

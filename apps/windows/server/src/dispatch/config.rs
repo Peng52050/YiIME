@@ -147,9 +147,11 @@ pub struct RouterConfig {
     pub pair_disabled: Vec<char>,
     pub pair_custom: Vec<(String, String)>,
 
-    /// 组句中可转全角的标点先把高亮候选上屏再补标点（`[general] punct_commits`）；
-    /// 关掉恢复老行为：标点进英文直输段。缺省开。
+    /// 组句中标点先把高亮候选上屏再补标点（`[general] punct_commits`，缺省开）。
     pub punct_commits: bool,
+
+    /// 组句标点顶字策略（`WBT.3`：`smart` 缺省 / `always` / `raw`）。
+    pub punct_commit_policy: yiime_core::PunctCommitPolicy,
 
     /// 大千注音（`[general]` zhuyin）。
     pub zhuyin: bool,
@@ -430,6 +432,7 @@ impl From<&Config> for RouterConfig {
             pair_disabled: config.general.parse_pair_rules().0,
             pair_custom: config.general.parse_pair_rules().1,
             punct_commits: config.general.punct_commits,
+            punct_commit_policy: config.general.punct_commit_policy(),
             zhuyin: config.general.is_zhuyin(),
             apps: config.apps.clone(),
             translation_keys: {

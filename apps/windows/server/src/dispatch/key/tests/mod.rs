@@ -403,17 +403,21 @@ fn punctuation_commits_highlighted_candidate() {
     assert_eq!(result.1, None);
     assert_eq!(result.2.page, 0);
 }
-/// 不会转全角的符号（`-`）仍进英文直输段；`'` 是隔音符，进缓冲区不触发上屏，随后的标点照常上屏候选。
+/// `RawFallback` 下 `-` 进英文直输段；`SmartCommit` 下 `-` 原子顶出「你-」；`'` 始终作隔音符进缓冲区。
 #[test]
 fn unconvertible_symbols_do_not_commit_candidates() {
     let mut router = router(5);
-    router.config.punct_commits = true;
     let normal = KeyModifiers::default();
+    router.config.punct_commits = false;
     compose(&mut router, "ni", normal);
     let result = key(&mut router, 0xBD, Some('-'), normal);
     assert_eq!(result.1, None);
     let result = key(&mut router, 0x20, Some(' '), normal);
     assert_eq!(result.1.as_deref(), Some("ni- "));
+    router.config.punct_commits = true;
+    compose(&mut router, "ni", normal);
+    let result = key(&mut router, 0xBD, Some('-'), normal);
+    assert_eq!(result.1.as_deref(), Some("你-"));
     compose(&mut router, "ni", normal);
     let result = key(&mut router, 0xDE, Some('\''), normal);
     assert_eq!(result.1, None);
@@ -472,17 +476,19 @@ fn english_minus_pages_back_and_stays_a_hyphen_on_the_first_page() {
     assert_eq!(router.engine.composition().text(), "hel-");
 }
 
-/// 中文组句里 `-` `=` 翻不动时落回原字符进直输段；`[` `]` 翻不动照旧吃键。
+/// 中文组句里 `-` `=` 在 `punct_commits = false`（RawFallback）下翻不动时落回原字符进直输段；`[` `]` 翻不动照旧吃键。
 #[test]
 fn chinese_minus_equals_fall_back_to_characters_at_page_edges() {
     let normal = KeyModifiers::default();
     let mut r = router(4);
+    r.config.punct_commits = false;
     r.config.page_keys = ('-', '=');
     compose(&mut r, "qq", normal);
     key(&mut r, 0xBD, Some('-'), normal);
     assert_eq!(r.engine.composition().text(), "qq-");
 
     let mut r = router(4);
+    r.config.punct_commits = false;
     r.config.page_keys = ('-', '=');
     compose(&mut r, "qq", normal);
     for page in 1..=2 {
@@ -518,7 +524,8 @@ fn wt2_join_code_decimal_and_idle_shift_letter() {
     assert_eq!(committed, None);
     assert!(frame.candidates.items.is_empty());
 
-    // 2. a+b 可逆进入直输态，退格删 b/+ 后无损恢复候选态
+    // 2. a+b 可逆进入直输态，退格删 b/+ 后无损恢复候选态（RawFallback 显式直输回归）
+    r.config.punct_commits = false;
     compose(&mut r, "a", normal);
     key(&mut r, 0xBB, Some('+'), shifted);
     assert!(r.engine.raw_mode());
@@ -566,6 +573,148 @@ fn wt1_language_queue_cycles_in_order_with_hant_variant() {
         r.engine.traditional(),
         yiime_core::traditional::TraditionalVariant::Off
     );
+}
+
+/// WBT 回归矩阵：全拼标点全集顶字、显式英文保护、`;` 解耦与 30 键热切隔离。
+#[test]
+fn wbt_full_pinyin_commits_all_symbols_and_protects_ascii_tokens() {
+    let normal = KeyModifiers::default();
+    let shifted = KeyModifiers {
+        shift: true,
+        ..Default::default()
+    };
+    let mut r = router(5);
+    let cfg = yiime_platform::Config::default();
+    r.rebuild_compiled_keymap(&cfg);
+
+    // 1. 常用中文标点顶字并转全角，包含曾经被 single_char_delimiter 劫持的 `;`。
+    for (vk, ch, expected) in [
+        (0xBC, ',', "你，"),
+        (0xBE, '.', "你。"),
+        (0xBA, ';', "你；"),
+        (0x31, '!', "你！"),
+        (0xBF, '?', "你？"),
+        (0xBA, ':', "你："),
+    ] {
+        compose(&mut r, "ni", normal);
+        let (_, committed, _) = key(&mut r, vk, Some(ch), normal);
+        assert_eq!(committed.as_deref(), Some(expected), "failed for {ch}");
+    }
+
+    // 2. 半角运算符 / 符号在全拼 SmartCommit 下也原子顶字上屏（不再参与编码）。
+    for (vk, ch, expected) in [
+        (0xBF, '/', "你/"),
+        (0xBD, '-', "你-"),
+        (0xBB, '+', "你+"),
+        (0x38, '*', "你*"),
+        (0x32, '@', "你@"),
+    ] {
+        compose(&mut r, "ni", normal);
+        let (outcome, committed, _) = key(&mut r, vk, Some(ch), normal);
+        assert_eq!(
+            committed.as_deref(),
+            Some(expected),
+            "symbol {ch} did not commit {expected}"
+        );
+        assert_eq!(
+            outcome,
+            KeyOutcome::Consumed,
+            "symbol {ch} should be committed atomically"
+        );
+        assert!(r.engine.composition().is_empty());
+    }
+
+    // 3. SmartCommit 保护显式英文令牌：C++、GitHub-CLI、https://、www. 不被标点误顶。
+    r.engine.push('C');
+    let (_, c_plus, _) = key(&mut r, 0xBB, Some('+'), shifted);
+    assert_eq!(c_plus, None);
+    let (_, c_plus2, _) = key(&mut r, 0xBB, Some('+'), shifted);
+    assert_eq!(c_plus2, None);
+    assert_eq!(r.engine.composition().text(), "C++");
+    r.engine.clear();
+
+    compose(&mut r, "https", normal);
+    let (_, colon, _) = key(&mut r, 0xBA, Some(':'), shifted);
+    assert_eq!(colon, None);
+    let (_, slash1, _) = key(&mut r, 0xBF, Some('/'), normal);
+    assert_eq!(slash1, None);
+    assert_eq!(r.engine.composition().text(), "https:/");
+    r.engine.clear();
+
+    compose(&mut r, "www", normal);
+    let (_, dot, _) = key(&mut r, 0xBE, Some('.'), normal);
+    assert_eq!(dot, None);
+    assert_eq!(r.engine.composition().text(), "www.");
+    r.engine.clear();
+
+    // 4. 全拼下即使挂载了带扩展符号的形码方案，仍保持纯 26 键隔离。
+    assert_eq!(
+        r.engine.active_input_family(),
+        yiime_core::ActiveInputFamily::FullPinyin
+    );
+    assert!(!r.compiled_keymap.composing_allows(';'));
+    assert!(r.compiled_keymap.composing_allows('a'));
+}
+
+#[test]
+fn wbt_shuangpin_semicolon_and_hot_switch_isolation() {
+    let mut r = router(5);
+    let cfg = yiime_platform::Config::default();
+    r.engine
+        .set_shuangpin(Some(yiime_core::ShuangpinScheme::Microsoft));
+    r.rebuild_compiled_keymap(&cfg);
+    assert_eq!(
+        r.engine.active_input_family(),
+        yiime_core::ActiveInputFamily::Shuangpin {
+            semicolon_final: true
+        }
+    );
+    let normal = KeyModifiers::default();
+    // 落单声母 `p` 后按 `;`（微软双拼 `ing`）应归 L2 编码进缓冲区。
+    compose(&mut r, "p", normal);
+    let intent = r
+        .engine
+        .classify_key(&r.compiled_keymap, ';', false, false, true, false);
+    assert_eq!(intent, yiime_core::KeyIntent::EncodeChar(';'));
+    r.engine.clear();
+
+    // 切回全拼后立即恢复纯 26 键且 `;` 归 L5 顶字。
+    r.engine.set_shuangpin(None);
+    r.rebuild_compiled_keymap(&cfg);
+    assert_eq!(
+        r.engine.active_input_family(),
+        yiime_core::ActiveInputFamily::FullPinyin
+    );
+    compose(&mut r, "ni", normal);
+    let intent_full = r
+        .engine
+        .classify_key(&r.compiled_keymap, ';', false, false, true, false);
+    assert_eq!(
+        intent_full,
+        yiime_core::KeyIntent::CommitAndPunct {
+            convert_fullwidth: true
+        }
+    );
+}
+
+#[test]
+fn wbt_minus_equals_commit_at_page_edges_when_punct_commits_on() {
+    let normal = KeyModifiers::default();
+    let mut r = router(4);
+    r.config.page_keys = ('-', '=');
+    let cfg = yiime_platform::Config {
+        general: yiime_platform::GeneralConfig {
+            page_keys: "-=".to_owned(),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    r.rebuild_compiled_keymap(&cfg);
+    compose(&mut r, "ni", normal);
+    // 第一页不能向前翻，`-` 应降级为 L5 原子顶字上屏。
+    let (_, committed, _) = key(&mut r, 0xBD, Some('-'), normal);
+    assert_eq!(committed.as_deref(), Some("你-"));
+    assert!(r.engine.composition().is_empty());
 }
 
 mod grid;

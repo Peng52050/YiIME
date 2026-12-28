@@ -12,6 +12,8 @@ mod listener;
 #[cfg(windows)]
 pub mod pipe;
 mod sessions;
+#[cfg(windows)]
+pub mod shm_bus;
 mod work;
 
 pub use handled::Handled;

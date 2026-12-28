@@ -18,10 +18,11 @@ use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::core::{HSTRING, PCWSTR};
 use yiime_platform::pipe::UserSid;
 use yiime_platform::visible_state::{
-    VisibleStateClock, VisibleStateSnapshot, visible_state_name_for_session,
+    VISIBLE_STATE_V2_SIZE, VisibleStateClock, VisibleStateExtV2, VisibleStateSnapshot,
+    visible_state_name_for_session,
 };
 
-const MAPPING_SIZE: usize = 64;
+const MAPPING_SIZE: usize = VISIBLE_STATE_V2_SIZE;
 
 fn mapping_key() -> String {
     let mut session = 0u32;
@@ -107,13 +108,17 @@ impl VisibleStateWriter {
         badge: &str,
         eat_lo: u64,
         eat_hi: u64,
+        composing_lo: u64,
+        composing_hi: u64,
+        active_family: u8,
+        punct_policy: u8,
         async_frame_seq: u32,
         settings_seq: u32,
         active_comp_len: u16,
         server_alive_tick: u16,
         extra_flags: u32,
     ) {
-        // 奇偶 Seqlock：写入前先置奇数，写完其余 56 字节后再 Release 置偶数，彻底杜绝跨核撕裂读。
+        // 奇偶 Seqlock：写入前先置奇数，写完其余字节后再 Release 置偶数，彻底杜绝跨核撕裂读。
         let _ = self.clock.bump();
         let odd_seq = self.clock.bump() | 1;
         let even_seq = odd_seq.wrapping_add(1);
@@ -127,12 +132,20 @@ impl VisibleStateWriter {
             extra_flags,
         );
         let bytes = snap.to_bytes();
-        // SAFETY: `self.view.Value` points to a valid 64-byte aligned writable mapped view.
+        let ext = VisibleStateExtV2 {
+            composing_bitmap_lo: composing_lo,
+            composing_bitmap_hi: composing_hi,
+            active_family,
+            punct_policy,
+        }
+        .to_bytes();
+        // SAFETY: `self.view.Value` points to a valid 96-byte aligned writable mapped view.
         unsafe {
             let base = self.view.Value.cast::<u8>();
             let seq = &*base.cast::<AtomicU64>();
             seq.store(odd_seq, Ordering::Release);
-            std::ptr::copy_nonoverlapping(bytes[8..].as_ptr(), base.add(8), MAPPING_SIZE - 8);
+            std::ptr::copy_nonoverlapping(bytes[8..].as_ptr(), base.add(8), 56);
+            std::ptr::copy_nonoverlapping(ext.as_ptr(), base.add(64), 32);
             seq.store(even_seq, Ordering::Release);
         }
     }
@@ -166,11 +179,17 @@ mod tests {
         let mut writer = VisibleStateWriter::create_named(&name).expect("create mapping failed");
         let lo = 1u64 << (b';' as u32);
         let hi = 1u64 << (b'a' as u32 - 64);
+        let comp_lo = 1u64 << (b'/' as u32);
+        let comp_hi = hi;
         writer.publish(
             FLAG_CHINESE_PUNCT,
             "逸",
             lo,
             hi,
+            comp_lo,
+            comp_hi,
+            3,
+            0,
             11,
             22,
             3,
@@ -183,13 +202,17 @@ mod tests {
             .expect("open mapping failed");
         let view = unsafe { MapViewOfFile(handle, FILE_MAP_READ, 0, 0, MAPPING_SIZE) };
         assert!(!view.Value.is_null());
-        let mut buf = [0u8; 64];
+        let mut buf = [0u8; VISIBLE_STATE_V2_SIZE];
         unsafe {
-            std::ptr::copy_nonoverlapping(view.Value.cast::<u8>(), buf.as_mut_ptr(), 64);
+            std::ptr::copy_nonoverlapping(
+                view.Value.cast::<u8>(),
+                buf.as_mut_ptr(),
+                VISIBLE_STATE_V2_SIZE,
+            );
             let _ = UnmapViewOfFile(view);
             let _ = CloseHandle(handle);
         }
-        let snap = VisibleStateSnapshot::from_bytes(&buf).expect("decode snapshot failed");
+        let snap = VisibleStateSnapshot::from_bytes(&buf[..64]).expect("decode snapshot failed");
         assert_eq!(snap.revision % 2, 0);
         assert!(snap.revision >= 2);
         assert_eq!(snap.badge_str(), "逸");
@@ -202,5 +225,11 @@ mod tests {
         assert_eq!(snap.active_comp_len, 3);
         assert_eq!(snap.server_alive_tick, 44);
         assert!(snap.has_extra_flag(yiime_platform::visible_state::EXTRA_FLAG_UPDATE_AVAILABLE));
+        let ext = VisibleStateExtV2::from_bytes(&buf[64..96]).expect("decode ext v2 failed");
+        assert!(ext.composing_allows('/'));
+        assert!(ext.composing_allows('a'));
+        assert!(!ext.composing_allows(','));
+        assert_eq!(ext.active_family, 3);
+        assert_eq!(ext.punct_policy, 0);
     }
 }

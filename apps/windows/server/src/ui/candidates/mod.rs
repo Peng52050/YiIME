@@ -128,8 +128,9 @@ pub(crate) struct CandidateWindow {
     /// 窗口当前是否可见：仅在从隐藏到显示（或被菜单打断后）重排 `HWND_TOPMOST`，避免每次击键系统调用。
     shown_visible: Cell<bool>,
 
-    /// `Appearance::System` + `adaptive_backdrop` 下在每次输入周期首帧（隐藏 -> 显示）采样的宿主画布深浅；`hide` 时复位。
+    /// `Appearance::System` + `adaptive_backdrop` 下缓存的宿主画布深浅与采样时间戳（5s TTL，首帧零同步 BitBlt）。
     canvas_dark: Cell<Option<bool>>,
+    backdrop_sampled_at: Cell<Option<Instant>>,
 
     /// 上一次刷新内容的时间与高速连击标记（`< 55ms` 自动 `0ms` 直切，消除连击残影与掉帧）。
     last_content_at: Cell<Option<Instant>>,
@@ -193,6 +194,7 @@ impl CandidateWindow {
             key_hint: RefCell::new(None),
             shown_visible: Cell::new(false),
             canvas_dark: Cell::new(None),
+            backdrop_sampled_at: Cell::new(None),
             last_content_at: Cell::new(None),
             burst_typing: Cell::new(false),
         })
@@ -431,7 +433,6 @@ impl CandidateWindow {
     pub(crate) fn hide(&self) {
         menu::close();
         self.shown_visible.set(false);
-        self.canvas_dark.set(None);
         self.set_reversed(false);
         let _ = unsafe { ShowWindow(self.hwnd, SW_HIDE) };
         if let Some(window) = &self.key_hint_window {
@@ -518,10 +519,18 @@ impl CandidateWindow {
                         )
                     });
                 if adaptive {
-                    if !self.shown_visible.get() {
+                    // WBS.5: 首键由隐藏转显示时严禁同步 BitBlt 触发 DWM 停顿；
+                    // 仅在窗口已显示且距上次采样 >= 5s 时异步节流刷新，首帧先沿用缓存或系统亮暗。
+                    if self.shown_visible.get()
+                        && self
+                            .backdrop_sampled_at
+                            .get()
+                            .is_none_or(|at| at.elapsed() >= Duration::from_secs(5))
+                    {
                         let work = monitor::work_area_near(caret);
                         self.canvas_dark
                             .set(layered::sample_backdrop_dark(anchor, work));
+                        self.backdrop_sampled_at.set(Some(Instant::now()));
                     }
                     self.canvas_dark.get().unwrap_or_else(system_prefers_dark)
                 } else {

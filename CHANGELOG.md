@@ -13,6 +13,10 @@
 
 `python3 tools/release/releases_json.py --check` 按这些写法检查全部版本。
 
+## 1.4.1 · 2026-12-27 · stable
+
+- **全面落地 Wave BS（`WBS.1`–`WBS.7`）底层治理与行内/高速输入根治**（Windows / 全平台）：修复 `P0-3` 旧会话迟到 `Commit` 跨会话清空（`commit_raw_for` 校验所有者）；落地 `ShadowComposer` 客户端权威微内核与 `KeyTicket` 票据模型（任意击键无条件拆弹 `GraceParked(120ms)`、到期前复核 `IsThreadFocus`/`hwndFocus`、`baked_orphan` 终止保留 `OrphanedActive` 逻辑组句态防尾键空格直出英文、断连退避期 `OnTestKeyDown` 直放行且中文首键 `Abort` 禁单写裸字母）；落地 `SingleFlightEditor` 单飞合并编辑会话（连续预编辑原地合批、FIFO 提交不丢）与 `ShiftStart` 孤儿前缀吸纳（补全 `end_composition` `Esc`/删空擦除、交互键保留缓冲不误清、二次终止复用 `comp_gen`、修复 `commit_pending` 错读空 `flushed_inline`、服务端新起组句同步递增 `comp_gen`）；上线 `YiBus v4` 固定布局跨进程共享内存总线（`ServerHeader`/`ContextSlot`/`KeyJournalRing`/`CommitJournalRing`/`FrameSeqlock` + `ShmBusHost`/`ShmBusClient` 心跳与零管道光标隐私同步）并将 UI 线程 `WaitNamedPipeW` 重连忙等从 `1,500ms` 压至 `60ms`；清零 `composing_keys.rs` 组句边界动态 `PreserveKey` COM 调用并新增仅内存脱敏环形诊断记录 `DiagRing`；移除 `Router` 跨线程 `caret_or_window_fallback_rect` 探测、`adaptive_backdrop` `BitBlt` 改为窗口已显示 5s TTL 节流、修复 `Engine::query()` 第 255 行 Round-1 缓存短路 Round-2 重排；新增三模式 264 故障注入矩阵与 1,000 轮混沌快打回归门禁
+
 ## 1.4.0 · 2026-12-27 · stable
 
 - **高速键入底层治本（Wave BP：`WBP.1`–`WBP.8`）**（Windows / 全平台）：默认预编辑切至 `PreeditMode::Window` 杜绝行内终止竞态；彻底移除 `80ms` 超时盲目重发 `Key`（根治 `70/70` 重复首字母与 `18/18` 丢空格提交）；新增 `yiime-ipc::shm_journal` 无锁 SPSC 击键日志环与 `KeySeqDeduper` 幂等原语；TSF 修复 `GraceParked` 微失焦脑裂、异常分支提前 `end_composing` 漏写首字母、`fallback_insert_printable` 双写与写前记账，并将 `OnCompositionTerminated` 改为冻结 `baked_orphan` 对账；`ledger` 改为严格真实前缀匹配（含非 BMP）并防同代次乱序帧倒退；移除组句进出期 `26× PreserveKey` 动态 COM 风暴；`--hook-mode` 按同进程顶层窗口归一且禁超时丢键；候选窗补齐 `rcCaret` / 窗口安全锚点兜底；L0 分页缓存常驻开启、移除单线程同步 `Accurate` 阻塞并打通 `Incognito` 断管重连续接

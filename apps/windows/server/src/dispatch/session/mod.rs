@@ -178,11 +178,13 @@ impl Router {
         self.set_privacy_level(session, level);
     }
 
-    /// 焦点离开：把缓冲区原样交出并清组句。组句不属于 `session` 时只清不交，别把 A 应用的拼音落进 B。
+    /// 焦点离开：把缓冲区原样交出并清组句。组句不属于 `session` 时立即返回 `None`，
+    /// 严禁清空其他活跃会话（`P0-3` / `WBS.1`）。
     pub(super) fn commit_raw_for(&mut self, session: SessionId) -> Option<String> {
-        let text = if self.focused != Some(session) {
-            None
-        } else if !self.vietnamese.is_empty() {
+        if self.focused != Some(session) {
+            return None;
+        }
+        let text = if !self.vietnamese.is_empty() {
             Some(self.vietnamese.commit())
         } else if !self.engine.composition().is_empty() {
             Some(self.engine.take_raw())
@@ -214,6 +216,9 @@ impl Router {
         self.hide_candidate_window();
     }
 }
+
+#[cfg(test)]
+mod wbs7_chaos_tests;
 
 #[cfg(test)]
 mod tests {
@@ -581,5 +586,86 @@ mod tests {
             }
             assert_eq!(router.engine.composition().text(), word);
         }
+    }
+
+    #[test]
+    fn wbs1_stale_session_commit_does_not_clear_active_session() {
+        use yiime_platform::protocol::{KeyEvent, KeyModifiers, PROTOCOL_VERSION};
+        let engine = Engine::new(Dictionary::parse("下\txia\t100\n西\txi\t100\n").unwrap());
+        let mut router = Router::new(engine, RouterConfig::default());
+        let session_a = SessionId(101);
+        let session_b = SessionId(102);
+        for s in [session_a, session_b] {
+            router.handle(ClientMessage::OpenSession {
+                session: s,
+                app: Some("notepad.exe".into()),
+                protocol: PROTOCOL_VERSION,
+            });
+        }
+        for ch in ['x', 'i'] {
+            router.handle(ClientMessage::Key {
+                session: session_b,
+                event: KeyEvent::new(
+                    ch.to_ascii_uppercase() as u32,
+                    Some(ch),
+                    KeyModifiers::default(),
+                ),
+            });
+        }
+        assert_eq!(router.engine.composition().text(), "xi");
+        let stale = router.handle(ClientMessage::Commit { session: session_a });
+        assert!(matches!(
+            stale,
+            Some(yiime_platform::protocol::ServerMessage::Committed {
+                session,
+                text: None
+            }) if session == session_a
+        ));
+        assert_eq!(router.engine.composition().text(), "xi");
+        router.handle(ClientMessage::Key {
+            session: session_b,
+            event: KeyEvent::new('A' as u32, Some('a'), KeyModifiers::default()),
+        });
+        assert_eq!(router.engine.composition().text(), "xia");
+    }
+
+    #[test]
+    fn wbs3_recompose_bumps_comp_gen_for_reconcile_v2() {
+        use yiime_platform::protocol::{KeyEvent, KeyModifiers, PROTOCOL_VERSION, SessionKey};
+        let engine = Engine::new(Dictionary::parse("西\txi\t100\n").unwrap());
+        let mut router = Router::new(engine, RouterConfig::default());
+        let s = SessionId(103);
+        let key_ctx = SessionKey::new(std::process::id(), 0x1030, 1);
+        router.handle(ClientMessage::OpenSession {
+            session: s,
+            app: Some("notepad.exe".into()),
+            protocol: PROTOCOL_VERSION,
+        });
+        router.handle(ClientMessage::SetSessionKey {
+            session: s,
+            key: key_ctx,
+            token: 0xABCD_1030,
+        });
+        router.handle(ClientMessage::Key {
+            session: s,
+            event: KeyEvent::new('X' as u32, Some('x'), KeyModifiers::default()),
+        });
+        assert_eq!(router.comp_gen, 1);
+        let reply = router.handle(ClientMessage::ReconcileTerminatedV2 {
+            session: s,
+            key: key_ctx,
+            comp_gen: 1,
+            edit_seq: 1,
+            host_flushed_utf16: 1,
+            flushed_op_seq: 0,
+        });
+        assert!(matches!(
+            reply,
+            Some(yiime_platform::protocol::ServerMessage::CommitAck {
+                accepted: true,
+                server_buffered_chars: 1,
+                ..
+            })
+        ));
     }
 }

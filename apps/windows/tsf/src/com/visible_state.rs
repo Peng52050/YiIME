@@ -11,9 +11,12 @@ use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::core::HSTRING;
 use yiime_ipc::pipe::UserSid;
-use yiime_ipc::{VisibleStateSnapshot, visible_state_name_for_session};
+use yiime_ipc::{
+    VISIBLE_STATE_V2_SIZE, VisibleStateExtV2, VisibleStateSnapshot, visible_state_name_for_session,
+};
 
-const MAPPING_SIZE: usize = 64;
+const MAPPING_SIZE_V1: usize = 64;
+const MAPPING_SIZE_V2: usize = VISIBLE_STATE_V2_SIZE;
 
 fn mapping_key() -> String {
     let mut session = 0u32;
@@ -28,30 +31,41 @@ fn mapping_key() -> String {
 pub(crate) struct VisibleStateReader {
     handle: Option<HANDLE>,
     view: Option<MEMORY_MAPPED_VIEW_ADDRESS>,
+    mapped_size: usize,
 }
 
 impl VisibleStateReader {
-    fn ensure_open(&mut self) -> Option<MEMORY_MAPPED_VIEW_ADDRESS> {
+    fn ensure_open(&mut self) -> Option<(MEMORY_MAPPED_VIEW_ADDRESS, usize)> {
         if let Some(view) = self.view {
-            return Some(view);
+            return Some((view, self.mapped_size));
         }
         let name = mapping_key();
         let wide = HSTRING::from(name.as_str());
         let handle = unsafe { OpenFileMappingW(FILE_MAP_READ.0, false, &wide).ok()? };
-        let view = unsafe { MapViewOfFile(handle, FILE_MAP_READ, 0, 0, MAPPING_SIZE) };
+        let mut size = MAPPING_SIZE_V2;
+        let mut view = unsafe { MapViewOfFile(handle, FILE_MAP_READ, 0, 0, size) };
+        if view.Value.is_null() {
+            size = MAPPING_SIZE_V1;
+            view = unsafe { MapViewOfFile(handle, FILE_MAP_READ, 0, 0, size) };
+        }
         if view.Value.is_null() {
             let _ = unsafe { CloseHandle(handle) };
             return None;
         }
         self.handle = Some(handle);
         self.view = Some(view);
-        Some(view)
+        self.mapped_size = size;
+        Some((view, size))
     }
 
     pub(crate) fn read(&mut self) -> Option<VisibleStateSnapshot> {
-        let view = self.ensure_open()?;
-        let mut buf = [0u8; 64];
-        // SAFETY: `view.Value` points to a valid read-only 64-byte aligned mapped view.
+        self.read_v2().map(|(snap, _)| snap)
+    }
+
+    pub(crate) fn read_v2(&mut self) -> Option<(VisibleStateSnapshot, Option<VisibleStateExtV2>)> {
+        let (view, size) = self.ensure_open()?;
+        let mut buf = [0u8; MAPPING_SIZE_V2];
+        // SAFETY: `view.Value` points to a valid read-only mapped view of `size` bytes (64 or 96).
         // Seqlock retry guarantees tear-free snapshot reads without blocking.
         for _ in 0..4 {
             let (s1, s2) = unsafe {
@@ -62,13 +76,17 @@ impl VisibleStateReader {
                     std::hint::spin_loop();
                     continue;
                 }
-                std::ptr::copy_nonoverlapping(base.add(8), buf[8..].as_mut_ptr(), MAPPING_SIZE - 8);
+                std::ptr::copy_nonoverlapping(base.add(8), buf[8..].as_mut_ptr(), size - 8);
                 let s2 = seq.load(Ordering::Acquire);
                 (s1, s2)
             };
             if s1 == s2 {
                 buf[0..8].copy_from_slice(&s1.to_le_bytes());
-                return VisibleStateSnapshot::from_bytes(&buf);
+                let snap = VisibleStateSnapshot::from_bytes(&buf[..MAPPING_SIZE_V1])?;
+                let ext = (size >= MAPPING_SIZE_V2)
+                    .then(|| VisibleStateExtV2::from_bytes(&buf[MAPPING_SIZE_V1..MAPPING_SIZE_V2]))
+                    .flatten();
+                return Some((snap, ext));
             }
         }
         None

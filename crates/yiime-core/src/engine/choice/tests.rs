@@ -480,3 +480,43 @@ fn wbb_special_and_symbol_modes_bypass_neural_reranking() {
     engine.set_input("no-way");
     assert!(!engine.allows_neural_reranking());
 }
+
+/// WBQ.2 硬契约：模型异常/空分数/NaN/长度不匹配时零感回退 L0 词典频序，绝不生成词典外怪词。
+#[test]
+fn wbq2_choice_model_contract_rerank_only_and_graceful_fallback() {
+    use crate::{Candidate, CandidateKind};
+
+    let mut engine = test_engine();
+    engine.set_input("ni");
+    let candidate = |text: &str| Candidate {
+        text: text.to_string(),
+        kind: CandidateKind::Chinese,
+        syllables: vec!["ni".to_owned()],
+        reading: None,
+        translation: None,
+        aux_code: None,
+    };
+
+    // 1. 长度不匹配 / NaN 分数不得污染 L0 词频顺序或 panic。
+    let mut cands = [candidate("你"), candidate("泥")];
+    let req = engine.rerank_choices(&mut cands).unwrap();
+    let pool: std::collections::BTreeSet<_> = cands.iter().map(|c| c.text.clone()).collect();
+    *engine.choice.as_ref().unwrap().scored.borrow_mut() = Some((req.clone(), vec![f32::NAN], 1));
+    engine.rerank_choices(&mut cands);
+    assert_eq!(
+        cands.iter().map(|c| c.text.as_str()).collect::<Vec<_>>(),
+        vec!["你", "泥"]
+    );
+
+    // 2. 即使注入额外高分项，结果集合也严格受限于确定性词典池（只重排、不生成怪词）。
+    *engine.choice.as_ref().unwrap().scored.borrow_mut() = Some((req, vec![1.0, 99.0, 999.0], 1));
+    engine.rerank_choices(&mut cands);
+    let after: std::collections::BTreeSet<_> = cands.iter().map(|c| c.text.clone()).collect();
+    assert_eq!(after, pool);
+
+    // 3. 模型缺失时零感回退词典频序。
+    engine.set_choice_model(None);
+    engine.set_input("ni");
+    let q = engine.query().unwrap();
+    assert_eq!(q.candidates.items[0].text, "你");
+}

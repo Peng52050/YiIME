@@ -53,10 +53,10 @@ pub use candidate::{
     differs_from_lead, learning_languages,
 };
 pub use code_scheme::{
-    BUILTIN_DING_PRESETS, CodeInputMode, CodeScheme, CommitmentDecision, CommitmentInput,
-    DingCategory, DingPreset, DingRule, EmptyCodeAction, GrammarSpec, TrellisHookBudget,
-    TrellisHookOutcome, TrellisSandboxHook, UnityTableEncoder, resolve_commitment,
-    resolve_commitment_with_hook,
+    ActiveInputFamily, AlphabetContract, BUILTIN_DING_PRESETS, CodeInputMode, CodeScheme,
+    CommitmentDecision, CommitmentInput, DingCategory, DingPreset, DingRule, EmptyCodeAction,
+    GrammarSpec, MAX_ENCODING_KEYS, MAX_EXTRA_CODE_KEYS, TrellisHookBudget, TrellisHookOutcome,
+    TrellisSandboxHook, UnityTableEncoder, resolve_commitment, resolve_commitment_with_hook,
 };
 pub use composition::Composition;
 pub use contacts::{Contact, ContactBook};
@@ -77,13 +77,13 @@ pub use engine::{
     DEFAULT_AUX_CODE_KEY, DEFAULT_AUX_GATHER_KEY, DelimiterSingleCharMode, ENGLISH_CANDIDATES_MAX,
     Encounter, Engine, EngineSession, ExplicitWordError, FRESH_UNTIL, FilledGloss, Forgotten,
     GlossFiller, INPUT_LOG_VERSION, ImportPreview, InputLogEntry, InputLogger, InputPrivacy,
-    InputSource, KeyAction, KeyLayer, KeymapSpec, Learner, LevelCount, LexiconSlotSummary,
-    MadeWord, MarkedKind, MarkedSegment, ModeKeys, NEURAL_MARGIN, NEURAL_WEIGHT, NextWordCandidate,
-    NoGlossFiller, NoInputLogger, NoLearner, NoPredictor, NoTranslator, NoUsageMeter,
-    NoVocabularyTracker, Prediction, PredictionKind, PredictionPolicy, PredictionRequest,
-    Predictor, PreparedSymbolGuide, QUESTION_PREFIX, Query, QueryBudget, QueryTrace,
-    RESCORE_CONTEXT_CHARS, RawPreedit, ReverseCategory, ReverseSettings, ReverseTable,
-    SEMICOLON_PHRASE_FILE, SYMBOLS_BIN_FILE, SYMBOLS_SHARED_DIR, SchemeProfile,
+    InputSource, KeyAction, KeyClassifyContext, KeyIntent, KeyLayer, KeyPhase, KeymapSpec, Learner,
+    LevelCount, LexiconSlotSummary, MadeWord, MarkedKind, MarkedSegment, ModeKeys, NEURAL_MARGIN,
+    NEURAL_WEIGHT, NextWordCandidate, NoGlossFiller, NoInputLogger, NoLearner, NoPredictor,
+    NoTranslator, NoUsageMeter, NoVocabularyTracker, Prediction, PredictionKind, PredictionPolicy,
+    PredictionRequest, Predictor, PreparedSymbolGuide, PunctCommitPolicy, QUESTION_PREFIX, Query,
+    QueryBudget, QueryTrace, RESCORE_CONTEXT_CHARS, RawPreedit, ReverseCategory, ReverseSettings,
+    ReverseTable, SEMICOLON_PHRASE_FILE, SYMBOLS_BIN_FILE, SYMBOLS_SHARED_DIR, SchemeProfile,
     SemicolonSplitPreview, SemicolonStatus, SequenceAction, SharedPunctuationWatcher,
     SharedSymbolRecompiler, ShortcodeColumns, ShortcodePriority, ShortcodeStamp, ShortcodeTable,
     ShortcodeUndoGeneration, SurroundingText, SymbolFileIssue, SymbolFileIssueKind,
@@ -93,13 +93,14 @@ pub use engine::{
     book_scale, clear_semicolon_phrases, compile_reverse_to_bin, compile_symbols_to_bin,
     compile_tips_to_bin, direct_punctuation_status, export_words_with_codes, filter_next_words,
     import_scheme_symbols, import_semicolon_phrases, import_shared_symbols,
-    is_user_words_yaml_name, is_valid_aux_code_key, load_or_compile_reverse,
-    load_user_code_words_yaml, migrate_legacy_scheme_files, mix64, remove_user_code_word_yaml,
-    remove_user_word_yaml, restore_semicolon_phrases, restore_symbols_backup,
-    scheme_from_user_words_yaml_name, scheme_symbol_directory, semicolon_file_snapshot,
-    semicolon_status, should_sample, split_semicolon_and_shortcodes, syllables_cover_keys,
-    symbol_file_digest_short, symbol_file_issues, symbol_file_snapshot, symbol_files_for_scheme,
-    symbol_guide_status, symbol_shortcut_conflicts, to_half_width_mark, user_words_yaml_path,
+    is_explicit_ascii_token, is_explicit_ascii_token_for, is_user_words_yaml_name,
+    is_valid_aux_code_key, load_or_compile_reverse, load_user_code_words_yaml,
+    migrate_legacy_scheme_files, mix64, remove_user_code_word_yaml, remove_user_word_yaml,
+    restore_semicolon_phrases, restore_symbols_backup, scheme_from_user_words_yaml_name,
+    scheme_symbol_directory, semicolon_file_snapshot, semicolon_status, should_sample,
+    split_semicolon_and_shortcodes, syllables_cover_keys, symbol_file_digest_short,
+    symbol_file_issues, symbol_file_snapshot, symbol_files_for_scheme, symbol_guide_status,
+    symbol_shortcut_conflicts, to_half_width_mark, user_words_yaml_path,
 };
 pub use fuzzy::{CustomRule, FuzzyRules};
 pub use history::{DEFAULT_FRESH_SECONDS, InputHistory};

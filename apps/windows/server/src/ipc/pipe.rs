@@ -122,6 +122,10 @@ pub fn serve_pipe(
         .stack_size(256 * 1024)
         .spawn(move || accept_loop(listener, first, sender));
     tracing::info!(pipe = name, "Named pipe listening");
+    let shm_bus = super::shm_bus::ShmBusHost::create_default();
+    if shm_bus.is_some() {
+        tracing::info!("YiBus v4 shared memory bus ready");
+    }
     // 按 Router 的节拍来 tick：在等本地整句模型就几十毫秒一次，否则一秒看一次配置文件。
     // 到点时间是绝对的，不随消息重新计时——前台进程里的 DLL 隔几百毫秒就问一次切模式（SyncMode），
     // 若每收一条消息就重等一秒，tick 永远到不了，热加载与模型接入都会停摆。
@@ -154,6 +158,9 @@ pub fn serve_pipe(
                 } else {
                     let now = Instant::now();
                     if now >= due {
+                        if let Some(bus) = &shm_bus {
+                            bus.publish_heartbeat();
+                        }
                         guarded("tick", || router.tick());
                         // 至少保留 10ms 下限，从结构上杜绝未清零 deadline 触发 0ms 活锁并饿死按键。
                         due = Instant::now()
@@ -187,9 +194,11 @@ pub fn serve_pipe(
         };
         match work {
             Work::Client(message, reply) => {
-                // 一条坏消息（词库、配置、云端回包里哪一处先炸都一样）不能把工人线程带走：
-                // 线程一死，进程和托盘还在，但再没有谁读管道，输入法对用户就是不响应了。
+                let is_key = matches!(message, ClientMessage::Key { .. });
                 let handled = guarded("client_message", || router.handle(message)).flatten();
+                if is_key && let Some(bus) = &shm_bus {
+                    bus.publish_heartbeat();
+                }
                 let _ = reply.send(handled);
             }
             Work::HookOpen(binding, app) => {

@@ -207,6 +207,58 @@ pub fn visible_state_name_for_session(user_sid: &str, session_id: u32) -> String
     format!("{}_{}", visible_state_name(user_sid), session_id)
 }
 
+/// V2 双态位图与家族策略扩展区总尺寸（前 64 B 兼容老读取端，64..96 为 `VisibleStateExtV2`）。
+pub const VISIBLE_STATE_V2_SIZE: usize = 96;
+
+/// V2 扩展帧（32 字节）：承载组句态 30 键位图（`composing_code_bitmap`）、
+/// 当前输入家族（`ActiveInputFamily`）与标点顶字策略（`PunctCommitPolicy`）。
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct VisibleStateExtV2 {
+    pub composing_bitmap_lo: u64,
+    pub composing_bitmap_hi: u64,
+    pub active_family: u8,
+    pub punct_policy: u8,
+}
+
+impl VisibleStateExtV2 {
+    #[inline]
+    pub fn composing_allows(&self, c: char) -> bool {
+        if !c.is_ascii() {
+            return false;
+        }
+        let b = c as u32;
+        if b < 64 {
+            (self.composing_bitmap_lo & (1u64 << b)) != 0
+        } else {
+            (self.composing_bitmap_hi & (1u64 << (b - 64))) != 0
+        }
+    }
+
+    pub fn to_bytes(self) -> [u8; 32] {
+        let mut out = [0u8; 32];
+        out[0..8].copy_from_slice(&self.composing_bitmap_lo.to_le_bytes());
+        out[8..16].copy_from_slice(&self.composing_bitmap_hi.to_le_bytes());
+        out[16] = self.active_family;
+        out[17] = self.punct_policy;
+        out
+    }
+
+    pub fn from_bytes(bytes: &[u8]) -> Option<Self> {
+        if bytes.len() < 32 {
+            return None;
+        }
+        let composing_bitmap_lo = u64::from_le_bytes(bytes[0..8].try_into().ok()?);
+        let composing_bitmap_hi = u64::from_le_bytes(bytes[8..16].try_into().ok()?);
+        Some(Self {
+            composing_bitmap_lo,
+            composing_bitmap_hi,
+            active_family: bytes[16],
+            punct_policy: bytes[17],
+        })
+    }
+}
+
 /// 进程内无锁版本计数器（服务端与单测共用）。
 #[derive(Debug, Default)]
 pub struct VisibleStateClock {
@@ -290,5 +342,24 @@ mod tests {
         assert!(decoded.has_extra_flag(EXTRA_FLAG_UPDATE_AVAILABLE));
         assert!(decoded.has_extra_flag(EXTRA_FLAG_CLICK_COMMIT_PENDING));
         assert_eq!(core::mem::size_of::<VisibleStateSnapshot>(), 64);
+    }
+
+    #[test]
+    fn wbt4_ext_v2_roundtrips_composing_bitmap_in_32_bytes() {
+        let ext = VisibleStateExtV2 {
+            composing_bitmap_lo: (1u64 << (b';' as u32)) | (1u64 << (b'/' as u32)),
+            composing_bitmap_hi: 1u64 << (b'a' as u32 - 64),
+            active_family: 3,
+            punct_policy: 0,
+        };
+        let bytes = ext.to_bytes();
+        let decoded = VisibleStateExtV2::from_bytes(&bytes).unwrap();
+        assert_eq!(decoded, ext);
+        assert!(decoded.composing_allows(';'));
+        assert!(decoded.composing_allows('/'));
+        assert!(decoded.composing_allows('a'));
+        assert!(!decoded.composing_allows(','));
+        assert!(VisibleStateExtV2::from_bytes(&bytes[..16]).is_none());
+        assert_eq!(VISIBLE_STATE_V2_SIZE, 96);
     }
 }

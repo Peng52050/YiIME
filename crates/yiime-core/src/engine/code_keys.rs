@@ -57,8 +57,104 @@ impl Engine {
         }
     }
 
-    /// 当前形码方案是否把非字母符号键 `c`（如 `;`、`'`、`,`、`.`、`/`、`-`、`=`、`\`、`` ` ``）当作编码/顶屏键使用。
-    /// 在反查、符号引导、辅码、算式、问字、直输等瞬态子模式下自动让渡（对齐 `WAX.3`）。
+    /// 返回当前生效方案的家族分类（`WBT.1`：严格隔离全拼/双拼/形码/混输/注音）。
+    pub fn active_input_family(&self) -> crate::code_scheme::ActiveInputFamily {
+        if self.zhuyin {
+            crate::code_scheme::ActiveInputFamily::Zhuyin
+        } else if let Some(layout) = self.shuangpin.as_deref() {
+            crate::code_scheme::ActiveInputFamily::Shuangpin {
+                semicolon_final: layout.uses_semicolon(),
+            }
+        } else if self.code.is_some() && !self.phonetic {
+            crate::code_scheme::ActiveInputFamily::CodeOnly
+        } else if self.code.is_some() && self.phonetic {
+            crate::code_scheme::ActiveInputFamily::MixedPhoneticCode
+        } else {
+            crate::code_scheme::ActiveInputFamily::FullPinyin
+        }
+    }
+
+    /// 构造当前生效方案的 30 键位强契约（`WBT.1`）。
+    pub fn alphabet_contract(&self) -> crate::code_scheme::AlphabetContract {
+        let family = self.active_input_family();
+        match family {
+            crate::code_scheme::ActiveInputFamily::FullPinyin => {
+                crate::code_scheme::AlphabetContract::full_pinyin()
+            }
+            crate::code_scheme::ActiveInputFamily::Shuangpin { semicolon_final } => {
+                crate::code_scheme::AlphabetContract::shuangpin(semicolon_final)
+            }
+            crate::code_scheme::ActiveInputFamily::CodeOnly
+            | crate::code_scheme::ActiveInputFamily::MixedPhoneticCode => {
+                if let Some(scheme) = self.code.as_ref() {
+                    let extras: Vec<char> =
+                        [';', '\'', ',', '.', '/', '-', '=', '\\', '`', '[', ']']
+                            .into_iter()
+                            .filter(|&c| scheme.table.has_extra_key(c))
+                            .collect();
+                    crate::code_scheme::AlphabetContract::from_ding_rule(
+                        &scheme.ding_rule,
+                        family,
+                        "",
+                        &extras,
+                    )
+                } else {
+                    crate::code_scheme::AlphabetContract::full_pinyin()
+                }
+            }
+            crate::code_scheme::ActiveInputFamily::Zhuyin => {
+                crate::code_scheme::AlphabetContract::from_rime_triple(family, "-;,. /", "", "")
+            }
+        }
+    }
+
+    /// 统一二维状态机分类入口（`WBT.2`：供 Windows / macOS / Linux 三端共用）。
+    pub fn classify_key(
+        &self,
+        keymap: &super::CompiledKeymap,
+        c: char,
+        can_page_dir: bool,
+        mixed_code_continues: bool,
+        converts_fullwidth: bool,
+        has_rime_punct: bool,
+    ) -> super::KeyIntent {
+        let phase = if self.composition.is_empty() {
+            super::KeyPhase::Idle
+        } else if self.in_custom_reverse()
+            || self.in_symbol_guide()
+            || self.in_semicolon_phrase()
+            || self.aux_code.is_some()
+            || self.expression_mode()
+            || self.question_mode()
+        {
+            super::KeyPhase::SubMode
+        } else if self.raw_mode() {
+            super::KeyPhase::ExplicitRaw
+        } else {
+            super::KeyPhase::Composing
+        };
+        let explicit_ascii_token = super::is_explicit_ascii_token_for(
+            self.composition.text(),
+            self.composition.has_shifted(),
+            c,
+        );
+        keymap.classify_key(
+            phase,
+            c,
+            super::KeyClassifyContext {
+                can_page_dir,
+                pending_shuangpin_initial: self.takes_semicolon(),
+                mixed_code_continues,
+                explicit_ascii_token,
+                converts_fullwidth,
+                has_rime_punct,
+                offers_custom_spelling: self.offers_custom_spelling(),
+            },
+        )
+    }
+
+    /// 当前形码方案是否把非字母符号键 `c`（最多 4 个扩展键，总计 <= 30 键）当作编码/顶屏键使用。
+    /// 在反查、符号引导、辅码、算式、问字、直输等瞬态子模式下自动让渡（对齐 `WAX.3` / `WBT.1`）。
     pub fn code_accepts_extra_key(&self, c: char) -> bool {
         !self.english_mode
             && !self.phonetic
@@ -72,7 +168,6 @@ impl Engine {
             && self.code.as_ref().is_some_and(|scheme| {
                 let explicitly_in_ding = scheme.ding_rule.major_keys.contains(c)
                     || scheme.ding_rule.minor_keys.contains(c);
-                // 默认分号词组表未开启前不拦截 `;`，但用户显式将 `;` 写入顶功大小码集合时放行 30 键支持。
                 let easy_semicolon_blocked =
                     c == ';' && !explicitly_in_ding && scheme.blocks_unlisted_semicolon;
                 !easy_semicolon_blocked && scheme.uses_extra_code_key(c)

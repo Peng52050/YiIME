@@ -254,7 +254,10 @@ impl Engine {
         } else {
             None
         };
-        if !l1_choice_only && let Some(mut hit) = l1_cached {
+        if !l1_choice_only
+            && !self.choice.as_ref().is_some_and(|c| c.has_ready_snapshot())
+            && let Some(mut hit) = l1_cached
+        {
             *self.corrected_alternates.borrow_mut() = hit.corrected_alternates;
             *self.last_query.borrow_mut() = hit.snapshot;
             self.traditional.apply(&mut hit.query.candidates);

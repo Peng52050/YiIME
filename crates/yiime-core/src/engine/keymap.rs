@@ -14,6 +14,111 @@ pub enum KeyLayer {
     Punctuation = 5,
 }
 
+/// 二维状态机输入阶段（`WBT.2`：`KeyPhase × ASCII 128 → KeyIntent`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyPhase {
+    Idle,
+    Composing,
+    SubMode,
+    ExplicitRaw,
+}
+
+/// 标点顶字策略（`WBT.3`：`SmartCommit` 为新默认，显式英文令牌自动豁免）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PunctCommitPolicy {
+    #[default]
+    SmartCommit,
+    AlwaysCommit,
+    RawFallback,
+}
+
+impl PunctCommitPolicy {
+    pub fn from_config_str(raw: &str) -> Self {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "always" | "always_commit" => Self::AlwaysCommit,
+            "raw" | "raw_fallback" | "off" => Self::RawFallback,
+            _ => Self::SmartCommit,
+        }
+    }
+
+    pub const fn as_u8(self) -> u8 {
+        match self {
+            Self::SmartCommit => 0,
+            Self::AlwaysCommit => 1,
+            Self::RawFallback => 2,
+        }
+    }
+
+    pub const fn from_u8(v: u8) -> Self {
+        match v {
+            1 => Self::AlwaysCommit,
+            2 => Self::RawFallback,
+            _ => Self::SmartCommit,
+        }
+    }
+}
+
+/// 仲裁后的统一按键意图（供 Windows / macOS / Linux 三端共用，消除分叉）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyIntent {
+    EncodeChar(char),
+    Separator,
+    SubModeEnter(KeyAction),
+    Navigate(KeyAction),
+    CommitAndPunct { convert_fullwidth: bool },
+    AppendRawAscii(char),
+    Passthrough,
+}
+
+/// 调用 `classify_key` 时的轻量动态上下文。
+#[derive(Debug, Clone, Copy, Default)]
+pub struct KeyClassifyContext {
+    pub can_page_dir: bool,
+    pub pending_shuangpin_initial: bool,
+    pub mixed_code_continues: bool,
+    pub explicit_ascii_token: bool,
+    pub converts_fullwidth: bool,
+    pub has_rime_punct: bool,
+    pub offers_custom_spelling: bool,
+}
+
+/// 轻量显式英文/路径/URL 令牌识别（`SmartCommit` 保护 `C++`、`GitHub-CLI`、`https://`、`www.` 不被标点误顶）。
+pub fn is_explicit_ascii_token(buffer: &str, has_shifted_upper: bool) -> bool {
+    is_explicit_ascii_token_for(buffer, has_shifted_upper, '\0')
+}
+
+/// 结合下一按键 `next_char` 识别 URL/协议前缀（如 `https` + `:`、`www` + `.`）。
+pub fn is_explicit_ascii_token_for(buffer: &str, has_shifted_upper: bool, next_char: char) -> bool {
+    if has_shifted_upper {
+        return true;
+    }
+    let lower = buffer.to_ascii_lowercase();
+    if lower.starts_with("http:")
+        || lower.starts_with("https:")
+        || lower.starts_with("ftp:")
+        || lower.starts_with("www.")
+        || lower.starts_with("mailto:")
+    {
+        return true;
+    }
+    if next_char == ':' && matches!(lower.as_str(), "http" | "https" | "ftp" | "mailto") {
+        return true;
+    }
+    if next_char == '.' && lower == "www" {
+        return true;
+    }
+    if lower.contains('@') || lower.contains("://") {
+        return true;
+    }
+    // 类似 `v1.2` 的版本号前缀（单字母 `v` 后紧跟数字）。
+    if let Some(rest) = lower.strip_prefix('v')
+        && rest.bytes().next().is_some_and(|b| b.is_ascii_digit())
+    {
+        return true;
+    }
+    false
+}
+
 /// ASCII 按键经 6 级编译器仲裁后的唯一归属动作。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum KeyAction {
@@ -38,7 +143,9 @@ pub enum KeyAction {
 #[derive(Debug, Clone, Default)]
 pub struct KeymapSpec {
     pub scheme_label: String,
+    pub family: crate::code_scheme::ActiveInputFamily,
     pub code_keys: Vec<char>,
+    pub initial_keys: Vec<char>,
     pub reverse_starts: Vec<char>,
     pub aux_trigger: Option<char>,
     pub separator: Option<char>,
@@ -50,6 +157,7 @@ pub struct KeymapSpec {
     pub select_third: Option<char>,
     pub pick_char_pair: Option<(char, char)>,
     pub punct_commits: bool,
+    pub punct_policy: PunctCommitPolicy,
 }
 
 /// 不可变表驱动按键映射（切方案仅原子替换 `Arc<CompiledKeymap>`）。
@@ -58,6 +166,11 @@ pub struct CompiledKeymap {
     ascii: [KeyAction; 128],
     eat_bitmap_lo: u64,
     eat_bitmap_hi: u64,
+    composing_bitmap_lo: u64,
+    composing_bitmap_hi: u64,
+    family: crate::code_scheme::ActiveInputFamily,
+    punct_policy: PunctCommitPolicy,
+    separator: Option<char>,
     notices: Vec<String>,
 }
 
@@ -72,6 +185,8 @@ impl CompiledKeymap {
         let mut ascii = [KeyAction::Unbound; 128];
         let mut eat_bitmap_lo = 0u64;
         let mut eat_bitmap_hi = 0u64;
+        let mut composing_bitmap_lo = 0u64;
+        let mut composing_bitmap_hi = 0u64;
         let mut notices = Vec::new();
 
         let mark_eat = |c: char, lo: &mut u64, hi: &mut u64| {
@@ -85,15 +200,41 @@ impl CompiledKeymap {
             }
         };
 
-        // L2: 核心编码键最高业务优先级（a-z 与扩展键）。
+        // L2: 核心编码键最高业务优先级（严格按方案家族隔离，全拼锁定纯 26 字母零符号）。
+        let accepts_extra_code = !matches!(
+            spec.family,
+            crate::code_scheme::ActiveInputFamily::FullPinyin
+                | crate::code_scheme::ActiveInputFamily::MixedPhoneticCode
+        );
         for c in 'a'..='z' {
             ascii[c as usize] = KeyAction::CodeInput;
             mark_eat(c, &mut eat_bitmap_lo, &mut eat_bitmap_hi);
+            mark_eat(c, &mut composing_bitmap_lo, &mut composing_bitmap_hi);
         }
-        for &c in &spec.code_keys {
-            if c.is_ascii() {
-                ascii[c as usize] = KeyAction::CodeInput;
-                mark_eat(c, &mut eat_bitmap_lo, &mut eat_bitmap_hi);
+        let mut extra_count = 0usize;
+        if accepts_extra_code {
+            for &c in &spec.code_keys {
+                if !c.is_ascii() || c.is_ascii_alphabetic() {
+                    continue;
+                }
+                if extra_count >= crate::code_scheme::MAX_EXTRA_CODE_KEYS {
+                    notices.push(format!(
+                        "方案「{}」扩展编码键超出最大 {} 键（26+{}）上限，已忽略多余键「{c}」",
+                        spec.scheme_label,
+                        crate::code_scheme::MAX_ENCODING_KEYS,
+                        crate::code_scheme::MAX_EXTRA_CODE_KEYS
+                    ));
+                    continue;
+                }
+                if ascii[c as usize] != KeyAction::CodeInput {
+                    ascii[c as usize] = KeyAction::CodeInput;
+                    mark_eat(c, &mut composing_bitmap_lo, &mut composing_bitmap_hi);
+                    extra_count += 1;
+                    // Rime initials 语义：若显式提供了 initial_keys，则仅 initials 置入空闲态 eat_bitmap。
+                    if spec.initial_keys.is_empty() || spec.initial_keys.contains(&c) {
+                        mark_eat(c, &mut eat_bitmap_lo, &mut eat_bitmap_hi);
+                    }
+                }
             }
         }
 
@@ -195,11 +336,18 @@ impl CompiledKeymap {
             }
         }
 
-        // L5: 标点顶屏标识（供运行时参考）。
-        if spec.punct_commits {
-            for c in [',', '.', '?', '!'] {
-                if ascii[c as usize] == KeyAction::Unbound {
-                    ascii[c as usize] = KeyAction::PunctCommit;
+        // L5: 标点顶屏标识（WBT.2：开启顶字策略时覆盖全部剩余 ASCII 可见标点）。
+        let punct_policy =
+            if spec.punct_commits || spec.punct_policy != PunctCommitPolicy::RawFallback {
+                spec.punct_policy
+            } else {
+                PunctCommitPolicy::RawFallback
+            };
+        if punct_policy != PunctCommitPolicy::RawFallback {
+            for b in 0x21u8..=0x7Eu8 {
+                let c = b as char;
+                if c.is_ascii_punctuation() && ascii[b as usize] == KeyAction::Unbound {
+                    ascii[b as usize] = KeyAction::PunctCommit;
                 }
             }
         }
@@ -208,8 +356,150 @@ impl CompiledKeymap {
             ascii,
             eat_bitmap_lo,
             eat_bitmap_hi,
+            composing_bitmap_lo,
+            composing_bitmap_hi,
+            family: spec.family,
+            punct_policy,
+            separator: spec.separator,
             notices,
         }
+    }
+
+    /// 二维状态机统一分类入口（`KeyPhase × ASCII 128 → KeyIntent`，`WBT.2`）。
+    pub fn classify_key(&self, phase: KeyPhase, c: char, ctx: KeyClassifyContext) -> KeyIntent {
+        if !c.is_ascii() || c.is_ascii_control() {
+            return KeyIntent::Passthrough;
+        }
+        match phase {
+            KeyPhase::ExplicitRaw => {
+                if c == ' ' {
+                    KeyIntent::CommitAndPunct {
+                        convert_fullwidth: false,
+                    }
+                } else {
+                    KeyIntent::AppendRawAscii(c)
+                }
+            }
+            KeyPhase::SubMode => KeyIntent::EncodeChar(c),
+            KeyPhase::Idle => match self.action_for(c) {
+                KeyAction::CodeInput if self.eats_ascii(c) => KeyIntent::EncodeChar(c),
+                act @ (KeyAction::ReverseStart | KeyAction::SymbolGuide | KeyAction::WordMake) => {
+                    KeyIntent::SubModeEnter(act)
+                }
+                _ => KeyIntent::Passthrough,
+            },
+            KeyPhase::Composing => {
+                // 双拼 `;` 动态上下文：仅末尾有落单声母时归 L2 编码，否则放行至 L5 顶字。
+                if c == ';'
+                    && matches!(
+                        self.family,
+                        crate::code_scheme::ActiveInputFamily::Shuangpin {
+                            semicolon_final: true
+                        }
+                    )
+                {
+                    return if ctx.pending_shuangpin_initial {
+                        KeyIntent::EncodeChar(c)
+                    } else if self.punct_policy == PunctCommitPolicy::RawFallback {
+                        KeyIntent::AppendRawAscii(c)
+                    } else {
+                        KeyIntent::CommitAndPunct {
+                            convert_fullwidth: ctx.converts_fullwidth || ctx.has_rime_punct,
+                        }
+                    };
+                }
+                // 音形混输：非字母扩展键仅在确实命中形码续码时归 L2。
+                if matches!(
+                    self.family,
+                    crate::code_scheme::ActiveInputFamily::MixedPhoneticCode
+                ) && c.is_ascii_punctuation()
+                    && ctx.mixed_code_continues
+                {
+                    return KeyIntent::EncodeChar(c);
+                }
+                let act = self.action_for(c);
+                match act {
+                    KeyAction::CodeInput => KeyIntent::EncodeChar(c),
+                    KeyAction::Separator if Some(c) == self.separator => KeyIntent::Separator,
+                    KeyAction::PagePrev | KeyAction::PageNext => {
+                        if !matches!(c, '-' | '=') || ctx.can_page_dir {
+                            KeyIntent::Navigate(act)
+                        } else if self.punct_policy != PunctCommitPolicy::RawFallback
+                            && !ctx.offers_custom_spelling
+                        {
+                            KeyIntent::CommitAndPunct {
+                                convert_fullwidth: ctx.converts_fullwidth || ctx.has_rime_punct,
+                            }
+                        } else {
+                            KeyIntent::AppendRawAscii(c)
+                        }
+                    }
+                    KeyAction::SelectSecond
+                    | KeyAction::SelectThird
+                    | KeyAction::PickCharFirst
+                    | KeyAction::PickCharLast => KeyIntent::Navigate(act),
+                    _ if c.is_ascii_punctuation() => {
+                        if Some(c) == self.separator {
+                            return KeyIntent::Separator;
+                        }
+                        if ctx.offers_custom_spelling {
+                            return KeyIntent::AppendRawAscii(c);
+                        }
+                        match self.punct_policy {
+                            PunctCommitPolicy::AlwaysCommit => KeyIntent::CommitAndPunct {
+                                convert_fullwidth: ctx.converts_fullwidth || ctx.has_rime_punct,
+                            },
+                            PunctCommitPolicy::SmartCommit => {
+                                if ctx.explicit_ascii_token {
+                                    KeyIntent::AppendRawAscii(c)
+                                } else {
+                                    KeyIntent::CommitAndPunct {
+                                        convert_fullwidth: ctx.converts_fullwidth
+                                            || ctx.has_rime_punct,
+                                    }
+                                }
+                            }
+                            PunctCommitPolicy::RawFallback => {
+                                if ctx.converts_fullwidth || ctx.has_rime_punct {
+                                    KeyIntent::AppendRawAscii(c)
+                                } else {
+                                    KeyIntent::AppendRawAscii(c)
+                                }
+                            }
+                        }
+                    }
+                    _ => KeyIntent::EncodeChar(c),
+                }
+            }
+        }
+    }
+
+    #[inline]
+    pub fn composing_allows(&self, c: char) -> bool {
+        if !c.is_ascii() {
+            return false;
+        }
+        let b = c as u32;
+        if b < 64 {
+            (self.composing_bitmap_lo & (1u64 << b)) != 0
+        } else {
+            (self.composing_bitmap_hi & (1u64 << (b - 64))) != 0
+        }
+    }
+
+    #[inline]
+    pub fn composing_bitmap(&self) -> (u64, u64) {
+        (self.composing_bitmap_lo, self.composing_bitmap_hi)
+    }
+
+    #[inline]
+    pub fn family(&self) -> crate::code_scheme::ActiveInputFamily {
+        self.family
+    }
+
+    #[inline]
+    pub fn punct_policy(&self) -> PunctCommitPolicy {
+        self.punct_policy
     }
 
     #[inline]
@@ -252,7 +542,8 @@ mod tests {
     fn wax1_code_keys_override_paging_and_quick_select_with_notices() {
         let spec = KeymapSpec {
             scheme_label: "30键顶功".to_owned(),
-            code_keys: vec![';', '\'', ',', '.', '`'],
+            family: crate::code_scheme::ActiveInputFamily::CodeOnly,
+            code_keys: vec![';', ',', '.', '`'],
             reverse_starts: vec!['`'],
             aux_trigger: Some(';'),
             page_keys: Some((',', '.')),
@@ -261,6 +552,7 @@ mod tests {
             select_third: Some('\''),
             pick_char_pair: Some(('[', ']')),
             punct_commits: true,
+            punct_policy: PunctCommitPolicy::SmartCommit,
             ..KeymapSpec::default()
         };
         let km = CompiledKeymap::compile(&spec);
@@ -274,7 +566,125 @@ mod tests {
         assert_eq!(km.action_for(']'), KeyAction::PickCharLast);
         assert!(km.eats_ascii('a'));
         assert!(km.eats_ascii(';'));
+        assert!(km.composing_allows(';'));
         assert!(!km.notices().is_empty());
+
+        // 第 5 个扩展键超出 30 键（26+4）硬上限，必须忽略并发出告警
+        let over = CompiledKeymap::compile(&KeymapSpec {
+            scheme_label: "超限31键".to_owned(),
+            family: crate::code_scheme::ActiveInputFamily::CodeOnly,
+            code_keys: vec![';', ',', '.', '/', '`'],
+            ..KeymapSpec::default()
+        });
+        assert!(over.composing_allows('/'));
+        assert!(!over.composing_allows('`'));
+        assert!(over.notices().iter().any(|n| n.contains("30")));
+    }
+
+    #[test]
+    fn wbt2_full_pinyin_commits_all_symbols_and_protects_ascii_tokens() {
+        let km = CompiledKeymap::compile(&KeymapSpec {
+            scheme_label: "全拼".to_owned(),
+            family: crate::code_scheme::ActiveInputFamily::FullPinyin,
+            code_keys: vec![';', ',', '.', '/'], // 必须被全拼家族隔离忽略
+            separator: Some('\''),
+            page_keys: Some(('[', ']')),
+            extra_page_keys: vec![('-', '=')],
+            punct_commits: true,
+            punct_policy: PunctCommitPolicy::SmartCommit,
+            ..KeymapSpec::default()
+        });
+        assert!(!km.composing_allows(';'));
+        assert!(!km.composing_allows(','));
+        assert!(!km.composing_allows('.'));
+        assert!(!km.composing_allows('/'));
+        assert!(km.composing_allows('a'));
+        assert!(km.composing_allows('z'));
+
+        for sym in [
+            ',', '.', '!', '?', ':', ';', '(', ')', '"', '/', '+', '*', '@',
+        ] {
+            assert!(
+                matches!(
+                    km.classify_key(KeyPhase::Composing, sym, KeyClassifyContext::default()),
+                    KeyIntent::CommitAndPunct { .. }
+                ),
+                "symbol {sym} should commit & punct in FullPinyin"
+            );
+        }
+        // `-` `=` 翻不动时降级 L5 顶字
+        assert!(matches!(
+            km.classify_key(
+                KeyPhase::Composing,
+                '-',
+                KeyClassifyContext {
+                    can_page_dir: false,
+                    ..Default::default()
+                }
+            ),
+            KeyIntent::CommitAndPunct { .. }
+        ));
+        assert_eq!(
+            km.classify_key(
+                KeyPhase::Composing,
+                '-',
+                KeyClassifyContext {
+                    can_page_dir: true,
+                    ..Default::default()
+                }
+            ),
+            KeyIntent::Navigate(KeyAction::PagePrev)
+        );
+        // 显式英文/URL 令牌保护
+        assert!(is_explicit_ascii_token("https:", false));
+        assert!(is_explicit_ascii_token("www.example", false));
+        assert!(is_explicit_ascii_token("c", true));
+        assert!(is_explicit_ascii_token("v1", false));
+        assert!(!is_explicit_ascii_token("nihao", false));
+        assert_eq!(
+            km.classify_key(
+                KeyPhase::Composing,
+                '/',
+                KeyClassifyContext {
+                    explicit_ascii_token: true,
+                    ..Default::default()
+                }
+            ),
+            KeyIntent::AppendRawAscii('/')
+        );
+        // 双拼 `;` 动态上下文
+        let sp = CompiledKeymap::compile(&KeymapSpec {
+            family: crate::code_scheme::ActiveInputFamily::Shuangpin {
+                semicolon_final: true,
+            },
+            punct_policy: PunctCommitPolicy::SmartCommit,
+            ..KeymapSpec::default()
+        });
+        assert_eq!(
+            sp.classify_key(
+                KeyPhase::Composing,
+                ';',
+                KeyClassifyContext {
+                    pending_shuangpin_initial: true,
+                    ..Default::default()
+                }
+            ),
+            KeyIntent::EncodeChar(';')
+        );
+        assert!(matches!(
+            sp.classify_key(
+                KeyPhase::Composing,
+                ';',
+                KeyClassifyContext {
+                    pending_shuangpin_initial: false,
+                    converts_fullwidth: true,
+                    ..Default::default()
+                }
+            ),
+            KeyIntent::CommitAndPunct {
+                convert_fullwidth: true
+            }
+        ));
     }
 
     #[test]

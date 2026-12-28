@@ -340,6 +340,7 @@ fn compiled_keymap_routes_l4_and_protects_code_input() {
     r.compiled_keymap = std::sync::Arc::new(yiime_core::CompiledKeymap::compile(
         &yiime_core::KeymapSpec {
             scheme_label: "test-l4".to_owned(),
+            family: yiime_core::ActiveInputFamily::CodeOnly,
             code_keys: vec![','],
             page_keys: Some(r.config.page_keys),
             select_second: r.config.quick_select.second,

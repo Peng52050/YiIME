@@ -455,6 +455,255 @@ impl DingRule {
     }
 }
 
+/// 编码键位硬上限：26 字母 + 至多 4 个扩展符号键 = 30 键（`WBT.1`）。
+pub const MAX_ENCODING_KEYS: usize = 30;
+pub const MAX_EXTRA_CODE_KEYS: usize = 4;
+
+/// 当前生效输入方案家族（用于隔离全拼/双拼/形码/混输/注音的 L2 编码键空间）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ActiveInputFamily {
+    #[default]
+    FullPinyin,
+    Shuangpin {
+        semicolon_final: bool,
+    },
+    CodeOnly,
+    MixedPhoneticCode,
+    Zhuyin,
+}
+
+impl ActiveInputFamily {
+    pub const fn as_u8(self) -> u8 {
+        match self {
+            Self::FullPinyin => 0,
+            Self::Shuangpin {
+                semicolon_final: false,
+            } => 1,
+            Self::Shuangpin {
+                semicolon_final: true,
+            } => 2,
+            Self::CodeOnly => 3,
+            Self::MixedPhoneticCode => 4,
+            Self::Zhuyin => 5,
+        }
+    }
+
+    pub const fn from_u8(v: u8) -> Self {
+        match v {
+            1 => Self::Shuangpin {
+                semicolon_final: false,
+            },
+            2 => Self::Shuangpin {
+                semicolon_final: true,
+            },
+            3 => Self::CodeOnly,
+            4 => Self::MixedPhoneticCode,
+            5 => Self::Zhuyin,
+            _ => Self::FullPinyin,
+        }
+    }
+}
+
+/// 融合 Rime `speller` 三元组（`alphabet` / `initials` / `delimiter`）的 30 键强契约（`WBT.1`）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AlphabetContract {
+    pub family: ActiveInputFamily,
+    pub alphabet: String,
+    pub initials: String,
+    pub delimiter: String,
+    pub encoding_mask: u128,
+    pub initials_mask: u128,
+    pub extra_keys: [Option<char>; MAX_EXTRA_CODE_KEYS],
+    pub diagnostics: Vec<String>,
+}
+
+impl AlphabetContract {
+    const fn mask_of_ascii(c: char) -> u128 {
+        if c.is_ascii() { 1u128 << (c as u32) } else { 0 }
+    }
+
+    pub fn full_pinyin() -> Self {
+        let mut alphabet = String::with_capacity(26);
+        let mut mask = 0u128;
+        for c in 'a'..='z' {
+            alphabet.push(c);
+            mask |= Self::mask_of_ascii(c);
+        }
+        Self {
+            family: ActiveInputFamily::FullPinyin,
+            initials: alphabet.clone(),
+            alphabet,
+            delimiter: "'".to_owned(),
+            encoding_mask: mask,
+            initials_mask: mask,
+            extra_keys: [None; MAX_EXTRA_CODE_KEYS],
+            diagnostics: Vec::new(),
+        }
+    }
+
+    pub fn shuangpin(semicolon_final: bool) -> Self {
+        let mut c = Self::full_pinyin();
+        c.family = ActiveInputFamily::Shuangpin { semicolon_final };
+        if semicolon_final {
+            c.alphabet.push(';');
+            c.encoding_mask |= Self::mask_of_ascii(';');
+            c.extra_keys[0] = Some(';');
+        }
+        c
+    }
+
+    /// 由 Rime `speller` 三元组构建并强制校验 `<= 30` 键（26 字母 + 至多 4 个扩展符号键）。
+    pub fn from_rime_triple(
+        family: ActiveInputFamily,
+        raw_alphabet: &str,
+        raw_initials: &str,
+        raw_delimiter: &str,
+    ) -> Self {
+        if family == ActiveInputFamily::FullPinyin {
+            return Self::full_pinyin();
+        }
+        let mut alphabet = String::new();
+        let mut encoding_mask = 0u128;
+        let mut extra_keys = [None; MAX_EXTRA_CODE_KEYS];
+        let mut extra_count = 0usize;
+        let mut diagnostics = Vec::new();
+
+        for ch in 'a'..='z' {
+            alphabet.push(ch);
+            encoding_mask |= Self::mask_of_ascii(ch);
+        }
+        for raw in raw_alphabet.chars() {
+            let ch = raw.to_ascii_lowercase();
+            if !ch.is_ascii_graphic() || ch.is_ascii_digit() || ch.is_ascii_alphabetic() {
+                continue;
+            }
+            if (encoding_mask & Self::mask_of_ascii(ch)) != 0 {
+                continue;
+            }
+            if extra_count >= MAX_EXTRA_CODE_KEYS {
+                diagnostics.push(format!(
+                    "超过最大 {MAX_ENCODING_KEYS} 键上限（26 字母 + 至多 {MAX_EXTRA_CODE_KEYS} 扩展键），已忽略多余符号「{ch}」"
+                ));
+                continue;
+            }
+            extra_keys[extra_count] = Some(ch);
+            extra_count += 1;
+            alphabet.push(ch);
+            encoding_mask |= Self::mask_of_ascii(ch);
+        }
+
+        // `initials ⊆ alphabet`；未显式提供时默认全字母 `a..=z`（扩展符号仅组句态生效，空闲态直出标点）。
+        let mut initials = String::new();
+        let mut initials_mask = 0u128;
+        if raw_initials.trim().is_empty() {
+            for ch in 'a'..='z' {
+                initials.push(ch);
+                initials_mask |= Self::mask_of_ascii(ch);
+            }
+        } else {
+            for raw in raw_initials.chars() {
+                let ch = raw.to_ascii_lowercase();
+                let bit = Self::mask_of_ascii(ch);
+                if bit != 0 && (encoding_mask & bit) != 0 && (initials_mask & bit) == 0 {
+                    initials.push(ch);
+                    initials_mask |= bit;
+                }
+            }
+            if initials.is_empty() {
+                for ch in 'a'..='z' {
+                    initials.push(ch);
+                    initials_mask |= Self::mask_of_ascii(ch);
+                }
+            }
+        }
+
+        let delimiter = raw_delimiter
+            .chars()
+            .filter(|c| c.is_ascii_punctuation() && (encoding_mask & Self::mask_of_ascii(*c)) == 0)
+            .collect();
+
+        Self {
+            family,
+            alphabet,
+            initials,
+            delimiter,
+            encoding_mask,
+            initials_mask,
+            extra_keys,
+            diagnostics,
+        }
+    }
+
+    /// 由 `DingRule` 双向推导 Rime 三元组（`alphabet = major ∪ minor`，`initials = major` 或全集）。
+    pub fn from_ding_rule(
+        rule: &DingRule,
+        family: ActiveInputFamily,
+        delimiter: &str,
+        extra_table_keys: &[char],
+    ) -> Self {
+        let mut combined = String::new();
+        for ch in rule
+            .major_keys
+            .chars()
+            .chain(rule.minor_keys.chars())
+            .chain(extra_table_keys.iter().copied())
+        {
+            let c = ch.to_ascii_lowercase();
+            if c.is_ascii_graphic() && !c.is_ascii_digit() && !combined.contains(c) {
+                combined.push(c);
+            }
+        }
+        let initials = if rule.forbid_minor_start && !rule.major_keys.is_empty() {
+            rule.major_keys.as_str()
+        } else {
+            ""
+        };
+        Self::from_rime_triple(family, &combined, initials, delimiter)
+    }
+
+    #[inline]
+    pub fn contains_encoding(&self, c: char) -> bool {
+        let bit = Self::mask_of_ascii(c.to_ascii_lowercase());
+        bit != 0 && (self.encoding_mask & bit) != 0
+    }
+
+    #[inline]
+    pub fn contains_initial(&self, c: char) -> bool {
+        let bit = Self::mask_of_ascii(c.to_ascii_lowercase());
+        bit != 0 && (self.initials_mask & bit) != 0
+    }
+
+    #[inline]
+    pub fn extra_count(&self) -> usize {
+        self.extra_keys.iter().filter(|k| k.is_some()).count()
+    }
+
+    #[inline]
+    pub fn total_keys(&self) -> usize {
+        26 + self.extra_count()
+    }
+
+    #[inline]
+    pub fn extra_keys_vec(&self) -> Vec<char> {
+        self.extra_keys.iter().copied().flatten().collect()
+    }
+
+    #[inline]
+    pub fn encoding_bitmap(&self) -> (u64, u64) {
+        (self.encoding_mask as u64, (self.encoding_mask >> 64) as u64)
+    }
+
+    #[inline]
+    pub fn initials_bitmap(&self) -> (u64, u64) {
+        (self.initials_mask as u64, (self.initials_mask >> 64) as u64)
+    }
+
+    #[inline]
+    pub fn is_valid(&self) -> bool {
+        self.total_keys() <= MAX_ENCODING_KEYS && self.diagnostics.is_empty()
+    }
+}
+
 /// 一套形码方案。内置的 86 五笔与用户自己导入的方案都是它，区别只在码表与开关。
 #[derive(Debug, Clone)]
 pub struct CodeScheme {
@@ -1138,5 +1387,36 @@ mod trellis_tests {
                 TrellisHookOutcome::Panicked
             )
         );
+    }
+
+    #[test]
+    fn wbt1_alphabet_contract_enforces_30_key_cap_and_full_pinyin_purity() {
+        let fp = AlphabetContract::full_pinyin();
+        assert_eq!(fp.total_keys(), 26);
+        assert_eq!(fp.extra_count(), 0);
+        assert_eq!(fp.delimiter, "'");
+        assert!(fp.contains_encoding('a'));
+        assert!(!fp.contains_encoding(';'));
+
+        // 全拼强隔离：即便误传入扩展符号也恒返回纯 26 键
+        let fp_isolated =
+            AlphabetContract::from_rime_triple(ActiveInputFamily::FullPinyin, "abc;,./", "", "'");
+        assert_eq!(fp_isolated.total_keys(), 26);
+        assert!(!fp_isolated.contains_encoding(';'));
+
+        // 30 键形码：26 字母 + 4 扩展符号合法，第 5 个拦截并产出诊断
+        let c30 =
+            AlphabetContract::from_rime_triple(ActiveInputFamily::CodeOnly, "abc;,./", "a..z", "");
+        assert_eq!(c30.total_keys(), 30);
+        assert!(c30.is_valid());
+        assert!(c30.contains_encoding(';'));
+        assert!(!c30.contains_initial(';')); // 空闲出标点，组句参编码
+
+        let c31 =
+            AlphabetContract::from_rime_triple(ActiveInputFamily::CodeOnly, "abc;,./`", "", "");
+        assert_eq!(c31.total_keys(), 30);
+        assert!(!c31.is_valid());
+        assert!(!c31.contains_encoding('`'));
+        assert!(!c31.diagnostics.is_empty());
     }
 }

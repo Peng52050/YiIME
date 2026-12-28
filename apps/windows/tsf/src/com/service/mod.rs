@@ -159,6 +159,9 @@ pub struct TextService {
     /// WinForms / `msctf` 可能对同一条 `WM_KEYDOWN` 调两次 `OnTestKeyDown`，去重避免退格被多扣一次。
     last_passthrough_key: Cell<Option<(u32, isize, u64)>>,
 
+    /// 已向 Server 成功同步的有效 `SessionKey`（`P0-2` / `WBS.4`：避免预建连 context_id=0 导致断管恢复必败）。
+    synced_session_key: Cell<yiime_ipc::protocol::SessionKey>,
+
     /// 64 字节跨进程共享内存可见状态读取端（`WAX.2`：0ms 查 `EatBitmap`）。
     visible_state: RefCell<super::visible_state::VisibleStateReader>,
 }
@@ -248,9 +251,47 @@ pub(super) fn on_composing_keys_changed() {
     with_active(TextService_Impl::sync_composing_preserved_keys);
 }
 
-/// 微失焦宽限期（120ms）真正到期：统一经单一 `flush_expired_focus_grace` 原子落定并释放焦点（`WBP.2`）。
+/// 核验本线程是否仍持有真实键盘焦点（区分自动补全浮层微失焦与真实切窗，`P0-4` / `WBS.2`）。
+fn thread_still_focused(service: &TextService_Impl) -> bool {
+    let tsf_focused = service
+        .thread_mgr
+        .borrow()
+        .as_ref()
+        .and_then(|mgr| unsafe { mgr.IsThreadFocus() }.ok())
+        .is_some_and(|focused| focused.as_bool());
+    if tsf_focused {
+        return true;
+    }
+    let current_tid = unsafe { windows::Win32::System::Threading::GetCurrentThreadId() };
+    let fg = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
+    if !fg.is_invalid()
+        && unsafe { windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId(fg, None) }
+            == current_tid
+    {
+        let mut gui = windows::Win32::UI::WindowsAndMessaging::GUITHREADINFO {
+            cbSize: std::mem::size_of::<windows::Win32::UI::WindowsAndMessaging::GUITHREADINFO>()
+                as u32,
+            ..Default::default()
+        };
+        if unsafe {
+            windows::Win32::UI::WindowsAndMessaging::GetGUIThreadInfo(current_tid, &mut gui)
+        }
+        .is_ok()
+            && !gui.hwndFocus.is_invalid()
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// 微失焦宽限期（120ms）真正到期：先复核真实焦点，原输入框仍持焦时取消失焦提交（`P0-4` / `WBS.2`）。
 pub(super) fn on_focus_grace_expired() {
     with_active(|service| {
+        if thread_still_focused(service) {
+            let _ = service.shared.focus_on_gain(Instant::now());
+            return;
+        }
         service.commit_pending();
         service.set_thread_focus(false);
     });
@@ -297,6 +338,7 @@ impl TextService {
             launch_grace_logged: Cell::new(false),
             pending_preflight: RefCell::new(None),
             last_passthrough_key: Cell::new(None),
+            synced_session_key: Cell::new(yiime_ipc::protocol::SessionKey::default()),
             visible_state: RefCell::new(super::visible_state::VisibleStateReader::default()),
         }
     }

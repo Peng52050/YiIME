@@ -40,6 +40,12 @@ pub struct ExtractedRimeConfig {
     pub pair_custom: Vec<String>,
     pub import_presets: Vec<String>,
     pub companion_user_dicts: Vec<String>,
+    /// Rime `speller/alphabet`（有效编码全集，WBT.6）。
+    pub speller_alphabet: Option<String>,
+    /// Rime `speller/initials`（起手键集合，WBT.6）。
+    pub speller_initials: Option<String>,
+    /// Rime `speller/delimiter`（音节隔音符，WBT.6）。
+    pub speller_delimiter: Option<String>,
     pub ignored_algebra_count: usize,
     pub unmapped_hints: Vec<String>,
 }
@@ -116,6 +122,9 @@ pub fn extract_rime_config(source: &str) -> ExtractedRimeConfig {
     let mut auto_word_mode: Option<&'static str> = None;
     let mut layout: Option<&'static str> = None;
     let mut preedit: Option<&'static str> = None;
+    let mut speller_alphabet: Option<String> = None;
+    let mut speller_initials: Option<String> = None;
+    let mut speller_delimiter: Option<String> = None;
 
     let mut top_section: Option<&'static str> = None;
     let mut top_indent: usize = 0;
@@ -186,6 +195,18 @@ pub fn extract_rime_config(source: &str) -> ExtractedRimeConfig {
                 switch_key = None;
                 sub_section = match (parent, child) {
                     ("speller", "algebra") => Some("algebra"),
+                    ("speller", "alphabet") => {
+                        speller_alphabet = Some(unquote_yaml(val));
+                        None
+                    }
+                    ("speller", "initials") => {
+                        speller_initials = Some(unquote_yaml(val));
+                        None
+                    }
+                    ("speller", "delimiter") => {
+                        speller_delimiter = Some(unquote_yaml(val));
+                        None
+                    }
                     ("punctuator", "full_shape") => Some("full_shape"),
                     ("punctuator", "half_shape") => Some("half_shape"),
                     ("punctuator", "symbols") => Some("symbols"),
@@ -245,6 +266,18 @@ pub fn extract_rime_config(source: &str) -> ExtractedRimeConfig {
                 (Some("speller"), "algebra") if val.is_empty() => {
                     sub_section = Some("algebra");
                     sub_indent = indent;
+                    continue;
+                }
+                (Some("speller"), "alphabet") => {
+                    speller_alphabet = Some(unquote_yaml(val));
+                    continue;
+                }
+                (Some("speller"), "initials") => {
+                    speller_initials = Some(unquote_yaml(val));
+                    continue;
+                }
+                (Some("speller"), "delimiter") => {
+                    speller_delimiter = Some(unquote_yaml(val));
                     continue;
                 }
                 (Some("punctuator"), "full_shape") if val.is_empty() => {
@@ -496,6 +529,20 @@ pub fn extract_rime_config(source: &str) -> ExtractedRimeConfig {
 
     let page_keys = extract_page_keys(&binding_lines);
 
+    if let Some(alpha) = speller_alphabet.as_deref() {
+        let init = speller_initials.as_deref().unwrap_or("");
+        let delim = speller_delimiter.as_deref().unwrap_or("'");
+        let contract = yiime_core::AlphabetContract::from_rime_triple(
+            yiime_core::ActiveInputFamily::CodeOnly,
+            alpha,
+            init,
+            delim,
+        );
+        for diag in contract.diagnostics {
+            unmapped_hints.push(diag);
+        }
+    }
+
     ExtractedRimeConfig {
         fuzzy_custom,
         tolerant_rules,
@@ -520,6 +567,9 @@ pub fn extract_rime_config(source: &str) -> ExtractedRimeConfig {
         pair_custom,
         import_presets,
         companion_user_dicts,
+        speller_alphabet,
+        speller_initials,
+        speller_delimiter,
         ignored_algebra_count,
         unmapped_hints,
     }
@@ -1272,6 +1322,44 @@ speller:
         assert!(cfg.super_abbreviation_rules.enabled);
         assert_eq!(rep.super_abbrev_added, 0); // 8 defaults already present
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn wbt6_extracts_rime_speller_triple_and_warns_above_30_keys() {
+        let yaml_ok = r#"
+speller:
+  alphabet: "abcdefghijklmnopqrstuvwxyz;,./"
+  initials: "abcdefghijklmnopqrstuvwxyz"
+  delimiter: ""
+"#;
+        let ok = extract_rime_config(yaml_ok);
+        assert_eq!(
+            ok.speller_alphabet.as_deref(),
+            Some("abcdefghijklmnopqrstuvwxyz;,./")
+        );
+        assert_eq!(
+            ok.speller_initials.as_deref(),
+            Some("abcdefghijklmnopqrstuvwxyz")
+        );
+        assert_eq!(ok.speller_delimiter.as_deref(), Some(""));
+        assert!(
+            !ok.unmapped_hints.iter().any(|h| h.contains("30")),
+            "26+4=30 keys should not warn: {:?}",
+            ok.unmapped_hints
+        );
+
+        let yaml_over = r#"
+speller:
+  alphabet: "abcdefghijklmnopqrstuvwxyz;,./'"
+  initials: "abcdefghijklmnopqrstuvwxyz"
+  delimiter: ""
+"#;
+        let over = extract_rime_config(yaml_over);
+        assert!(
+            over.unmapped_hints.iter().any(|h| h.contains("30")),
+            "31 keys must record 30-key cap diagnostic: {:?}",
+            over.unmapped_hints
+        );
     }
 
     #[test]

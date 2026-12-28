@@ -35,7 +35,6 @@ impl Router {
             }
         } else if let Some(rect) = self
             .last_rect
-            .or_else(caret_or_window_fallback_rect)
             .or_else(|| word_notice_only.then(cursor_fallback_rect).flatten())
         {
             let mode = self.input_mode();
@@ -111,6 +110,7 @@ impl Router {
 }
 
 #[cfg(windows)]
+#[allow(dead_code)]
 fn caret_or_window_fallback_rect() -> Option<ScreenRect> {
     use windows::Win32::Foundation::POINT;
     use windows::Win32::Graphics::Gdi::ClientToScreen;
@@ -173,6 +173,7 @@ fn caret_or_window_fallback_rect() -> Option<ScreenRect> {
 }
 
 #[cfg(not(windows))]
+#[allow(dead_code)]
 fn caret_or_window_fallback_rect() -> Option<ScreenRect> {
     None
 }

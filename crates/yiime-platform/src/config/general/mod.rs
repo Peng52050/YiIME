@@ -264,9 +264,11 @@ pub struct GeneralConfig {
     /// 同一键紧接着再按一次改为中文标点（如 `12::` → `12：`、`3..` → `3。`）。缺省开。
     pub english_punct_after_alnum: bool,
 
-    /// 组句中敲会转全角的标点（`,` `.` `?` `!` 等，翻页键除外）先把高亮候选上屏、再补该标点
-    ///（`nihao,` 一气打完「你好，」）。缺省关：标点进英文直输段整段原样上屏，与以前一致。
+    /// 组句中敲非功能标点时是否先把高亮候选上屏、再补该标点（`WBT.3`：缺省 `true`，配合 `punct_commit_mode = "smart"`）。
     pub punct_commits: bool,
+
+    /// 组句标点策略：`smart`（缺省，全拼标点顶字且保护 `https://`/`www.`/`C++` 显式英文）、`always`、`raw`。
+    pub punct_commit_mode: String,
 
     /// 辅码输入模式：`trigger`（引导键，缺省）或 `direct`（双拼下免引导键直接辅码，全拼自动回退引导键）。
     /// 用字符串不用枚举：退回旧版本或写错时仅该项回缺省，不让整份配置解析失败。
@@ -498,7 +500,8 @@ impl Default for GeneralConfig {
             rime_punctuation: String::new(),
             half_width_symbols: String::new(),
             english_punct_after_alnum: true,
-            punct_commits: false,
+            punct_commits: true,
+            punct_commit_mode: "smart".to_owned(),
             aux_code_mode: "trigger".to_owned(),
             phrase_aux_enabled: true,
             aux_code_key: yiime_core::DEFAULT_AUX_CODE_KEY.to_string(),
@@ -871,6 +874,14 @@ impl GeneralConfig {
             "off" | "none" => yiime_core::AutoWordMode::Off,
             _ => yiime_core::AutoWordMode::ExplicitOnly,
         }
+    }
+
+    /// 组句标点顶字策略（`WBT.3`：兼容旧版 `punct_commits = false`）。
+    pub fn punct_commit_policy(&self) -> yiime_core::PunctCommitPolicy {
+        if !self.punct_commits {
+            return yiime_core::PunctCommitPolicy::RawFallback;
+        }
+        yiime_core::PunctCommitPolicy::from_config_str(&self.punct_commit_mode)
     }
 
     /// 显式造词存码规则（缺省 `PerChar`）。

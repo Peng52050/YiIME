@@ -73,6 +73,47 @@ pub(super) fn render(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, R
     if let Some(report) = &page.settings.scheme_health {
         summary.push_str(&format!("  ·  词库 {} 份", report.dict_files.len()));
     }
+    let extra_keys = if code_id.is_some() {
+        page.settings
+            .library
+            .code_schemes
+            .iter()
+            .find(|e| code_id.as_deref() == Some(e.id.as_str()))
+            .map(|e| {
+                let rules = config.code_rules(&e.id);
+                let mut seen = Vec::new();
+                for ch in rules
+                    .ding_major_keys
+                    .as_deref()
+                    .unwrap_or("")
+                    .chars()
+                    .chain(rules.ding_minor_keys.as_deref().unwrap_or("").chars())
+                {
+                    if !ch.is_ascii_alphabetic() && ch.is_ascii_graphic() && !seen.contains(&ch) {
+                        seen.push(ch);
+                    }
+                }
+                seen.len().min(yiime_core::MAX_EXTRA_CODE_KEYS)
+            })
+            .unwrap_or(0)
+    } else {
+        0
+    };
+    let used_keys = 26 + extra_keys;
+    let punct_tag = if general.punct_commits {
+        match general.punct_commit_policy() {
+            yiime_core::PunctCommitPolicy::SmartCommit => "L5 智能顶字",
+            yiime_core::PunctCommitPolicy::AlwaysCommit => "L5 始终顶字",
+            yiime_core::PunctCommitPolicy::RawFallback => "L5 原样直输",
+        }
+    } else {
+        "L5 原样直输"
+    };
+    summary.push_str(&format!(
+        "  ·  已用键位 {used_keys}/{}（26+{extra_keys}/{}）  ·  {punct_tag}",
+        yiime_core::MAX_ENCODING_KEYS,
+        yiime_core::MAX_EXTRA_CODE_KEYS
+    ));
 
     let mixed_on = general.mixed_enabled;
     let mixed_toggle = switch(page, mixed_on).build(

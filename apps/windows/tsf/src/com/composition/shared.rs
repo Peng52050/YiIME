@@ -762,22 +762,24 @@ impl Shared {
         self.end_composing();
     }
 
-    /// 组句被应用强行终止：冻结 `flushed_inline` 至 `baked_orphan`，并推进 `edit_seq_floor`。
+    /// 组句被应用强行终止：冻结 `flushed_inline` 至 `baked_orphan` 并推进 `edit_seq_floor`（`P0-5`）。
     pub(crate) fn terminated_if_current(&self, comp_gen: u64) {
         if comp_gen != 0 && comp_gen != self.comp_gen.get() {
             return;
         }
         let seq = self.edit_seq.get();
         let mut ledger = self.ledger.borrow_mut();
-        let _ = ledger.freeze_orphan(seq);
+        let has_orphan = ledger.freeze_orphan(seq).is_some();
         ledger.reset_preedit_seq();
         drop(ledger);
         self.set_composition(None);
         self.set_preedit("");
         self.set_last_selection_utf16(None);
         self.edit_seq_floor.set(seq);
-        self.focus_terminate();
-        self.end_composing();
+        if !has_orphan {
+            self.focus_terminate();
+            self.end_composing();
+        }
         self.server_stale.set(true);
     }
 }

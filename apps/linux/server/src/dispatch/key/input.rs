@@ -438,22 +438,29 @@ impl Router {
             }
             return Effect::Changed(Some(self.commit_highlighted()));
         }
-        // 表达式 / 问字模式下的其他字符不进缓冲区（与 macOS 壳一致）；
-        // 普通拼音组句里的标点也一样——会转全角的（`,` `.` `?` `!` 引号、括号这些）先把高亮候选上屏再补标点
-        //（`nihao,` 一气打完「你好，」），翻页键已在前面上方拦走，数字后的 `.` 是否保持半角由 Core 判断；
-        // 这条上屏行为由 `[general] punct_commits` 控制（缺省关：标点进英文直输段）。
-        // 不会转的符号（`-` `/` `@`）仍进英文直输段；`'` 是隔音符，任何模式都进缓冲区。
-        if c != '\''
-            && (expression
-                || self.engine.question_mode()
-                || ((self.config.punct_commits || self.engine.composing_code())
-                    && !self.engine.offers_custom_spelling()
-                    && punctuation::converts(c)))
-        {
-            // 高亮候选没吃完拼音时它留在组句里：连同前面留着的先交给应用，标点才接得在后面
+        // WBT.5: 统一对齐 Windows / macOS 标点顶字契约：
+        // 全拼/双拼开启 `punct_commits`（缺省开）时，非 L2/L3/L4 可见符号均先上屏高亮候选再附标点
+        //（可转全角做转换，其余 `/ - + * @ # % & | =` 原样半角附着）；显式英文令牌自动豁免。
+        let explicit_ascii_token = yiime_core::is_explicit_ascii_token_for(
+            self.engine.composition().text(),
+            self.engine.composition().has_shifted(),
+            c,
+        );
+        let converts_fw = punctuation::converts(c);
+        let smart_punct_commit = c != '\''
+            && c.is_ascii_punctuation()
+            && !self.engine.raw_mode()
+            && !explicit_ascii_token
+            && (self.config.punct_commits || self.engine.composing_code())
+            && !self.engine.offers_custom_spelling();
+        if c != '\'' && (expression || self.engine.question_mode() || smart_punct_commit) {
             let committed = self.commit_highlighted() + &self.engine.take_held();
-            let effect = self.apply_punctuation(c, event);
-            return with_prefix(Some(committed), effect, c);
+            if converts_fw || expression || self.engine.question_mode() {
+                let effect = self.apply_punctuation(c, event);
+                return with_prefix(Some(committed), effect, c);
+            }
+            self.engine.note_passthrough(c);
+            return with_prefix(Some(committed), Effect::Passthrough, c);
         }
         self.engine.push(c);
         Effect::Changed(None)

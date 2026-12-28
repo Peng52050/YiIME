@@ -21,6 +21,8 @@ compact_panel = true
 preedit = "window"
 english_candidates = true
 english_in_chinese = true
+punct_commits = true
+punct_commit_mode = "smart"
 
 [status_bar]
 enabled = true

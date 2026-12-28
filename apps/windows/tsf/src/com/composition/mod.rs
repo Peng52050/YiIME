@@ -6,6 +6,7 @@ mod control;
 pub(crate) mod focus_state;
 pub(crate) mod ledger;
 mod recent_lefts;
+pub(crate) mod shadow;
 mod shared;
 mod sink;
 
@@ -110,7 +111,7 @@ pub(crate) fn apply(
     // 行内拼音写不进去（个别系统界面宿主拒绝组句范围）不能连累候选窗口：记一笔照常往下走，
     // 候选照旧按帧画，只是应用里看不到行内拼音。
     let inline = if preedit.is_empty() {
-        end_composition(shared, ec)
+        end_composition(shared, context, ec)
     } else {
         update_preedit(shared, context, ec, preedit)
     };
@@ -213,6 +214,20 @@ fn report_caret(shared: &Shared, engine: &SharedClient, context: &ITfContext, ec
         },
     };
     shared.set_anchor(Some(rect));
+    // WBS.4: 零管道原子发布光标矩形与隐私级别至 YiBus v4 ContextSlot（失败不影响管道兜底）。
+    thread_local! {
+        static SHM_CTX: std::cell::RefCell<crate::client::shm_bus::ShmBusClient> =
+            std::cell::RefCell::new(crate::client::shm_bus::ShmBusClient::default());
+    }
+    SHM_CTX.with(|c| {
+        c.borrow_mut().publish_context(
+            rect.left,
+            rect.top,
+            rect.right,
+            rect.bottom,
+            shared.privacy() as u32,
+        );
+    });
     // 系统界面宿主：候选窗在本进程画，不报位置（报了 Server 那扇也是被盖住，白白多一扇窗）。
     // 窗建不出来时仍退回 Server 那条路：宁可被盖住，也好过完全没有候选。
     let host = context_window(context);
@@ -257,7 +272,34 @@ pub(crate) fn apply_commit_only(
     commit_text(shared, context, ec, text)
 }
 
-/// 有组句就把组句范围替换成 `text` 再结束组句，否则在选区插入。
+/// 尝试向左回扩并核对宿主固化的行内孤儿前缀（`P0-5` / `WBS.3`）：
+/// 仅在 `GetText` UTF-16 内容精确匹配时返回回扩后的范围供原地替换或重新 `StartComposition`。
+fn try_absorb_baked_orphan(shared: &Shared, context: &ITfContext, ec: u32) -> Option<ITfRange> {
+    let orphan = shared.take_baked_orphan_text()?;
+    let expected: Vec<u16> = orphan.encode_utf16().collect();
+    if expected.is_empty() || expected.len() > i32::MAX as usize {
+        return None;
+    }
+    let insert: ITfInsertAtSelection = context.cast().ok()?;
+    let probe = unsafe { insert.InsertTextAtSelection(ec, TF_IAS_QUERYONLY, &[]) }.ok()?;
+    let mut shifted = 0i32;
+    let want = expected.len() as i32;
+    unsafe { probe.ShiftStart(ec, -want, &mut shifted, std::ptr::null()) }.ok()?;
+    if shifted != -want {
+        return None;
+    }
+    let mut buf = vec![0u16; expected.len()];
+    let mut fetched = 0u32;
+    unsafe { probe.GetText(ec, 0, &mut buf, &mut fetched) }.ok()?;
+    if fetched as usize == expected.len() && buf == expected {
+        super::log::log("absorbed baked inline orphan prefix");
+        Some(probe)
+    } else {
+        None
+    }
+}
+
+/// 有组句就把组句范围替换成 `text` 再结束组句，否则优先吸纳孤儿前缀替换或直接在选区插入。
 fn commit_text(shared: &Shared, context: &ITfContext, ec: u32, text: &str) -> Result<()> {
     let utf16: Vec<u16> = text.encode_utf16().collect();
     match shared.composition() {
@@ -272,10 +314,15 @@ fn commit_text(shared: &Shared, context: &ITfContext, ec: u32, text: &str) -> Re
             shared.clear_anchor_tracker();
         }
         None => {
-            let insert: ITfInsertAtSelection = context.cast()?;
-            // 标志不能用 NOQUERY：它不回传 range，windows-rs 会把 NULL 当失败。
-            let range = unsafe {
-                insert.InsertTextAtSelection(ec, INSERT_TEXT_AT_SELECTION_FLAGS(0), &utf16)?
+            let range = if let Some(absorbed) = try_absorb_baked_orphan(shared, context, ec) {
+                unsafe { absorbed.SetText(ec, 0, &utf16)? };
+                absorbed
+            } else {
+                let insert: ITfInsertAtSelection = context.cast()?;
+                // 标志不能用 NOQUERY：它不回传 range，windows-rs 会把 NULL 当失败。
+                unsafe {
+                    insert.InsertTextAtSelection(ec, INSERT_TEXT_AT_SELECTION_FLAGS(0), &utf16)?
+                }
             };
             // 不移光标的话下一次插入又落在原处，字会从右往左堆。
             move_selection_to_end(shared, context, ec, &range, utf16.len(), false)?;
@@ -297,27 +344,42 @@ fn update_preedit(shared: &Rc<Shared>, context: &ITfContext, ec: u32, preedit: &
     move_selection_to_end(shared, context, ec, &range, utf16.len(), existed)
 }
 
-/// 在当前选区处起一个空组句；组句 sink 交给框架持有。
+/// 在当前选区处起组句（优先吸纳被宿主固化的行内孤儿前缀）；组句 sink 交给框架持有。
 fn start_composition(shared: &Rc<Shared>, context: &ITfContext, ec: u32) -> Result<ITfComposition> {
-    let insert: ITfInsertAtSelection = context.cast()?;
-    let range = unsafe { insert.InsertTextAtSelection(ec, TF_IAS_QUERYONLY, &[])? };
+    let absorbed_orphan = try_absorb_baked_orphan(shared, context, ec);
+    let reused_gen = absorbed_orphan.is_some();
+    let range = match absorbed_orphan {
+        Some(absorbed) => absorbed,
+        None => {
+            let insert: ITfInsertAtSelection = context.cast()?;
+            unsafe { insert.InsertTextAtSelection(ec, TF_IAS_QUERYONLY, &[])? }
+        }
+    };
     // 首字符写入前先采样起点 X，避免 Chromium / Electron / Firefox 写入后返回 TS_E_NOLAYOUT 或漂移。
     let initial = measured_rect(context, ec, &range);
     shared.begin_anchor_tracker(initial, transitory(context));
     let context_composition: ITfContextComposition = context.cast()?;
-    let comp_gen = shared.next_comp_gen();
+    // P0-5: 吸纳孤儿属于同一逻辑组句续接，复用当前 comp_gen，避免二次终止时与服务端失配。
+    let comp_gen = if reused_gen && shared.comp_gen() > 0 {
+        shared.comp_gen()
+    } else {
+        shared.next_comp_gen()
+    };
     let sink: ITfCompositionSink = CompositionSink::new(shared.clone(), comp_gen).into();
     let composition = unsafe { context_composition.StartComposition(ec, &range, &sink)? };
     shared.set_composition(Some(composition.clone()));
     Ok(composition)
 }
 
-/// 清空组句文本再结束，避免残留拼音。
-fn end_composition(shared: &Shared, ec: u32) -> Result<()> {
+/// 清空组句文本再结束，避免残留拼音；若物理组句已被宿主终止但冻结了孤儿前缀，一并回扩擦除（Esc/删空）。
+fn end_composition(shared: &Shared, context: &ITfContext, ec: u32) -> Result<()> {
     if let Some(composition) = shared.take_composition() {
         let range = unsafe { composition.GetRange()? };
         unsafe { range.SetText(ec, 0, &[])? };
         unsafe { composition.EndComposition(ec)? };
+    } else if let Some(absorbed) = try_absorb_baked_orphan(shared, context, ec) {
+        unsafe { absorbed.SetText(ec, 0, &[])? };
+        let _ = move_selection_to_end(shared, context, ec, &absorbed, 0, false);
     }
     shared.clear_flushed_inline();
     shared.set_last_selection_utf16(None);

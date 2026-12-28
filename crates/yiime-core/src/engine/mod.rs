@@ -25,7 +25,10 @@ mod input_log;
 mod key_hint;
 mod keymap;
 pub use dictionaries::LexiconSlotSummary;
-pub use keymap::{CompiledKeymap, KeyAction, KeyLayer, KeymapSpec};
+pub use keymap::{
+    CompiledKeymap, KeyAction, KeyClassifyContext, KeyIntent, KeyLayer, KeyPhase, KeymapSpec,
+    PunctCommitPolicy, is_explicit_ascii_token, is_explicit_ascii_token_for,
+};
 mod keys;
 mod learning;
 mod marked;

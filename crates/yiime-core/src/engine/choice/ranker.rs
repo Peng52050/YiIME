@@ -103,6 +103,18 @@ impl ChoiceRanker {
         *self.pending_snapshot.borrow_mut() = None;
     }
 
+    /// 仅判断是否有待消费且已收到对应打分的 Round-1 快照（不消费、不清空）。
+    pub fn has_ready_snapshot(&self) -> bool {
+        let snap = self.pending_snapshot.borrow();
+        let Some(snapshot) = snap.as_ref() else {
+            return false;
+        };
+        self.scored
+            .borrow()
+            .as_ref()
+            .is_some_and(|(req, _, _)| *req == snapshot.request)
+    }
+
     /// 仅当守卫完全一致、且后台打分结果已就绪并匹配同一份 `ChoiceRequest` 时消费快照；否则顺手清掉。
     pub fn take_ready_snapshot(
         &self,

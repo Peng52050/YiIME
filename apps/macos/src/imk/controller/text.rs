@@ -234,8 +234,29 @@ impl YimaInputController {
         let page_step = if extra_code_key { None } else { page_step };
         // 英文直输段（缓冲区里已有 `-` 这类字符）：可见字符一律追加，空格 / 回车整段原样上屏
         let raw = composing && host::with(|h| h.engine.raw_mode()).unwrap_or(false);
-        // 组句中敲 `-`：进入英文直输段（`no-way`）；配成翻页键（`[general] page_keys` 或 `[shortcut] extra_page_keys` 里的 `-=`）时才翻页
-        let hyphen = composing && !question && !aux && c == '-' && page_step.is_none();
+        let punct_commits = host::with(|h| {
+            (h.punct_commits || h.engine.composing_code()) && !h.engine.offers_custom_spelling()
+        })
+        .unwrap_or(false);
+        let explicit_ascii_token = host::with(|h| {
+            yiime_core::is_explicit_ascii_token_for(
+                h.engine.composition().text(),
+                h.engine.composition().has_shifted(),
+                c,
+            )
+        })
+        .unwrap_or(false);
+        let phonetic_punct_commit = punct_commits
+            && !explicit_ascii_token
+            && c != '\''
+            && !host::with(|h| h.engine.raw_mode()).unwrap_or(false);
+        // 组句中敲 `-`：非顶字策略或显式英文令牌下进入英文直输段（`no-way`）；翻页键除外。
+        let hyphen = composing
+            && !question
+            && !aux
+            && c == '-'
+            && page_step.is_none()
+            && !phonetic_punct_commit;
         // 问字模式下敲的还可能是码点（`u4e00`、`u+1f600`）：数字与 `+` 进缓冲区而不是选词
         let unicode = question && host::with(|h| h.engine.unicode_entry()).unwrap_or(false);
         // 微软 / 搜狗双拼的 `;` 是 ing 键：末尾有落单声母时进缓冲区，其他时候还是标点
@@ -243,24 +264,18 @@ impl YimaInputController {
             composing && c == ';' && host::with(|h| h.engine.takes_semicolon()).unwrap_or(false);
         // 双拼直接辅码的聚拢键（缺省 `/`）：4 码后进缓冲区锁定前 4 码为「2 码双拼 + 2 码辅码」单字
         let aux_gather = composing && host::with(|h| h.engine.takes_aux_gather(c)).unwrap_or(false);
-        // 组句中敲不会转全角的符号（`/` `@`，`-` 由上面的 hyphen 接）：进缓冲区，整段成为英文直输段（`a@b`），
-        // 中文模式下也能打带符号的英文；翻页键除外。
-        // 会转全角的标点（`,` `.` `?` `!` 引号、括号这些）不进缓冲区：落到下方先把高亮候选上屏再补全角标点
-        //（`nihao,` 一气打完「你好，」），与 Windows / Linux 壳一致；这条上屏行为由 `[general] punct_commits`
-        // 控制（缺省开），关掉恢复老行为：标点也进缓冲区（英文直输段）。
-        // 单用形码时标点总是先上屏（五笔的习惯），不看这个开关
-        let punct_commits = host::with(|h| {
-            (h.punct_commits || h.engine.composing_code()) && !h.engine.offers_custom_spelling()
-        })
-        .unwrap_or(false);
+        // WBT.5: 统一对齐 Windows / Linux 标点顶字契约：
+        // 全拼/双拼开启 `punct_commits`（缺省开）时，非 L2/L3/L4 可见符号均先上屏高亮候选再附标点；
+        // `is_explicit_ascii_token_for` 自动保护 `C++`、`GitHub-CLI`、`https://`、`www.`、`v1.2`。
         let punctuation = composing
             && !question
             && !aux
             && !expression
             && c.is_ascii_punctuation()
             && page_step.is_none()
-            && !(punct_commits
-                && (yiime_core::punctuation::converts(c)
+            && !(phonetic_punct_commit
+                && (c.is_ascii_punctuation()
+                    || yiime_core::punctuation::converts(c)
                     || host::with(|h| {
                         h.engine
                             .has_rime_punctuation(c, h.engine.full_width_punctuation())

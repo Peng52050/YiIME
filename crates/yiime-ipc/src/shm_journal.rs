@@ -197,4 +197,295 @@ mod tests {
         assert!(!dedup.accept(0));
         assert_eq!(dedup.last_applied(), 2);
     }
+
+    #[test]
+    fn yibus_v4_shm_layout_roundtrips_key_context_and_raw_tail() {
+        let mut layout = Box::new(YiBusShmLayout::zeroed());
+        layout.header.magic = YIBUS_SHM_MAGIC;
+        layout.header.version = YIBUS_SHM_VERSION;
+        layout.context.write_caret(10, 20, 30, 60, 1);
+        assert_eq!(layout.context.caret_rect(), [10, 20, 30, 60]);
+        assert_eq!(layout.context.privacy.load(Ordering::Acquire), 1);
+
+        let mut entry = YiBusKeyEntry {
+            key_seq: 7,
+            comp_id: 2,
+            client_pid: 1234,
+            context_id: 0xABCD,
+            focus_epoch: 3,
+            vk: b'G' as u16,
+            character: 'g' as u32,
+            raw_tail_len: 4,
+            ..Default::default()
+        };
+        entry.raw_tail[..4].copy_from_slice(b"jing");
+        assert!(layout.try_push_key(entry));
+        let popped = layout.try_pop_key().unwrap();
+        assert_eq!(popped.key_seq, 7);
+        assert_eq!(&popped.raw_tail[..4], b"jing");
+        assert!(layout.try_pop_key().is_none());
+
+        assert!(layout.try_push_commit(YiBusCommitEntry {
+            commit_id_lo: 42,
+            comp_id: 2,
+            key_seq: 7,
+            text_len: 3,
+            ..Default::default()
+        }));
+        let c = layout.try_pop_commit().unwrap();
+        assert_eq!(c.commit_id_lo, 42);
+    }
+}
+
+// ============================================================================
+// YiBus v4 固定布局无堆指针跨进程共享内存总线（WBS.4）
+// ============================================================================
+
+pub const YIBUS_SHM_MAGIC: u32 = 0x5949_4234; // "YIB4"
+pub const YIBUS_SHM_VERSION: u32 = 1;
+pub const YIBUS_KEY_RING_CAP: usize = 64;
+const YIBUS_KEY_MASK: usize = YIBUS_KEY_RING_CAP - 1;
+pub const YIBUS_COMMIT_RING_CAP: usize = 32;
+const YIBUS_COMMIT_MASK: usize = YIBUS_COMMIT_RING_CAP - 1;
+pub const YIBUS_FRAME_PAYLOAD_CAP: usize = 16 * 1024;
+pub const YIBUS_CONTEXT_TEXT_CAP: usize = 256;
+
+fn sanitize_name_part(s: &str) -> String {
+    s.chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '-' | '_') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect()
+}
+
+pub fn yibus_shm_name(sid: &str, session: u32) -> String {
+    format!("Local\\YiIMEBusV4_{}_{}", sanitize_name_part(sid), session)
+}
+
+pub fn yibus_key_event_name(sid: &str, session: u32) -> String {
+    format!(
+        "Local\\YiIMEBusV4Key_{}_{}",
+        sanitize_name_part(sid),
+        session
+    )
+}
+
+pub fn yibus_reply_event_name(sid: &str, session: u32) -> String {
+    format!(
+        "Local\\YiIMEBusV4Reply_{}_{}",
+        sanitize_name_part(sid),
+        session
+    )
+}
+
+#[repr(C, align(64))]
+#[derive(Default)]
+pub struct YiBusServerHeader {
+    pub magic: u32,
+    pub version: u32,
+    pub heartbeat_qpc: AtomicU64,
+    pub server_boot_id: AtomicU64,
+    pub applied_key_seq: AtomicU64,
+    pub frame_seq: AtomicU64,
+    pub key_head: AtomicU64,
+    pub key_tail: AtomicU64,
+    pub commit_head: AtomicU64,
+    pub commit_tail: AtomicU64,
+    pub mode_flags: AtomicU32,
+    pub pad: u32,
+}
+
+#[repr(C, align(64))]
+pub struct YiBusContextSlot {
+    pub seq: AtomicU64,
+    pub privacy: AtomicU32,
+    pub caret_rect: [AtomicU32; 4],
+    pub surrounding_len: AtomicU32,
+    pub surrounding_utf8: [u8; YIBUS_CONTEXT_TEXT_CAP],
+}
+
+impl YiBusContextSlot {
+    pub fn write_caret(&self, left: i32, top: i32, right: i32, bottom: i32, privacy: u32) {
+        let odd = self.seq.load(Ordering::Relaxed) | 1;
+        self.seq.store(odd, Ordering::Release);
+        self.privacy.store(privacy, Ordering::Release);
+        self.caret_rect[0].store(left as u32, Ordering::Relaxed);
+        self.caret_rect[1].store(top as u32, Ordering::Relaxed);
+        self.caret_rect[2].store(right as u32, Ordering::Relaxed);
+        self.caret_rect[3].store(bottom as u32, Ordering::Relaxed);
+        self.seq.store(odd.wrapping_add(1), Ordering::Release);
+    }
+
+    pub fn caret_rect(&self) -> [i32; 4] {
+        [
+            self.caret_rect[0].load(Ordering::Acquire) as i32,
+            self.caret_rect[1].load(Ordering::Acquire) as i32,
+            self.caret_rect[2].load(Ordering::Acquire) as i32,
+            self.caret_rect[3].load(Ordering::Acquire) as i32,
+        ]
+    }
+}
+
+#[repr(C, align(64))]
+#[derive(Debug, Clone, Copy)]
+pub struct YiBusKeyEntry {
+    pub key_seq: u64,
+    pub comp_id: u64,
+    pub client_pid: u32,
+    pub focus_epoch: u32,
+    pub context_id: u64,
+    pub vk: u16,
+    pub scan: u16,
+    pub modifiers: u16,
+    pub privacy: u8,
+    pub raw_tail_len: u8,
+    pub character: u32,
+    pub op_kind: u8,
+    pub repeat: u8,
+    pub pad: u16,
+    pub caret_rect: [i32; 4],
+    pub raw_tail: [u8; 32],
+    pub pad2: [u8; 32],
+}
+
+impl Default for YiBusKeyEntry {
+    fn default() -> Self {
+        Self {
+            key_seq: 0,
+            comp_id: 0,
+            client_pid: 0,
+            focus_epoch: 0,
+            context_id: 0,
+            vk: 0,
+            scan: 0,
+            modifiers: 0,
+            privacy: 0,
+            raw_tail_len: 0,
+            character: 0,
+            op_kind: JournalOp::KeyDown as u8,
+            repeat: 0,
+            pad: 0,
+            caret_rect: [0; 4],
+            raw_tail: [0; 32],
+            pad2: [0; 32],
+        }
+    }
+}
+
+#[repr(C, align(64))]
+#[derive(Debug, Clone, Copy)]
+pub struct YiBusCommitEntry {
+    pub commit_id_lo: u64,
+    pub commit_id_hi: u64,
+    pub comp_id: u64,
+    pub key_seq: u64,
+    pub absorb_utf16: u32,
+    pub text_len: u32,
+    pub text_utf8: [u8; 200],
+    pub pad: [u8; 16],
+}
+
+impl Default for YiBusCommitEntry {
+    fn default() -> Self {
+        Self {
+            commit_id_lo: 0,
+            commit_id_hi: 0,
+            comp_id: 0,
+            key_seq: 0,
+            absorb_utf16: 0,
+            text_len: 0,
+            text_utf8: [0; 200],
+            pad: [0; 16],
+        }
+    }
+}
+
+#[repr(C, align(64))]
+pub struct YiBusFrameSlot {
+    pub seq: AtomicU64,
+    pub applied_key_seq: AtomicU64,
+    pub comp_id: AtomicU64,
+    pub payload_len: AtomicU32,
+    pub consumed: AtomicU32,
+    pub payload: [u8; YIBUS_FRAME_PAYLOAD_CAP],
+}
+
+#[repr(C)]
+pub struct YiBusShmLayout {
+    pub header: YiBusServerHeader,
+    pub context: YiBusContextSlot,
+    pub keys: [YiBusKeyEntry; YIBUS_KEY_RING_CAP],
+    pub commits: [YiBusCommitEntry; YIBUS_COMMIT_RING_CAP],
+    pub frame: YiBusFrameSlot,
+}
+
+impl YiBusShmLayout {
+    pub fn zeroed() -> Self {
+        // SAFETY: All fields are plain integer/atomic arrays where all-zero bits are valid.
+        unsafe { std::mem::zeroed() }
+    }
+
+    pub fn try_push_key(&mut self, entry: YiBusKeyEntry) -> bool {
+        let tail = self.header.key_tail.load(Ordering::Relaxed);
+        let head = self.header.key_head.load(Ordering::Acquire);
+        if tail.wrapping_sub(head) >= YIBUS_KEY_RING_CAP as u64 {
+            return false;
+        }
+        self.keys[(tail as usize) & YIBUS_KEY_MASK] = entry;
+        self.header
+            .key_tail
+            .store(tail.wrapping_add(1), Ordering::Release);
+        true
+    }
+
+    pub fn try_pop_key(&self) -> Option<YiBusKeyEntry> {
+        let head = self.header.key_head.load(Ordering::Relaxed);
+        let tail = self.header.key_tail.load(Ordering::Acquire);
+        if head == tail {
+            return None;
+        }
+        let entry = self.keys[(head as usize) & YIBUS_KEY_MASK];
+        self.header
+            .key_head
+            .store(head.wrapping_add(1), Ordering::Release);
+        Some(entry)
+    }
+
+    pub fn try_push_commit(&mut self, entry: YiBusCommitEntry) -> bool {
+        let tail = self.header.commit_tail.load(Ordering::Relaxed);
+        let head = self.header.commit_head.load(Ordering::Acquire);
+        if tail.wrapping_sub(head) >= YIBUS_COMMIT_RING_CAP as u64 {
+            return false;
+        }
+        self.commits[(tail as usize) & YIBUS_COMMIT_MASK] = entry;
+        self.header
+            .commit_tail
+            .store(tail.wrapping_add(1), Ordering::Release);
+        true
+    }
+
+    pub fn try_pop_commit(&self) -> Option<YiBusCommitEntry> {
+        let head = self.header.commit_head.load(Ordering::Relaxed);
+        let tail = self.header.commit_tail.load(Ordering::Acquire);
+        if head == tail {
+            return None;
+        }
+        let entry = self.commits[(head as usize) & YIBUS_COMMIT_MASK];
+        self.header
+            .commit_head
+            .store(head.wrapping_add(1), Ordering::Release);
+        Some(entry)
+    }
+
+    pub fn publish_heartbeat(&self, qpc: u64) {
+        self.header.heartbeat_qpc.store(qpc, Ordering::Release);
+    }
+
+    pub fn heartbeat_qpc(&self) -> u64 {
+        self.header.heartbeat_qpc.load(Ordering::Acquire)
+    }
 }

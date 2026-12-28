@@ -498,6 +498,9 @@ impl Router {
             };
             let badge = self.scheme_name();
             let (eat_lo, eat_hi) = self.compiled_keymap.eat_bitmap();
+            let (comp_lo, comp_hi) = self.compiled_keymap.composing_bitmap();
+            let active_family = self.compiled_keymap.family().as_u8();
+            let punct_policy = self.compiled_keymap.punct_policy().as_u8();
             let async_seq = self.async_frame_seq;
             let settings_seq = self.settings_seq;
             let alive_tick = self.server_alive_tick;
@@ -507,6 +510,10 @@ impl Router {
                     &badge,
                     eat_lo,
                     eat_hi,
+                    comp_lo,
+                    comp_hi,
+                    active_family,
+                    punct_policy,
                     async_seq,
                     settings_seq,
                     active_comp_len,
@@ -517,16 +524,16 @@ impl Router {
         }
     }
 
-    /// 按当前引擎方案与 `Config` 重编不可变 `Arc<CompiledKeymap>` 并同步至共享内存页（`WAX.1` / `WAX.2`）。
+    /// 按当前引擎方案家族与 `Config` 重编不可变 `Arc<CompiledKeymap>` 并同步至共享内存页（`WAX.1` / `WBT.5`）。
     pub fn rebuild_compiled_keymap(&mut self, config: &yiime_platform::Config) {
-        let mut code_keys = Vec::new();
-        if let Some(scheme) = self.engine.code_scheme() {
-            for c in [';', '\'', ',', '.', '/', '-', '=', '\\', '`', '[', ']'] {
-                if scheme.uses_code_key(c) {
-                    code_keys.push(c);
-                }
-            }
-        }
+        let contract = self.engine.alphabet_contract();
+        let family = contract.family;
+        let code_keys = contract.extra_keys_vec();
+        let initial_keys: Vec<char> = contract
+            .initials
+            .chars()
+            .filter(|c| !c.is_ascii_alphabetic())
+            .collect();
         // WBI.8: 统一从 to_core_settings().active_prefixes() 读取已启用的全 5 路反查起手键（含大写 ASCII），
         // 彻底杜绝关闭总开关/子开关后 EatBitmap 仍继续吃键的泄漏问题。
         let mut reverse_starts = Vec::new();
@@ -548,14 +555,21 @@ impl Router {
                 }
             }
         }
+        let punct_policy = if self.config.punct_commits {
+            self.config.punct_commit_policy
+        } else {
+            yiime_core::PunctCommitPolicy::RawFallback
+        };
         let compiled = yiime_core::CompiledKeymap::compile(&yiime_core::KeymapSpec {
             scheme_label: self.scheme_name(),
+            family,
             code_keys,
+            initial_keys,
             reverse_starts,
             // WBD.9 (K1): 优先使用方案覆写后的有效辅码触发键，避免编译表与运行时键位分叉。
             aux_trigger: (config.aux_code.enabled || !self.engine.aux_codes().is_empty())
                 .then_some(self.config.aux_code_key),
-            separator: Some('\''),
+            separator: contract.delimiter.chars().next(),
             symbol_guide: config.general.symbol_guide_key.trim().chars().next(),
             word_make: config.general.word_making_key(),
             page_keys: Some(self.config.page_keys),
@@ -564,6 +578,7 @@ impl Router {
             select_third: self.config.quick_select.third,
             pick_char_pair: self.config.pick_char_pair,
             punct_commits: self.config.punct_commits,
+            punct_policy,
         });
         self.compiled_keymap = std::sync::Arc::new(compiled);
         self.publish_visible_state();

@@ -310,7 +310,12 @@ impl Engine {
             self.cancel_rescoring();
             return false;
         }
-        let mut updated = self.poll_choice();
+        let updated = self.poll_choice();
+        let mut updated = updated;
+        if updated {
+            // WBS.5: Round-2 选词结果到达时失效 L0 缓存，但不清空 pending_snapshot，确保后续 query() 走重排路径。
+            self.page_cache.borrow_mut().clear();
+        }
         let Some(worker) = &self.rescorer else {
             return updated;
         };
@@ -320,6 +325,7 @@ impl Engine {
                 continue;
             }
             updated = true;
+            self.page_cache.borrow_mut().clear();
             let mut cache = self.neural_cache.borrow_mut();
             if let Some((context, keys, mode, texts)) = scored.generated
                 && context == self.rescoring_context()

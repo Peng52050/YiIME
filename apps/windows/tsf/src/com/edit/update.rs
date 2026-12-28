@@ -10,10 +10,11 @@ use windows::Win32::Foundation::E_FAIL;
 use windows::Win32::UI::TextServices::{
     ITfContext, ITfEditSession, ITfEditSession_Impl, TF_CONTEXT_EDIT_CONTEXT_FLAGS, TF_ES_READWRITE,
 };
-use windows::core::{Error, Result, implement};
+use windows::core::{Error, Interface, Result, implement};
 
 use yiime_ipc::protocol::CaretEdit;
 
+use super::single_flight;
 use crate::com::composition::{Shared, apply, apply_commit_only, apply_pair_backspace};
 use crate::com::log::log;
 use crate::com::service::SharedClient;
@@ -47,21 +48,50 @@ pub(crate) struct UpdateSession {
 
     /// 成对符号要做的光标编辑。
     caret: Option<CaretEdit>,
+
+    /// 是否托管在 `SingleFlightEditor` 合并槽位中（非失焦直提）。
+    coalesced: bool,
+
+    /// 供重入补发会话使用。
+    client_id: u32,
+}
+
+struct InFlightGuard(usize);
+impl Drop for InFlightGuard {
+    fn drop(&mut self) {
+        let _ = single_flight::finish_in_flight(self.0);
+    }
 }
 
 impl ITfEditSession_Impl for UpdateSession_Impl {
     fn DoEditSession(&self, ec: u32) -> Result<()> {
+        let ctx_key = self.context.as_raw() as usize;
+        let drained = if self.coalesced {
+            single_flight::drain_for_execution(ctx_key)
+        } else {
+            None
+        };
+        let (eff_seq, eff_commit, eff_preedit, eff_caret) = match drained {
+            Some(d) => (d.edit_seq, d.commit, d.preedit, d.caret),
+            None => (
+                self.edit_seq,
+                self.commit.clone(),
+                self.preedit.clone(),
+                self.caret,
+            ),
+        };
+        let _guard = self.coalesced.then_some(InFlightGuard(ctx_key));
         // WBK.4: 序号栅栏拦截被终止/覆盖的迟到 DoEditSession，杜绝旧 `ji` / `y` 死灰复燃。
-        let seq_fresh = self.shared.is_edit_seq_fresh(self.edit_seq);
+        let seq_fresh = self.shared.is_edit_seq_fresh(eff_seq);
         let current = seq_fresh
             && self
                 .shared
                 .privacy_context_current(&self.context, self.focus_epoch);
         // WBP.3: 同一代次内纯预编辑仅允许较新序号覆盖，防止迟到第 2 帧倒退覆盖第 7 帧。
         if current
-            && self.commit.is_none()
-            && self.caret.is_none()
-            && !self.shared.accept_preedit_seq(self.edit_seq)
+            && eff_commit.is_none()
+            && eff_caret.is_none()
+            && !self.shared.accept_preedit_seq(eff_seq)
         {
             return Ok(());
         }
@@ -72,7 +102,7 @@ impl ITfEditSession_Impl for UpdateSession_Impl {
         // 仅当目标仍指向原文档上下文且携带非空 commit 时允许补落上屏；迟到的纯 preedit 更新一律丢弃。
         let commit_only_fallback = !current
             && !focus_loss_ok
-            && self.commit.as_deref().is_some_and(|t| !t.is_empty())
+            && eff_commit.as_deref().is_some_and(|t| !t.is_empty())
             && self.shared.has_context(&self.context);
         if !current && !focus_loss_ok && !commit_only_fallback {
             return Ok(());
@@ -84,7 +114,7 @@ impl ITfEditSession_Impl for UpdateSession_Impl {
                     &self.shared,
                     &self.context,
                     ec,
-                    self.commit.as_deref().unwrap_or_default(),
+                    eff_commit.as_deref().unwrap_or_default(),
                 )
             } else {
                 apply(
@@ -92,12 +122,36 @@ impl ITfEditSession_Impl for UpdateSession_Impl {
                     &self.engine,
                     &self.context,
                     (ec, self.focus_epoch),
-                    self.commit.as_deref(),
-                    &self.preedit,
-                    self.caret,
+                    eff_commit.as_deref(),
+                    &eff_preedit,
+                    eff_caret,
                 )
             }
         }));
+        drop(_guard);
+        if self.coalesced
+            && let Some(next) = single_flight::drain_for_execution(ctx_key)
+        {
+            let _ = request(
+                &self.context,
+                self.client_id,
+                UpdateSession {
+                    context: self.context.clone(),
+                    engine: self.engine.clone(),
+                    focus_epoch: self.focus_epoch,
+                    edit_seq: next.edit_seq,
+                    shared: self.shared.clone(),
+                    focus_loss: false,
+                    commit: next.commit,
+                    preedit: next.preedit,
+                    caret: next.caret,
+                    coalesced: false,
+                    client_id: self.client_id,
+                }
+                .into(),
+                TF_ES_READWRITE,
+            );
+        }
         match result {
             Ok(Ok(())) => Ok(()),
             Ok(Err(error)) => {
@@ -112,7 +166,7 @@ impl ITfEditSession_Impl for UpdateSession_Impl {
     }
 }
 
-/// 请求一个异步读写会话。`Ok` 只说明已受理，写入结果在回调里记日志。
+/// 请求一个单飞合并异步读写会话（`WBS.3`）。`Ok` 只说明已受理或已合批。
 pub(crate) fn request_update(
     context: &ITfContext,
     client_id: u32,
@@ -122,18 +176,30 @@ pub(crate) fn request_update(
     preedit: String,
     caret: Option<CaretEdit>,
 ) -> Result<()> {
+    let ctx_key = context.as_raw() as usize;
+    let focus_epoch = shared.focus_epoch();
+    let edit_seq = shared.next_edit_seq();
+    if !single_flight::enqueue_update(ctx_key, focus_epoch, edit_seq, commit, preedit, caret) {
+        return Ok(());
+    }
     let session = UpdateSession {
         context: context.clone(),
         engine,
-        focus_epoch: shared.focus_epoch(),
-        edit_seq: shared.next_edit_seq(),
+        focus_epoch,
+        edit_seq,
         shared,
         focus_loss: false,
-        commit,
-        preedit,
-        caret,
+        commit: None,
+        preedit: String::new(),
+        caret: None,
+        coalesced: true,
+        client_id,
     };
-    request(context, client_id, session.into(), TF_ES_READWRITE)
+    let res = request(context, client_id, session.into(), TF_ES_READWRITE);
+    if res.is_err() {
+        single_flight::abort_in_flight(ctx_key);
+    }
+    res
 }
 
 /// 失焦的原文只交回原 TSF 文档上下文，不模拟按键，不更新新焦点的组句/私密状态。
@@ -144,6 +210,7 @@ pub(crate) fn request_focus_loss_commit(
     shared: Rc<Shared>,
     commit: Option<String>,
 ) -> Result<()> {
+    single_flight::clear_pending_preedit(context.as_raw() as usize);
     let session = UpdateSession {
         context: context.clone(),
         engine,
@@ -154,6 +221,8 @@ pub(crate) fn request_focus_loss_commit(
         commit,
         preedit: String::new(),
         caret: None,
+        coalesced: false,
+        client_id,
     };
     request(context, client_id, session.into(), TF_ES_READWRITE)
 }

@@ -20,7 +20,12 @@ impl TextService_Impl {
             Ok((mut client, input)) => {
                 let key = self.shared.session_key();
                 let token = self.shared.ensure_resume_token();
-                let _ = client.set_session_key(key, token);
+                if client.set_session_key(key, token).is_ok() && key.is_valid() {
+                    self.synced_session_key.set(key);
+                } else {
+                    self.synced_session_key
+                        .set(yiime_ipc::protocol::SessionKey::default());
+                }
                 *self.engine.borrow_mut() = Some(client);
                 self.last_connect_failure.set(None);
                 self.launch_grace_until.set(None);
@@ -103,9 +108,26 @@ impl TextService_Impl {
         }
     }
 
+    /// 当首次拿到真实文档上下文或焦点代次变化后、发键前重新绑定 `SessionKey`（`P0-2`）。
+    pub(super) fn sync_session_key_if_needed(
+        &self,
+        client: &mut EngineClient<crate::client::pipe::PipeStream>,
+    ) {
+        let key = self.shared.session_key();
+        if !key.is_valid() || self.synced_session_key.get() == key {
+            return;
+        }
+        let token = self.shared.ensure_resume_token();
+        if client.set_session_key(key, token).is_ok() {
+            self.synced_session_key.set(key);
+        }
+    }
+
     /// 转发失败后断开，下一键重连。
     pub(super) fn disconnect(&self) {
         *self.engine.borrow_mut() = None;
+        self.synced_session_key
+            .set(yiime_ipc::protocol::SessionKey::default());
         self.last_connect_failure.set(None);
         self.shared.end_composing();
     }

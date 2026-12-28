@@ -16,6 +16,7 @@ use super::Router;
 impl Router {
     /// 缓冲变化后：按 Engine 状态重建 [`Composed`]，发一次云联想请求，归零高亮与整句补全。
     pub(super) fn recompose(&mut self) {
+        let was_empty = self.composed.is_none();
         self.composed = None;
         self.highlight = 0;
         self.navigated = false;
@@ -27,6 +28,9 @@ impl Router {
             self.engine.cancel_prediction();
             self.stop_rescoring();
             return;
+        }
+        if was_empty {
+            self.comp_gen = self.comp_gen.wrapping_add(1).max(1);
         }
         self.engine.cancel_composition_prediction();
         self.attach_loaded_model();

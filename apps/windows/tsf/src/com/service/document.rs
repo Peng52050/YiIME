@@ -56,7 +56,10 @@ impl TextService_Impl {
             }
         };
         if stale {
-            let flushed = self.shared.flushed_inline();
+            let flushed = self
+                .shared
+                .take_baked_orphan_text()
+                .unwrap_or_else(|| self.shared.flushed_inline());
             let missing = text
                 .as_deref()
                 .and_then(|left| crate::com::composition::ledger::unflushed_suffix(left, &flushed));

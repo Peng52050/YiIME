@@ -7,6 +7,8 @@ mod response;
 
 #[cfg(windows)]
 pub mod pipe;
+#[cfg(windows)]
+pub mod shm_bus;
 
 pub use engine::EngineClient;
 pub use reply::KeyReply;

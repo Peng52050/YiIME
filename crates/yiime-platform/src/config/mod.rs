@@ -511,9 +511,10 @@ rime_punctuation = ""
 half_width_symbols = ""
 # 英文／数字后使用英文标点：中文标点下紧跟字母或数字的首个可纠正标点以半角暂存（如 12:30、hello,），紧接着再按一次同一键改为中文标点（如 12:: → 12：）。缺省开
 english_punct_after_alnum = true
-# 组句中敲会转全角的标点（, . ? ! 等，翻页键除外）先把高亮候选上屏、再补该标点（nihao, 一气打完「你好，」）；
-# 缺省 false：标点进英文直输段，与以前一致
-punct_commits = false
+# 组句中敲标点先把高亮候选上屏、再补该标点（nihao, → 你好，；nihao/ → 你好/）；
+# 缺省 true + smart（自动保护 https://、www.、C++、GitHub-CLI 等显式英文直输）
+punct_commits = true
+punct_commit_mode = "smart"
 # 辅码输入模式：trigger 引导键模式（缺省，按触发键进辅码态）/ direct 万象式直接辅码（仅双拼生效：第 3 码直接作 1 位辅码，4 码后按聚拢键锁为「2 码双拼 + 2 码辅码」单字；全拼下自动回退引导键模式）
 aux_code_mode = "trigger"
 # Windows 逐字辅码：Shift+左右定位后，输入显式辅码，仅替换该字。
