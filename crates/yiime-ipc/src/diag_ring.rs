@@ -68,6 +68,8 @@ impl DiagRing {
     }
 
     /// 记录一条脱敏事件；`is_password == true` 时直接静音丢弃。
+    // 参数就是一条脱敏事件的固定字段集（与 DiagEvent 一一对应），拆成结构体反而更啰嗦。
+    #[allow(clippy::too_many_arguments)]
     pub fn record(
         &self,
         is_password: bool,

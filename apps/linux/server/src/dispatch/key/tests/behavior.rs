@@ -17,15 +17,22 @@ fn absent_slot_keeps_digit_in_buffer_and_raw_submission() {
     key(&mut router, 0x35, Some('5'), normal);
     assert_eq!(key(&mut router, 13, None, normal).1.as_deref(), Some("qq5"));
 }
+/// WBT.5：组句中敲不会转全角的符号，先把高亮候选上屏、再把符号原样附上（`punct_commits` 缺省开）。
+/// 拼音没有候选时按敲的原样上屏（`gpt`），符号后面的数字与空格不再进直输段，交给应用。
 #[test]
-fn raw_segment_preserves_digit_and_space_exactly_once() {
+fn symbol_commits_raw_text_and_later_keys_pass_through() {
     let mut router = router(5);
     let normal = KeyModifiers::default();
-    compose(&mut router, "gpt-6", normal);
-    let result = key(&mut router, 32, Some(' '), normal);
-    assert_eq!(result.0, KeyOutcome::Consumed);
-    assert_eq!(result.1.as_deref(), Some("gpt-6 "));
-    assert!(result.2.is_empty());
+    compose(&mut router, "gpt", normal);
+    let dash = key(&mut router, 0x2D, Some('-'), normal);
+    assert_eq!(dash.0, KeyOutcome::Consumed);
+    assert_eq!(dash.1.as_deref(), Some("gpt-"));
+    let digit = key(&mut router, 0x36, Some('6'), normal);
+    assert_eq!(digit.0, KeyOutcome::Passthrough);
+    assert!(digit.1.is_none());
+    let space = key(&mut router, 32, Some(' '), normal);
+    assert_eq!(space.0, KeyOutcome::Passthrough);
+    assert!(space.1.is_none());
 }
 #[test]
 fn english_candidates_select_current_page_and_preserve_trailing_space() {

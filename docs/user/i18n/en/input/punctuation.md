@@ -31,13 +31,13 @@ Typing an opening bracket, quote or title mark also adds the closing one, with t
 
 Typing punctuation halfway through some pinyin has one of two effects, set by 标点先上屏候选 (Punctuation commits the candidate first) in 设置 → 输入法切换 (Settings → Input Method Switching):
 
-- **Off (default)**: you enter **direct English input**: the pinyin and everything typed after it are shown as typed, and `Space` / `Enter` commit them as typed. In Chinese mode you can type strings with symbols such as `no-way` or `gpt-6` directly.
-- **On**: punctuation that turns full-width (`,` `.` `?` `!` and so on, except paging keys) first commits the highlighted candidate and then adds the full-width punctuation: type `nihao,` in one go to get 你好，.
+- **On (default)**: the highlighted candidate is committed first and the punctuation is added afterwards: punctuation that turns full-width (`,` `.` `?` `!` and so on, except paging keys) is added full-width, so typing `nihao,` in one go gives 你好，; symbols that don't turn full-width (`-` `/` `@`) are attached half-width, and pinyin with no candidate is committed as typed (`gpt` then `-` gives `gpt-`).
+- **Off**: you enter **direct English input**: the pinyin and everything typed after it are shown as typed, and `Space` / `Enter` commit them as typed. In Chinese mode you can type strings with symbols such as `no-way` or `gpt-6` directly.
 
 Either way:
 
 - `'` is the syllable separator (`xi'an`).
-- Symbols that don't turn full-width (`-` `/` `@`) always enter direct English input.
+- Explicit English tokens (`https://`, `www.`, `C++`, email addresses and the like) are exempt from the commit and stay typed as a whole.
 - Typing an email: after `yima@` the candidates list full addresses at common providers (qq.com, 163.com, gmail.com…); type `g` and only gmail.com is left. Move the highlight onto an address with the arrow keys and press `Space`, or click it, to enter that address without a trailing space; `Enter` still enters what you typed.
 - To follow a candidate with half-width punctuation, switch to English mode first, or set Chinese punctuation to half-width.
 - If you've chosen a pair of punctuation keys as paging keys (such as `,` `.`), those two keys page while you type pinyin; see [Changing keys](../personalize/keys-settings.md#Paging-keys).

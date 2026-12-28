@@ -31,7 +31,13 @@ int main() {
     auto &a = *contexts[0]; auto &b = *contexts[1];
     a.committed.clear(); b.committed.clear();
     type(a, "hao6"); assert(engine.process(&a, fcitx::Key(FcitxKey_Return))); assert(a.committed == "hao6");
-    a.committed.clear(); type(a, "gpt-6 "); assert(a.committed == "gpt-6 ");
+    a.committed.clear();
+    // WBT.5：组句里敲不会转全角的符号，先把高亮候选上屏、再把符号原样附上（缺省 punct_commits 开）。
+    type(a, "gpt-"); assert(a.committed == "gpt-");
+    // 符号后面的数字与空格不再进输入法，交给应用（应用自己插入实际字符）。
+    assert(!engine.process(&a, fcitx::Key(static_cast<fcitx::KeySym>('6')))); a.commitString("6");
+    assert(!engine.process(&a, fcitx::Key(FcitxKey_space))); a.commitString(" ");
+    assert(a.committed == "gpt-6 ");
     a.committed.clear(); type(a, "Ni"); assert(engine.process(&a, fcitx::Key(FcitxKey_space))); assert(a.committed == "你");
     a.committed.clear(); type(a, "ni");
     a.preeditHook = [&] { type(b, "hao"); assert(engine.process(&b, fcitx::Key(FcitxKey_space))); };
