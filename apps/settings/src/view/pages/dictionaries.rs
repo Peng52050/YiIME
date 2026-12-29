@@ -81,7 +81,12 @@ pub fn dictionaries(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Re
         page,
         crate::page_id::PageId::Dictionaries,
         "dicts-tab",
-        &["词库概览", "个人词库", "下载与译文", "屏蔽词"],
+        &[
+            tr("dictionaries.summary_tab_overview"),
+            tr("dictionaries.summary_tab_personal"),
+            tr("dictionaries.summary_tab_download"),
+            tr("dictionaries.summary_tab_blocked"),
+        ],
     )?;
     let show_all = sub_bar.is_none();
     let native = theme.look != Look::Plain;
@@ -392,87 +397,128 @@ pub fn dictionaries(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Re
     .map(|layer| tr(layer.locale_key()))
     .collect::<Vec<_>>()
     .join(" › ");
-    let health_label =
-        page.settings
-            .scheme_health
-            .as_ref()
-            .map_or("未检测".to_owned(), |report| {
-                format!(
-                    "{} 个词表 · {} 条提醒",
-                    report.dict_files.len(),
-                    report.warnings.len()
-                )
-            });
+    let health_label = page.settings.scheme_health.as_ref().map_or(
+        tr("dictionaries.summary_not_detected").to_owned(),
+        |report| {
+            tr_args(
+                "dictionaries.summary_tables_and_alerts",
+                &[
+                    ("tables", &report.dict_files.len()),
+                    ("alerts", &report.warnings.len()),
+                ],
+            )
+        },
+    );
     let mut dict_summary = vec![
-        status_row(ui, page, "基础字库", char_status, has_char_base)?,
         status_row(
             ui,
             page,
-            "基础词库",
+            tr("dictionaries.summary_char_base"),
+            char_status,
+            has_char_base,
+        )?,
+        status_row(
+            ui,
+            page,
+            tr("dictionaries.base"),
             phrase_status,
             has_base_phrases && !config.independent_main_dict,
         )?,
         status_row(
             ui,
             page,
-            "领域词库",
-            &format!("{enabled_domains} / {} 启用", library.domains.len()),
+            tr("dictionaries.summary_domain_dict"),
+            &tr_args(
+                "dictionaries.summary_domains_enabled",
+                &[
+                    ("enabled_domains", &enabled_domains),
+                    ("total", &library.domains.len()),
+                ],
+            ),
             false,
         )?,
         status_row(
             ui,
             page,
-            "我的词库",
-            &format!("{enabled_user_dicts} / {total_user_dicts} 启用"),
+            tr("dictionaries.summary_user_dict"),
+            &tr_args(
+                "dictionaries.summary_user_dicts_enabled",
+                &[
+                    ("enabled_user_dicts", &enabled_user_dicts),
+                    ("total_user_dicts", &total_user_dicts),
+                ],
+            ),
             enabled_user_dicts > 0,
         )?,
         status_row(
             ui,
             page,
-            "屏蔽词条目",
-            &format!("{blocked_count} 条"),
+            tr("dictionaries.summary_blocked_entries"),
+            &tr_args(
+                "dictionaries.summary_blocked_count",
+                &[("blocked_count", &blocked_count)],
+            ),
             false,
         )?,
-        status_row(ui, page, "方案体检项", &health_label, false)?,
+        status_row(
+            ui,
+            page,
+            tr("dictionaries.summary_health_items"),
+            &health_label,
+            false,
+        )?,
         badge_wrap(
             ui,
             page,
             &[
                 (
                     if config.independent_main_dict {
-                        "独立主词库：开"
+                        tr("dictionaries.summary_independent_main_on")
                     } else {
-                        "独立主词库：关"
+                        tr("dictionaries.summary_independent_main_off")
                     },
                     config.independent_main_dict,
                 ),
                 (
                     if page.settings.config.general.auto_frequency {
-                        "自动调频：开"
+                        tr("dictionaries.summary_auto_frequency_on")
                     } else {
-                        "自动调频：关"
+                        tr("dictionaries.summary_auto_frequency_off")
                     },
                     page.settings.config.general.auto_frequency,
                 ),
             ],
         )?,
-        note_box(ui, page, &format!("当前生效顺序：\n{order_summary}"))?,
+        note_box(
+            ui,
+            page,
+            &tr_args(
+                "dictionaries.summary_effective_order",
+                &[("order_summary", &order_summary)],
+            ),
+        )?,
     ];
     if !reserved_conflicts.is_empty() {
         dict_summary.push(note_box(
             ui,
             page,
-            &format!("保留名冲突：{}", reserved_conflicts.join("、")),
+            &tr_args(
+                "dictionaries.summary_reserved_conflict",
+                &[(
+                    "names",
+                    &reserved_conflicts.join(tr("common.list_separator")),
+                )],
+            ),
         )?);
     }
     let mut right = vec![side_card(
         ui,
         page,
-        "词库与优先级概览",
+        tr("dictionaries.summary_title"),
         Some(if config.independent_main_dict {
-            "独立主词库"
+            tr("dictionaries.summary_independent_main")
         } else {
-            "标准分层"
+            tr("dictionaries.summary_standard_layers")
         }),
         &dict_summary,
     )?];
@@ -481,24 +527,55 @@ pub fn dictionaries(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Re
             .active_lexicon
             .as_deref()
             .filter(|s| !s.is_empty())
-            .unwrap_or("默认");
+            .unwrap_or(tr("dictionaries.summary_default_scheme"));
         let mut health_body = vec![
-            status_row(ui, page, "当前方案", &report.scheme_name, true)?,
-            status_row(ui, page, "方案 ID", &report.scheme_id, false)?,
-            status_row(ui, page, "运行画像", &report.profile, false)?,
-            status_row(ui, page, "主词库文件", active_lex, false)?,
             status_row(
                 ui,
                 page,
-                "已挂载词表",
-                &format!("{} 个", report.dict_files.len()),
+                tr("dictionaries.summary_current_scheme"),
+                &report.scheme_name,
+                true,
+            )?,
+            status_row(
+                ui,
+                page,
+                tr("dictionaries.summary_scheme_id"),
+                &report.scheme_id,
                 false,
             )?,
             status_row(
                 ui,
                 page,
-                "遮蔽通用词库",
-                if report.general_masked { "是" } else { "否" },
+                tr("dictionaries.summary_runtime_profile"),
+                &report.profile,
+                false,
+            )?,
+            status_row(
+                ui,
+                page,
+                tr("dictionaries.summary_main_dict_file"),
+                active_lex,
+                false,
+            )?,
+            status_row(
+                ui,
+                page,
+                tr("dictionaries.summary_mounted_tables"),
+                &tr_args(
+                    "dictionaries.summary_mounted_count",
+                    &[("count", &report.dict_files.len())],
+                ),
+                false,
+            )?,
+            status_row(
+                ui,
+                page,
+                tr("dictionaries.summary_masked_general"),
+                if report.general_masked {
+                    tr("common.yes")
+                } else {
+                    tr("common.no")
+                },
                 report.general_masked,
             )?,
         ];
@@ -506,7 +583,10 @@ pub fn dictionaries(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Re
             health_body.push(crate::view::cq::tip_box(
                 ui,
                 page,
-                &format!("键位覆写提示：\n{}", report.key_override_notices.join("\n")),
+                &tr_args(
+                    "dictionaries.summary_key_override",
+                    &[("notices", &report.key_override_notices.join("\n"))],
+                ),
                 false,
             )?);
         }
@@ -514,29 +594,28 @@ pub fn dictionaries(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Re
             health_body.push(crate::view::cq::tip_box(
                 ui,
                 page,
-                &format!("健康提醒：\n{}", report.warnings.join("\n")),
+                &tr_args(
+                    "dictionaries.summary_health_notices",
+                    &[("notices", &report.warnings.join("\n"))],
+                ),
                 true,
             )?);
         }
         right.push(side_card(
             ui,
             page,
-            "方案健康账单",
+            tr("dictionaries.summary_health_title"),
             Some(if report.warnings.is_empty() {
-                "正常"
+                tr("dictionaries.summary_health_ok")
             } else {
-                "有提醒"
+                tr("dictionaries.summary_health_warn")
             }),
             &health_body,
         )?);
     }
     let dual = finish_dual(ui, page, out, right)?;
     if let Some(bar) = sub_bar {
-        let tip = crate::view::cq::tip_footer(
-            ui,
-            page,
-            "词库按全局个人词库、方案词库、扩展词库与基础字库层级叠加，删除前均保留安全确认。",
-        )?;
+        let tip = crate::view::cq::tip_footer(ui, page, tr("dictionaries.summary_layers_note"))?;
         let mut res = Vec::with_capacity(dual.len() + 2);
         res.push(bar);
         res.extend(dual);

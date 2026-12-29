@@ -2,7 +2,7 @@
   "apps/settings/src/settings/app.rs": 886,
   "apps/settings/src/shortcut.rs": 1186,
   "apps/settings/src/view/pages/language.rs": 1080,
-  "apps/settings/src/view/pages/model.rs": 928,
+  "apps/settings/src/view/pages/model.rs": 934,
   "apps/settings/src/view/pages/shortcuts.rs": 920,
   "apps/windows/launcher/src/main.rs": 1338,
   "apps/windows/server/src/dispatch/key/input.rs": 1654,

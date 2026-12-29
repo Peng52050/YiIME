@@ -112,7 +112,11 @@ pub fn model(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
         page,
         PageId::Model,
         "model-tab",
-        &["模型与资源", "推理与性能", "本地模型服务"],
+        &[
+            tr("model.summary_tab_models"),
+            tr("model.summary_tab_inference"),
+            tr("model.summary_tab_service"),
+        ],
     )?;
     let show_all = sub_bar.is_none();
     if show_all || sub_tab == 0 {
@@ -149,56 +153,66 @@ pub fn model(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
         .items
         .iter()
         .find(|e| e.engine != Engine::StaticLm && page.settings.model_on(e))
-        .map_or("未启用".to_owned(), |e| e.name.clone());
+        .map_or(tr("model.summary_not_enabled").to_owned(), |e| {
+            e.name.clone()
+        });
     let trigger_label = TRIGGER_MODE_KEYS
         .iter()
         .find(|(k, _)| *k == model_cfg.normalized_trigger_mode())
-        .map_or("按键触发", |(_, k)| tr(k));
+        .map_or(tr("model.summary_trigger_keystroke"), |(_, k)| tr(k));
     let lm_label = STATIC_LM_MODE_KEYS
         .iter()
         .find(|(k, _)| *k == model_cfg.normalized_static_lm())
-        .map_or("自动", |(_, k)| tr(k));
+        .map_or(tr("model.summary_auto"), |(_, k)| tr(k));
     let threads_label = if model_cfg.threads == 0 {
         tr("model.threads_auto").to_owned()
     } else {
-        format!("{} 线程", model_cfg.threads)
+        tr_args("model.summary_threads", &[("count", &model_cfg.threads)])
     };
     let idle_label = IDLE_UNLOAD_OPTIONS
         .iter()
         .find(|(m, _)| *m == model_cfg.idle_unload_minutes)
-        .map_or("10 分钟", |(_, k)| tr(k));
+        .map_or(tr("model.summary_pause_10m"), |(_, k)| tr(k));
     let (reachable, ollama_model_ok, ollama_infer_ok) = page
         .settings
         .ollama
         .status(&model_cfg.ollama_host, &model_cfg.ollama_model);
     let tri = |v: Option<bool>| match v {
-        Some(true) => "是",
-        Some(false) => "否",
-        None => "未探测",
+        Some(true) => tr("common.yes"),
+        Some(false) => tr("common.no"),
+        None => tr("model.summary_not_probed"),
     };
     let ollama_line = if model_cfg.ollama_enabled {
-        format!(
-            "可达 {} · 模型 {} · 推理 {}",
-            tri(reachable),
-            tri(ollama_model_ok),
-            tri(ollama_infer_ok)
+        tr_args(
+            "model.summary_reachable",
+            &[
+                ("reachable", &tri(reachable)),
+                ("model", &tri(ollama_model_ok)),
+                ("infer", &tri(ollama_infer_ok)),
+            ],
         )
     } else {
-        "未启用".to_owned()
+        tr("model.summary_not_enabled").to_owned()
     };
     let model_body = vec![
         status_row(
             ui,
             page,
-            "当前主模型",
+            tr("model.summary_current_main"),
             &active_model_label,
             model_cfg.enabled,
         )?,
         status_row(
             ui,
             page,
-            "已装 / 可更新",
-            &format!("{installed_count} 个 · {updatable_count} 个可更新"),
+            tr("model.summary_installed_updatable"),
+            &tr_args(
+                "model.summary_installed_counts",
+                &[
+                    ("installed_count", &installed_count),
+                    ("updatable_count", &updatable_count),
+                ],
+            ),
             updatable_count > 0,
         )?,
         status_row(ui, page, tr("model.trigger_mode"), trigger_label, false)?,
@@ -225,46 +239,38 @@ pub fn model(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
             &[
                 (
                     if model_cfg.mark_reranked {
-                        "重排标记：开"
+                        tr("model.summary_mark_on")
                     } else {
-                        "重排标记：关"
+                        tr("model.summary_mark_off")
                     },
                     model_cfg.mark_reranked,
                 ),
                 (
                     if model_cfg.max_context_chars > 0 {
-                        "上下文：开"
+                        tr("model.summary_context_on")
                     } else {
-                        "上下文：关"
+                        tr("model.summary_context_off")
                     },
                     model_cfg.max_context_chars > 0,
                 ),
             ],
         )?,
-        note_box(
-            ui,
-            page,
-            "模型下载、离线导入与 Ollama 探测均在左侧实时操作；本栏仅反映真实已安装与已探测状态。",
-        )?,
+        note_box(ui, page, tr("model.summary_note"))?,
     ];
     let right = vec![side_card(
         ui,
         page,
-        "本地模型运行状态",
+        tr("model.summary_runtime_title"),
         Some(if model_cfg.enabled {
-            "已开启"
+            tr("model.summary_enabled")
         } else {
-            "已关闭"
+            tr("model.summary_disabled")
         }),
         &model_body,
     )?];
     let dual = finish_dual(ui, page, out, right)?;
     if let Some(bar) = sub_bar {
-        let tip = crate::view::cq::tip_footer(
-            ui,
-            page,
-            "下载完成与正在参与推理分别显示，以服务回执为准；支持离线包导入与哈希校验。",
-        )?;
+        let tip = crate::view::cq::tip_footer(ui, page, tr("model.summary_note2"))?;
         let mut res = Vec::with_capacity(dual.len() + 2);
         res.push(bar);
         res.extend(dual);

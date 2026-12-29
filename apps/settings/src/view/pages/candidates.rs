@@ -7,7 +7,7 @@ use bamboo_slip::{
 use yiime_core::{ENGLISH_CANDIDATES_MAX, TraditionalVariant};
 use yiime_platform::{EmojiCount, MAX_PAGE_SIZE, NumpadDigit};
 
-use crate::i18n::tr;
+use crate::i18n::{tr, tr_args};
 use crate::message::{FieldId, Message, Popup};
 use crate::support::Feature;
 use crate::view::Page;
@@ -85,7 +85,12 @@ pub fn candidates(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
         page,
         crate::page_id::PageId::Candidates,
         "candidates-tab",
-        &["候选显示", "来源与学习", "排序与造词", "超级提示"],
+        &[
+            tr("candidates.summary_tab_display"),
+            tr("candidates.summary_tab_sources"),
+            tr("candidates.summary_tab_ranking"),
+            tr("candidates.summary_tab_tips"),
+        ],
     )?;
     let show_all = sub_bar.is_none();
     if show_all || sub_tab == 0 {
@@ -543,45 +548,57 @@ pub fn candidates(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
         out.push(nested(ui, page, vec![st_branch])?);
     }
 
-    let on_off = |on: bool| if on { "开" } else { "关" };
+    let on_off = |on: bool| {
+        if on {
+            tr("common.on")
+        } else {
+            tr("common.off")
+        }
+    };
     let priority_label = match sc.user_word_priority.trim() {
         "boost" => tr("candidates.priority_boost"),
         "normal" => tr("candidates.priority_normal"),
         _ => tr("candidates.priority_top"),
     };
-    let extras_summary = format!(
-        "Emoji {} · 颜文字 {} · 符号 {}",
-        general.emoji.get(),
-        general.kaomoji.get(),
-        general.symbols.get()
+    let extras_summary = tr_args(
+        "candidates.summary_extras",
+        &[
+            ("emoji", &general.emoji.get()),
+            ("kaomoji", &general.kaomoji.get()),
+            ("symbols", &general.symbols.get()),
+        ],
     );
     let english_summary = if general.english_in_chinese {
-        format!(
-            "开（最多 {} 个，第 {} 位起）",
-            general.english_max_in_chinese(),
-            general.english_min_position()
+        tr_args(
+            "candidates.summary_english_max",
+            &[
+                ("max", &general.english_max_in_chinese()),
+                ("position", &general.english_min_position()),
+            ],
         )
     } else {
-        "关".to_owned()
+        tr("common.off").to_owned()
     };
     let marker_summary = if sc.enabled {
-        format!(
-            "开（缩放 {}% · 透明度 {}%）",
-            (sc.clamped_scale() * 100.0).round() as i64,
-            (sc.clamped_opacity() * 100.0).round() as i64
+        tr_args(
+            "candidates.summary_marker_scale",
+            &[
+                ("scale", &((sc.clamped_scale() * 100.0).round() as i64)),
+                ("opacity", &((sc.clamped_opacity() * 100.0).round() as i64)),
+            ],
         )
     } else {
-        "关".to_owned()
+        tr("common.off").to_owned()
     };
     let tips_summary = if st.enabled {
         let key = st.commit_key.trim();
         if key.is_empty() {
-            "开（未设上屏键）".to_owned()
+            tr("candidates.summary_tips_no_key").to_owned()
         } else {
-            format!("开（上屏键 {}）", key)
+            tr_args("candidates.summary_tips_commit_key", &[("key", &key)])
         }
     } else {
-        "关".to_owned()
+        tr("common.off").to_owned()
     };
     let tips_conflict = st.enabled && st.conflicts_with_page_keys(general.page_keys());
     let mut preview_body = vec![
@@ -589,7 +606,7 @@ pub fn candidates(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
             ui,
             page,
             tr("candidates.page_size"),
-            &format!("{} 个", size),
+            &tr_args("candidates.summary_count", &[("count", &size)]),
             true,
         )?,
         status_row(
@@ -651,16 +668,16 @@ pub fn candidates(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
     ];
     let mut badges = Vec::new();
     if general.show_tones {
-        badges.push(("声调显示", true));
+        badges.push((tr("candidates.summary_tone_display"), true));
     }
     if sc.show_tone_pinyin {
-        badges.push(("带调拼音", false));
+        badges.push((tr("candidates.summary_tone_pinyin"), false));
     }
     if sc.show_aux_hint {
-        badges.push(("辅助码提示", false));
+        badges.push((tr("candidates.summary_aux_hint"), false));
     }
     if sc.show_chaizi {
-        badges.push(("拆字提示", false));
+        badges.push((tr("candidates.summary_chaizi_hint"), false));
     }
     if !badges.is_empty() {
         preview_body.push(badge_wrap(ui, page, &badges)?);
@@ -672,30 +689,22 @@ pub fn candidates(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
             tr("candidates.super_tips_commit_key_conflict"),
         )?);
     } else {
-        preview_body.push(note_box(
-            ui,
-            page,
-            "此栏实时汇总当前候选显示、追加项、排序与提示配置；调整左侧任意开关后立即刷新。",
-        )?);
+        preview_body.push(note_box(ui, page, tr("candidates.summary_note"))?);
     }
     let right = vec![side_card(
         ui,
         page,
-        "候选配置摘要",
+        tr("candidates.summary_title"),
         Some(if general.learning {
-            "实时配置"
+            tr("candidates.summary_live")
         } else {
-            "静态排序"
+            tr("candidates.summary_static")
         }),
         &preview_body,
     )?];
     let dual = finish_dual(ui, page, out, right)?;
     if let Some(bar) = sub_bar {
-        let tip = crate::view::cq::tip_footer(
-            ui,
-            page,
-            "候选显示、来源标记、排序造词与超级提示已按子标签拆分，修改后即时保存生效。",
-        )?;
+        let tip = crate::view::cq::tip_footer(ui, page, tr("candidates.summary_note2"))?;
         let mut res = Vec::with_capacity(dual.len() + 2);
         res.push(bar);
         res.extend(dual);

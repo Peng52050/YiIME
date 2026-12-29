@@ -240,7 +240,7 @@ fn every_key_the_settings_app_writes_is_read_by_the_ime() {
         ),
         KeyPress::new(KeyCode::Character(";".to_owned()), Modifiers::default()),
     ];
-    for shortcut in Shortcut::ALL {
+    for shortcut in Shortcut::ALL.iter().copied() {
         for press in &presses {
             harness.apply(vec![Message::Recorded(shortcut, press.clone())]);
         }
