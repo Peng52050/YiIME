@@ -1,6 +1,6 @@
 //! 按钮动作的一排按钮，与做完后挂在行下面的那句话。
 
-use bamboo_slip::taffy::{FlexDirection, NodeId, Style};
+use bamboo_slip::taffy::{FlexDirection, FlexWrap, NodeId, Style};
 use bamboo_slip::{Button, RenderError, SettingRow, Ui, Visual, paragraph};
 
 use crate::i18n::tr;
@@ -26,6 +26,7 @@ pub fn actions(
     ui.scene().node(
         Style {
             flex_direction: FlexDirection::Row,
+            flex_wrap: FlexWrap::Wrap,
             gap: page.gap(8.0),
             ..Style::default()
         },

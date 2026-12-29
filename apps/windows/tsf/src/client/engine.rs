@@ -234,12 +234,20 @@ impl<S: Read + Write> EngineClient<S> {
         }
     }
 
-    /// 把当前会话的中英模式推给 Server（悬浮状态条）。不回话。
-    pub fn mode_changed(&mut self, english: bool, vietnamese: bool) -> Result<(), ClientError> {
+    /// 把当前会话的中英模式推给 Server（悬浮状态条与独立鼠标旁切换图标）。不回话。
+    pub fn mode_changed(
+        &mut self,
+        english: bool,
+        vietnamese: bool,
+        user_initiated: bool,
+        switch_seq: u64,
+    ) -> Result<(), ClientError> {
         self.send(&ClientMessage::ModeChanged {
             session: self.session,
             english,
             vietnamese,
+            user_initiated,
+            switch_seq,
         })
     }
 

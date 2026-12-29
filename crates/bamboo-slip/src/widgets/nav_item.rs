@@ -92,7 +92,7 @@ impl<'a> NavItem<'a> {
         let colors = &theme.colors;
         let (radius, fill, color) = match theme.look {
             Look::Mac => (8.0, colors.accent, colors.on_accent),
-            Look::Fluent => (theme.radius, colors.selected, colors.text),
+            Look::Fluent => (theme.radius, colors.surface, colors.accent),
             Look::Plain => (theme.radius, colors.selected, colors.selected_text),
         };
         let radius = theme.px(radius);
@@ -124,10 +124,10 @@ impl<'a> NavItem<'a> {
                 &[],
             )?);
         }
-        let weight = if self.selected && theme.look == Look::Plain {
-            600
+        let weight = if self.selected && matches!(theme.look, Look::Plain | Look::Fluent) {
+            650
         } else {
-            400
+            450
         };
         if self.lines.is_empty() {
             children.push(label(
@@ -204,7 +204,7 @@ impl<'a> NavItem<'a> {
     }
 }
 
-/// Fluent 选中项左边的强调色竖条：3 点宽、16 点高，上下居中。
+/// Fluent 选中项左边的强调色竖条：3 点宽、16 点高，内缩离开圆角边缘，避免贴边产生弧形裁切。
 fn pill<M>(ui: &mut Ui<M>, theme: &WidgetTheme) -> Result<NodeId, RenderError> {
     let (width, height) = (theme.px(3.0), theme.px(16.0));
     let bar = ui.scene().node(
@@ -222,6 +222,12 @@ fn pill<M>(ui: &mut Ui<M>, theme: &WidgetTheme) -> Result<NodeId, RenderError> {
         Style {
             flex_direction: taffy::FlexDirection::Column,
             justify_content: taffy::JustifyContent::CENTER,
+            padding: taffy::Rect {
+                left: taffy::LengthPercentage::length(theme.px(4.0)),
+                right: taffy::LengthPercentage::length(0.0),
+                top: taffy::LengthPercentage::length(0.0),
+                bottom: taffy::LengthPercentage::length(0.0),
+            },
             ..overlay()
         },
         crate::scene::Visual::Group,

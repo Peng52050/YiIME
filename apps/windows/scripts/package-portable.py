@@ -34,7 +34,7 @@ def release_data_dir() -> Path:
     return ROOT / "target/release-data"
 BASE_DICTIONARY = Path("data/generated/dict.qj")
 MIGRATED_BASE_DICTIONARY = BASE_DICTIONARY.with_suffix(".yi")
-PRECOMPILED_SCHEME_IDS = ("yima", "yima_yi", "yima_easy", "yima_easy_fixed3")
+PRECOMPILED_SCHEME_IDS = ("yima", "yima_yi", "yima_yi_fixed3", "yima_easy", "yima_easy_fixed3")
 BINARIES = {
     "YiIME.exe": "YiIME.exe",
     "YiIMEServer.exe": "bin/YiIMEServer.exe",

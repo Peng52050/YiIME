@@ -60,6 +60,30 @@ impl Router {
         }
         if self
             .config
+            .switch_scheme_prev
+            .is_some_and(|combo| combo.matches(event))
+        {
+            if event.repeat {
+                return Effect::Navigated;
+            }
+            let committed = self.maybe_commit_sentence_before_switch();
+            self.cycle_scheme_prev_with_hud();
+            return Effect::Changed(committed);
+        }
+        if self
+            .config
+            .switch_scheme_back
+            .is_some_and(|combo| combo.matches(event))
+        {
+            if event.repeat {
+                return Effect::Navigated;
+            }
+            let committed = self.maybe_commit_sentence_before_switch();
+            let _ = self.toggle_recent_scheme_with_hud();
+            return Effect::Changed(committed);
+        }
+        if self
+            .config
             .toggle_status_bar
             .is_some_and(|combo| combo.matches(event))
         {
@@ -157,7 +181,6 @@ impl Router {
             .config
             .toggle_ding_mode
             .is_some_and(|combo| combo.matches(event))
-            && self.engine.supports_ding_toggle()
             && !self.is_private()
             && !event.modifiers.english_mode
             && !self.engine.english_mode()
@@ -169,10 +192,33 @@ impl Router {
                 self.notice = Some("请先结束组字，再切换顶功".to_owned());
                 return Effect::Navigated;
             }
-            if let Some((_mode_key, tip)) = self.engine.toggle_ding_42_fixed3() {
-                self.mark_input_settings_dirty();
-                self.notice = Some(tip.to_owned());
-                return Effect::Changed(None);
+            // WCB.4: 奕码已拆分为独立 `yima_yi`（42顶）与 `yima_yi_fixed3`（三定），
+            // Ctrl+Shift+D 平滑映射为统一事务化方案切换，持久化并弹出胶囊提示。
+            match self.config.code_id.as_deref() {
+                Some("yima_yi") => {
+                    let req = yiime_platform::SwitchRequest::new(
+                        yiime_platform::PrimarySchemeId::from_catalog_id("code:yima_yi_fixed3"),
+                        "toggle_ding_mode",
+                    );
+                    let _ = self.switch_scheme_with_hud(req, false);
+                    return Effect::Changed(None);
+                }
+                Some("yima_yi_fixed3") => {
+                    let req = yiime_platform::SwitchRequest::new(
+                        yiime_platform::PrimarySchemeId::from_catalog_id("code:yima_yi"),
+                        "toggle_ding_mode",
+                    );
+                    let _ = self.switch_scheme_with_hud(req, false);
+                    return Effect::Changed(None);
+                }
+                _ if self.engine.supports_ding_toggle() => {
+                    if let Some((_mode_key, tip)) = self.engine.toggle_ding_42_fixed3() {
+                        self.mark_input_settings_dirty();
+                        self.notice = Some(tip.to_owned());
+                        return Effect::Changed(None);
+                    }
+                }
+                _ => {}
             }
         }
         if self.composing()

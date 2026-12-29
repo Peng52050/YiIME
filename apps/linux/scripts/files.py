@@ -115,8 +115,8 @@ def resource_files(root, resources, sample):
         if not catalog.is_file():
             raise SystemExit(f'缺内置方案目录：{catalog}')
         files[resources / 'data/generated/schemes/schemes.toml'] = catalog
-        for scheme in ('yima', 'yima_yi', 'yima_easy', 'yima_easy_fixed3'):
-            names = ('scheme.toml', 'table.tsv', 'table-fixed3.tsv') if scheme == 'yima_yi' else ('scheme.toml', 'table.tsv')
+        for scheme in ('yima', 'yima_yi', 'yima_yi_fixed3', 'yima_easy', 'yima_easy_fixed3'):
+            names = ('scheme.toml', 'table.tsv')
             for name in names:
                 source = root / 'data/schemes' / scheme / name
                 if not source.is_file():

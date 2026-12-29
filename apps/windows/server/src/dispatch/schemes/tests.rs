@@ -767,3 +767,48 @@ fn wby4_wby5_independent_popup_ignores_status_bar_and_preview_is_side_effect_fre
         ));
     }
 }
+
+#[test]
+fn wcb1_inline_preedit_user_mode_switch_emits_even_when_state_already_synced() {
+    use std::sync::{Arc, Mutex};
+
+    struct CaptureSink(Arc<Mutex<Vec<crate::dispatch::TransientPopupView>>>);
+    impl crate::dispatch::StatusSink for CaptureSink {
+        fn show_status(&self, _view: crate::dispatch::StatusView) {}
+        fn hide_status(&self) {}
+        fn show_transient_popup(&self, view: crate::dispatch::TransientPopupView) {
+            self.0.lock().unwrap().push(view);
+        }
+    }
+
+    let captured = Arc::new(Mutex::new(Vec::new()));
+    let mut cfg = Config::default();
+    cfg.general.preedit = yiime_platform::PreeditMode::Inline;
+    cfg.status_bar.enabled = false;
+    cfg.transient_popup.show_mode_icon = true;
+
+    let sid = yiime_platform::protocol::SessionId(1);
+    let mut router = Router::new(Engine::new(Dictionary::default()), RouterConfig::from(&cfg));
+    router.set_status_sink(Box::new(CaptureSink(Arc::clone(&captured))));
+    router.english = true; // 模拟 FLAG_ENGLISH / SyncMode 提前同步
+
+    // 用户主动切到英文（尽管 prev_english == english），仍必须弹图标！
+    router.handle_mode_changed(sid, true, false, true, 42);
+    // 相同 switch_seq 重发：幂等去重，不再双弹
+    router.handle_mode_changed(sid, true, false, true, 42);
+    // 被动同步（user_initiated = false）且状态未变：静默不弹
+    router.handle_mode_changed(sid, true, false, false, 43);
+    // 用户主动切回中文（新 seq）：必弹
+    router.handle_mode_changed(sid, false, false, true, 44);
+
+    let popups = captured.lock().unwrap();
+    assert_eq!(popups.len(), 2);
+    assert!(matches!(
+        popups[0].kind,
+        crate::dispatch::TransientPopupKind::ModeIcon { english: true, .. }
+    ));
+    assert!(matches!(
+        popups[1].kind,
+        crate::dispatch::TransientPopupKind::ModeIcon { english: false, .. }
+    ));
+}

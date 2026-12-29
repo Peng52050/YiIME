@@ -153,19 +153,10 @@ impl Engine {
         )
     }
 
-    /// 当前形码方案是否把非字母符号键 `c`（最多 4 个扩展键，总计 <= 30 键）当作编码/顶屏键使用。
-    /// 在反查、符号引导、辅码、算式、问字、直输等瞬态子模式下自动让渡（对齐 `WAX.3` / `WBT.1`）。
-    /// `ShapePrimary` 混输三档下同样保留 30 键扩展编码键（`WBX.7`）。
-    pub fn code_accepts_extra_key(&self, c: char) -> bool {
+    /// 仅检查当前形码方案自身是否声明了非字母扩展键 `c`（不含子模式让渡判断，供 `has_symbol_guide`/`has_semicolon_phrases` 无环调用）。
+    pub(in crate::engine) fn scheme_declares_extra_code_key(&self, c: char) -> bool {
         !self.english_mode
             && (!self.phonetic || self.shape_primary_active())
-            && self.aux_code.is_none()
-            && !self.expression_mode()
-            && !self.question_mode()
-            && !self.raw_mode()
-            && !self.in_custom_reverse()
-            && !self.in_symbol_guide()
-            && self.wubi_temp_pinyin(self.composition.text()).is_none()
             && self.code.as_ref().is_some_and(|scheme| {
                 let explicitly_in_ding = scheme.ding_rule.major_keys.contains(c)
                     || scheme.ding_rule.minor_keys.contains(c);
@@ -173,6 +164,20 @@ impl Engine {
                     c == ';' && !explicitly_in_ding && scheme.blocks_unlisted_semicolon;
                 !easy_semicolon_blocked && scheme.uses_extra_code_key(c)
             })
+    }
+
+    /// 当前形码方案是否把非字母符号键 `c`（最多 4 个扩展键，总计 <= 30 键）当作编码/顶屏键使用。
+    /// 在反查、符号引导、辅码、算式、问字、直输等瞬态子模式下自动让渡（对齐 `WAX.3` / `WBT.1`）。
+    /// `ShapePrimary` 混输三档下同样保留 30 键扩展编码键（`WBX.7`）。
+    pub fn code_accepts_extra_key(&self, c: char) -> bool {
+        self.scheme_declares_extra_code_key(c)
+            && self.aux_code.is_none()
+            && !self.expression_mode()
+            && !self.question_mode()
+            && !self.raw_mode()
+            && !self.in_custom_reverse()
+            && !self.in_symbol_guide()
+            && self.wubi_temp_pinyin(self.composition.text()).is_none()
     }
 
     /// 标准逸码不占用无映射键，且可禁止空缓冲的小码起头。

@@ -1,10 +1,8 @@
 id = "yima_yi"
-name = "奕码"
+name = "奕码（42顶）"
 type = "code"
 table = "table.tsv"
-description = "奕码四二顶与三码定长共用配置，分别使用各自的单字码表。"
-toggle_ding_mode = true
-fixed3_table = "table-fixed3.tsv"
+description = "奕码四二顶单字方案；已与奕码（三定）拆分为独立方案，规则与配置各自隔离。"
 ding_category = "hybrid"
 mode = "ding_set"
 ding_42 = true

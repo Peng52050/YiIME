@@ -14,6 +14,7 @@ use crate::system::action::Action;
 use crate::view::Page;
 use crate::view::parts::actions::{actions, with_notice};
 use crate::view::parts::controls::{choice, dropdown, switch, toggle_info};
+use crate::view::parts::dual_pane::{badge_wrap, finish_dual, note_box, side_card, status_row};
 
 pub fn advanced(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderError> {
     let theme = &page.theme;
@@ -46,6 +47,7 @@ pub fn advanced(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Render
     let transfer = ui.scene().node(
         Style {
             flex_direction: FlexDirection::Row,
+            flex_wrap: bamboo_slip::taffy::FlexWrap::Wrap,
             gap: page.gap(8.0),
             ..Style::default()
         },
@@ -158,8 +160,18 @@ pub fn advanced(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Render
         .stacked()
         .control(snap_controls)
         .build(ui, theme)?;
-    out.push(section_title(ui, theme, tr("advanced.section_config"))?);
-    out.push(group(ui, theme, &[row, transfer, snapshots_row])?);
+    let (sub_tab, sub_bar) = crate::view::content::page_subtabs(
+        ui,
+        page,
+        crate::page_id::PageId::Advanced,
+        "advanced-tab",
+        &["配置与备份", "WebDAV 同步", "服务与日志"],
+    )?;
+    let show_all = sub_bar.is_none();
+    if show_all || sub_tab == 0 {
+        out.push(section_title(ui, theme, tr("advanced.section_config"))?);
+        out.push(group(ui, theme, &[row, transfer, snapshots_row])?);
+    }
 
     // WebDAV 云同步（设定 + 短语 + 自造词 + 手动排序 + 符号表；密码独立存本地 .env）
     let webdav = &page.settings.config.webdav;
@@ -295,6 +307,7 @@ pub fn advanced(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Render
     let dav_btns = ui.scene().node(
         Style {
             flex_direction: FlexDirection::Row,
+            flex_wrap: bamboo_slip::taffy::FlexWrap::Wrap,
             gap: page.gap(8.0),
             ..Style::default()
         },
@@ -309,22 +322,24 @@ pub fn advanced(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Render
             .control(dav_btns),
         "webdav",
     )?;
-    out.push(section_title(ui, theme, tr("advanced.webdav_section"))?);
-    out.push(group(
-        ui,
-        theme,
-        &[
-            dav_url,
-            dav_user,
-            dav_pass,
-            dav_auto,
-            dav_interval,
-            dav_words,
-            dav_frequency,
-            dav_scenes,
-            dav_actions,
-        ],
-    )?);
+    if show_all || sub_tab == 1 {
+        out.push(section_title(ui, theme, tr("advanced.webdav_section"))?);
+        out.push(group(
+            ui,
+            theme,
+            &[
+                dav_url,
+                dav_user,
+                dav_pass,
+                dav_auto,
+                dav_interval,
+                dav_words,
+                dav_frequency,
+                dav_scenes,
+                dav_actions,
+            ],
+        )?);
+    }
 
     let logs_on = !general.log_level.is_off();
     let log_switch_row = SettingRow::new("生成日志文件（logs）")
@@ -366,8 +381,10 @@ pub fn advanced(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Render
             "logs",
         )?,
     ];
-    out.push(section_title(ui, theme, tr("advanced.section_logs"))?);
-    out.push(group(ui, theme, &rows)?);
+    if show_all || sub_tab == 2 {
+        out.push(section_title(ui, theme, tr("advanced.section_logs"))?);
+        out.push(group(ui, theme, &rows)?);
+    }
 
     let armed = page.settings.armed == Some(Action::ClearInputLog);
     let mut clear = Button::new(if armed {
@@ -401,8 +418,10 @@ pub fn advanced(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Render
             "input-log",
         )?,
     ];
-    out.push(section_title(ui, theme, tr("advanced.section_input_log"))?);
-    out.push(group(ui, theme, &rows)?);
+    if show_all || sub_tab == 2 {
+        out.push(section_title(ui, theme, tr("advanced.section_input_log"))?);
+        out.push(group(ui, theme, &rows)?);
+    }
 
     if cfg!(windows) && yiime_platform::dirs::portable_root().is_some() {
         let portable_buttons = actions(
@@ -441,7 +460,134 @@ pub fn advanced(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Render
         "plugin-pack",
     )?;
     out.push(group(ui, theme, &[plugin_row])?);
-    Ok(out)
+
+    let snap_count = page.settings.backup_snapshots.len();
+    let latest_snap = page
+        .settings
+        .backup_snapshots
+        .first()
+        .map_or("暂无快照".to_owned(), |s| s.label.clone());
+    let webdav_state = if webdav.url.trim().is_empty() {
+        "未配置"
+    } else if webdav.auto_sync {
+        "自动同步已开"
+    } else {
+        "已配置（手动）"
+    };
+    let dirty_count = page.settings.dirty_deploy.len();
+    let dirty_line = if dirty_count == 0 {
+        "无需部署".to_owned()
+    } else {
+        format!("{dirty_count} 项待应用")
+    };
+    let advanced_body = vec![
+        status_row(
+            ui,
+            page,
+            "配置快照",
+            &format!("{snap_count} 个"),
+            snap_count > 0,
+        )?,
+        status_row(ui, page, "最近快照", &latest_snap, false)?,
+        status_row(
+            ui,
+            page,
+            "WebDAV 同步",
+            webdav_state,
+            !webdav.url.trim().is_empty(),
+        )?,
+        status_row(
+            ui,
+            page,
+            "WebDAV 密码",
+            if has_pwd {
+                "已保存（已隐藏）"
+            } else {
+                "未设置"
+            },
+            has_pwd,
+        )?,
+        status_row(
+            ui,
+            page,
+            tr("advanced.verbose_log"),
+            general.log_level.label(),
+            logs_on,
+        )?,
+        status_row(
+            ui,
+            page,
+            tr("advanced.input_log"),
+            if general.input_log { "开" } else { "关" },
+            false,
+        )?,
+        status_row(ui, page, "配置变更部署", &dirty_line, dirty_count > 0)?,
+        badge_wrap(
+            ui,
+            page,
+            &[
+                (
+                    if page.settings.backup_layers[0] {
+                        "含核心配置"
+                    } else {
+                        "跳过核心配置"
+                    },
+                    page.settings.backup_layers[0],
+                ),
+                (
+                    if page.settings.backup_layers[1] {
+                        "含个人数据"
+                    } else {
+                        "跳过个人数据"
+                    },
+                    page.settings.backup_layers[1],
+                ),
+                (
+                    if page.settings.backup_layers[2] {
+                        "含资源文件"
+                    } else {
+                        "跳过资源文件"
+                    },
+                    page.settings.backup_layers[2],
+                ),
+            ],
+        )?,
+        note_box(
+            ui,
+            page,
+            if dirty_count == 0 {
+                "当前配置已与运行态一致；导出备份默认排除本地 .env 密钥文件。"
+            } else {
+                "检测到尚未部署到运行态的方案/配置变更，请按提示完成同步或重启便携服务。"
+            },
+        )?,
+    ];
+    let right = vec![side_card(
+        ui,
+        page,
+        "备份与服务状态",
+        Some(if logs_on {
+            "日志开启"
+        } else {
+            "静默模式"
+        }),
+        &advanced_body,
+    )?];
+    let dual = finish_dual(ui, page, out, right)?;
+    if let Some(bar) = sub_bar {
+        let tip = crate::view::cq::tip_footer(
+            ui,
+            page,
+            "备份恢复、WebDAV 同步与服务日志均独立分组；密码仅本地安全保存。",
+        )?;
+        let mut res = Vec::with_capacity(dual.len() + 2);
+        res.push(bar);
+        res.extend(dual);
+        res.push(tip);
+        Ok(res)
+    } else {
+        Ok(dual)
+    }
 }
 
 fn webdav_field(

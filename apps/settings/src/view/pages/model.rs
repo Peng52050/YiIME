@@ -23,6 +23,7 @@ use crate::view::Page;
 use crate::view::parts::actions::with_notice;
 use crate::view::parts::controls::{choice, pick, switch, toggle_info};
 use crate::view::parts::download::{DownloadStatus, labels, megabytes};
+use crate::view::parts::dual_pane::{badge_wrap, finish_dual, note_box, side_card, status_row};
 
 const MAX_THREADS: usize = 8;
 const MAX_NEXT_MARKS_PER_PAGE: usize = 5;
@@ -106,27 +107,172 @@ pub fn model(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
     )?);
     out.push(offline_import_card(ui, page)?);
 
-    for entry in index
-        .items
-        .iter()
-        .filter(|entry| !entry.deprecated || entry.installed())
-    {
-        if !native {
-            out.push(section_title(ui, theme, &title(entry))?);
+    let (sub_tab, sub_bar) = crate::view::content::page_subtabs(
+        ui,
+        page,
+        PageId::Model,
+        "model-tab",
+        &["模型与资源", "推理与性能", "本地模型服务"],
+    )?;
+    let show_all = sub_bar.is_none();
+    if show_all || sub_tab == 0 {
+        for entry in index
+            .items
+            .iter()
+            .filter(|entry| !entry.deprecated || entry.installed())
+        {
+            if !native {
+                out.push(section_title(ui, theme, &title(entry))?);
+            }
+            let rows = card(ui, page, entry)?;
+            out.push(group(ui, theme, &rows)?);
         }
-        let rows = card(ui, page, entry)?;
-        out.push(group(ui, theme, &rows)?);
     }
 
-    out.push(section_title(ui, theme, tr("model.section_inference"))?);
-    let controls = model_controls(ui, page)?;
-    out.push(group(ui, theme, &controls)?);
+    if show_all || sub_tab == 1 {
+        out.push(section_title(ui, theme, tr("model.section_inference"))?);
+        let controls = model_controls(ui, page)?;
+        out.push(group(ui, theme, &controls)?);
 
-    out.push(section_title(ui, theme, tr("model.section_octagram"))?);
-    out.push(octagram_card(ui, page)?);
+        out.push(section_title(ui, theme, tr("model.section_octagram"))?);
+        out.push(octagram_card(ui, page)?);
+    }
 
-    out.extend(ollama_section(ui, page)?);
-    Ok(out)
+    if show_all || sub_tab == 2 {
+        out.extend(ollama_section(ui, page)?);
+    }
+
+    let model_cfg = &page.settings.config.model;
+    let installed_count = index.items.iter().filter(|e| e.installed()).count();
+    let updatable_count = index.items.iter().filter(|e| e.can_update()).count();
+    let active_model_label = index
+        .items
+        .iter()
+        .find(|e| e.engine != Engine::StaticLm && page.settings.model_on(e))
+        .map_or("未启用".to_owned(), |e| e.name.clone());
+    let trigger_label = TRIGGER_MODE_KEYS
+        .iter()
+        .find(|(k, _)| *k == model_cfg.normalized_trigger_mode())
+        .map_or("按键触发", |(_, k)| tr(k));
+    let lm_label = STATIC_LM_MODE_KEYS
+        .iter()
+        .find(|(k, _)| *k == model_cfg.normalized_static_lm())
+        .map_or("自动", |(_, k)| tr(k));
+    let threads_label = if model_cfg.threads == 0 {
+        tr("model.threads_auto").to_owned()
+    } else {
+        format!("{} 线程", model_cfg.threads)
+    };
+    let idle_label = IDLE_UNLOAD_OPTIONS
+        .iter()
+        .find(|(m, _)| *m == model_cfg.idle_unload_minutes)
+        .map_or("10 分钟", |(_, k)| tr(k));
+    let (reachable, ollama_model_ok, ollama_infer_ok) = page
+        .settings
+        .ollama
+        .status(&model_cfg.ollama_host, &model_cfg.ollama_model);
+    let tri = |v: Option<bool>| match v {
+        Some(true) => "是",
+        Some(false) => "否",
+        None => "未探测",
+    };
+    let ollama_line = if model_cfg.ollama_enabled {
+        format!(
+            "可达 {} · 模型 {} · 推理 {}",
+            tri(reachable),
+            tri(ollama_model_ok),
+            tri(ollama_infer_ok)
+        )
+    } else {
+        "未启用".to_owned()
+    };
+    let model_body = vec![
+        status_row(
+            ui,
+            page,
+            "当前主模型",
+            &active_model_label,
+            model_cfg.enabled,
+        )?,
+        status_row(
+            ui,
+            page,
+            "已装 / 可更新",
+            &format!("{installed_count} 个 · {updatable_count} 个可更新"),
+            updatable_count > 0,
+        )?,
+        status_row(ui, page, tr("model.trigger_mode"), trigger_label, false)?,
+        status_row(ui, page, tr("model.threads"), &threads_label, false)?,
+        status_row(ui, page, tr("model.idle_unload"), idle_label, false)?,
+        status_row(ui, page, tr("model.static_lm"), lm_label, false)?,
+        status_row(
+            ui,
+            page,
+            tr("model.octagram_title"),
+            &page.settings.octagram_status.summary(),
+            false,
+        )?,
+        status_row(
+            ui,
+            page,
+            "Ollama",
+            &ollama_line,
+            ollama_infer_ok == Some(true),
+        )?,
+        badge_wrap(
+            ui,
+            page,
+            &[
+                (
+                    if model_cfg.mark_reranked {
+                        "重排标记：开"
+                    } else {
+                        "重排标记：关"
+                    },
+                    model_cfg.mark_reranked,
+                ),
+                (
+                    if model_cfg.max_context_chars > 0 {
+                        "上下文：开"
+                    } else {
+                        "上下文：关"
+                    },
+                    model_cfg.max_context_chars > 0,
+                ),
+            ],
+        )?,
+        note_box(
+            ui,
+            page,
+            "模型下载、离线导入与 Ollama 探测均在左侧实时操作；本栏仅反映真实已安装与已探测状态。",
+        )?,
+    ];
+    let right = vec![side_card(
+        ui,
+        page,
+        "本地模型运行状态",
+        Some(if model_cfg.enabled {
+            "已开启"
+        } else {
+            "已关闭"
+        }),
+        &model_body,
+    )?];
+    let dual = finish_dual(ui, page, out, right)?;
+    if let Some(bar) = sub_bar {
+        let tip = crate::view::cq::tip_footer(
+            ui,
+            page,
+            "下载完成与正在参与推理分别显示，以服务回执为准；支持离线包导入与哈希校验。",
+        )?;
+        let mut res = Vec::with_capacity(dual.len() + 2);
+        res.push(bar);
+        res.extend(dual);
+        res.push(tip);
+        Ok(res)
+    } else {
+        Ok(dual)
+    }
 }
 
 fn model_index_status(index: &IndexState<ModelEntry>) -> String {

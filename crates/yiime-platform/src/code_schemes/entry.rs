@@ -185,6 +185,7 @@ impl CodeSchemeEntry {
         scheme.ding_42 = self.ding_42;
         scheme.ding_rule = self.ding_rule.clone();
         scheme.empty_action = self.empty_action;
+        scheme.apply_ding_spec_capabilities();
         scheme.wubi_phrases = self.phrase_rule == "wubi86";
         if let Some(length) = self.code_length.filter(|length| *length > 0) {
             scheme.code_length = length;

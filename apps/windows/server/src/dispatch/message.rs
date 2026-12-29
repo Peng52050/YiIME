@@ -143,9 +143,18 @@ impl Router {
                 session,
                 english,
                 vietnamese,
+                user_initiated,
+                switch_seq,
             } => {
-                tracing::debug!(?session, english, vietnamese, "输入模式");
-                self.handle_mode_changed(session, english, vietnamese);
+                tracing::debug!(
+                    ?session,
+                    english,
+                    vietnamese,
+                    user_initiated,
+                    switch_seq,
+                    "输入模式"
+                );
+                self.handle_mode_changed(session, english, vietnamese, user_initiated, switch_seq);
                 None
             }
             ClientMessage::SyncMode { session } => {

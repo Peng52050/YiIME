@@ -45,16 +45,13 @@ class PortablePackageChecks(unittest.TestCase):
                      "crates/yiime-render/LICENSE.md"):
             self.write(path)
         catalog = []
-        for scheme in ("yima", "yima_yi", "yima_easy", "yima_easy_fixed3"):
+        for scheme in ("yima", "yima_yi", "yima_yi_fixed3", "yima_easy", "yima_easy_fixed3"):
             fields = f'id = "{scheme}"\ntype = "code"\n'
             catalog.append("[[scheme]]\n" + fields)
             descriptor = fields + 'table = "table.tsv"\n'
-            if scheme == "yima_yi":
-                descriptor += 'fixed3_table = "table-fixed3.tsv"\n'
             self.write(f"data/schemes/{scheme}/scheme.toml", descriptor.encode())
             self.write(f"data/schemes/{scheme}/table.tsv")
         self.write("data/schemes/schemes.toml", "".join(catalog).encode())
-        self.write("data/schemes/yima_yi/table-fixed3.tsv")
         self.addCleanup(patch.stopall)
         patch.multiple(portable, ROOT=self.root, RELEASE=self.rel).start()
 
@@ -238,10 +235,10 @@ class PortablePackageChecks(unittest.TestCase):
         with ZipFile(self.output / "yima-0.2.1-windows-x86_64-portable.zip") as archive:
             self.assertIn("data/generated/full.qjm", archive.namelist())
             self.assertIn("data/generated/schemes/wubi86.qj", archive.namelist())
-            for scheme in ("yima", "yima_yi", "yima_easy", "yima_easy_fixed3"):
+            for scheme in ("yima", "yima_yi", "yima_yi_fixed3", "yima_easy", "yima_easy_fixed3"):
                 for name in ("scheme.toml", "table.tsv"):
                     self.assertIn(f"data/generated/schemes/{scheme}/{name}", archive.namelist())
-            self.assertIn("data/generated/schemes/yima_yi/table-fixed3.tsv", archive.namelist())
+            self.assertNotIn("data/generated/schemes/yima_yi/table-fixed3.tsv", archive.namelist())
             self.assertNotIn("QA-ONLY.txt", archive.namelist())
             self.assertNotIn("user/schemes/public/symbols.ymsym", archive.namelist())
             self.assertNotIn(b"check = false", archive.read("user/config.toml"))
@@ -312,20 +309,17 @@ class PortablePackageChecks(unittest.TestCase):
         for sid in portable.PRECOMPILED_SCHEME_IDS:
             d = schemes / sid
             d.mkdir(parents=True, exist_ok=True)
-            extra = 'fixed3_table = "table-fixed3.tsv"\n' if sid == "yima_yi" else ""
-            (d / "scheme.toml").write_text(f'id = "{sid}"\ntype = "code"\ntable = "table.tsv"\n{extra}')
+            (d / "scheme.toml").write_text(f'id = "{sid}"\ntype = "code"\ntable = "table.tsv"\n')
             (d / "table.tsv").write_bytes(b"a\tcode\t1\n")
-            if sid == "yima_yi":
-                (d / "table-fixed3.tsv").write_bytes(b"b\tcod\t1\n")
         # 无编译器时优雅回退，不抛错
         self.assertEqual(portable.precompile_bundled_scheme_tables(schemes, compiler=None), [])
         # 已有合法 YIMA 头 .yi 时直接校验通过
         valid_yi = b"YIMA\0\0\0\0" + struct.pack("<HH", 1, 1) + b"payload"
         (schemes / "yima/table.yi").write_bytes(valid_yi)
-        (schemes / "yima_yi/table-fixed3.yi").write_bytes(valid_yi)
+        (schemes / "yima_yi_fixed3/table.yi").write_bytes(valid_yi)
         verified = portable.precompile_bundled_scheme_tables(schemes, compiler=None)
         self.assertEqual({p.relative_to(schemes).as_posix() for p in verified},
-                         {"yima/table.yi", "yima_yi/table-fixed3.yi"})
+                         {"yima/table.yi", "yima_yi_fixed3/table.yi"})
 
 
 if __name__ == "__main__":

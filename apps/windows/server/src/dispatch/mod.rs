@@ -171,6 +171,9 @@ pub struct Router {
     /// 当前输入法是不是逸码：有 DLL 来取模式就是，切成别的输入法或前台切到无逸码窗口后收起。状态条只在这时显示。
     ime_active: bool,
 
+    /// `WCB.1`: 最近一次已处理的用户主动模式切换 `(session, switch_seq)`，防重发双弹同时根治竞态吞弹。
+    last_mode_switch: Option<(SessionId, u64)>,
+
     /// 来自前台逸码 DLL 的活跃消息单调序号（`SyncMode` / `ModeChanged` / `Key` / `Poll` / `Selection`）；
     /// 与 UI 线程共享，用来在切窗宽限期后无竞态地确认新前台是否还在用逸码。
     ime_activity_seq: u64,
@@ -328,6 +331,7 @@ impl Router {
             mode_session: None,
             app_modes: HashMap::new(),
             ime_active: false,
+            last_mode_switch: None,
             ime_activity_seq: 0,
             last_rect: None,
             hook_without_inline_host: false,
@@ -693,6 +697,8 @@ impl Router {
             toggle_ding_mode: self.ding_toggle_shortcut(),
             delete_user_code_word: self.config.delete_user_code_word,
             switch_scheme: self.config.switch_scheme,
+            switch_scheme_prev: self.config.switch_scheme_prev,
+            switch_scheme_back: self.config.switch_scheme_back,
             toggle_status_bar: self.config.toggle_status_bar,
             pick_char: self.config.pick_char,
             translate_selection: self.config.translate_selection,
@@ -763,10 +769,13 @@ impl Router {
         &mut self.engine
     }
 
-    /// 只给明确支持顶功切换的当前方案下发快捷键。
+    /// 给明确支持顶功切换的当前方案或已拆分的 `yima_yi` / `yima_yi_fixed3` 对下发快捷键（`WCB.4`）。
     pub fn ding_toggle_shortcut(&self) -> Option<yiime_platform::KeyCombo> {
-        self.engine
-            .supports_ding_toggle()
+        let is_yima_yi_pair = matches!(
+            self.config.code_id.as_deref(),
+            Some("yima_yi" | "yima_yi_fixed3")
+        );
+        (is_yima_yi_pair || self.engine.supports_ding_toggle())
             .then_some(self.config.toggle_ding_mode)
             .flatten()
     }

@@ -211,6 +211,8 @@ pub struct RouterConfig {
     pub sequence_pin: Option<KeyCombo>,
     pub charset_filter: Option<KeyCombo>,
     pub switch_scheme: Option<KeyCombo>,
+    pub switch_scheme_prev: Option<KeyCombo>,
+    pub switch_scheme_back: Option<KeyCombo>,
     pub toggle_status_bar: Option<KeyCombo>,
     pub shift_quick_select: bool,
     pub ctrl_quick_select: bool,
@@ -534,6 +536,14 @@ impl From<&Config> for RouterConfig {
                 .shortcut
                 .switch_scheme
                 .filter(|_| allowed(KeyBinding::SwitchScheme)),
+            switch_scheme_prev: config
+                .shortcut
+                .switch_scheme_prev
+                .filter(|_| allowed(KeyBinding::SwitchSchemePrev)),
+            switch_scheme_back: config
+                .shortcut
+                .switch_scheme_back
+                .filter(|_| allowed(KeyBinding::SwitchSchemeBack)),
             toggle_status_bar: config
                 .shortcut
                 .toggle_status_bar

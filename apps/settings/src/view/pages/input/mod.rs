@@ -13,7 +13,7 @@ mod scheme_workbench;
 pub(crate) use overview::active_code_mode_badge;
 
 use bamboo_slip::taffy::NodeId;
-use bamboo_slip::{RenderError, Segmented, Ui};
+use bamboo_slip::{Look, RenderError, Segmented, Ui};
 
 use crate::message::{InputTab, Message};
 use crate::view::Page;
@@ -29,10 +29,15 @@ pub fn input_for_tab(
 ) -> Result<Vec<NodeId>, RenderError> {
     let labels = InputTab::ALL.map(InputTab::label);
     let selected = InputTab::ALL.iter().position(|&t| t == tab).unwrap_or(0);
-    let switcher =
+    let switcher = if page.theme.look == Look::Fluent {
+        crate::view::content::underline_tabs(ui, page, "input-tab", &labels, selected, |index| {
+            Message::InputTab(InputTab::ALL[index])
+        })?
+    } else {
         Segmented::new(&labels, selected).build(ui, &page.theme, "input-tab", |index| {
             Message::InputTab(InputTab::ALL[index])
-        })?;
+        })?
+    };
     let key = ui.key(match tab {
         InputTab::Phonetic => "input-tab-phonetic",
         InputTab::Fixed => "input-tab-fixed",

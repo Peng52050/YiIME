@@ -22,10 +22,10 @@ use crate::view::parts::menus::scheme_options;
 /// 列表中可展示多模式（如 `形·42顶/三顶定`），此处与切换提示仅突出当前生效的一种。
 pub(crate) fn active_code_mode_badge(code_id: &str, mode: CodeInputMode) -> &'static str {
     if code_id == "yima_yi" {
-        return match mode {
-            CodeInputMode::Fixed3 => "形·三顶定",
-            _ => "形·42顶",
-        };
+        return "形·42顶";
+    }
+    if code_id == "yima_yi_fixed3" {
+        return "形·3码定长";
     }
     if code_id == "yima" || code_id == "yima_v20" {
         return "形·2码顶";

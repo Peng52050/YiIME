@@ -29,6 +29,7 @@ mod retired;
 mod reverse_lookup;
 mod scheme;
 mod scheme_meta;
+mod scheme_profile;
 mod settings_window;
 mod shift_letter;
 mod shortcut;
@@ -95,6 +96,7 @@ pub use quick_select::QuickSelectKeys;
 pub use reverse_lookup::ReverseLookupConfig;
 pub use scheme::{Scheme, scheme_label, scheme_name};
 pub use scheme_meta::{SchemeTypeOverride, SchemeUserMeta, ShapeMixTier};
+pub use scheme_profile::{ResolvedScopes, SchemeProfileOverride};
 pub use settings_window::{
     DEFAULT_SETTINGS_OPACITY, DEFAULT_SETTINGS_OPACITY_DARK, DEFAULT_SETTINGS_OPACITY_LIGHT,
     MAX_SETTINGS_OPACITY, MIN_SETTINGS_OPACITY, SettingsBackdrop, SettingsTint,
@@ -278,6 +280,10 @@ pub struct Config {
     /// 用户对各方案的类型覆盖、显示标签、个人标签与 `待确认` 阻断标志（`[scheme_meta.<id>]`，`WBY.2`/`WBY.3`）。
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub scheme_meta: BTreeMap<String, SchemeUserMeta>,
+
+    /// 用户按规范方案 ID 保存的专属设置覆写（`[scheme_profiles."<canonical_id>"]`，`WCA.4`）。
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub scheme_profiles: BTreeMap<String, SchemeProfileOverride>,
 
     /// 独立鼠标旁双切换提示设置（`[transient_popup]`，`WBY.5`）。
     #[serde(default)]
@@ -965,8 +971,15 @@ impl Config {
     }
 
     pub fn shortcode_priority_mode(&self) -> ShortcodePriorityMode {
+        let scopes = self.resolved_scopes();
         self.shortcode_priority
-            .get(&self.shortcode_scope())
+            .get(&scopes.primary)
+            .or_else(|| {
+                scopes
+                    .secondary
+                    .as_deref()
+                    .and_then(|s| self.shortcode_priority.get(s))
+            })
             .copied()
             .unwrap_or_default()
     }
@@ -976,17 +989,28 @@ impl Config {
     }
 
     pub fn apply_shortcodes(&self, engine: &mut yiime_core::Engine, user_root: &Path) {
-        let scope = self.shortcode_scope();
+        let scopes = self.resolved_scopes();
         let schemes = user_root.join("schemes");
-        engine.set_scheme_scope(&scope);
+        engine.set_scheme_scope(&scopes.primary);
         engine.set_shortcode_priority_mode(self.shortcode_priority_mode().to_core());
         let global =
             yiime_core::ShortcodeTable::read_scheme_only(&schemes, yiime_core::SYMBOLS_SHARED_DIR);
-        let scoped = if scope.eq_ignore_ascii_case(yiime_core::SYMBOLS_SHARED_DIR) {
-            yiime_core::ShortcodeTable::default()
-        } else {
-            yiime_core::ShortcodeTable::read_scheme_only(&schemes, &scope)
-        };
+        let mut scoped = yiime_core::ShortcodeTable::default();
+        // 混输模式下按「辅作用域(音码) → 主作用域(形码)」依次叠加，防止音码简码在混输切换时丢失。
+        if let Some(ref sec) = scopes.secondary
+            && !sec.eq_ignore_ascii_case(yiime_core::SYMBOLS_SHARED_DIR)
+        {
+            scoped.merge(yiime_core::ShortcodeTable::read_scheme_only(&schemes, sec));
+        }
+        if !scopes
+            .primary
+            .eq_ignore_ascii_case(yiime_core::SYMBOLS_SHARED_DIR)
+        {
+            scoped.merge(yiime_core::ShortcodeTable::read_scheme_only(
+                &schemes,
+                &scopes.primary,
+            ));
+        }
         engine.set_global_shortcodes(global);
         engine.set_shortcodes(scoped);
     }

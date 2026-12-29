@@ -472,12 +472,18 @@ impl TextService_Impl {
     }
 
     /// 把用户切出的模式报给 Server，成为全局模式。
+    /// `WCB.1`: 携带单调序号与主动切换意图；若管道暂未连接先补连，避免首击或切窗后吞掉切换弹窗。
     pub(super) fn report_mode(&self) {
+        static NEXT_MODE_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         let english = self.mode_state.english();
         let vietnamese = self.mode_state.vietnamese();
+        let switch_seq = NEXT_MODE_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if self.engine.borrow().is_none() {
+            self.ensure_connected();
+        }
         let mut failed = false;
         if let Some(client) = self.engine.borrow_mut().as_mut()
-            && let Err(error) = client.mode_changed(english, vietnamese)
+            && let Err(error) = client.mode_changed(english, vietnamese, true, switch_seq)
         {
             log(&format!("上报中英模式失败: {error}"));
             failed = true;

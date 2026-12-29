@@ -458,6 +458,9 @@ impl App for Settings {
             Message::InputTab(tab) => {
                 self.input_tab = tab;
             }
+            Message::PageTab(page, idx) => {
+                self.page_tabs.insert(page, idx);
+            }
             Message::SchemeFilter(filter) => {
                 self.scheme_filter = filter;
             }
@@ -531,8 +534,12 @@ impl App for Settings {
                     tr("language.popup_preview_scheme_sent").to_owned(),
                 ));
             }
+            Message::ToggleNavDrawer => {
+                self.nav_drawer_open = !self.nav_drawer_open;
+            }
             Message::ResetSettingsWindow => {
-                let default_opacity = crate::view::palette::default_opacity_pct(self.system_dark);
+                let default_opacity =
+                    crate::view::palette::default_opacity_pct(self.effective_dark());
                 self.write_many([
                     ("general", "settings_backdrop", "acrylic".into()),
                     (
@@ -541,6 +548,7 @@ impl App for Settings {
                         i64::from(default_opacity).into(),
                     ),
                     ("general", "settings_tint", "jade_glass".into()),
+                    ("general", "settings_appearance", "system".into()),
                 ]);
                 self.queue_backdrop_command();
                 self.notice = Some((

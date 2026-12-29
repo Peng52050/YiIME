@@ -478,6 +478,9 @@ fn find_unique_tsv(dir: &Path) -> Option<PathBuf> {
 
 fn read_named(id: &str, dir: &Path, bundled: bool) -> Option<CodeSchemeEntry> {
     let id = id.to_owned();
+    if id.eq_ignore_ascii_case("public") || is_rime_marker(dir) {
+        return None;
+    }
     if !is_valid_id(&id) {
         tracing::warn!(dir = %dir.display(), "code scheme directory name is not a valid id, skipped");
         return None;

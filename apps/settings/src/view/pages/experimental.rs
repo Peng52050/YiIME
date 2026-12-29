@@ -15,6 +15,7 @@ use crate::view::Page;
 use crate::view::pages::shortcuts::recorder;
 use crate::view::parts::actions::with_notice;
 use crate::view::parts::controls::{pick, switch, toggle_info};
+use crate::view::parts::dual_pane::{badge_wrap, finish_dual, note_box, side_card, status_row};
 use crate::view::parts::lists::with_actions;
 
 pub fn experimental(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderError> {
@@ -25,7 +26,99 @@ pub fn experimental(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Re
         out.extend(clipboard(ui, page)?);
     }
     out.extend(super::wave_bw::render(ui, page)?);
-    Ok(out)
+
+    let clip = &page.settings.config.clipboard;
+    let wb = &page.settings.config.wave_bw;
+    let exp_body = vec![
+        status_row(
+            ui,
+            page,
+            tr("experimental.clipboard_enabled"),
+            if clip.enabled { "开" } else { "关" },
+            clip.enabled,
+        )?,
+        status_row(
+            ui,
+            page,
+            tr("experimental.clipboard_edge"),
+            edge_label(clip.edge),
+            false,
+        )?,
+        status_row(
+            ui,
+            page,
+            tr("experimental.clipboard_limit"),
+            &format!("{} 条", clip.history_limit),
+            false,
+        )?,
+        status_row(
+            ui,
+            page,
+            tr("experimental.clipboard_excluded"),
+            &format!("{} 个程序", clip.excluded_apps.len()),
+            false,
+        )?,
+        status_row(
+            ui,
+            page,
+            "长输入音节阈值",
+            &format!("{} 音节", wb.long_input_syllables),
+            false,
+        )?,
+        status_row(
+            ui,
+            page,
+            "展示整句数量",
+            &format!("{} 条", wb.shown_sentences),
+            false,
+        )?,
+        status_row(
+            ui,
+            page,
+            "注释字重",
+            &wb.annotation_font_weight.to_string(),
+            false,
+        )?,
+        badge_wrap(
+            ui,
+            page,
+            &[
+                (
+                    if clip.paused {
+                        "剪贴板已暂停"
+                    } else {
+                        "剪贴板监听中"
+                    },
+                    clip.enabled && !clip.paused,
+                ),
+                (
+                    if clip.sync_enabled {
+                        "云同步：开"
+                    } else {
+                        "云同步：关"
+                    },
+                    clip.sync_enabled,
+                ),
+            ],
+        )?,
+        note_box(
+            ui,
+            page,
+            "此栏汇总剪贴板监听状态与 Wave BW 增量参数，调整左侧任意项后立即刷新。",
+        )?,
+    ];
+    let right = vec![side_card(
+        ui,
+        page,
+        "剪贴板与实验摘要",
+        Some(if clip.enabled {
+            "已启用"
+        } else {
+            "未启用"
+        }),
+        &exp_body,
+    )?];
+    finish_dual(ui, page, out, right)
 }
 
 fn edge_label(edge: ClipboardEdge) -> &'static str {

@@ -99,6 +99,8 @@ pub struct HookShortcuts {
     pub ctrl_alt_space_switch_mode: bool,
     pub shift_quick_select: bool,
     pub switch_scheme: Option<KeyCombo>,
+    pub switch_scheme_prev: Option<KeyCombo>,
+    pub switch_scheme_back: Option<KeyCombo>,
     pub toggle_status_bar: Option<KeyCombo>,
     pub toggle_traditional: Option<KeyCombo>,
     pub toggle_punctuation: Option<KeyCombo>,
@@ -145,6 +147,8 @@ impl HookShortcuts {
             ctrl_alt_space_switch_mode: config.switch_mode.ctrl_alt_space,
             shift_quick_select: config.shift_quick_select,
             switch_scheme: config.switch_scheme,
+            switch_scheme_prev: config.switch_scheme_prev,
+            switch_scheme_back: config.switch_scheme_back,
             toggle_status_bar: config.toggle_status_bar,
             toggle_traditional: config.toggle_traditional,
             toggle_punctuation: config.toggle_punctuation,
@@ -324,6 +328,8 @@ pub(crate) fn should_forward_to_router(
     if modifiers.has_command_key() {
         let global_hit = [
             shortcuts.switch_scheme,
+            shortcuts.switch_scheme_prev,
+            shortcuts.switch_scheme_back,
             shortcuts.toggle_status_bar,
             shortcuts.toggle_traditional,
             shortcuts.toggle_punctuation,
@@ -962,12 +968,18 @@ unsafe extern "system" fn low_level_keyboard_proc(
                             }
                             rt.clear_composition_state();
                         }
+                        static HOOK_MODE_SEQ: std::sync::atomic::AtomicU64 =
+                            std::sync::atomic::AtomicU64::new(1);
+                        let switch_seq =
+                            HOOK_MODE_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                         rt.notify(
                             binding,
                             ClientMessage::ModeChanged {
                                 session: binding.session(),
                                 english: rt.english_mode,
                                 vietnamese: false,
+                                user_initiated: true,
+                                switch_seq,
                             },
                         );
                     }
@@ -991,10 +1003,14 @@ unsafe extern "system" fn low_level_keyboard_proc(
             return false;
         }
 
-        let switch_scheme_hit = rt
-            .shortcuts
-            .switch_scheme
-            .is_some_and(|combo| combo_matches(combo, vk, modifiers));
+        let switch_scheme_hit = [
+            rt.shortcuts.switch_scheme,
+            rt.shortcuts.switch_scheme_prev,
+            rt.shortcuts.switch_scheme_back,
+        ]
+        .into_iter()
+        .flatten()
+        .any(|combo| combo_matches(combo, vk, modifiers));
         let character = vk_to_char(vk, modifiers.shift, modifiers.caps);
         let event = KeyEvent::new(vk, character, modifiers);
         let Some(reply) = rt.request(

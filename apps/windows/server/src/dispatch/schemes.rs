@@ -48,17 +48,15 @@ impl Router {
         user_dirs: Option<&yiime_platform::UserDirs>,
     ) {
         self.bundled_schemes = bundled_schemes;
-        if let Err(error) = self.reload_schemes_in(config, user_dirs) {
+        let eff = config.effective_for_active_scheme();
+        if let Err(error) = self.reload_schemes_in(&eff, user_dirs) {
             tracing::warn!(%error, "启动装配方案失败，保留当前可用状态");
         }
-        let scope = config.shortcode_scope();
-        self.activate_scheme_pipeline(config, user_dirs, Some(scope.as_str()), true, true);
+        let scope = eff.resolved_scopes().primary;
+        self.activate_scheme_pipeline(&eff, user_dirs, Some(scope.as_str()), true, true);
         self.record_recent_scheme(
-            yiime_platform::PrimarySchemeId::from_axes(
-                &config.general.scheme,
-                &config.general.code,
-            )
-            .canonical_key(),
+            yiime_platform::PrimarySchemeId::from_axes(&eff.general.scheme, &eff.general.code)
+                .canonical_key(),
         );
     }
 
@@ -86,10 +84,21 @@ impl Router {
             let guide = if trimmed.is_empty() {
                 yiime_core::PreparedSymbolGuide::load(&local_schemes)
             } else {
-                yiime_core::PreparedSymbolGuide::load_for_scheme(&local_schemes, trimmed)
+                let sec = config.resolved_scopes().secondary;
+                yiime_core::PreparedSymbolGuide::load_for_scopes(
+                    &local_schemes,
+                    trimmed,
+                    sec.as_deref(),
+                )
             };
             self.engine.apply_prepared_symbol_guide(guide);
+            self.engine
+                .set_symbol_guide_key(config.general.symbol_guide_key());
+            self.engine
+                .reload_semicolon_phrases_dir(&local_schemes, trimmed);
         }
+        self.engine
+            .set_rime_punctuation(&config.general.rime_punctuation);
         self.rebuild_compiled_keymap(config);
     }
 
@@ -153,8 +162,9 @@ impl Router {
             .apply_prepared_atomic_for(&mut self.engine, requested_code, prepared)?;
         if let Some(root) = custom {
             config.apply_shortcodes(&mut self.engine, root);
+            let scope = config.resolved_scopes().primary;
             self.engine
-                .reload_semicolon_phrases_dir(&root.join("schemes"), &config.shortcode_scope());
+                .reload_semicolon_phrases_dir(&root.join("schemes"), &scope);
         } else {
             self.engine
                 .set_shortcodes(yiime_core::ShortcodeTable::default());
@@ -538,6 +548,9 @@ impl Router {
             &config.general.code,
         );
         if !health_primary.is_none() {
+            if let Some(code) = self.engine.code_scheme() {
+                health_warnings.extend(code.diagnose_ding_config());
+            }
             let now_secs = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_secs());

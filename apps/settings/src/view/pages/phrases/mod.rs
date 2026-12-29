@@ -18,6 +18,7 @@ use crate::support::Feature;
 use crate::view::Page;
 use crate::view::parts::actions::with_notice;
 use crate::view::parts::controls::toggle_info;
+use crate::view::parts::dual_pane::{badge_wrap, finish_dual, note_box, side_card, status_row};
 use crate::view::parts::lists::with_actions;
 
 /// 内容在列表里最多显示几个字。
@@ -67,6 +68,7 @@ pub fn phrases(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderE
     let buttons = ui.scene().node(
         Style {
             flex_direction: FlexDirection::Row,
+            flex_wrap: bamboo_slip::taffy::FlexWrap::Wrap,
             gap: page.gap(8.0),
             ..Style::default()
         },
@@ -113,17 +115,27 @@ pub fn phrases(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderE
             .build(ui, theme)?,
         );
     }
-    let rows = with_actions(rows, actions);
-    out.push(section_title(ui, theme, tr("phrases.section_phrases"))?);
-    out.push(paragraph(
+    let (sub_tab, sub_bar) = crate::view::content::page_subtabs(
         ui,
-        theme,
-        tr("dictionaries.priority_hint"),
-        Some(theme.colors.secondary),
-    )?);
-    out.push(group(ui, theme, &rows)?);
+        page,
+        crate::page_id::PageId::Phrases,
+        "phrases-tab",
+        &["自定义短语", "符号与简码"],
+    )?;
+    let show_all = sub_bar.is_none();
+    let rows = with_actions(rows, actions);
+    if show_all || sub_tab == 0 {
+        out.push(section_title(ui, theme, tr("phrases.section_phrases"))?);
+        out.push(paragraph(
+            ui,
+            theme,
+            tr("dictionaries.priority_hint"),
+            Some(theme.colors.secondary),
+        )?);
+        out.push(group(ui, theme, &rows)?);
+    }
 
-    if Feature::SystemTextReplacements.here() {
+    if Feature::SystemTextReplacements.here() && (show_all || sub_tab == 0) {
         let replacements = toggle_info(
             ui,
             page,
@@ -137,12 +149,122 @@ pub fn phrases(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderE
         out.push(group(ui, theme, &[replacements])?);
     }
 
-    out.extend(symbols_shortcodes::render(ui, page)?);
+    if show_all || sub_tab == 1 {
+        out.extend(symbols_shortcodes::render(ui, page)?);
+    }
 
     if page.settings.phrase.is_some() {
         editor(ui, page)?;
     }
-    Ok(out)
+
+    let total_phrases = config.custom_phrases.len();
+    let enabled_phrases = config.custom_phrases.iter().filter(|p| p.enabled).count();
+    let scoped_phrases = config
+        .custom_phrases
+        .iter()
+        .filter(|p| p.scheme.as_deref().is_some_and(|s| !s.is_empty()))
+        .count();
+    let current_scope = config.shortcode_scope();
+    let sym_on = config.general.symbol_guide_key().is_some();
+    let (global_sym, scheme_sym, merged_sym) = page
+        .settings
+        .semicolon_status
+        .as_ref()
+        .map_or((0, 0, 0), |s| {
+            (s.global_count, s.scheme_count, s.merged_count)
+        });
+    let guide_count = page
+        .settings
+        .symbol_guide_status
+        .as_ref()
+        .map_or(0, |s| s.entry_count);
+    let summary_body = vec![
+        status_row(
+            ui,
+            page,
+            "自定义短语",
+            &format!("{enabled_phrases} / {total_phrases} 启用"),
+            enabled_phrases > 0,
+        )?,
+        status_row(
+            ui,
+            page,
+            "方案专属短语",
+            &format!("{scoped_phrases} 条"),
+            false,
+        )?,
+        status_row(ui, page, "当前作用域", &current_scope, false)?,
+        status_row(
+            ui,
+            page,
+            "符号引导",
+            if sym_on { "开" } else { "关" },
+            sym_on,
+        )?,
+        status_row(
+            ui,
+            page,
+            "分号符号表",
+            &format!("全局 {global_sym} · 方案 {scheme_sym} · 生效 {merged_sym}"),
+            false,
+        )?,
+        status_row(
+            ui,
+            page,
+            "符号引导条目",
+            &format!("{guide_count} 条"),
+            false,
+        )?,
+        badge_wrap(
+            ui,
+            page,
+            &[
+                (
+                    if total_phrases == 0 {
+                        "暂无短语"
+                    } else {
+                        "短语已加载"
+                    },
+                    total_phrases > 0,
+                ),
+                (
+                    if pages > 1 {
+                        "多页列表"
+                    } else {
+                        "单页列表"
+                    },
+                    false,
+                ),
+            ],
+        )?,
+        note_box(
+            ui,
+            page,
+            "优先级：方案专属短语 / 符号表会覆盖全局 public 默认项。点击「新增」或条目「编辑」在对话框中维护编码与权重。",
+        )?,
+    ];
+    let right = vec![side_card(
+        ui,
+        page,
+        "短语与符号概览",
+        Some("实时状态"),
+        &summary_body,
+    )?];
+    let dual = finish_dual(ui, page, out, right)?;
+    if let Some(bar) = sub_bar {
+        let tip = crate::view::cq::tip_footer(
+            ui,
+            page,
+            "方案专属短语 / 符号 / 简码会覆盖全局 public 默认项；切换方案时自动同步加载。",
+        )?;
+        let mut res = Vec::with_capacity(dual.len() + 2);
+        res.push(bar);
+        res.extend(dual);
+        res.push(tip);
+        Ok(res)
+    } else {
+        Ok(dual)
+    }
 }
 
 fn phrase_row(

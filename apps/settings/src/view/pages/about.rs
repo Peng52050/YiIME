@@ -18,6 +18,7 @@ use crate::system::action::Action;
 use crate::view::Page;
 use crate::view::parts::actions::with_notice;
 use crate::view::parts::controls::{choice, toggle_info};
+use crate::view::parts::dual_pane::{badge_wrap, finish_dual, note_box, side_card, status_row};
 
 /// 「引用与致谢」精简清单：(控件 id, 标题键, 说明键, 按钮键, 跳转动作)。
 const ACKNOWLEDGEMENTS: [(&str, &str, &str, &str, Action); 4] = [
@@ -237,7 +238,72 @@ pub fn about(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
     out.push(section_title(ui, theme, tr("about.section_privacy"))?);
     let privacy = note(ui, page, None, tr("about.privacy"))?;
     out.push(group(ui, theme, &[privacy])?);
-    Ok(out)
+
+    let ver = version_label();
+    let available_label = page
+        .settings
+        .update
+        .available(update)
+        .map_or("当前未发现新版".to_owned(), |f| {
+            format!("发现 v{}", f.version)
+        });
+    let has_update = page.settings.update.available(update).is_some();
+    let theme_name = page.settings.config.general.theme.clone();
+    let appearance_label = match page
+        .settings
+        .config
+        .general
+        .settings_appearance
+        .trim()
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "light" => "浅色",
+        "dark" => "深色",
+        _ => "跟随系统",
+    };
+    let about_body = vec![
+        status_row(ui, page, "当前版本", &format!("v{ver}"), true)?,
+        status_row(ui, page, tr("about.channel"), update.channel.label(), false)?,
+        status_row(ui, page, "更新状态", &available_label, has_update)?,
+        status_row(
+            ui,
+            page,
+            tr("about.auto_check"),
+            if update.check { "开" } else { "关" },
+            update.check,
+        )?,
+        status_row(ui, page, "候选框主题", &theme_name, false)?,
+        status_row(ui, page, "设置窗外观", appearance_label, false)?,
+        badge_wrap(
+            ui,
+            page,
+            &[
+                (if cfg!(windows) { "Windows" } else { "Other OS" }, false),
+                (
+                    if yiime_platform::dirs::portable_root().is_some() {
+                        "便携模式"
+                    } else {
+                        "标准目录"
+                    },
+                    yiime_platform::dirs::portable_root().is_some(),
+                ),
+            ],
+        )?,
+        note_box(
+            ui,
+            page,
+            "设置窗外观与候选框主题完全解耦；本地数据与隐私说明见左侧各分组。",
+        )?,
+    ];
+    let right = vec![side_card(
+        ui,
+        page,
+        "版本与环境摘要",
+        Some(&format!("v{ver}")),
+        &about_body,
+    )?];
+    finish_dual(ui, page, out, right)
 }
 
 /// logo、「逸码」、版本，右边官网与 GitHub。

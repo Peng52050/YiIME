@@ -205,13 +205,10 @@ copy_repo_schemes() {
   mkdir -p "$APP/Contents/Resources/schemes"
   cp data/schemes/schemes.toml "$APP/Contents/Resources/schemes/"
   local scheme dir
-  for scheme in yima yima_easy yima_easy_fixed3 yima_yi; do
+  for scheme in yima yima_easy yima_easy_fixed3 yima_yi yima_yi_fixed3; do
     dir="$APP/Contents/Resources/schemes/$scheme"
     mkdir -p "$dir"
     cp "data/schemes/$scheme/scheme.toml" "data/schemes/$scheme/table.tsv" "$dir/"
-    if [[ "$scheme" == yima_yi ]]; then
-      cp "data/schemes/$scheme/table-fixed3.tsv" "$dir/"
-    fi
   done
 }
 

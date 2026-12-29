@@ -422,3 +422,36 @@ fn wbx7_shape_primary_yima_ding_preserves_ding42_no_pattern_and_30_key_extras() 
     eng2.push('f');
     assert_eq!(eng2.composition().scope(), "f");
 }
+
+#[test]
+fn shape_mode_with_symbol_guide_never_recurses_in_code_accepts_extra_key() {
+    let table = CodeTable::parse("的\tdk\t1\n一\tje\t1\n工\taaaa\t1\n").unwrap();
+    let dict = yiime_dictionary::Dictionary::parse("你\tni\t1000\n").unwrap();
+    let mut eng = Engine::new(dict);
+    eng.apply_prepared_symbol_guide(crate::PreparedSymbolGuide::builtin());
+    eng.set_symbol_guide_key(Some('/'));
+    eng.set_phonetic(false);
+    eng.set_code_scheme(Some(crate::CodeScheme::new("yima", table)));
+
+    // 此前在加载了符号表（symbol_guide.is_available() == true）的纯形码/ShapePrimary 模式下，
+    // code_accepts_extra_key -> in_symbol_guide -> has_symbol_guide -> code_accepts_extra_key 无限递归导致 0xC00000FD。
+    assert!(!eng.code_accepts_extra_key('d'));
+    assert!(!eng.code_accepts_extra_key(';'));
+    assert!(eng.has_symbol_guide());
+    assert!(!eng.in_symbol_guide());
+    eng.push('d');
+    assert!(!eng.code_accepts_extra_key('k'));
+    assert!(!eng.in_symbol_guide());
+
+    // ShapePrimary 混输模式下同样无环（且若方案自身声明了 `;` 扩展键，符号引导正确让渡给编码键）
+    let mut extra_scheme =
+        crate::CodeScheme::new("extra", CodeTable::parse("甲\td;\t1\n").unwrap());
+    extra_scheme.ding_rule.major_keys.push(';');
+    eng.set_code_scheme(Some(extra_scheme));
+    eng.set_phonetic(true);
+    eng.set_shape_mix_tier(crate::ShapeMixTier::YimaDing);
+    eng.set_symbol_guide_key(Some(';'));
+    assert!(!eng.has_symbol_guide());
+    assert!(!eng.has_semicolon_phrases());
+    assert!(eng.code_accepts_extra_key(';'));
+}

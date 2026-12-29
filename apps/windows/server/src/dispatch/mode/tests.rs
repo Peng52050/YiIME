@@ -42,6 +42,8 @@ fn change(router: &mut Router, id: u64, english: bool) {
         session: SessionId(id),
         english,
         vietnamese: false,
+        user_initiated: true,
+        switch_seq: 0,
     });
 }
 

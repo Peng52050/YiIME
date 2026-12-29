@@ -25,6 +25,7 @@ use crate::view::Page;
 use crate::view::parts::branch::nested;
 use crate::view::parts::controls::{select, toggle_info};
 use crate::view::parts::download::{DownloadStatus, labels, megabytes};
+use crate::view::parts::dual_pane::{badge_wrap, finish_dual, note_box, side_card, status_row};
 use crate::view::parts::lists::{
     domain_grid, entry_row, import_row, license_label, toggle_disabled, with_actions,
 };
@@ -75,16 +76,26 @@ pub fn dictionaries(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Re
     let config = &page.settings.config.dictionaries;
     let mut out = Vec::new();
 
-    let native = theme.look != Look::Plain;
-    out.push(section_title(
+    let (sub_tab, sub_bar) = crate::view::content::page_subtabs(
         ui,
-        theme,
-        if native {
-            tr("dictionaries.section_core_system")
-        } else {
-            tr("dictionaries.section_bundled")
-        },
-    )?);
+        page,
+        crate::page_id::PageId::Dictionaries,
+        "dicts-tab",
+        &["词库概览", "个人词库", "下载与译文", "屏蔽词"],
+    )?;
+    let show_all = sub_bar.is_none();
+    let native = theme.look != Look::Plain;
+    if show_all || sub_tab == 0 {
+        out.push(section_title(
+            ui,
+            theme,
+            if native {
+                tr("dictionaries.section_core_system")
+            } else {
+                tr("dictionaries.section_bundled")
+            },
+        )?);
+    }
     out.push(paragraph(
         ui,
         theme,
@@ -187,7 +198,9 @@ pub fn dictionaries(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Re
     } else if !native {
         core_rows.push(paragraph(ui, theme, tr("dictionaries.no_bundled"), None)?);
     }
-    out.push(group(ui, theme, &core_rows)?);
+    if show_all || sub_tab == 0 {
+        out.push(group(ui, theme, &core_rows)?);
+    }
     let has_base_phrases = page.settings.has_base_phrases;
     let has_char_base = crate::system::paths::bundled("data/generated/dict-chars.yi").is_some()
         || crate::system::paths::bundled("data/generated/dict.yi").is_some();
@@ -261,11 +274,13 @@ pub fn dictionaries(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Re
             None,
         )?);
     }
-    out.push(section_title(
-        ui,
-        theme,
-        tr("dictionaries.section_imported"),
-    )?);
+    if show_all || sub_tab == 1 {
+        out.push(section_title(
+            ui,
+            theme,
+            tr("dictionaries.section_imported"),
+        )?);
+    }
     let shape_target = page.settings.code_target();
     let import_shape = page.settings.dict_import_shape && shape_target.is_some();
     let mut actions = Vec::new();
@@ -322,19 +337,25 @@ pub fn dictionaries(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Re
         )?);
     }
     let rows = with_actions(rows, actions);
-    out.push(group(ui, theme, &rows)?);
-    out.extend(dictionary_management(ui, page)?);
+    if show_all || sub_tab == 1 {
+        out.push(group(ui, theme, &rows)?);
+        out.extend(dictionary_management(ui, page)?);
+    }
 
     // 系统词库行为与英文候选设置（从原「候选」页统一归口至「词库中心」）
-    out.extend(system_dict_behavior(ui, page)?);
+    if show_all || sub_tab == 0 {
+        out.extend(system_dict_behavior(ui, page)?);
+    }
 
     // 屏蔽词：导入的词库带进来一堆用不上的词时，把词挡掉（含它的整条都不出）
-    out.push(section_title(
-        ui,
-        theme,
-        tr("dictionaries.section_blocked"),
-    )?);
-    out.push(blocked(ui, page)?);
+    if show_all || sub_tab == 3 {
+        out.push(section_title(
+            ui,
+            theme,
+            tr("dictionaries.section_blocked"),
+        )?);
+        out.push(blocked(ui, page)?);
+    }
 
     if theme.look == Look::Plain {
         out.push(section_title(
@@ -344,10 +365,186 @@ pub fn dictionaries(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Re
         )?);
         out.extend(notice(ui, page)?);
         out.extend(downloads(ui, page)?);
-    } else {
+        return Ok(out);
+    } else if show_all || sub_tab == 2 {
         out.extend(both_shelves(ui, page)?);
     }
-    Ok(out)
+
+    let enabled_domains = library
+        .domains
+        .iter()
+        .filter(|d| config.is_enabled(&d.stem))
+        .count();
+    let enabled_user_dicts = library
+        .dictionaries
+        .iter()
+        .chain(library.code_words.iter())
+        .filter(|d| config.is_enabled(&d.stem))
+        .count();
+    let total_user_dicts = library.dictionaries.len() + library.code_words.len();
+    let blocked_count = page.settings.blocked_table.entries().len();
+    let order_summary = yiime_core::RankingPolicy::preview_layers(
+        page.settings.config.shortcode_priority_mode().to_core(),
+        page.settings.config.super_comment.priority_top(),
+        config.independent_main_dict,
+    )
+    .into_iter()
+    .map(|layer| tr(layer.locale_key()))
+    .collect::<Vec<_>>()
+    .join(" › ");
+    let health_label =
+        page.settings
+            .scheme_health
+            .as_ref()
+            .map_or("未检测".to_owned(), |report| {
+                format!(
+                    "{} 个词表 · {} 条提醒",
+                    report.dict_files.len(),
+                    report.warnings.len()
+                )
+            });
+    let mut dict_summary = vec![
+        status_row(ui, page, "基础字库", char_status, has_char_base)?,
+        status_row(
+            ui,
+            page,
+            "基础词库",
+            phrase_status,
+            has_base_phrases && !config.independent_main_dict,
+        )?,
+        status_row(
+            ui,
+            page,
+            "领域词库",
+            &format!("{enabled_domains} / {} 启用", library.domains.len()),
+            false,
+        )?,
+        status_row(
+            ui,
+            page,
+            "我的词库",
+            &format!("{enabled_user_dicts} / {total_user_dicts} 启用"),
+            enabled_user_dicts > 0,
+        )?,
+        status_row(
+            ui,
+            page,
+            "屏蔽词条目",
+            &format!("{blocked_count} 条"),
+            false,
+        )?,
+        status_row(ui, page, "方案体检项", &health_label, false)?,
+        badge_wrap(
+            ui,
+            page,
+            &[
+                (
+                    if config.independent_main_dict {
+                        "独立主词库：开"
+                    } else {
+                        "独立主词库：关"
+                    },
+                    config.independent_main_dict,
+                ),
+                (
+                    if page.settings.config.general.auto_frequency {
+                        "自动调频：开"
+                    } else {
+                        "自动调频：关"
+                    },
+                    page.settings.config.general.auto_frequency,
+                ),
+            ],
+        )?,
+        note_box(ui, page, &format!("当前生效顺序：\n{order_summary}"))?,
+    ];
+    if !reserved_conflicts.is_empty() {
+        dict_summary.push(note_box(
+            ui,
+            page,
+            &format!("保留名冲突：{}", reserved_conflicts.join("、")),
+        )?);
+    }
+    let mut right = vec![side_card(
+        ui,
+        page,
+        "词库与优先级概览",
+        Some(if config.independent_main_dict {
+            "独立主词库"
+        } else {
+            "标准分层"
+        }),
+        &dict_summary,
+    )?];
+    if let Some(report) = &page.settings.scheme_health {
+        let active_lex = report
+            .active_lexicon
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .unwrap_or("默认");
+        let mut health_body = vec![
+            status_row(ui, page, "当前方案", &report.scheme_name, true)?,
+            status_row(ui, page, "方案 ID", &report.scheme_id, false)?,
+            status_row(ui, page, "运行画像", &report.profile, false)?,
+            status_row(ui, page, "主词库文件", active_lex, false)?,
+            status_row(
+                ui,
+                page,
+                "已挂载词表",
+                &format!("{} 个", report.dict_files.len()),
+                false,
+            )?,
+            status_row(
+                ui,
+                page,
+                "遮蔽通用词库",
+                if report.general_masked { "是" } else { "否" },
+                report.general_masked,
+            )?,
+        ];
+        if !report.key_override_notices.is_empty() {
+            health_body.push(crate::view::cq::tip_box(
+                ui,
+                page,
+                &format!("键位覆写提示：\n{}", report.key_override_notices.join("\n")),
+                false,
+            )?);
+        }
+        if !report.warnings.is_empty() {
+            health_body.push(crate::view::cq::tip_box(
+                ui,
+                page,
+                &format!("健康提醒：\n{}", report.warnings.join("\n")),
+                true,
+            )?);
+        }
+        right.push(side_card(
+            ui,
+            page,
+            "方案健康账单",
+            Some(if report.warnings.is_empty() {
+                "正常"
+            } else {
+                "有提醒"
+            }),
+            &health_body,
+        )?);
+    }
+    let dual = finish_dual(ui, page, out, right)?;
+    if let Some(bar) = sub_bar {
+        let tip = crate::view::cq::tip_footer(
+            ui,
+            page,
+            "词库按全局个人词库、方案词库、扩展词库与基础字库层级叠加，删除前均保留安全确认。",
+        )?;
+        let mut res = Vec::with_capacity(dual.len() + 2);
+        res.push(bar);
+        res.extend(dual);
+        res.push(tip);
+        Ok(res)
+    } else {
+        Ok(dual)
+    }
 }
 
 /// 系统词库排序与英文候选词库设置（统一归口至词库中心；自定义方案词库保持在「输入」页）。

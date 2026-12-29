@@ -27,6 +27,8 @@ pub enum Message {
     PageAtRow(PageId, &'static str),
     ThemeFilter(ThemeFilter),
     InputTab(InputTab),
+    /// 通用长页下划线子 Tab 切换（对齐澄青 HTML，避免单页过长）。
+    PageTab(PageId, usize),
     SchemeFilter(SchemeFilterTab),
     SelectSchemeMeta(String),
     ResetSchemeMeta(String),
@@ -43,6 +45,7 @@ pub enum Message {
     PreviewPopupIcon,
     PreviewPopupScheme,
     ResetSettingsWindow,
+    ToggleNavDrawer,
     ThemeViewMode(ThemeViewMode),
     ThemePreview(String),
     ThemePage(usize),

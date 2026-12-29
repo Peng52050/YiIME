@@ -424,6 +424,10 @@ pub struct GeneralConfig {
     #[serde(default)]
     pub settings_tint: SettingsTint,
 
+    /// 设置窗口独立深浅色外观（`"system"` / `"light"` / `"dark"`，默认 `"system"`，与候选框解耦）。
+    #[serde(default = "default_settings_appearance")]
+    pub settings_appearance: String,
+
     /// 多语言有序轮换队列（`zh-Hans` / `en` / `zh-Hant` / `yue` / `vi`，支持 per-language 方案记忆）。
     #[serde(default)]
     pub language_queue: crate::language_queue::LanguageQueue,
@@ -461,6 +465,10 @@ fn default_auto_frequency() -> bool {
 
 fn default_settings_opacity() -> u8 {
     DEFAULT_SETTINGS_OPACITY
+}
+
+fn default_settings_appearance() -> String {
+    "system".to_owned()
 }
 
 fn default_letter_guide_runv_keys() -> String {
@@ -585,6 +593,7 @@ impl Default for GeneralConfig {
             settings_backdrop: SettingsBackdrop::default(),
             settings_opacity: DEFAULT_SETTINGS_OPACITY,
             settings_tint: SettingsTint::default(),
+            settings_appearance: default_settings_appearance(),
             language_queue: crate::language_queue::LanguageQueue::default(),
             stats_enabled: true,
             log_level: LogLevel::default(),

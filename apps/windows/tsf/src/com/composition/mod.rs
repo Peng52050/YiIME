@@ -84,10 +84,23 @@ pub(crate) fn apply(
         (Some(text), None)
             if !text.is_empty() && !preedit.is_empty() && shared.has_composition() =>
         {
-            if try_atomic_commit_and_preedit(shared, context, ec, text, preedit).is_ok() {
-                atomic_handoff_done = true;
-            } else {
-                commit_text(shared, context, ec, text)?;
+            match try_atomic_commit_and_preedit(shared, context, ec, text, preedit) {
+                Ok(()) => {
+                    atomic_handoff_done = true;
+                    super::log::log(&format!(
+                        "handoff=atomic_ok commit_u16={} preedit_u16={}",
+                        text.encode_utf16().count(),
+                        preedit.encode_utf16().count()
+                    ));
+                }
+                Err(error) => {
+                    super::log::log(&format!(
+                        "handoff=split_fallback reason={error} commit_u16={} preedit_u16={}",
+                        text.encode_utf16().count(),
+                        preedit.encode_utf16().count()
+                    ));
+                    commit_text(shared, context, ec, text)?;
+                }
             }
         }
         (Some(text), caret) => {
@@ -359,7 +372,56 @@ fn commit_text(shared: &Shared, context: &ITfContext, ec: u32, text: &str) -> Re
     Ok(())
 }
 
-/// WBU.3: 同会话原子交接 `commit + 新首码 preedit`（复用现有 `ITfComposition` 原地 `ShiftStart` 缩容）。
+/// WBU.3 / WCA.1: 同会话原子交接 `commit + 新首码 preedit`。
+/// 必须同时移动局部 `ITfRange` 与调用 `ITfComposition::ShiftStart(ec, &range)` 真正收缩宿主组句，
+/// 并读回组句文本验证 `actual == preedit`；任一步失败或宿主未真实收缩时返回 `Err` 触发双段安全回退，
+/// 彻底消除下一拍 `commit_text` 覆盖吞掉前一段已提交文字的问题（如 `youhuajianyi` 吞掉「优化」）。
+fn atomic_handoff_core(
+    commit: &str,
+    preedit: &str,
+    mut set_text: impl FnMut(&[u16]) -> Result<()>,
+    mut shift_range_start: impl FnMut(i32) -> Result<i32>,
+    mut shift_composition_start: impl FnMut() -> Result<()>,
+    mut read_composition_text: impl FnMut() -> Result<String>,
+) -> Result<()> {
+    let commit_utf16: Vec<u16> = commit.encode_utf16().collect();
+    let preedit_utf16: Vec<u16> = preedit.encode_utf16().collect();
+    let commit_len = i32::try_from(commit_utf16.len())
+        .map_err(|_| windows::core::Error::from(windows::Win32::Foundation::E_FAIL))?;
+    let mut combined = Vec::with_capacity(commit_utf16.len() + preedit_utf16.len());
+    combined.extend_from_slice(&commit_utf16);
+    combined.extend_from_slice(&preedit_utf16);
+    set_text(&combined)?;
+    let shifted = shift_range_start(commit_len)?;
+    if shifted != commit_len {
+        return Err(windows::core::Error::from(
+            windows::Win32::Foundation::E_FAIL,
+        ));
+    }
+    shift_composition_start()?;
+    let actual = read_composition_text()?;
+    if actual != preedit {
+        super::log::log(&format!(
+            "handoff=readback_mismatch expected_u16={} actual_u16={}",
+            preedit.encode_utf16().count(),
+            actual.encode_utf16().count()
+        ));
+        return Err(windows::core::Error::from(
+            windows::Win32::Foundation::E_FAIL,
+        ));
+    }
+    Ok(())
+}
+
+fn read_range_utf16_string(range: &ITfRange, ec: u32, expected_len: usize) -> Result<String> {
+    let cap = expected_len.saturating_add(16).max(64);
+    let mut buf = vec![0u16; cap];
+    let mut fetched = 0u32;
+    unsafe { range.GetText(ec, 0, &mut buf, &mut fetched)? };
+    let count = (fetched as usize).min(buf.len());
+    Ok(String::from_utf16_lossy(&buf[..count]))
+}
+
 fn try_atomic_commit_and_preedit(
     shared: &Shared,
     context: &ITfContext,
@@ -371,24 +433,27 @@ fn try_atomic_commit_and_preedit(
         .composition()
         .ok_or_else(|| windows::core::Error::from(windows::Win32::Foundation::E_FAIL))?;
     let range = unsafe { composition.GetRange()? };
-    let commit_utf16: Vec<u16> = commit.encode_utf16().collect();
-    let preedit_utf16: Vec<u16> = preedit.encode_utf16().collect();
-    let commit_len = i32::try_from(commit_utf16.len())
-        .map_err(|_| windows::core::Error::from(windows::Win32::Foundation::E_FAIL))?;
-    let mut combined = Vec::with_capacity(commit_utf16.len() + preedit_utf16.len());
-    combined.extend_from_slice(&commit_utf16);
-    combined.extend_from_slice(&preedit_utf16);
-    unsafe { range.SetText(ec, 0, &combined)? };
-    let mut shifted = 0i32;
-    unsafe { range.ShiftStart(ec, commit_len, &mut shifted, std::ptr::null())? };
-    if shifted != commit_len {
-        return Err(windows::core::Error::from(
-            windows::Win32::Foundation::E_FAIL,
-        ));
-    }
-    super::display_attribute::mark(context, ec, &range);
+    let preedit_utf16_len = preedit.encode_utf16().count();
+    let expected_readback = preedit_utf16_len.saturating_add(commit.encode_utf16().count());
+    atomic_handoff_core(
+        commit,
+        preedit,
+        |combined| unsafe { range.SetText(ec, 0, combined) },
+        |commit_len| {
+            let mut shifted = 0i32;
+            unsafe { range.ShiftStart(ec, commit_len, &mut shifted, std::ptr::null())? };
+            Ok(shifted)
+        },
+        || unsafe { composition.ShiftStart(ec, &range) },
+        || {
+            let verified = unsafe { composition.GetRange()? };
+            read_range_utf16_string(&verified, ec, expected_readback)
+        },
+    )?;
+    let shrunk = unsafe { composition.GetRange()? };
+    super::display_attribute::mark(context, ec, &shrunk);
     shared.set_orphan_range_backup(unsafe { composition.GetRange() }.ok());
-    move_selection_to_end(shared, context, ec, &range, preedit_utf16.len(), false)?;
+    move_selection_to_end(shared, context, ec, &shrunk, preedit_utf16_len, false)?;
     Ok(())
 }
 

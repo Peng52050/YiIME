@@ -69,6 +69,9 @@ pub(super) fn packed_defaults(id: &str, bundled: bool) -> Descriptor {
     let raw = match (id, bundled) {
         ("yima", true) => include_str!("../../../../data/schemes/yima/scheme.toml"),
         ("yima_yi", true) => include_str!("../../../../data/schemes/yima_yi/scheme.toml"),
+        ("yima_yi_fixed3", true) => {
+            include_str!("../../../../data/schemes/yima_yi_fixed3/scheme.toml")
+        }
         ("yima_easy_fixed3", true) => {
             include_str!("../../../../data/schemes/yima_easy_fixed3/scheme.toml")
         }

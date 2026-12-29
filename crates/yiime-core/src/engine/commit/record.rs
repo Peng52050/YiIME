@@ -147,6 +147,48 @@ impl Engine {
             })
     }
 
+    /// 一次按音节集合批量构建（用户词、方案词库、用户附加词库）精确词集合，供高频排序阶段 O(1) 判定来源。
+    pub(in crate::engine) fn exact_origin_sets(
+        &self,
+        syllables: &[String],
+    ) -> (
+        std::collections::HashSet<String>,
+        std::collections::HashSet<String>,
+        std::collections::HashSet<String>,
+    ) {
+        let mut user_set = std::collections::HashSet::new();
+        let mut scheme_set = std::collections::HashSet::new();
+        let mut extra_set = std::collections::HashSet::new();
+        if syllables.is_empty() {
+            return (user_set, scheme_set, extra_set);
+        }
+        let patterns: Vec<_> = syllables
+            .iter()
+            .map(|s| yiime_dictionary::SyllablePattern::complete(s))
+            .collect();
+        if let Some(words) = self.learner.user_words() {
+            for hit in words.lookup_exact(&patterns) {
+                user_set.insert(hit.text.to_owned());
+            }
+        }
+        for dict in self.lexicon.scheme() {
+            for hit in dict.lookup_exact(&patterns) {
+                scheme_set.insert(hit.text.to_owned());
+            }
+        }
+        for dict in self
+            .lexicon
+            .user_and_domain()
+            .iter()
+            .filter(|d| d.is_user())
+        {
+            for hit in dict.lookup_exact(&patterns) {
+                extra_set.insert(hit.text.to_owned());
+            }
+        }
+        (user_set, scheme_set, extra_set)
+    }
+
     pub(in crate::engine) fn is_scheme_extra_dict_word(
         &self,
         text: &str,

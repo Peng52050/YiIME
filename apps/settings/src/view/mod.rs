@@ -2,6 +2,7 @@
 //! 哪页放哪些项见 docs/design/settings.md。
 
 mod content;
+pub(crate) mod cq;
 mod help;
 pub mod icons;
 pub mod look;
@@ -50,16 +51,19 @@ pub fn view(
 ) -> Result<NodeId, RenderError> {
     let look = look::current();
     let general = &settings.config.general;
+    let dark = settings.effective_dark();
     let backdrop_mode = bamboo_slip::BackdropMode::parse(general.settings_backdrop.key());
-    let opacity_pct = general.settings_opacity_for(settings.system_dark);
+    let opacity_pct = general.settings_opacity_for(dark);
     let tint = crate::view::palette::GlassTint::parse(general.settings_tint.key());
-    let palette = palette_with(look, settings.system_dark, backdrop_mode, opacity_pct, tint);
+    let palette = palette_with(look, dark, backdrop_mode, opacity_pct, tint);
+    let window_w = width as f32 / scale;
+    let show_sidebar = !(look == Look::Fluent && window_w < 831.0) || settings.nav_drawer_open;
     let page = Page {
         settings,
         theme: widget_theme(look, palette.widgets, scale),
         palette: &palette,
         scale,
-        content_width: content_width(look, width as f32 / scale) * scale,
+        content_width: content_width_for(look, window_w, show_sidebar) * scale,
         window: (width as f32, height as f32),
         expand_all: false,
     };
@@ -80,10 +84,14 @@ pub fn view(
         }
     }
     ui.row_icons(move |title| icons::row_icon(current, title));
-    let sidebar = sidebar::sidebar(ui, &page)?;
     let content = content::content(ui, &page)?;
     let (direction, mut children) = if look == Look::Fluent {
         let bar = titlebar::titlebar(ui, &page)?;
+        let body_children: Vec<NodeId> = if show_sidebar {
+            vec![sidebar::sidebar(ui, &page)?, content]
+        } else {
+            vec![content]
+        };
         let body = ui.scene().node(
             Style {
                 flex_grow: 1.0,
@@ -99,10 +107,11 @@ pub fn view(
                 ..Style::default()
             },
             Visual::Group,
-            &[sidebar, content],
+            &body_children,
         )?;
         (FlexDirection::Column, vec![bar, body])
     } else {
+        let sidebar = sidebar::sidebar(ui, &page)?;
         (FlexDirection::Row, vec![sidebar, content])
     };
     if let Some(popup) = settings.menu
@@ -272,6 +281,16 @@ fn page_children(
 
 /// 右边内容一栏扣掉左右边距后的宽度（点），`window` 是窗口宽（点）。
 fn content_width(look: Look, window: f32) -> f32 {
-    let width = window - sidebar::width(look) - content::padding(look) * 2.0;
+    content_width_for(look, window, true)
+}
+
+fn content_width_for(look: Look, window: f32, show_sidebar: bool) -> f32 {
+    let nav = if show_sidebar {
+        sidebar::width(look)
+    } else {
+        0.0
+    };
+    let pad = content::padding_for(look, window);
+    let width = (window - nav - pad * 2.0).max(280.0);
     content::max_width(look).map_or(width, |max| width.min(max))
 }

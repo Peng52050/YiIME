@@ -17,6 +17,7 @@ use crate::view::Page;
 use crate::view::parts::actions::with_notice;
 use crate::view::parts::branch::{branch, nested};
 use crate::view::parts::controls::{choice, percent_slider, select, switch, toggle, toggle_info};
+use crate::view::parts::dual_pane::{badge_wrap, finish_dual, note_box, side_card, status_row};
 use crate::view::parts::menus::third_input_label;
 
 /// 全角 / 半角两档，配置里是布尔。
@@ -29,11 +30,21 @@ pub fn language(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Render
     let theme = &page.theme;
     let config = &page.settings.config;
     let general = &config.general;
+    let (sub_tab, sub_bar) = crate::view::content::page_subtabs(
+        ui,
+        page,
+        crate::page_id::PageId::Language,
+        "language-tab",
+        &["语言与中英切换", "标点与配对", "状态条与切换提示"],
+    )?;
+    let show_all = sub_bar.is_none();
     let mut out = Vec::new();
 
-    out.push(section_title(ui, theme, tr("language.section_queue"))?);
-    let queue_rows = language_queue_rows(ui, page)?;
-    out.push(group(ui, theme, &queue_rows)?);
+    if show_all || sub_tab == 0 {
+        out.push(section_title(ui, theme, tr("language.section_queue"))?);
+        let queue_rows = language_queue_rows(ui, page)?;
+        out.push(group(ui, theme, &queue_rows)?);
+    }
 
     let english_mode = toggle_info(
         ui,
@@ -80,21 +91,25 @@ pub fn language(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Render
             .control(shift)
             .build(ui, theme)?,
     ));
-    out.push(section_title(ui, theme, tr("language.section_english"))?);
-    out.push(nested(ui, page, rows)?);
+    if show_all || sub_tab == 0 {
+        out.push(section_title(ui, theme, tr("language.section_english"))?);
+        out.push(nested(ui, page, rows)?);
+    }
 
     let windows_symbols = Platform::CURRENT == Platform::Windows;
-    out.push(section_title(
-        ui,
-        theme,
-        tr(if windows_symbols {
-            "language.symbols_combined"
-        } else {
-            "language.section_punctuation"
-        }),
-    )?);
-    if windows_symbols {
-        out.push(section_title(ui, theme, tr("language.symbols_direct"))?);
+    if show_all || sub_tab == 1 {
+        out.push(section_title(
+            ui,
+            theme,
+            tr(if windows_symbols {
+                "language.symbols_combined"
+            } else {
+                "language.section_punctuation"
+            }),
+        )?);
+        if windows_symbols {
+            out.push(section_title(ui, theme, tr("language.symbols_direct"))?);
+        }
     }
 
     let chinese = choice(
@@ -296,14 +311,16 @@ pub fn language(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Render
             config.status_bar.tray_icon,
             false,
         )?;
-        out.push(section_title(ui, theme, tr("language.section_status_bar"))?);
-        let mut status_rows = rows;
-        status_rows.push(Branch::leaf(taskbar_badge_row));
-        status_rows.push(Branch::leaf(tray_row));
-        out.push(nested(ui, page, status_rows)?);
-        out.extend(transient_popup_card(ui, page)?);
+        if show_all || sub_tab == 2 {
+            out.push(section_title(ui, theme, tr("language.section_status_bar"))?);
+            let mut status_rows = rows;
+            status_rows.push(Branch::leaf(taskbar_badge_row));
+            status_rows.push(Branch::leaf(tray_row));
+            out.push(nested(ui, page, status_rows)?);
+            out.extend(transient_popup_card(ui, page)?);
+        }
     }
-    if Feature::MenubarIndicator.here() {
+    if Feature::MenubarIndicator.here() && (show_all || sub_tab == 2) {
         let indicator = toggle_info(
             ui,
             page,
@@ -316,7 +333,142 @@ pub fn language(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Render
         out.push(section_title(ui, theme, tr("language.section_menubar"))?);
         out.push(group(ui, theme, &[indicator])?);
     }
-    Ok(out)
+
+    let tp = &config.transient_popup;
+    let active_scheme_label = config
+        .general
+        .code()
+        .and_then(|id| {
+            page.settings
+                .library
+                .code_schemes
+                .iter()
+                .find(|e| e.id == id)
+                .map(|e| e.label.clone())
+        })
+        .unwrap_or_else(|| config.general.scheme().label().to_owned());
+    let pos_label = match tp.toast_position {
+        ToastPosition::Cursor => tr("language.popup_pos_cursor"),
+        ToastPosition::Caret => tr("language.popup_pos_caret"),
+    };
+    let icon_style_label = match tp.icon_style {
+        PopupIconStyle::Original => tr("language.popup_style_original"),
+        PopupIconStyle::ThemeTint => tr("language.popup_style_tint"),
+        PopupIconStyle::ThemeText => tr("language.popup_style_text"),
+    };
+    let preview_state = match page.settings.popup_preview.map(|(k, _)| k) {
+        Some(crate::message::PopupPreviewKind::Icon) => "正在预览中英文图标",
+        Some(crate::message::PopupPreviewKind::Scheme) => "正在预览方案提示",
+        None => "空闲（点击左侧预览触发）",
+    };
+    let lang_body = vec![
+        crate::view::cq::toast_pill(
+            ui,
+            page,
+            &format!("[中] {active_scheme_label}"),
+            if config.general.code().is_some() {
+                "形码 / 混输"
+            } else {
+                "音码"
+            },
+        )?,
+        status_row(ui, page, "当前方案", &active_scheme_label, true)?,
+        status_row(
+            ui,
+            page,
+            tr("language.english_mode"),
+            if general.english_mode { "开" } else { "关" },
+            general.english_mode,
+        )?,
+        status_row(
+            ui,
+            page,
+            tr("language.chinese_punctuation"),
+            width_label(general.full_width_punctuation),
+            false,
+        )?,
+        status_row(
+            ui,
+            page,
+            tr("language.status_bar"),
+            if config.status_bar.enabled {
+                "开"
+            } else {
+                "关"
+            },
+            config.status_bar.enabled,
+        )?,
+        status_row(ui, page, tr("language.popup_position"), pos_label, false)?,
+        status_row(
+            ui,
+            page,
+            tr("language.popup_icon_style"),
+            icon_style_label,
+            false,
+        )?,
+        status_row(ui, page, "当前提示预览", preview_state, false)?,
+        badge_wrap(
+            ui,
+            page,
+            &[
+                (
+                    if tp.show_mode_icon {
+                        "中英图标：开"
+                    } else {
+                        "中英图标：关"
+                    },
+                    tp.show_mode_icon,
+                ),
+                (
+                    if tp.show_scheme_toast {
+                        "方案提示：开"
+                    } else {
+                        "方案提示：关"
+                    },
+                    tp.show_scheme_toast,
+                ),
+                (
+                    if tp.reduce_motion {
+                        "减少动画：开"
+                    } else {
+                        "减少动画：关"
+                    },
+                    tp.reduce_motion,
+                ),
+            ],
+        )?,
+        note_box(
+            ui,
+            page,
+            "关闭常驻悬浮状态条时，中英文与方案切换提示仍可独立显示；预览操作不会改变真实输入状态。",
+        )?,
+    ];
+    let right = vec![side_card(
+        ui,
+        page,
+        "切换提示与语言概览",
+        Some(if config.status_bar.enabled {
+            "状态条开"
+        } else {
+            "独立提示"
+        }),
+        &lang_body,
+    )?];
+    let dual = finish_dual(ui, page, out, right)?;
+    if let Some(bar) = sub_bar {
+        let tip = crate::view::cq::tip_footer(
+            ui,
+            page,
+            "关闭悬浮状态条后，中/英图标与方案切换胶囊仍通过独立瞬态弹窗正常显示。",
+        )?;
+        let mut res = Vec::with_capacity(dual.len() + 2);
+        res.push(bar);
+        res.extend(dual);
+        res.push(tip);
+        Ok(res)
+    } else {
+        Ok(dual)
+    }
 }
 
 fn input_lang_label(lang: InputLanguage) -> &'static str {

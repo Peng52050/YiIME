@@ -4,8 +4,8 @@
 use std::sync::Arc;
 
 use bamboo_slip::taffy::{
-    AlignItems, Dimension, FlexDirection, LengthPercentage, LengthPercentageAuto, NodeId, Position,
-    Rect, Size, Style,
+    AlignItems, Dimension, FlexDirection, FlexWrap, JustifyContent, LengthPercentage,
+    LengthPercentageAuto, NodeId, Position, Rect, Size, Style,
 };
 use bamboo_slip::{
     BoxPaint, Fill, Interact, Look, RenderError, ScrollArea, TITLEBAR, Ui, Visual, paragraph,
@@ -48,17 +48,412 @@ pub fn padding(look: Look) -> f32 {
     match look {
         Look::Plain => 22.0,
         Look::Mac => 16.0,
-        Look::Fluent => 16.0,
+        Look::Fluent => 36.0,
     }
 }
 
-/// 内容一栏最宽多少点：窗口拉宽时 macOS 居中、Windows 靠左。
+/// 按当前窗口宽度（点）弹性收敛边距，兼顾宽屏呼吸感与 `640–830pt` 窄窗可用性。
+pub fn padding_for(look: Look, window_w: f32) -> f32 {
+    if look == Look::Fluent && window_w < 900.0 {
+        18.0
+    } else {
+        padding(look)
+    }
+}
+
+/// 内容一栏最宽多少点：对齐澄青 `layout.json` `full_width_cap = 1480`（扣除侧栏 `226pt`）。
 pub fn max_width(look: Look) -> Option<f32> {
     match look {
         Look::Plain => None,
         Look::Mac => Some(620.0),
-        Look::Fluent => Some(1180.0),
+        Look::Fluent => Some(1254.0),
     }
+}
+
+/// 澄青顶部面包屑分组名。
+fn owner_group_label(page: crate::page_id::PageId) -> &'static str {
+    let owner = page.sidebar_owner();
+    for (title_key, members) in crate::page_id::PageId::SIDEBAR_GROUPS {
+        if members.contains(&owner) {
+            return crate::i18n::tr(title_key);
+        }
+    }
+    crate::i18n::tr("page.about")
+}
+
+/// 澄青 `.modes` 三态外观切换胶囊（跟随系统 / 浅色 / 深色），与候选框完全解耦。
+fn appearance_pills(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError> {
+    let raw = page
+        .settings
+        .config
+        .general
+        .settings_appearance
+        .trim()
+        .to_ascii_lowercase();
+    let current = match raw.as_str() {
+        "light" => "light",
+        "dark" => "dark",
+        _ => "system",
+    };
+    let colors = &page.theme.colors;
+    let mut btns = Vec::with_capacity(3);
+    for (val, label) in [("system", "跟随"), ("light", "浅色"), ("dark", "深色")] {
+        let active = current == val;
+        let key = ui.key(("settings-appearance-pill", val));
+        let st = ui.state(key);
+        let fill = if active {
+            Some(Fill::Solid(colors.surface))
+        } else if st.hovered {
+            Some(Fill::Solid(colors.hover))
+        } else {
+            None
+        };
+        let fg = if active || st.hovered {
+            colors.accent
+        } else {
+            colors.secondary
+        };
+        let txt = ui.scene().node(
+            Style::default(),
+            Visual::Text {
+                text: label.to_owned(),
+                style: page.theme.text(13.0, if active { 650 } else { 500 }, fg),
+            },
+            &[],
+        )?;
+        let btn = ui.scene().node(
+            Style {
+                padding: Rect {
+                    left: LengthPercentage::length(page.px(11.0)),
+                    right: LengthPercentage::length(page.px(11.0)),
+                    top: LengthPercentage::length(page.px(4.0)),
+                    bottom: LengthPercentage::length(page.px(4.0)),
+                },
+                justify_content: JustifyContent::CENTER,
+                align_items: AlignItems::CENTER,
+                ..Style::default()
+            },
+            Visual::Box(BoxPaint {
+                fill,
+                border: None,
+                radius: page.px(6.0),
+            }),
+            &[txt],
+        )?;
+        ui.interact(
+            btn,
+            key,
+            Interact::new().on_click(Message::set("general", "settings_appearance", val)),
+        );
+        btns.push(btn);
+    }
+    ui.scene().node(
+        Style {
+            flex_direction: FlexDirection::Row,
+            align_items: AlignItems::CENTER,
+            gap: page.gap(3.0),
+            padding: Rect {
+                left: LengthPercentage::length(page.px(3.0)),
+                right: LengthPercentage::length(page.px(3.0)),
+                top: LengthPercentage::length(page.px(3.0)),
+                bottom: LengthPercentage::length(page.px(3.0)),
+            },
+            ..Style::default()
+        },
+        Visual::Box(BoxPaint {
+            fill: Some(Fill::Solid(colors.well)),
+            border: Some((page.px(1.0).max(1.0), colors.line)),
+            radius: page.px(9.0),
+        }),
+        &btns,
+    )
+}
+
+/// 澄青主区顶部面包屑栏（`.bar`）：窄窗折叠侧栏入口 + 分组 / 当前页 + 独立外观胶囊。
+fn chengqing_topbar(
+    ui: &mut Ui<Message>,
+    page: &Page,
+    compact_nav: bool,
+) -> Result<NodeId, RenderError> {
+    let colors = &page.theme.colors;
+    let mut left_items = Vec::new();
+    if compact_nav {
+        let menu_btn = bamboo_slip::Button::new(if page.settings.nav_drawer_open {
+            "收起"
+        } else {
+            "导航"
+        })
+        .build(
+            ui,
+            &page.theme,
+            "toggle-nav-drawer",
+            Message::ToggleNavDrawer,
+        )?;
+        left_items.push(menu_btn);
+    }
+    let owner_label = owner_group_label(page.settings.page);
+    let current_label = page.settings.page.label();
+    left_items.push(ui.scene().node(
+        Style::default(),
+        Visual::Text {
+            text: owner_label.to_owned(),
+            style: page.theme.text(13.5, 500, colors.secondary),
+        },
+        &[],
+    )?);
+    if owner_label != current_label {
+        left_items.push(ui.scene().node(
+            Style::default(),
+            Visual::Text {
+                text: "/".to_owned(),
+                style: page.theme.text(13.5, 400, colors.secondary),
+            },
+            &[],
+        )?);
+        left_items.push(ui.scene().node(
+            Style::default(),
+            Visual::Text {
+                text: current_label.to_owned(),
+                style: page.theme.text(13.5, 600, colors.text),
+            },
+            &[],
+        )?);
+    }
+    let crumb = ui.scene().node(
+        Style {
+            flex_direction: FlexDirection::Row,
+            align_items: AlignItems::CENTER,
+            gap: page.gap(8.0),
+            ..Style::default()
+        },
+        Visual::Group,
+        &left_items,
+    )?;
+    let modes = appearance_pills(ui, page)?;
+    let bar = ui.scene().node(
+        Style {
+            flex_direction: FlexDirection::Row,
+            align_items: AlignItems::CENTER,
+            justify_content: JustifyContent::SPACE_BETWEEN,
+            flex_wrap: FlexWrap::Wrap,
+            gap: page.gap(12.0),
+            padding: Rect {
+                left: LengthPercentage::length(0.0),
+                right: LengthPercentage::length(0.0),
+                top: LengthPercentage::length(page.px(12.0)),
+                bottom: LengthPercentage::length(page.px(12.0)),
+            },
+            ..Style::default()
+        },
+        Visual::Group,
+        &[crumb, modes],
+    )?;
+    let line = ui.scene().node(
+        Style {
+            size: Size {
+                width: Dimension::percent(1.0),
+                height: Dimension::length(page.px(1.0).max(1.0)),
+            },
+            ..Style::default()
+        },
+        Visual::solid(colors.line, 0.0),
+        &[],
+    )?;
+    ui.scene().node(
+        Style {
+            flex_direction: FlexDirection::Column,
+            size: Size {
+                width: Dimension::percent(1.0),
+                height: Dimension::auto(),
+            },
+            ..Style::default()
+        },
+        Visual::Group,
+        &[bar, line],
+    )
+}
+
+/// 澄青 `.hero` 页头区：30pt 粗体主标题 + 翡翠浅底分组徽章。
+fn chengqing_hero(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError> {
+    let colors = &page.theme.colors;
+    let title = text(
+        ui,
+        page,
+        page.settings.page.sidebar_owner().sidebar_label(),
+        30.0,
+        700,
+    )?;
+    let kicker_txt = ui.scene().node(
+        Style::default(),
+        Visual::Text {
+            text: owner_group_label(page.settings.page).to_owned(),
+            style: page.theme.text(12.5, 650, colors.chip_text),
+        },
+        &[],
+    )?;
+    let kicker = ui.scene().node(
+        Style {
+            padding: Rect {
+                left: LengthPercentage::length(page.px(10.0)),
+                right: LengthPercentage::length(page.px(10.0)),
+                top: LengthPercentage::length(page.px(4.0)),
+                bottom: LengthPercentage::length(page.px(4.0)),
+            },
+            align_items: AlignItems::CENTER,
+            justify_content: JustifyContent::CENTER,
+            ..Style::default()
+        },
+        Visual::Box(BoxPaint {
+            fill: Some(Fill::Solid(colors.chip)),
+            border: None,
+            radius: page.px(6.0),
+        }),
+        &[kicker_txt],
+    )?;
+    ui.scene().node(
+        Style {
+            flex_direction: FlexDirection::Row,
+            align_items: AlignItems::CENTER,
+            flex_wrap: FlexWrap::Wrap,
+            gap: page.gap(12.0),
+            padding: Rect {
+                left: LengthPercentage::length(0.0),
+                right: LengthPercentage::length(0.0),
+                top: LengthPercentage::length(page.px(18.0)),
+                bottom: LengthPercentage::length(page.px(10.0)),
+            },
+            ..Style::default()
+        },
+        Visual::Group,
+        &[title, kicker],
+    )
+}
+
+/// 澄青长页通用下划线子 Tab：非 Fluent 外观返回 `(0, None)` 保持原有全量展示。
+pub(crate) fn page_subtabs(
+    ui: &mut Ui<Message>,
+    page: &Page,
+    page_id: crate::page_id::PageId,
+    scope: &'static str,
+    labels: &[&str],
+) -> Result<(usize, Option<NodeId>), RenderError> {
+    if page.theme.look != Look::Fluent {
+        return Ok((0, None));
+    }
+    let selected = page
+        .settings
+        .page_tabs
+        .get(&page_id)
+        .copied()
+        .unwrap_or(0)
+        .min(labels.len().saturating_sub(1));
+    let bar = underline_tabs(ui, page, scope, labels, selected, move |idx| {
+        Message::PageTab(page_id, idx)
+    })?;
+    Ok((selected, Some(bar)))
+}
+
+/// 澄青 `.tabs` 通用下划线子标签栏：透明底、`24pt` 间距、选中项 `3px` 翡翠底线。
+pub(crate) fn underline_tabs(
+    ui: &mut Ui<Message>,
+    page: &Page,
+    scope: &'static str,
+    labels: &[&str],
+    selected: usize,
+    on_select: impl Fn(usize) -> Message,
+) -> Result<NodeId, RenderError> {
+    let colors = &page.theme.colors;
+    let mut tab_nodes = Vec::with_capacity(labels.len());
+    for (idx, &label) in labels.iter().enumerate() {
+        let active = idx == selected;
+        let key = ui.key((scope, idx));
+        let st = ui.state(key);
+        let fg = if active || st.hovered {
+            colors.accent
+        } else {
+            colors.secondary
+        };
+        let txt = ui.scene().node(
+            Style::default(),
+            Visual::Text {
+                text: label.to_owned(),
+                style: page.theme.text(15.0, if active { 650 } else { 500 }, fg),
+            },
+            &[],
+        )?;
+        let underline = ui.scene().node(
+            Style {
+                size: Size {
+                    width: Dimension::percent(1.0),
+                    height: Dimension::length(page.px(3.0).max(2.0)),
+                },
+                ..Style::default()
+            },
+            if active {
+                Visual::solid(colors.accent, page.px(1.5))
+            } else {
+                Visual::Group
+            },
+            &[],
+        )?;
+        let node = ui.scene().node(
+            Style {
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::CENTER,
+                gap: page.gap(8.0),
+                padding: Rect {
+                    left: LengthPercentage::length(page.px(2.0)),
+                    right: LengthPercentage::length(page.px(2.0)),
+                    top: LengthPercentage::length(page.px(4.0)),
+                    bottom: LengthPercentage::length(0.0),
+                },
+                ..Style::default()
+            },
+            Visual::Group,
+            &[txt, underline],
+        )?;
+        ui.interact(node, key, Interact::new().on_click(on_select(idx)));
+        tab_nodes.push(node);
+    }
+    let row = ui.scene().node(
+        Style {
+            flex_direction: FlexDirection::Row,
+            flex_wrap: FlexWrap::Wrap,
+            gap: page.gap(24.0),
+            ..Style::default()
+        },
+        Visual::Group,
+        &tab_nodes,
+    )?;
+    let rule = ui.scene().node(
+        Style {
+            size: Size {
+                width: Dimension::percent(1.0),
+                height: Dimension::length(page.px(1.0).max(1.0)),
+            },
+            ..Style::default()
+        },
+        Visual::solid(colors.line, 0.0),
+        &[],
+    )?;
+    ui.scene().node(
+        Style {
+            flex_direction: FlexDirection::Column,
+            size: Size {
+                width: Dimension::percent(1.0),
+                height: Dimension::auto(),
+            },
+            margin: Rect {
+                left: LengthPercentageAuto::length(0.0),
+                right: LengthPercentageAuto::length(0.0),
+                top: LengthPercentageAuto::length(0.0),
+                bottom: LengthPercentageAuto::length(page.px(10.0)),
+            },
+            ..Style::default()
+        },
+        Visual::Group,
+        &[row, rule],
+    )
 }
 
 pub fn content(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError> {
@@ -86,14 +481,10 @@ pub fn content(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError>
         Interact::new(),
     );
     let mut children = vec![start];
+    let window_w = page.window.0 / page.scale;
     if look == Look::Fluent {
-        children.push(text(
-            ui,
-            page,
-            page.settings.page.sidebar_owner().sidebar_label(),
-            28.0,
-            600,
-        )?);
+        children.push(chengqing_topbar(ui, page, window_w < 831.0)?);
+        children.push(chengqing_hero(ui, page)?);
     }
     let tabs: Vec<_> = page
         .settings
@@ -104,31 +495,47 @@ pub fn content(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError>
         .filter(|id| id.shown())
         .collect();
     if tabs.len() >= 2 {
-        let mut tab_nodes = Vec::with_capacity(tabs.len());
-        for tab in tabs {
-            let mut builder = bamboo_slip::Button::new(tab.label());
-            if tab == page.settings.page {
-                builder = builder.primary();
+        let labels: Vec<&str> = tabs.iter().map(|id| id.label()).collect();
+        let selected = tabs
+            .iter()
+            .position(|&id| id == page.settings.page)
+            .unwrap_or(0);
+        if look == Look::Fluent {
+            children.push(underline_tabs(
+                ui,
+                page,
+                "page-tab",
+                &labels,
+                selected,
+                |idx| Message::Page(tabs[idx]),
+            )?);
+        } else {
+            let mut tab_nodes = Vec::with_capacity(tabs.len());
+            for tab in tabs {
+                let mut builder = bamboo_slip::Button::new(tab.label());
+                if tab == page.settings.page {
+                    builder = builder.primary();
+                }
+                let btn = builder.build(ui, &page.theme, ("page-tab", tab), Message::Page(tab))?;
+                tab_nodes.push(btn);
             }
-            let btn = builder.build(ui, &page.theme, ("page-tab", tab), Message::Page(tab))?;
-            tab_nodes.push(btn);
-        }
-        let bar = ui.scene().node(
-            Style {
-                flex_direction: FlexDirection::Row,
-                gap: page.gap(8.0),
-                padding: Rect {
-                    top: LengthPercentage::length(page.px(2.0)),
-                    bottom: LengthPercentage::length(page.px(4.0)),
-                    left: LengthPercentage::length(0.0),
-                    right: LengthPercentage::length(0.0),
+            let bar = ui.scene().node(
+                Style {
+                    flex_direction: FlexDirection::Row,
+                    gap: page.gap(8.0),
+                    padding: Rect {
+                        top: LengthPercentage::length(page.px(2.0)),
+                        bottom: LengthPercentage::length(page.px(4.0)),
+                        left: LengthPercentage::length(0.0),
+                        right: LengthPercentage::length(0.0),
+                    },
+                    ..Style::default()
                 },
-                ..Style::default()
-            },
-            Visual::Group,
-            &tab_nodes,
-        )?;
-        children.push(bar);
+                Visual::Group,
+                &tab_nodes,
+            )?;
+            children.push(bar);
+        }
     }
     // 配置文件读不了时每页顶上都说一声：界面这时是缺省值，不是文件里写的
     if let Some(error) = &page.settings.config_error {
@@ -167,23 +574,24 @@ pub fn content(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError>
         "settings page rendered"
     );
     children.extend(super::help::help(ui, page)?);
-    let side = LengthPercentage::length(page.px(padding(look)));
+    let pad = padding_for(look, window_w);
+    let side = LengthPercentage::length(page.px(pad));
     let top = match look {
         Look::Plain => TITLEBAR + 12.0,
         Look::Mac => TOOLBAR + 4.0,
-        Look::Fluent => 4.0,
+        Look::Fluent => 0.0,
     };
     let column = ui.scene().node(
         Style {
             flex_direction: FlexDirection::Column,
-            gap: page.gap(6.0),
+            gap: page.gap(if look == Look::Fluent { 10.0 } else { 6.0 }),
             size: Size {
                 width: Dimension::percent(1.0),
                 height: Dimension::auto(),
             },
             max_size: Size {
                 width: max_width(look).map_or(LengthPercentageAuto::auto(), |width| {
-                    LengthPercentageAuto::length(page.px(width + padding(look) * 2.0))
+                    LengthPercentageAuto::length(page.px(width + pad * 2.0))
                 }),
                 height: LengthPercentageAuto::auto(),
             },
@@ -191,7 +599,7 @@ pub fn content(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError>
                 left: side,
                 right: side,
                 top: LengthPercentage::length(page.px(top)),
-                bottom: LengthPercentage::length(page.px(18.0)),
+                bottom: LengthPercentage::length(page.px(24.0)),
             },
             ..Style::default()
         },

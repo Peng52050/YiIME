@@ -55,6 +55,8 @@ pub struct QueryTrace {
     pub parse_us: u64,
     pub lookup_us: u64,
     pub rank_us: u64,
+    /// `query_inner()` 返回后的过滤、优先级排序、简码与缓存收尾耗时。
+    pub post_us: u64,
     pub cache_hit: bool,
     pub deadline_exceeded: bool,
     pub cancelled: bool,

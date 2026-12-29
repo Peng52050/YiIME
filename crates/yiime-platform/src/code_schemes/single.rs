@@ -11,7 +11,13 @@ use yiime_dictionary::CodeTable;
 use super::CodeSchemeEntry;
 
 const ROOT: &str = "single-codes";
-const IDS: &[&str] = &["yima", "yima_easy", "yima_easy_fixed3", "yima_yi"];
+const IDS: &[&str] = &[
+    "yima",
+    "yima_easy",
+    "yima_easy_fixed3",
+    "yima_yi",
+    "yima_yi_fixed3",
+];
 const MAX_SOURCE: u64 = 8 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

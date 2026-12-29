@@ -1041,7 +1041,7 @@ impl Engine {
         // 和 Windows 按键分派保持一致，不能把注音或方案本身的编码解释成引导符。
         self.symbol_guide.is_available()
             && !(self.zhuyin && matches!(key, '-' | ';' | ',' | '.' | '/'))
-            && !self.code_accepts_extra_key(key)
+            && !self.scheme_declares_extra_code_key(key)
             && !(key == ';' && self.has_semicolon_phrases())
     }
 
@@ -1082,7 +1082,7 @@ impl Engine {
 
     /// 是否已载入 `;` 引导词库（`pinyin_phrase.txt` 只读兜底或符号表中的 `;` 规则）。
     pub fn has_semicolon_phrases(&self) -> bool {
-        if self.zhuyin || self.code_accepts_extra_key(';') {
+        if self.zhuyin || self.scheme_declares_extra_code_key(';') {
             return false;
         }
         !self.semicolon_phrases.is_empty()

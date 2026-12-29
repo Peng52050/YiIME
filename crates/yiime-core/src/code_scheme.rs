@@ -253,6 +253,8 @@ pub struct DingPreset {
     pub unique_auto_commit_len: usize,
     pub no_conflict_top: bool,
     pub forbid_minor_start: bool,
+    pub top: bool,
+    pub auto_commit: bool,
 }
 
 impl DingPreset {
@@ -281,6 +283,8 @@ pub const BUILTIN_DING_PRESETS: &[DingPreset] = &[
         unique_auto_commit_len: 0,
         no_conflict_top: false,
         forbid_minor_start: true,
+        top: true,
+        auto_commit: false,
     },
     DingPreset {
         id: "yima_yi",
@@ -293,6 +297,8 @@ pub const BUILTIN_DING_PRESETS: &[DingPreset] = &[
         unique_auto_commit_len: 3,
         no_conflict_top: true,
         forbid_minor_start: false,
+        top: true,
+        auto_commit: true,
     },
     DingPreset {
         id: "yima_yi_fixed3",
@@ -305,6 +311,8 @@ pub const BUILTIN_DING_PRESETS: &[DingPreset] = &[
         unique_auto_commit_len: 3,
         no_conflict_top: true,
         forbid_minor_start: false,
+        top: true,
+        auto_commit: true,
     },
     DingPreset {
         id: "yima_easy",
@@ -317,6 +325,8 @@ pub const BUILTIN_DING_PRESETS: &[DingPreset] = &[
         unique_auto_commit_len: 3,
         no_conflict_top: true,
         forbid_minor_start: false,
+        top: true,
+        auto_commit: true,
     },
 ];
 
@@ -904,6 +914,74 @@ impl CodeScheme {
             && self.input_mode == CodeInputMode::DingSet
             && self.ding_rule.category == DingCategory::Hybrid
             && self.ding_rule.pattern == "AUBB"
+    }
+
+    /// `WCA.3` / `DingKernel v2`：按规则形状自动推导顶功状态机能力，
+    /// 使复制/改名后的自定义衍生方案与内置 `yima`/`yima_yi`/`yima_easy` 享有完全一致的能力。
+    pub fn apply_ding_spec_capabilities(&mut self) {
+        if self.input_mode == CodeInputMode::DingSet {
+            if self.ding_rule.category == DingCategory::TwoKey && self.ding_rule.pattern == "AUB*" {
+                self.standard_two_key_ding = true;
+            }
+            if self.ding_42
+                && self.ding_rule.category == DingCategory::Hybrid
+                && self.ding_rule.pattern == "AUBB"
+            {
+                self.protected_ding_42 = true;
+                self.supports_hybrid_toggle = self.toggle_ding_mode;
+            }
+        }
+    }
+
+    /// `WCA.3` / `DingKernel v2`：统一检测顶功与定长形码（内置及自定义）中会导致规则静默失效、
+    /// 漏键或与 `scheme.toml` 冲突的配置漂移并输出可读告警。
+    pub fn diagnose_ding_config(&self) -> Vec<String> {
+        let mut warnings = Vec::new();
+        if matches!(
+            self.input_mode,
+            CodeInputMode::DingSet | CodeInputMode::DingNoPattern
+        ) {
+            if !self.top {
+                warnings.push(
+                    "顶功模式已启用但 top=false，字母顶字不会生效；请重新应用顶功预设或开启顶字。"
+                        .to_owned(),
+                );
+            }
+            if let Err(err) = self.ding_rule.validate_for_mode(self.input_mode) {
+                warnings.push(format!("顶功规则校验失败：{err}"));
+            }
+            let rule = self.ding_rule.normalized();
+            let mut missing = Vec::new();
+            for c in 'a'..='z' {
+                if !rule.major_keys.contains(c)
+                    && !rule.minor_keys.contains(c)
+                    && !self.table.lookup(&c.to_string(), 1).is_empty()
+                {
+                    missing.push(c);
+                }
+            }
+            if !missing.is_empty() {
+                let letters: String = missing.into_iter().collect();
+                warnings.push(format!(
+                    "顶功大小码集合缺少码表实际使用的首字母：{letters}（建议核对 user/config.toml 覆写）"
+                ));
+            }
+        } else if let Some(fixed_len) = self.input_mode.fixed_len() {
+            if self.code_length > 0 && self.code_length != fixed_len {
+                warnings.push(format!(
+                    "定长模式 {}（{fixed_len} 码）与方案默认满码长度 {len} 不一致；请核对 user/config.toml 中 [code.<id>].mode 覆写。",
+                    self.input_mode.as_str(),
+                    len = self.code_length
+                ));
+            }
+            if self.top && self.input_mode != CodeInputMode::Fixed3 {
+                warnings.push(format!(
+                    "定长模式 {} 通常关闭字母顶字（top=false），当前为 top=true；若非刻意配置请检查 [code.<id>] 覆写。",
+                    self.input_mode.as_str()
+                ));
+            }
+        }
+        warnings
     }
 
     /// 是否处于《顶功·集萃》无格式顶功（二三四混顶/小锋顶）模式。
@@ -1504,6 +1582,7 @@ mod trellis_tests {
         // Lock bundled yima_yi / yima_easy / yima_easy_fixed3 scheme.toml against regressing missing 'v'.
         for rel in [
             "../../data/schemes/yima_yi/scheme.toml",
+            "../../data/schemes/yima_yi_fixed3/scheme.toml",
             "../../data/schemes/yima_easy/scheme.toml",
             "../../data/schemes/yima_easy_fixed3/scheme.toml",
         ] {
@@ -1531,5 +1610,38 @@ mod trellis_tests {
             );
             assert!(major.contains('v'), "{rel} major_keys must include 'v'");
         }
+    }
+
+    #[test]
+    fn wca3_ding_spec_capabilities_and_drift_diagnostics() {
+        let table = CodeTable::parse("测试\tvb\n").unwrap();
+        let mut custom = CodeScheme::new("custom_yima_clone", table);
+        custom.input_mode = CodeInputMode::DingSet;
+        custom.ding_rule = DingRule {
+            category: DingCategory::TwoKey,
+            major_keys: "bcdfghjklmnpqrstwxyz".to_owned(), // 故意漏掉 v 与 a
+            minor_keys: "eiou".to_owned(),
+            pattern: "AUB*".to_owned(),
+            unique_auto_commit_len: 0,
+            no_conflict_top: false,
+            forbid_minor_start: true,
+        };
+        custom.top = false;
+        assert!(!custom.standard_yima());
+        custom.apply_ding_spec_capabilities();
+        assert!(custom.standard_yima());
+        let warnings = custom.diagnose_ding_config();
+        assert!(warnings.iter().any(|w| w.contains("top=false")));
+        assert!(warnings.iter().any(|w| w.contains("v")));
+
+        // 定长形码（内置/自定义 Fixed3/Fixed4/Fixed5）同样接受漂移与误开顶字诊断
+        let fixed_table = CodeTable::parse("测试\tabcd\n").unwrap();
+        let mut fixed = CodeScheme::new("custom_wubi_clone", fixed_table);
+        fixed.code_length = 4;
+        fixed.input_mode = CodeInputMode::Fixed5;
+        fixed.top = true;
+        let fixed_warnings = fixed.diagnose_ding_config();
+        assert!(fixed_warnings.iter().any(|w| w.contains("fixed_5")));
+        assert!(fixed_warnings.iter().any(|w| w.contains("top=true")));
     }
 }

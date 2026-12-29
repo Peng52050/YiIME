@@ -17,6 +17,7 @@ use crate::view::Page;
 use crate::view::parts::actions::with_notice;
 use crate::view::parts::branch::{branch, nested};
 use crate::view::parts::controls::{choice, pick, switch, toggle_info};
+use crate::view::parts::dual_pane::{badge_wrap, finish_dual, note_box, side_card, status_row};
 
 pub fn shortcuts(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderError> {
     let theme = &page.theme;
@@ -84,8 +85,18 @@ pub fn shortcuts(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rende
             false,
         )?);
     }
-    out.push(section_title(ui, theme, tr("shortcuts.section_paging"))?);
-    out.push(group(ui, theme, &rows)?);
+    let (sub_tab, sub_bar) = crate::view::content::page_subtabs(
+        ui,
+        page,
+        crate::page_id::PageId::Shortcuts,
+        "shortcuts-tab",
+        &["翻页与选词", "功能快捷键", "录制与冲突"],
+    )?;
+    let show_all = sub_bar.is_none();
+    if show_all || sub_tab == 0 {
+        out.push(section_title(ui, theme, tr("shortcuts.section_paging"))?);
+        out.push(group(ui, theme, &rows)?);
+    }
 
     let mut rows = Vec::new();
     if Feature::EnterTranslation.here() {
@@ -384,6 +395,20 @@ pub fn shortcuts(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rende
         rows.push(Branch::leaf(recorder(
             ui,
             page,
+            Shortcut::SwitchSchemePrev,
+            Some("按逆序轮切到上一个可用方案（可选，留空禁用）。"),
+            false,
+        )?));
+        rows.push(Branch::leaf(recorder(
+            ui,
+            page,
+            Shortcut::SwitchSchemeBack,
+            Some("按最近切换历史返回上一套已生效方案（可选，留空禁用）。"),
+            false,
+        )?));
+        rows.push(Branch::leaf(recorder(
+            ui,
+            page,
             Shortcut::ToggleStatusBar,
             Some("一键显示或隐藏悬浮状态条，默认 Ctrl + Shift + L。"),
             false,
@@ -426,12 +451,14 @@ pub fn shortcuts(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rende
             false,
         )?));
     }
-    out.push(section_title(
-        ui,
-        theme,
-        tr("shortcuts.section_candidates"),
-    )?);
-    out.push(nested(ui, page, rows)?);
+    if show_all || sub_tab == 1 {
+        out.push(section_title(
+            ui,
+            theme,
+            tr("shortcuts.section_candidates"),
+        )?);
+        out.push(nested(ui, page, rows)?);
+    }
 
     let reset = Button::new(tr("shortcuts.reset")).build(
         ui,
@@ -467,7 +494,190 @@ pub fn shortcuts(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rende
     )?;
     out.push(group(ui, theme, &[reset])?);
     out.push(fixed);
-    Ok(out)
+
+    let active_shortcuts = [
+        Shortcut::CommitCandidate,
+        Shortcut::CommitRaw,
+        Shortcut::Translation,
+        Shortcut::TranslationSecond,
+        Shortcut::TranslateSelection,
+        Shortcut::Predict,
+        Shortcut::Pronounce,
+        Shortcut::PickChar,
+        Shortcut::TranslatePanel,
+        Shortcut::SingleChars,
+        Shortcut::NextWord,
+        Shortcut::SelectSecond,
+        Shortcut::SelectThird,
+        Shortcut::TogglePunctuation,
+        Shortcut::ToggleTraditional,
+        Shortcut::SequenceForward,
+        Shortcut::SequenceBackward,
+        Shortcut::SequencePin,
+        Shortcut::SequenceReset,
+        Shortcut::CharsetFilter,
+        Shortcut::SwitchScheme,
+        Shortcut::SwitchSchemePrev,
+        Shortcut::SwitchSchemeBack,
+        Shortcut::ToggleStatusBar,
+        Shortcut::WordMakingKey,
+        Shortcut::CommitMakeWord,
+        Shortcut::DeleteUserCodeWord,
+        Shortcut::ToggleDingMode,
+        Shortcut::SuperTipsToggle,
+    ];
+    let mut seen: std::collections::HashMap<String, Vec<&'static str>> =
+        std::collections::HashMap::new();
+    let mut bound_count = 0usize;
+    for sc in active_shortcuts {
+        let key = sc.current(config).trim().to_ascii_lowercase();
+        if key.is_empty() || key == "未设置" {
+            continue;
+        }
+        bound_count += 1;
+        seen.entry(key).or_default().push(sc.title());
+    }
+    let conflicts: Vec<(String, Vec<&'static str>)> = seen
+        .into_iter()
+        .filter(|(_, names)| names.len() > 1)
+        .collect();
+    let display_key = |sc: Shortcut| {
+        let k = sc.current(config);
+        if k.trim().is_empty() {
+            "未绑定".to_owned()
+        } else {
+            k
+        }
+    };
+    let cycle_scope = if config.general.enabled_schemes.is_empty() {
+        "全部已启用方案".to_owned()
+    } else {
+        format!("{} 个方案", config.general.enabled_schemes.len())
+    };
+    let conflict_badge = if conflicts.is_empty() {
+        "无冲突"
+    } else {
+        "有冲突"
+    };
+    let mut digest_body = vec![
+        crate::view::cq::keycap_row(
+            ui,
+            page,
+            tr("shortcuts.page_keys"),
+            &format!("{previous} / {next}"),
+        )?,
+        crate::view::cq::keycap_row(
+            ui,
+            page,
+            Shortcut::SwitchScheme.title(),
+            &display_key(Shortcut::SwitchScheme),
+        )?,
+        crate::view::cq::keycap_row(
+            ui,
+            page,
+            Shortcut::SwitchSchemePrev.title(),
+            &display_key(Shortcut::SwitchSchemePrev),
+        )?,
+        crate::view::cq::keycap_row(
+            ui,
+            page,
+            Shortcut::SwitchSchemeBack.title(),
+            &display_key(Shortcut::SwitchSchemeBack),
+        )?,
+        status_row(
+            ui,
+            page,
+            Shortcut::ToggleDingMode.title(),
+            &display_key(Shortcut::ToggleDingMode),
+            false,
+        )?,
+        status_row(
+            ui,
+            page,
+            Shortcut::ToggleStatusBar.title(),
+            &display_key(Shortcut::ToggleStatusBar),
+            false,
+        )?,
+        status_row(ui, page, "轮切范围", &cycle_scope, false)?,
+        status_row(
+            ui,
+            page,
+            tr("shortcuts.expression"),
+            &mode.expression.to_string(),
+            false,
+        )?,
+        status_row(
+            ui,
+            page,
+            tr("shortcuts.lookup"),
+            &mode.question.to_string(),
+            false,
+        )?,
+        status_row(ui, page, "已绑定动作", &format!("{bound_count} 项"), false)?,
+        badge_wrap(
+            ui,
+            page,
+            &[
+                (
+                    if mode.question_mark {
+                        "? 进问字：开"
+                    } else {
+                        "? 进问字：关"
+                    },
+                    mode.question_mark,
+                ),
+                (
+                    if config.shortcut.extra_candidate_navigation {
+                        "Ctrl 导航：开"
+                    } else {
+                        "Ctrl 导航：关"
+                    },
+                    config.shortcut.extra_candidate_navigation,
+                ),
+                (conflict_badge, conflicts.is_empty()),
+            ],
+        )?,
+    ];
+    if conflicts.is_empty() {
+        digest_body.push(note_box(
+            ui,
+            page,
+            "当前已检测的快捷键未发现重复键位。点击左侧任一录制按钮即可直接修改。",
+        )?);
+    } else {
+        let lines: Vec<String> = conflicts
+            .iter()
+            .take(4)
+            .map(|(k, names)| format!("{k}：{}", names.join(" / ")))
+            .collect();
+        digest_body.push(note_box(
+            ui,
+            page,
+            &format!("检测到重复键位：\n{}", lines.join("\n")),
+        )?);
+    }
+    let right = vec![side_card(
+        ui,
+        page,
+        "键位与冲突摘要",
+        Some(conflict_badge),
+        &digest_body,
+    )?];
+    let dual = finish_dual(ui, page, out, right)?;
+    if let Some(bar) = sub_bar {
+        let tip = crate::view::cq::tip_footer(
+            ui,
+            page,
+            "双击键帽可重新录制；检测到冲突时会在右侧摘要卡实时列出重复绑定。",
+        )?;
+        let mut res = Vec::with_capacity(dual.len() + 2);
+        res.push(bar);
+        res.extend(dual);
+        res.push(tip);
+        Ok(res)
+    } else {
+        Ok(dual)
+    }
 }
 
 /// 额外翻页键、高亮移动键、切换全半角标点与简繁，平台的输入法接了哪个显示哪个。
@@ -607,6 +817,7 @@ fn page_key_boxes(
     ui.scene().node(
         Style {
             flex_direction: FlexDirection::Row,
+            flex_wrap: bamboo_slip::taffy::FlexWrap::Wrap,
             gap: page.gap(12.0),
             ..Style::default()
         },

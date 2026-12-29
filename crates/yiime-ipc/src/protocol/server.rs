@@ -69,6 +69,10 @@ pub struct InputSettings {
     #[serde(default)]
     pub switch_scheme: Option<KeyCombo>,
     #[serde(default)]
+    pub switch_scheme_prev: Option<KeyCombo>,
+    #[serde(default)]
+    pub switch_scheme_back: Option<KeyCombo>,
+    #[serde(default)]
     pub toggle_status_bar: Option<KeyCombo>,
     #[serde(default)]
     pub pick_char: Option<KeyCombo>,
@@ -128,6 +132,8 @@ impl Default for InputSettings {
             toggle_ding_mode: None,
             delete_user_code_word: None,
             switch_scheme: None,
+            switch_scheme_prev: None,
+            switch_scheme_back: None,
             toggle_status_bar: None,
             pick_char: None,
             translate_selection: None,

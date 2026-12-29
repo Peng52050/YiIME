@@ -19,3 +19,8 @@ order = 30
 id = "yima_yi"
 type = "code"
 order = 40
+
+[[scheme]]
+id = "yima_yi_fixed3"
+type = "code"
+order = 45

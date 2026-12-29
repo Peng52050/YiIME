@@ -203,6 +203,46 @@ pub(super) fn render(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, R
                     }
                 }
             }
+            children.push(
+                SettingRow::new("26 键大小码矩阵")
+                    .detail("直观核查 A 大码 / B 小码覆盖、冲突与漏键（如 v 键）。")
+                    .stacked()
+                    .control(crate::view::cq::ding_key_matrix(
+                        ui,
+                        page,
+                        &current_ding.major_keys,
+                        &current_ding.minor_keys,
+                    )?)
+                    .build(ui, theme)?,
+            );
+            let has_override = config.code.contains_key(&entry.id);
+            children.push(
+                SettingRow::new("规则来源")
+                    .control(crate::view::cq::source_badge(
+                        ui,
+                        page,
+                        if has_override {
+                            "个人覆写"
+                        } else {
+                            "方案默认"
+                        },
+                        has_override,
+                    )?)
+                    .build(ui, theme)?,
+            );
+            if !entry.top
+                && matches!(
+                    entry.input_mode,
+                    CodeInputMode::DingSet | CodeInputMode::DingNoPattern
+                )
+            {
+                children.push(crate::view::cq::tip_box(
+                    ui,
+                    page,
+                    "检测到当前顶功模式 top=false，键入字母不会触发顶字！请重新点击上方预设模板恢复。",
+                    true,
+                )?);
+            }
             children.extend(super::super::ding_preview::rows(ui, page, Some(&entry))?);
             Ok(children)
         })?,

@@ -226,8 +226,20 @@ impl Router {
     }
 
     pub(in crate::dispatch) fn cycle_scheme_with_hud(&mut self) {
+        self.cycle_scheme_dir_with_hud(false);
+    }
+
+    pub(in crate::dispatch) fn cycle_scheme_prev_with_hud(&mut self) {
+        self.cycle_scheme_dir_with_hud(true);
+    }
+
+    fn cycle_scheme_dir_with_hud(&mut self, reverse: bool) {
         let retained_name = self.current_scheme_display_name();
-        let label = self.cycle_scheme();
+        let label = if reverse {
+            self.cycle_scheme_prev()
+        } else {
+            self.cycle_scheme()
+        };
         if label.is_none() {
             let failure_view = TransientPopupView::scheme_failure(
                 retained_name,

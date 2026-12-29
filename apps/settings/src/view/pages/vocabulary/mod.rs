@@ -16,6 +16,7 @@ use crate::stats::language_name;
 use crate::view::Page;
 use crate::view::parts::actions::with_notice;
 use crate::view::parts::controls::dropdown;
+use crate::view::parts::dual_pane::{badge_wrap, finish_dual, note_box, side_card, status_row};
 use crate::view::parts::views::view_switch;
 use crate::vocabulary::{Format, View, Vocabulary};
 use parts::row;
@@ -39,7 +40,67 @@ pub fn vocabulary(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
     let mut out = vec![switches(ui, page, book)?];
     out.extend(vocabulary_for_view(ui, page, book.view)?);
     out.extend(manage(ui, page, book)?);
-    Ok(out)
+
+    let summary = book.summary();
+    let view_label = book.view.label();
+    let lang_label = book.language_name();
+    let vocab_body = vec![
+        status_row(ui, page, "当前语言", lang_label, true)?,
+        status_row(ui, page, "当前视图", view_label, false)?,
+        status_row(
+            ui,
+            page,
+            "已记录词数",
+            &format!("{} 词", summary.seen),
+            summary.seen > 0,
+        )?,
+        status_row(
+            ui,
+            page,
+            "已熟悉词数",
+            &format!("{} 词", summary.familiar),
+            false,
+        )?,
+        status_row(
+            ui,
+            page,
+            "已上屏词数",
+            &format!("{} 词", summary.committed),
+            false,
+        )?,
+        status_row(
+            ui,
+            page,
+            "语言总数",
+            &format!("{} 种", book.languages.len()),
+            false,
+        )?,
+        badge_wrap(
+            ui,
+            page,
+            &[(
+                if summary.seen > 0 {
+                    "生词本有记录"
+                } else {
+                    "暂无生词记录"
+                },
+                summary.seen > 0,
+            )],
+        )?,
+        note_box(
+            ui,
+            page,
+            "所有计数直接读取本地生词本真实记录；可在左侧切换时间线/词表或导出数据。",
+        )?,
+    ];
+    let right = vec![side_card(
+        ui,
+        page,
+        "生词本概览",
+        Some(lang_label),
+        &vocab_body,
+    )?];
+    finish_dual(ui, page, out, right)
 }
 
 pub(crate) fn vocabulary_for_view(

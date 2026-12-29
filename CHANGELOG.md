@@ -13,7 +13,12 @@
 
 `python3 tools/release/releases_json.py --check` 按这些写法检查全部版本。
 
-## 1.6.0-beta.1 · 2026-12-29 · beta
+## 1.6.0-beta.2 · 2026-12-29 · beta
+
+- **中/英切换弹窗状态机 v3（`WCB.1`）**（Windows）：`ClientMessage::ModeChanged` 新增 `user_initiated` 与单调 `switch_seq`，解决 `FLAG_ENGLISH` / `SyncMode` 提前同步导致 `prev_english == self.english` 静默吞弹（含 `preedit = "inline"` 与 `status_bar.enabled = false`）；TSF 上报前断连自动补连；废弃 `ToggleMode` 寄生候选窗 `word_notice`；`ModePopup` 重弹前 `KillTimer` 重置、引入 `popup_gen` 防串帧、校验 `Caret` 锚点越界回退鼠标坐标，并记录 Win32 错误日志
+- **奕码拆分为双独立方案（`WCB.4`）**（全平台）：保留 `yima_yi` 作为「奕码（42顶）」，新增独立 `yima_yi_fixed3`（「奕码（三定）」），与 `易码（42顶）/ 易码（三定）` 100% 对称；`Ctrl+Shift+D` 平滑映射至事务化 `switch_scheme_with_hud`（持久化、独立简码/符号/规则与胶囊提示）
+- **澄青标准 QWERTY 键盘矩阵与样板舞台（`WCB.2` / `WCB.3`）**（Windows / 全平台）：顶功 26 键大小码矩阵还原为标准三行错位 QWERTY 键盘（单字母键帽、深翠/浅翠/琥珀区分）；`view/cq/` 新增 `stage_box`、`tip_footer`、`font_stage_preview` 并接入「管理方案」与「字体与材质」样板页
+- **Wave CA 核心治本汇总**（Windows / 全平台）：修复 TSF `try_atomic_commit_and_preedit` 缺失 `composition.ShiftStart(ec, &range)` 导致的 `youhuajianyi` 吞掉「优化」；优化 `query/mod.rs` `O(N²)` 大词库 `lookup_exact` 热点并修复 `keep_letter_word_candidate` 取反缺陷；全入口（冷启动、轮切、事务切、热重载、`ReloadBinaries`、`apply_config`）统一接入 `effective_for_active_scheme()` + `ResolvedScopes` + `load_for_scopes` + `set_rime_punctuation`
 
 - **方案切换事务化与纯形码零崩溃加固（Wave BX：`WBX.1`–`WBX.7`）**（Windows / 全平台）：统一主轴 `PrimarySchemeId`、`scheme_epoch` 与 `server_instance`，消除 `"off"` / `"none"` 分裂、`code_scheme` 陈旧监听与纯形码身份碰撞（`wubi86`/`yima`/`yima_yi`）；落地 `SwitchRequest`/`SwitchResult` 单次 `prepare` 原子提交与回滚，升级四模式快捷键轮切（修复空 `enabled_schemes`、`Ctrl+Shift+H` 故障绕行、最近双方案闪切、四层门禁与 `needs_confirm` 拦截）；`YiIMEServer.exe` 链接栈空间提升至 `8 MiB`，`Engine` 改用 `Arc<CodeScheme>` 实现 `O(1)` 零深拷贝切换，便携包脚本新增 `yima`/`yima_yi`/`yima_easy`/`yima_easy_fixed3` `.yi` 预编译校验；补齐 `data/schemes/yima_yi/scheme.toml` 与 `BUILTIN_DING_PRESETS` 缺失的 `v` 键（26 键完整）；新增 `ModelReaper` 后台异步卸载并移除热路径 `HeapCompact`/`SetProcessWorkingSetSizeEx(-1,-1)`，接入 `SchemeBootGuard` 与脱敏 `last-crash.txt`；TSF 增加 `250ms` 断连直通逃生舱并修复 `LaunchOutcome::InFlight`；落地 `ShapePrimary` 三档对称形音混输（`Wubi`/`YimaDing`/`CoEvolving`）与拆字码回显
 - **输入页去重、双栏类型标签工作台与独立鼠标旁提示（Wave BY：`WBY.1`–`WBY.5`）**（Windows / 全平台）：移除 `phonetic.rs` 重复「当前方案」标题与按钮，收敛为顶部唯一『当前生效方案工作台』并补齐 `mixed_enabled` 与 `ShapeMixTier` 标签接线；新增双栏「管理方案 → 类型与标签」工作台（搜索、五分类筛选、`待确认` 准入门禁、动态单规则模式胶囊预览）；将 `ModePopup` 从 `UiCommand::StatusShow` 剥离为独立 `TransientPopup` 通道（`HWND_TOPMOST` + 鼠标穿透 + 托盘点击豁免 + 修复 `last_mode: None` 吞首次切换），新增 `0.8s` 中英图标 / `1.8s` 方案胶囊、`减少动画`、无副作用预览与失败诚实报错

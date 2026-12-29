@@ -58,3 +58,110 @@ fn wbu2_terminated_during_unflushed_preedit_keeps_composing() {
     );
     assert!(shared.baked_orphan_text().is_none());
 }
+
+#[derive(Default)]
+struct FakeHost {
+    doc: Vec<u16>,
+    comp_start: usize,
+    comp_end: usize,
+    range_start: usize,
+    range_end: usize,
+    mode: FakeShiftMode,
+}
+
+#[derive(Clone, Copy, Default)]
+enum FakeShiftMode {
+    #[default]
+    NormalShrink,
+    ReturnError,
+    SilentNoOp,
+}
+
+impl FakeHost {
+    fn from_preedit(text: &str, mode: FakeShiftMode) -> Self {
+        let doc: Vec<u16> = text.encode_utf16().collect();
+        let len = doc.len();
+        Self {
+            doc,
+            comp_start: 0,
+            comp_end: len,
+            range_start: 0,
+            range_end: len,
+            mode,
+        }
+    }
+
+    fn apply_two_step_commit(&mut self, first_commit: &str, rest_preedit: &str, second: &str) {
+        let cell = RefCell::new(self);
+        let ok = crate::com::composition::atomic_handoff_core(
+            first_commit,
+            rest_preedit,
+            |combined| {
+                let mut h = cell.borrow_mut();
+                let (s, e) = (h.comp_start, h.comp_end);
+                h.doc.splice(s..e, combined.iter().copied());
+                h.comp_end = h.comp_start + combined.len();
+                h.range_start = h.comp_start;
+                h.range_end = h.comp_end;
+                Ok(())
+            },
+            |delta| {
+                let mut h = cell.borrow_mut();
+                let next = (h.range_start as i32 + delta).clamp(0, h.doc.len() as i32) as usize;
+                let moved = next as i32 - h.range_start as i32;
+                h.range_start = next;
+                Ok(moved)
+            },
+            || {
+                let mut h = cell.borrow_mut();
+                match h.mode {
+                    FakeShiftMode::NormalShrink => {
+                        h.comp_start = h.range_start;
+                        Ok(())
+                    }
+                    FakeShiftMode::ReturnError => Err(windows::core::Error::from(
+                        windows::Win32::Foundation::E_FAIL,
+                    )),
+                    FakeShiftMode::SilentNoOp => Ok(()),
+                }
+            },
+            || {
+                let h = cell.borrow();
+                Ok(String::from_utf16_lossy(&h.doc[h.comp_start..h.comp_end]))
+            },
+        )
+        .is_ok();
+        let h = cell.into_inner();
+        if !ok {
+            // 双段安全回退：commit_text(first_commit) + EndComposition + StartComposition(rest_preedit)
+            let c1: Vec<u16> = first_commit.encode_utf16().collect();
+            h.doc.splice(h.comp_start..h.comp_end, c1.iter().copied());
+            let new_start = h.comp_start + c1.len();
+            let rest: Vec<u16> = rest_preedit.encode_utf16().collect();
+            h.doc.splice(new_start..new_start, rest.iter().copied());
+            h.comp_start = new_start;
+            h.comp_end = new_start + rest.len();
+        }
+        // 第 2 次空格：commit_text(second) 替换当前 comp_start..comp_end
+        let c2: Vec<u16> = second.encode_utf16().collect();
+        h.doc.splice(h.comp_start..h.comp_end, c2.iter().copied());
+        h.comp_end = h.comp_start + c2.len();
+    }
+
+    fn text(&self) -> String {
+        String::from_utf16_lossy(&self.doc)
+    }
+}
+
+#[test]
+fn wca1_atomic_handoff_preserves_youhua_across_all_three_shift_start_host_modes() {
+    for mode in [
+        FakeShiftMode::NormalShrink,
+        FakeShiftMode::ReturnError,
+        FakeShiftMode::SilentNoOp,
+    ] {
+        let mut host = FakeHost::from_preedit("youhuajianyi", mode);
+        host.apply_two_step_commit("优化", "jianyi", "建议");
+        assert_eq!(host.text(), "优化建议");
+    }
+}

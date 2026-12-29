@@ -22,10 +22,56 @@ use crate::view::parts::branch::{branch, check_row, nested};
 use crate::view::parts::controls::{choice, percent_slider, pick, select, toggle, toggle_info};
 
 pub fn appearance(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderError> {
+    const TAB_LABELS: [&str; 5] = [
+        "设置窗口",
+        "候选主题",
+        "布局与展开",
+        "字体与材质",
+        "主题工坊",
+    ];
     let theme = &page.theme;
     let general = &page.settings.config.general;
-    let mut out = vec![themes::preview(ui, page)?];
-    out.extend(settings_window_card(ui, page)?);
+    let tab = page
+        .settings
+        .page_tabs
+        .get(&crate::page_id::PageId::Appearance)
+        .copied()
+        .unwrap_or(0)
+        .min(TAB_LABELS.len() - 1);
+    let tab_bar = if theme.look == Look::Fluent {
+        Some(crate::view::content::underline_tabs(
+            ui,
+            page,
+            "appearance-tab",
+            &TAB_LABELS,
+            tab,
+            |idx| Message::PageTab(crate::page_id::PageId::Appearance, idx),
+        )?)
+    } else {
+        None
+    };
+    let show_all = theme.look != Look::Fluent;
+    let mut out = Vec::new();
+    if let Some(bar) = tab_bar {
+        out.push(bar);
+    }
+    if show_all || tab == 0 {
+        out.push(themes::preview(ui, page)?);
+        out.extend(settings_window_card(ui, page)?);
+        let contrast =
+            crate::view::palette::contrast_ratio(page.theme.colors.text, page.theme.colors.surface);
+        out.push(crate::view::cq::illustrations::contrast_meter(
+            ui, page, contrast,
+        )?);
+    }
+    if !show_all && tab == 0 {
+        out.push(crate::view::cq::tip_footer(
+            ui,
+            page,
+            "设置窗口的材质与不透明度独立于候选框，调整后实时生效。",
+        )?);
+        return Ok(out);
+    }
 
     let appearance = choice(
         ui,
@@ -142,8 +188,19 @@ pub fn appearance(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
     }
     top_branches.push(Branch::leaf(reset_theme_defaults));
     top_branches.push(themes_branch);
-    out.push(section_title(ui, theme, tr("appearance.appearance"))?);
-    out.push(nested(ui, page, top_branches)?);
+    if show_all || tab == 1 {
+        out.push(section_title(ui, theme, tr("appearance.appearance"))?);
+        out.push(nested(ui, page, top_branches)?);
+        out.extend(color_tweaks::render(ui, page)?);
+    }
+    if !show_all && tab == 1 {
+        out.push(crate::view::cq::tip_footer(
+            ui,
+            page,
+            "切换主题后实时预览效果；跟随系统时可分别为浅色与深色指定独立主题。",
+        )?);
+        return Ok(out);
+    }
 
     let layout = choice(
         ui,
@@ -186,8 +243,10 @@ pub fn appearance(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
         .info(tr("appearance.preedit_info"))
         .control(preedit)
         .build(ui, theme)?;
-    out.push(section_title(ui, theme, tr("appearance.layout"))?);
-    out.push(nested(ui, page, vec![layout, Branch::leaf(preedit)])?);
+    if show_all || tab == 2 {
+        out.push(section_title(ui, theme, tr("appearance.layout"))?);
+        out.push(nested(ui, page, vec![layout, Branch::leaf(preedit)])?);
+    }
 
     let own = general.renderer == CandidateRenderer::Yima;
     let high_contrast = themes::high_contrast(general.theme_id());
@@ -306,9 +365,17 @@ pub fn appearance(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
                 .build(ui, theme)?,
         );
     }
-    if !glass_rows.is_empty() {
+    if (show_all || tab == 2) && !glass_rows.is_empty() {
         out.push(section_title(ui, theme, tr("appearance.section_glass"))?);
         out.push(group(ui, theme, &glass_rows)?);
+    }
+    if !show_all && tab == 2 {
+        out.push(crate::view::cq::tip_footer(
+            ui,
+            page,
+            "候选面板透明度与圆角可按皮肤默认或自定义百分比独立调节。",
+        )?);
+        return Ok(out);
     }
 
     let renderer = choice(
@@ -415,8 +482,24 @@ pub fn appearance(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
             !own,
         )?);
     }
-    out.push(section_title(ui, theme, tr("appearance.section_text"))?);
-    out.push(group(ui, theme, &rows)?);
+    let font_preview = crate::view::cq::font_stage_preview(
+        ui,
+        page,
+        page.settings.size(SizeKind::Candidate),
+        page.settings.size(SizeKind::Annotation),
+        page.settings.weight(),
+        font_name,
+    )?;
+    if show_all || tab == 3 {
+        out.push(section_title(ui, theme, tr("appearance.section_text"))?);
+        out.push(font_preview);
+        out.push(group(ui, theme, &rows)?);
+        out.push(crate::view::cq::tip_footer(
+            ui,
+            page,
+            "候选透明度独立于设置窗口。字体缺失时给出回退名称。",
+        )?);
+    }
 
     let animations = toggle(
         ui,
@@ -434,10 +517,19 @@ pub fn appearance(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
         page.settings.config.status_bar.transient_mode_bubble,
         false,
     )?;
-    out.push(section_title(ui, theme, tr("appearance.section_motion"))?);
-    out.push(group(ui, theme, &[animations, mode_bubble])?);
-    out.extend(color_tweaks::render(ui, page)?);
-    out.extend(studio::render(ui, page)?);
+    if show_all || tab == 3 {
+        out.push(section_title(ui, theme, tr("appearance.section_motion"))?);
+        out.push(group(ui, theme, &[animations, mode_bubble])?);
+    }
+    if !show_all && tab == 3 {
+        return Ok(out);
+    }
+    if show_all {
+        out.extend(color_tweaks::render(ui, page)?);
+    }
+    if show_all || tab == 4 {
+        out.extend(studio::render(ui, page)?);
+    }
     Ok(out)
 }
 

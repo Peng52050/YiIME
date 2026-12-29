@@ -10,6 +10,7 @@ pub mod code_schemes;
 pub mod code_tables;
 mod config;
 pub mod deploy;
+pub mod ding_templates;
 pub mod dirs;
 mod error;
 pub mod extra_dictionaries;
@@ -57,14 +58,15 @@ pub use config::{
     KeyScope, LEARNING_LANGUAGE_OFF, LayoutMode, LocalModel, LocalModelConfig, LogLevel,
     MAX_PAGE_SIZE, MAX_PHRASE_IMPORT_BYTES, MAX_SETTINGS_OPACITY, MIN_SETTINGS_OPACITY,
     MarkerFactor, ModelFilesStamp, Modifiers, NumpadDigit, PAGE_KEY_OPTIONS, PageKeys,
-    PanelDensity, PickCharKeys, PopupIconStyle, PreeditMode, QuickSelectKeys, ReverseLookupConfig,
-    Scheme, SchemeTypeOverride, SchemeUserMeta, SettingsBackdrop, SettingsTint, ShapeMixTier,
-    ShiftLetter, ShortcodePriorityMode, ShortcutConfig, StatusBarConfig, StatusModeIcon,
-    SuperCommentConfig, SuperTipsConfig, SwitchKey, SwitchKeys, ThirdInputMethod, ToastPosition,
-    TransientPopupConfig, UI_LANGUAGE_DEFAULT, UI_LANGUAGE_SYSTEM, UpdateChannel, UpdateConfig,
-    WEBDAV_PASSWORD_ENV, WaveBwConfig, WebDavConfig, ZhiyiTier, appearance_label, export_phrases,
-    export_settings, font_size_to_toml, gather_symbol_guide_conflict, import_phrases,
-    import_settings, layout_mode_label, load_webdav_password, model_dir_stamp, preedit_mode_label,
+    PanelDensity, PickCharKeys, PopupIconStyle, PreeditMode, QuickSelectKeys, ResolvedScopes,
+    ReverseLookupConfig, Scheme, SchemeProfileOverride, SchemeTypeOverride, SchemeUserMeta,
+    SettingsBackdrop, SettingsTint, ShapeMixTier, ShiftLetter, ShortcodePriorityMode,
+    ShortcutConfig, StatusBarConfig, StatusModeIcon, SuperCommentConfig, SuperTipsConfig,
+    SwitchKey, SwitchKeys, ThirdInputMethod, ToastPosition, TransientPopupConfig,
+    UI_LANGUAGE_DEFAULT, UI_LANGUAGE_SYSTEM, UpdateChannel, UpdateConfig, WEBDAV_PASSWORD_ENV,
+    WaveBwConfig, WebDavConfig, ZhiyiTier, appearance_label, export_phrases, export_settings,
+    font_size_to_toml, gather_symbol_guide_conflict, import_phrases, import_settings,
+    layout_mode_label, load_webdav_password, model_dir_stamp, preedit_mode_label,
     save_webdav_password, scheme_label, scheme_name, settings_opacity_default_for, slot_label,
     switch_key_label, switch_keys_describe, validate_key_bindings,
 };

@@ -138,12 +138,21 @@ impl PreparedSymbolGuide {
     }
 
     pub fn load_for_scheme(schemes: &Path, id: &str) -> Self {
-        let global = load_dir(schemes);
-        if let Some(scoped) = load_scoped_for_scheme(schemes, id) {
-            Self(global.with_overrides(scoped))
-        } else {
-            Self(global)
+        Self::load_for_scopes(schemes, id, None)
+    }
+
+    /// 混输双作用域加载（`public → secondary(音码侧) → primary(主方案)`）。
+    pub fn load_for_scopes(schemes: &Path, primary: &str, secondary: Option<&str>) -> Self {
+        let mut guide = load_dir(schemes);
+        if let Some(sec) = secondary
+            && let Some(scoped) = load_scoped_for_scheme(schemes, sec)
+        {
+            guide = guide.with_overrides(scoped);
         }
+        if let Some(scoped) = load_scoped_for_scheme(schemes, primary) {
+            guide = guide.with_overrides(scoped);
+        }
+        Self(guide)
     }
 }
 

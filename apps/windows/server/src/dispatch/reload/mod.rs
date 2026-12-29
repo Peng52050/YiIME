@@ -377,7 +377,9 @@ impl Router {
                     reload.last_mtime = observed_mtime;
                 }
                 if let Some(reload) = &mut self.reload {
-                    let scope = config.shortcode_scope();
+                    let eff = config.effective_for_active_scheme();
+                    let scopes = eff.resolved_scopes();
+                    let scope = scopes.primary;
                     let next_stamp = reload.dirs.user.as_ref().and_then(|user| {
                         yiime_core::ShortcodeTable::source_stamp(
                             &user.custom().join("schemes"),
@@ -389,11 +391,12 @@ impl Router {
                     if reload.shortcode_scope != scope || reload.shortcode_stamp != next_stamp {
                         if let Some(user) = &reload.dirs.user {
                             let schemes_dir = user.root().join("schemes");
-                            config.apply_shortcodes(&mut self.engine, &user.custom());
+                            eff.apply_shortcodes(&mut self.engine, &user.custom());
                             self.engine.apply_prepared_symbol_guide(
-                                yiime_core::PreparedSymbolGuide::load_for_scheme(
+                                yiime_core::PreparedSymbolGuide::load_for_scopes(
                                     &schemes_dir,
                                     &scope,
+                                    scopes.secondary.as_deref(),
                                 ),
                             );
                             self.engine
@@ -510,13 +513,18 @@ impl Router {
             .as_ref()
             .and_then(|reload| reload.dirs.user.as_ref())
         {
+            let eff = effective_config.effective_for_active_scheme();
+            let scopes = eff.resolved_scopes();
             let schemes_dir = user.root().join("schemes");
-            let scope = effective_config.shortcode_scope();
-            effective_config.apply_shortcodes(&mut self.engine, &user.custom());
+            eff.apply_shortcodes(&mut self.engine, &user.custom());
             self.engine
-                .reload_semicolon_phrases_dir(&schemes_dir, &scope);
+                .reload_semicolon_phrases_dir(&schemes_dir, &scopes.primary);
             self.engine.apply_prepared_symbol_guide(
-                yiime_core::PreparedSymbolGuide::load_for_scheme(&schemes_dir, &scope),
+                yiime_core::PreparedSymbolGuide::load_for_scopes(
+                    &schemes_dir,
+                    &scopes.primary,
+                    scopes.secondary.as_deref(),
+                ),
             );
             self.engine.reload_tips_dir(&schemes_dir);
         }
@@ -525,10 +533,11 @@ impl Router {
         if let Some(config) = &loaded_config {
             self.apply_config(config);
         }
-        self.reload_aux_codes(&effective_config);
-        let scheme_err = self.reload_schemes_checked(&effective_config).err();
+        let eff_config = effective_config.effective_for_active_scheme();
+        self.reload_aux_codes(&eff_config);
+        let scheme_err = self.reload_schemes_checked(&eff_config).err();
         if scheme_err.is_none() {
-            self.activate_scheme_pipeline(&effective_config, None, None, reload_aux, true);
+            self.activate_scheme_pipeline(&eff_config, None, None, reload_aux, true);
         }
         tracing::info!("已按 IPC 指令完成全部二进制资源热重载");
         config_err.or(scheme_err).map_or(Ok(()), Err)
@@ -670,6 +679,7 @@ pub fn apply_engine_settings(engine: &mut Engine, config: &Config) {
     engine.set_letter_guide_runv(config.general.letter_guide_runv);
     engine.set_letter_guide_runv_keys(&config.general.letter_guide_runv_keys);
     engine.set_symbol_guide_key(config.general.symbol_guide_key());
+    engine.set_rime_punctuation(&config.general.rime_punctuation);
     engine.set_stats_enabled(config.general.stats_enabled);
     engine.set_shuangpin_raw_preedit(config.general.shuangpin_raw_preedit);
     engine.set_shuangpin_raw_window(config.general.shuangpin_raw_window);
@@ -695,7 +705,9 @@ pub fn apply_engine_settings(engine: &mut Engine, config: &Config) {
 
 impl Router {
     /// 应用新配置。学习语言变了换释义表（词汇等级表启动时已全装，不用换）。
-    pub(super) fn apply_config(&mut self, config: &Config) {
+    pub(super) fn apply_config(&mut self, raw_config: &Config) {
+        let eff_config = raw_config.effective_for_active_scheme();
+        let config = &eff_config;
         crate::clipboard_process::sync(config.clipboard.enabled);
         // 拼音侧与形码侧一起装配（双拼 / 注音 / 混输都在里面）
         self.reload_schemes(config);
@@ -821,7 +833,7 @@ impl Router {
             self.engine.clear_aux();
         }
         // 统一走 `activate_scheme_pipeline` 按域收口 Rime 辅码、反查表、符号表与键位表重编（`WAY.4`）。
-        let symbol_scope = scheme_domain_changed.then(|| config.shortcode_scope());
+        let symbol_scope = scheme_domain_changed.then(|| config.resolved_scopes().primary);
         self.activate_scheme_pipeline(
             config,
             None,

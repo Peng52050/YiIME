@@ -89,6 +89,8 @@ pub struct Settings {
     pub studio: theme_studio::ThemeStudioState,
 
     pub input_tab: InputTab,
+    /// 各设置页当前选中的下划线子 Tab 索引（对齐澄青 HTML）。
+    pub page_tabs: HashMap<PageId, usize>,
     pub scheme_filter: SchemeFilterTab,
     pub selected_scheme_id: String,
     pub popup_preview: Option<(crate::message::PopupPreviewKind, std::time::Instant)>,
@@ -103,6 +105,8 @@ pub struct Settings {
 
     /// 系统是深色：设置窗口自己跟它走，候选窗「跟随系统」时也按它。
     pub system_dark: bool,
+    /// 窄窗（`< 831pt`）时是否临时展开侧栏导航抽屉。
+    pub nav_drawer_open: bool,
 
     /// 窗口背后垫了系统材质（macOS 毛玻璃、Windows Mica），配色要在该透的地方留半透明。
     pub backdrop: bool,
@@ -396,6 +400,7 @@ impl Settings {
             theme_page: 0,
             studio: theme_studio::ThemeStudioState::default(),
             input_tab: InputTab::Phonetic,
+            page_tabs: HashMap::new(),
             scheme_filter: SchemeFilterTab::All,
             selected_scheme_id: String::new(),
             popup_preview: None,
@@ -404,6 +409,7 @@ impl Settings {
             back: Vec::new(),
             forward: Vec::new(),
             system_dark: false,
+            nav_drawer_open: false,
             backdrop: false,
             previews: RefCell::new(Previews::new()),
             reverse_pool: reverse_pool::ReversePool::default(),
@@ -497,9 +503,25 @@ impl Settings {
         .with_cached_statuses()
     }
 
+    /// 设置窗口实际生效的深浅色（支持独立 `"light"` / `"dark"` / `"system"`，与候选框解耦）。
+    pub fn effective_dark(&self) -> bool {
+        match self
+            .config
+            .general
+            .settings_appearance
+            .trim()
+            .to_ascii_lowercase()
+            .as_str()
+        {
+            "light" => false,
+            "dark" => true,
+            _ => self.system_dark,
+        }
+    }
+
     /// 按深浅外观返回对应的飞羽 v2 Logo（缺失深色版本时回退浅色版本）。
     pub fn active_logo(&self) -> Option<&Arc<SvgImage>> {
-        if self.system_dark {
+        if self.effective_dark() {
             self.logo_dark.as_ref().or(self.logo.as_ref())
         } else {
             self.logo.as_ref()
@@ -522,12 +544,13 @@ impl Settings {
     /// 按当前配置构造实时背景命令，免重启热切四档材质与透明度。
     pub(super) fn queue_backdrop_command(&mut self) {
         let general = &self.config.general;
+        let dark = self.effective_dark();
         let mode = bamboo_slip::BackdropMode::parse(general.settings_backdrop.key());
-        let opacity_pct = general.settings_opacity_for(self.system_dark);
+        let opacity_pct = general.settings_opacity_for(dark);
         self.pending_window_command = Some(bamboo_slip::WindowCommand::SetBackdrop {
             mode,
             opacity_pct,
-            dark: self.system_dark,
+            dark,
         });
         self.backdrop = mode.resolve_effective().to_backdrop().is_some();
     }

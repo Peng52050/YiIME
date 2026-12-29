@@ -137,6 +137,10 @@ impl Router {
             .set_auto_word_mode(config.general.auto_word_mode_value());
         self.engine
             .set_sentence_input(config.general.sentence_input);
+        self.engine
+            .set_rime_punctuation(&config.general.rime_punctuation);
+        self.engine
+            .set_symbol_guide_key(config.general.symbol_guide_key());
         self.engine.set_aux_mode(config.general.aux_code_mode());
         self.engine.set_aux_gather_key(
             config.general.aux_code_gather_key(),
@@ -221,19 +225,38 @@ impl Router {
 
     /// 快捷键一键轮切方案，共用设置页的可用形码列表，并保留可见的清单配置。
     pub(in crate::dispatch) fn cycle_scheme(&mut self) -> Option<String> {
+        self.cycle_scheme_dir(false)
+    }
+
+    /// 快捷键逆序切换到上一个可用方案。
+    pub(in crate::dispatch) fn cycle_scheme_prev(&mut self) -> Option<String> {
+        self.cycle_scheme_dir(true)
+    }
+
+    fn cycle_scheme_dir(&mut self, reverse: bool) -> Option<String> {
         let user_dirs = self.resolve_user_dirs()?;
         let cfg_path = self
             .reload
             .as_ref()
             .map(|r| r.config_path.clone())
             .or_else(yiime_platform::dirs::config_path)?;
-        self.cycle_scheme_in(&user_dirs, &cfg_path)
+        self.cycle_scheme_step_in(&user_dirs, &cfg_path, reverse)
     }
 
+    #[cfg(test)]
     pub(super) fn cycle_scheme_in(
         &mut self,
         user_dirs: &yiime_platform::UserDirs,
         cfg_path: &Path,
+    ) -> Option<String> {
+        self.cycle_scheme_step_in(user_dirs, cfg_path, false)
+    }
+
+    pub(super) fn cycle_scheme_step_in(
+        &mut self,
+        user_dirs: &yiime_platform::UserDirs,
+        cfg_path: &Path,
+        reverse: bool,
     ) -> Option<String> {
         struct RingEntry {
             id: String,
@@ -430,7 +453,11 @@ impl Router {
                 .iter()
                 .position(|e| e.mixed_phonetic.is_none() && !e.is_code && e.id == "pinyin"),
         };
-        let start_idx = current_pos.map_or(0, |pos| (pos + 1) % ring.len());
+        let start_idx = if reverse {
+            current_pos.map_or(ring.len() - 1, |pos| (pos + ring.len() - 1) % ring.len())
+        } else {
+            current_pos.map_or(0, |pos| (pos + 1) % ring.len())
+        };
         let max_attempts = if current_pos.is_some() {
             ring.len() - 1
         } else {
@@ -440,7 +467,11 @@ impl Router {
         // WBX.3: 故障自动绕行环——遇损坏/不可用方案自动记录告警并尝试下一个槽位，绝不卡死整条轮切。
         let mut chosen: Option<(usize, Config, yiime_platform::PreparedScheme)> = None;
         for step in 0..max_attempts {
-            let candidate_idx = (start_idx + step) % ring.len();
+            let candidate_idx = if reverse {
+                (start_idx + ring.len() - (step % ring.len())) % ring.len()
+            } else {
+                (start_idx + step) % ring.len()
+            };
             let entry = &ring[candidate_idx];
             let (scheme, code) = if let Some(ref ph) = entry.mixed_phonetic {
                 (ph.as_str(), entry.id.as_str())
@@ -518,18 +549,32 @@ impl Router {
             reload.applied_schemes_dir = new_cfg.general.schemes_dir.trim().to_owned();
         }
         self.reset_composition();
-        self.restore_scheme_baseline(&new_cfg, user_dirs);
-        let requested_code = new_cfg.general.code();
+        let eff_cfg = new_cfg.effective_for_active_scheme();
+        self.restore_scheme_baseline(&eff_cfg, user_dirs);
+        let requested_code = eff_cfg.general.code();
         if let Err(error) =
-            self.apply_prepared_scheme(&new_cfg, Some(&custom), requested_code.as_deref(), prepared)
+            self.apply_prepared_scheme(&eff_cfg, Some(&custom), requested_code.as_deref(), prepared)
         {
             tracing::warn!(%error, target = %next.id, "安装预检方案失败，正在回滚至原配置");
             let (prev_s, prev_c) = current_primary.to_config_pair();
             let _ = Config::set_scheme_pair(cfg_path, &prev_s, &prev_c);
-            self.restore_scheme_baseline(&current_cfg, user_dirs);
+            let prev_eff = current_cfg.effective_for_active_scheme();
+            self.restore_scheme_baseline(&prev_eff, user_dirs);
+            let prev_scope = prev_eff.resolved_scopes().primary;
+            prev_eff.apply_shortcodes(&mut self.engine, &custom);
+            self.engine
+                .reload_semicolon_phrases_dir(&custom.join("schemes"), &prev_scope);
+            self.activate_scheme_pipeline(
+                &prev_eff,
+                Some(user_dirs),
+                Some(&prev_scope),
+                true,
+                true,
+            );
             return None;
         }
-        self.activate_scheme_pipeline(&new_cfg, Some(user_dirs), Some(next.id.trim()), true, true);
+        let target_scope = eff_cfg.resolved_scopes().primary;
+        self.activate_scheme_pipeline(&eff_cfg, Some(user_dirs), Some(&target_scope), true, true);
         self.record_recent_scheme(prev_primary_key);
         self.record_recent_scheme(new_primary.canonical_key());
         self.bump_scheme_epoch();
@@ -706,7 +751,6 @@ impl Router {
         // 复用单次 prepare 产物完成原子提交，不再调用 apply_config -> reload_schemes 双倍解析。
         let prev_key = retained.canonical_key();
         let next_key = target.canonical_key();
-        let scope = new_cfg.shortcode_scope();
         let requested_code = new_cfg.general.code();
         if let Some(reload) = &mut self.reload {
             reload.scheme_sources.clear_state();
@@ -716,14 +760,27 @@ impl Router {
             reload.applied_schemes_dir = new_cfg.general.schemes_dir.trim().to_owned();
         }
         self.reset_composition();
-        self.restore_scheme_baseline(&new_cfg, user_dirs);
+        let eff_cfg = new_cfg.effective_for_active_scheme();
+        self.restore_scheme_baseline(&eff_cfg, user_dirs);
         if let Err(error) =
-            self.apply_prepared_scheme(&new_cfg, Some(&custom), requested_code.as_deref(), prepared)
+            self.apply_prepared_scheme(&eff_cfg, Some(&custom), requested_code.as_deref(), prepared)
         {
             tracing::warn!(%error, target = %next_key, "方案原子提交失败，回滚至原方案");
             let (prev_s, prev_c) = retained.to_config_pair();
             let _ = Config::set_scheme_pair(cfg_path, &prev_s, &prev_c);
-            self.restore_scheme_baseline(&current_cfg, user_dirs);
+            let prev_eff = current_cfg.effective_for_active_scheme();
+            self.restore_scheme_baseline(&prev_eff, user_dirs);
+            let prev_scope = prev_eff.resolved_scopes().primary;
+            prev_eff.apply_shortcodes(&mut self.engine, &custom);
+            self.engine
+                .reload_semicolon_phrases_dir(&custom.join("schemes"), &prev_scope);
+            self.activate_scheme_pipeline(
+                &prev_eff,
+                Some(user_dirs),
+                Some(&prev_scope),
+                true,
+                true,
+            );
             if let Some(reload) = &mut self.reload {
                 reload.applied_scheme_config = current_cfg;
                 reload.applied_scheme_id = prev_key;
@@ -737,7 +794,8 @@ impl Router {
                 error,
             );
         }
-        self.activate_scheme_pipeline(&new_cfg, Some(user_dirs), Some(scope.as_str()), true, true);
+        let target_scope = eff_cfg.resolved_scopes().primary;
+        self.activate_scheme_pipeline(&eff_cfg, Some(user_dirs), Some(&target_scope), true, true);
         self.record_recent_scheme(prev_key);
         self.record_recent_scheme(next_key);
         let epoch = self.bump_scheme_epoch();

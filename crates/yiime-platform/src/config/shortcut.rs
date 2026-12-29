@@ -122,6 +122,14 @@ pub struct ShortcutConfig {
     #[serde(with = "super::optional_key_combo")]
     pub switch_scheme: Option<KeyCombo>,
 
+    /// 逆序切换上一个输入方案快捷键（可选，默认未绑定）。
+    #[serde(default, with = "super::optional_key_combo")]
+    pub switch_scheme_prev: Option<KeyCombo>,
+
+    /// 返回上一套已生效输入方案快捷键（按历史切换，可选，默认未绑定）。
+    #[serde(default, with = "super::optional_key_combo")]
+    pub switch_scheme_back: Option<KeyCombo>,
+
     /// 悬浮状态条显隐切换快捷键（默认 `ctrl+shift+l`，空串禁用）。
     #[serde(with = "super::optional_key_combo")]
     pub toggle_status_bar: Option<KeyCombo>,
@@ -206,6 +214,8 @@ impl Default for ShortcutConfig {
             sequence_pin: Some(KeyCombo::SEQUENCE_PIN_DEFAULT),
             charset_filter: Some(KeyCombo::CHARSET_FILTER_DEFAULT),
             switch_scheme: Some(KeyCombo::SWITCH_SCHEME_DEFAULT),
+            switch_scheme_prev: None,
+            switch_scheme_back: None,
             toggle_status_bar: Some(KeyCombo::TOGGLE_STATUS_BAR_DEFAULT),
             shift_quick_select: false,
             commit_make_word: Some(KeyCombo::COMMIT_MAKE_WORD_DEFAULT),
@@ -328,6 +338,8 @@ pub enum KeyBinding {
     ToggleTraditional,
     TogglePunctuation,
     SwitchScheme,
+    SwitchSchemePrev,
+    SwitchSchemeBack,
     ToggleStatusBar,
     SwitchModeCtrlAltSpace,
     Predict,
@@ -436,6 +448,12 @@ pub fn validate_key_bindings(config: &Config, overlay: Option<&SchemeOverlay>) -
     }
     if let Some(combo) = shortcut.switch_scheme {
         global_combos.push((KeyBinding::SwitchScheme, combo));
+    }
+    if let Some(combo) = shortcut.switch_scheme_prev {
+        global_combos.push((KeyBinding::SwitchSchemePrev, combo));
+    }
+    if let Some(combo) = shortcut.switch_scheme_back {
+        global_combos.push((KeyBinding::SwitchSchemeBack, combo));
     }
     if let Some(combo) = shortcut.toggle_status_bar {
         global_combos.push((KeyBinding::ToggleStatusBar, combo));
@@ -1025,8 +1043,24 @@ mod tests {
     fn validate_key_bindings_accepts_defaults_even_with_aux_enabled() {
         let mut config = Config::default();
         assert!(validate_key_bindings(&config, None).is_empty());
+        assert_eq!(config.shortcut.switch_scheme_prev, None);
+        assert_eq!(config.shortcut.switch_scheme_back, None);
         config.aux_code.enabled = true;
         assert!(validate_key_bindings(&config, None).is_empty());
+    }
+
+    #[test]
+    fn validate_key_bindings_detects_scheme_prev_and_back_conflicts() {
+        let mut config = Config::default();
+        let clash: KeyCombo = "ctrl+shift+j".parse().unwrap();
+        config.shortcut.switch_scheme_prev = Some(clash);
+        config.shortcut.switch_scheme_back = Some(clash);
+        let conflicts = validate_key_bindings(&config, None);
+        assert!(conflicts.iter().any(|c| {
+            c.scope == KeyScope::GlobalCombo
+                && c.primary == KeyBinding::SwitchSchemePrev
+                && c.secondary == KeyBinding::SwitchSchemeBack
+        }));
     }
 
     #[test]

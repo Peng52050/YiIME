@@ -396,20 +396,19 @@ impl Engine {
         if !self.composition.scope().is_empty() && self.aux_filter().is_none() {
             let scope = self.composition.scope();
             query.candidates.items.retain(|c| {
-                if c.kind != CandidateKind::Chinese {
+                if c.kind != CandidateKind::Chinese
+                    || reading_match::keep_letter_word_candidate(scope, &c.text)
+                {
                     return true;
                 }
-                if matches!(
+                matches!(
                     self.candidate_origin(c),
                     CandidateOrigin::ShortCode
                         | CandidateOrigin::CustomPhrase
                         | CandidateOrigin::UserPhrase
                         | CandidateOrigin::SchemeDict
                         | CandidateOrigin::UserDict
-                ) {
-                    return true;
-                }
-                reading_match::keep_letter_word_candidate(scope, &c.text)
+                )
             });
         }
         trim_sentence_alternates(&mut query.candidates.items);
@@ -442,6 +441,15 @@ impl Engine {
             let scope_chars = scope.chars().count();
             let scope_has_punct = scope.bytes().any(|b| b.is_ascii_punctuation());
             let exact_codes = self.exact_code_texts(scope, &query.candidates.items);
+            // WCA.2: 按唯一音节数组记忆化用户词/方案词库/导入词库精确查询，避免 500–600 候选
+            // 对大方案词库（如 84 MB lexicon.yi）重复调用上千次 lookup_exact（原耗时 125–205 ms/键）。
+            type ExactOriginSets = (
+                std::collections::HashSet<String>,
+                std::collections::HashSet<String>,
+                std::collections::HashSet<String>,
+            );
+            let mut chinese_origin_cache: std::collections::HashMap<Vec<String>, ExactOriginSets> =
+                std::collections::HashMap::new();
             let mut tagged: Vec<(u8, Candidate)> = std::mem::take(&mut query.candidates.items)
                 .into_iter()
                 .map(|c| {
@@ -456,7 +464,31 @@ impl Engine {
                             scope_has_punct,
                             &exact_codes,
                         );
-                    let tier = match self.candidate_origin(&c) {
+                    let origin = if c.kind == CandidateKind::Chinese {
+                        let restored = self.traditional.restore(&c.text);
+                        let lookup_text = restored.as_deref().unwrap_or(&c.text);
+                        if !scope.is_empty() && self.contains_shortcode(scope, lookup_text) {
+                            CandidateOrigin::ShortCode
+                        } else if !covers || c.syllables.is_empty() {
+                            CandidateOrigin::System
+                        } else {
+                            let (user_set, scheme_set, extra_set) = chinese_origin_cache
+                                .entry(c.syllables.clone())
+                                .or_insert_with(|| self.exact_origin_sets(&c.syllables));
+                            if user_set.contains(lookup_text) {
+                                CandidateOrigin::UserPhrase
+                            } else if scheme_set.contains(lookup_text) {
+                                CandidateOrigin::SchemeDict
+                            } else if extra_set.contains(lookup_text) {
+                                CandidateOrigin::UserDict
+                            } else {
+                                CandidateOrigin::System
+                            }
+                        }
+                    } else {
+                        self.candidate_origin(&c)
+                    };
+                    let tier = match origin {
                         CandidateOrigin::ShortCode
                             if self.shortcode_priority == super::ShortcodePriority::Top =>
                         {
@@ -656,6 +688,11 @@ impl Engine {
             }
         }
         let total_us = query_start.elapsed().as_micros().min(u64::MAX as u128) as u64;
+        let parse_us = query.timings.parse.as_micros().min(u64::MAX as u128) as u64;
+        let lookup_us = query.timings.lookup.as_micros().min(u64::MAX as u128) as u64;
+        let rank_us = query.timings.rank.as_micros().min(u64::MAX as u128) as u64;
+        let post_us =
+            total_us.saturating_sub(parse_us.saturating_add(lookup_us).saturating_add(rank_us));
         static NEXT_QUERY_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         let qid = NEXT_QUERY_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         self.last_trace.set(crate::engine::trace::QueryTrace {
@@ -667,9 +704,10 @@ impl Engine {
             prefix_scans: self.trace_prefix_scans.get(),
             user_scans: self.trace_user_scans.get(),
             total_us,
-            parse_us: query.timings.parse.as_micros().min(u64::MAX as u128) as u64,
-            lookup_us: query.timings.lookup.as_micros().min(u64::MAX as u128) as u64,
-            rank_us: query.timings.rank.as_micros().min(u64::MAX as u128) as u64,
+            parse_us,
+            lookup_us,
+            rank_us,
+            post_us,
             cache_hit: l1_cache_hit,
             deadline_exceeded: false,
             cancelled: false,

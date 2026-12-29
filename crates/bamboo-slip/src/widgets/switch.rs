@@ -86,6 +86,81 @@ impl<'a> Switch<'a> {
         let colors = &theme.colors;
         let fluent = theme.look == Look::Fluent;
         let hovered = state.hovered && !self.disabled;
+        // 澄青 HTML 胶囊开关：Look::Fluent 下直接在轨道内显示「开 ○」/「○ 关」（height 28pt, pill 99pt）
+        if fluent && let Some((on_label, off_label)) = self.labels {
+            let track_h = theme.px(28.0);
+            let knob_d = theme.px(18.0);
+            let (bg, fg, txt) = if self.on {
+                (colors.accent, colors.on_accent, on_label)
+            } else {
+                (
+                    if hovered {
+                        crate::color::Color::rgb(0x3D, 0x52, 0x63)
+                    } else {
+                        crate::color::Color::rgb(0x4F, 0x64, 0x75)
+                    },
+                    crate::color::Color::rgb(0xFF, 0xFF, 0xFF),
+                    off_label,
+                )
+            };
+            let text_node = label(ui, theme, txt, 12.5, 650, fg)?;
+            let knob_node = ui.scene().node(
+                Style {
+                    size: size(Some(knob_d), Some(knob_d)),
+                    flex_shrink: 0.0,
+                    ..Style::default()
+                },
+                Visual::solid(crate::color::Color::rgb(0xFF, 0xFF, 0xFF), knob_d / 2.0),
+                &[],
+            )?;
+            let pill_children = if self.on {
+                [text_node, knob_node]
+            } else {
+                [knob_node, text_node]
+            };
+            let mut children = Vec::with_capacity(3);
+            children.extend_from_slice(&pill_children);
+            if state.focus_ring {
+                children.push(focus_ring(ui, theme, track_h / 2.0)?);
+            }
+            let node = ui.scene().node(
+                Style {
+                    size: size(None, Some(track_h)),
+                    padding: taffy::Rect {
+                        left: taffy::LengthPercentage::length(theme.px(if self.on {
+                            10.0
+                        } else {
+                            5.0
+                        })),
+                        right: taffy::LengthPercentage::length(theme.px(if self.on {
+                            5.0
+                        } else {
+                            10.0
+                        })),
+                        top: taffy::LengthPercentage::length(0.0),
+                        bottom: taffy::LengthPercentage::length(0.0),
+                    },
+                    flex_shrink: 0.0,
+                    ..row(theme, 8.0)
+                },
+                solid(Some(bg), None, track_h / 2.0),
+                &children,
+            )?;
+            ui.fade(node, key, theme.flip, crate::animation::Easing::Ease);
+            ui.anchor(node);
+            if self.disabled {
+                ui.scene().set_opacity(node, DISABLED_OPACITY);
+            }
+            ui.interact(
+                node,
+                key,
+                Interact::new()
+                    .on_click(on_toggle)
+                    .focusable()
+                    .disabled(self.disabled),
+            );
+            return Ok(node);
+        }
         let metrics = metrics(theme.look, hovered);
         let (width, height, inset) = (
             theme.px(metrics.track.0),

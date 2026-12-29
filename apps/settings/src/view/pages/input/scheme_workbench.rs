@@ -58,9 +58,11 @@ fn effective_cat(auto_cat: SchemeFilterTab, meta: Option<&SchemeUserMeta>) -> Sc
 
 fn list_code_badge(id: &str, mode: CodeInputMode) -> String {
     match id {
-        "yima_yi" => "形·42顶/三顶定".to_owned(),
+        "yima_yi" => "形·42顶".to_owned(),
+        "yima_yi_fixed3" => "形·3码定长".to_owned(),
         "yima" | "yima_v20" => "形·2码顶".to_owned(),
-        "yima_easy" | "yima_easy_fixed3" => "形·3码定长".to_owned(),
+        "yima_easy" => "形·42顶".to_owned(),
+        "yima_easy_fixed3" => "形·3码定长".to_owned(),
         "wubi86" | "wubi98" => "形·4码定长".to_owned(),
         _ => active_code_mode_badge(id, mode).to_owned(),
     }
@@ -479,41 +481,17 @@ fn render_right_pane(
         "scheme_meta",
     )?];
 
-    // 动态当前生效规则预览胶囊（只显示当前生效的一种子模式，如 `奕码  形·42顶` 或 `奕码  形·三顶定`）
-    let preview_text = if meta.show_type_on_switch {
-        format!("{}  {}", item.name, item.active_preview_badge)
+    // 澄青 HTML 目标截图 1：灰底圆角实时预览舞台 + 深海青胶囊对照
+    let stage_row = if meta.show_type_on_switch {
+        crate::view::cq::toast_pill(ui, page, &item.name, &item.active_preview_badge)?
     } else {
-        item.name.clone()
+        crate::view::cq::toast_pill(ui, page, &item.name, "")?
     };
-    let capsule_text = ui.scene().node(
-        Style::default(),
-        Visual::Text {
-            text: preview_text,
-            style: theme.text(theme.font.size, 600, theme.colors.chip_text),
-        },
-        &[],
-    )?;
-    let capsule = ui.scene().node(
-        Style {
-            padding: Rect {
-                left: LengthPercentage::length(page.px(12.0)),
-                right: LengthPercentage::length(page.px(12.0)),
-                top: LengthPercentage::length(page.px(6.0)),
-                bottom: LengthPercentage::length(page.px(6.0)),
-            },
-            ..Style::default()
-        },
-        Visual::Box(BoxPaint {
-            fill: Some(Fill::Solid(theme.colors.chip)),
-            border: Some((page.px(1.0), theme.colors.accent)),
-            radius: page.px(999.0),
-        }),
-        &[capsule_text],
-    )?;
+    let preview_stage = crate::view::cq::stage_box(ui, page, &[stage_row])?;
     rows.push(
         SettingRow::new(tr("input.workbench_preview_label"))
             .info(tr("input.workbench_preview_info"))
-            .control(capsule)
+            .below(preview_stage)
             .build(ui, theme)?,
     );
 
@@ -629,11 +607,10 @@ fn render_right_pane(
         );
     }
 
-    rows.push(paragraph(
+    rows.push(crate::view::cq::tip_footer(
         ui,
-        theme,
+        page,
         tr("input.workbench_safe_notice"),
-        Some(theme.colors.secondary),
     )?);
 
     group(ui, theme, &rows)

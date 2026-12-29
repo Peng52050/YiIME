@@ -57,6 +57,8 @@ struct AnimState {
     elapsed_ms: Cell<u32>,
     duration_ms: Cell<u32>,
     reduce_motion: Cell<bool>,
+    /// `WCB.1`: 单调递增弹窗代次，防快速连切时旧定时器提前隐藏新弹窗。
+    popup_gen: Cell<u64>,
 }
 
 thread_local! {
@@ -105,6 +107,7 @@ impl ModePopup {
             elapsed_ms: Cell::new(0),
             duration_ms: Cell::new(TransientPopupView::DEFAULT_ICON_DURATION_MS),
             reduce_motion: Cell::new(false),
+            popup_gen: Cell::new(0),
         });
         POPUPS.with(|m| m.borrow_mut().insert(hwnd.0 as isize, state.clone()));
         Ok(Self {
@@ -182,18 +185,32 @@ impl ModePopup {
         }
 
         let duration_ms = view.duration_ms.max(TICK_MS);
+        let next_gen = self.state.popup_gen.get().wrapping_add(1).max(1);
+        self.state.popup_gen.set(next_gen);
         self.state.pos.set((x, y));
         self.state.elapsed_ms.set(0);
         self.state.duration_ms.set(duration_ms);
         self.state.reduce_motion.set(view.reduce_motion);
         *self.state.pixmap.borrow_mut() = Some(pixmap);
 
-        if let Some(ref pm) = *self.state.pixmap.borrow() {
-            let _ = layered::present_with_alpha(self.hwnd, pm, (x, y), 255);
-        }
-        // WBY.4: 每次弹出显式重申 HWND_TOPMOST，避免 Explorer/托盘点击后被压到普通置顶层之下。
+        // WCB.1: 重弹前先杀旧定时器，避免快切时上一轮 WM_TIMER 提前隐藏本轮弹窗。
         unsafe {
-            let _ = SetWindowPos(
+            let _ = KillTimer(Some(self.hwnd), TIMER_ID);
+        }
+        let ulw_ok = if let Some(ref pm) = *self.state.pixmap.borrow() {
+            match layered::present_with_alpha(self.hwnd, pm, (x, y), 255) {
+                Ok(()) => true,
+                Err(error) => {
+                    tracing::warn!(%error, x, y, w, h, "mode_popup UpdateLayeredWindow 失败");
+                    false
+                }
+            }
+        } else {
+            false
+        };
+        // WBY.4 / WCB.1: 每次弹出显式重申 HWND_TOPMOST 并记录异常，杜绝静默吞错。
+        let swp_ok = unsafe {
+            match SetWindowPos(
                 self.hwnd,
                 Some(HWND_TOPMOST),
                 x,
@@ -201,16 +218,47 @@ impl ModePopup {
                 w,
                 h,
                 SWP_NOACTIVATE | SWP_SHOWWINDOW,
-            );
+            ) {
+                Ok(()) => true,
+                Err(error) => {
+                    tracing::warn!(%error, x, y, w, h, "mode_popup SetWindowPos 失败");
+                    false
+                }
+            }
+        };
+        unsafe {
             let _ = SetTimer(Some(self.hwnd), TIMER_ID, TICK_MS, None);
         }
+        tracing::debug!(
+            gen = next_gen,
+            x,
+            y,
+            w,
+            h,
+            duration_ms,
+            pos = ?view.position,
+            ulw_ok,
+            swp_ok,
+            "mode_popup shown"
+        );
     }
 
     fn resolve_anchor(&self, view: &TransientPopupView) -> POINT {
         if view.position == ToastPosition::Caret
             && let Some((ax, ay)) = view.anchor
+            && (ax != 0 || ay != 0)
         {
-            return POINT { x: ax, y: ay };
+            let candidate = POINT { x: ax, y: ay };
+            let work = monitor::work_area_near(candidate);
+            let valid_area = work.right > work.left && work.bottom > work.top;
+            let in_work = candidate.x >= work.left - 32
+                && candidate.x <= work.right + 32
+                && candidate.y >= work.top - 32
+                && candidate.y <= work.bottom + 32;
+            if valid_area && in_work {
+                return candidate;
+            }
+            tracing::debug!(ax, ay, "mode_popup Caret 锚点越界或无效，回退鼠标坐标");
         }
         let mut cursor = POINT::default();
         let _ = unsafe { GetCursorPos(&mut cursor) };
@@ -282,7 +330,11 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
     if msg == WM_TIMER && wparam.0 == TIMER_ID {
         let state = POPUPS.with(|m| m.borrow().get(&(hwnd.0 as isize)).cloned());
         if let Some(state) = state {
+            let gen_snapshot = state.popup_gen.get();
             let next = state.elapsed_ms.get().saturating_add(TICK_MS);
+            if state.popup_gen.get() != gen_snapshot {
+                return LRESULT(0);
+            }
             state.elapsed_ms.set(next);
             let alpha = alpha_for_elapsed(next, state.duration_ms.get(), state.reduce_motion.get());
             if alpha == 0 {
@@ -292,8 +344,9 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 }
             } else if !state.reduce_motion.get()
                 && let Some(ref pm) = *state.pixmap.borrow()
+                && let Err(error) = layered::present_with_alpha(hwnd, pm, state.pos.get(), alpha)
             {
-                let _ = layered::present_with_alpha(hwnd, pm, state.pos.get(), alpha);
+                tracing::warn!(%error, gen = gen_snapshot, "mode_popup 淡出帧更新失败");
             }
         }
         return LRESULT(0);

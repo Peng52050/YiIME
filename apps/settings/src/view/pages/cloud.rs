@@ -11,6 +11,7 @@ use crate::support::Feature;
 use crate::view::Page;
 use crate::view::parts::actions::with_notice;
 use crate::view::parts::controls::{pick, toggle_info};
+use crate::view::parts::dual_pane::{badge_wrap, finish_dual, note_box, side_card, status_row};
 
 /// 云端词最多补几格。
 const MAX_SLOTS: usize = 4;
@@ -204,7 +205,114 @@ pub fn cloud(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
 
     out.push(section_title(ui, theme, tr("cloud.section_download"))?);
     out.push(download_source_card(ui, page)?);
-    Ok(out)
+
+    let dl = &page.settings.config.download;
+    let endpoint_state = if predict.base_url.trim().is_empty() {
+        "未填写".to_owned()
+    } else {
+        predict.base_url.trim().to_owned()
+    };
+    let model_state = if predict.model.trim().is_empty() {
+        "未填写".to_owned()
+    } else {
+        predict.model.trim().to_owned()
+    };
+    let test_status = match &page.settings.notice {
+        Some(("cloud", msg)) => msg.as_str(),
+        _ if page.settings.cloud_test.running() => "正在测试连接…",
+        _ => "尚未测试",
+    };
+    let cloud_body = vec![
+        status_row(
+            ui,
+            page,
+            tr("cloud.enabled"),
+            if predict.enabled { "开" } else { "关" },
+            predict.enabled,
+        )?,
+        status_row(
+            ui,
+            page,
+            tr("cloud.translation_enabled"),
+            if predict.translation_enabled {
+                "开"
+            } else {
+                "关"
+            },
+            predict.translation_enabled,
+        )?,
+        status_row(
+            ui,
+            page,
+            tr("cloud.local_service_enabled"),
+            if predict.local_service_enabled {
+                "开"
+            } else {
+                "关"
+            },
+            predict.local_service_enabled,
+        )?,
+        status_row(ui, page, tr("cloud.base_url"), &endpoint_state, false)?,
+        status_row(ui, page, tr("cloud.model"), &model_state, false)?,
+        status_row(
+            ui,
+            page,
+            tr("cloud.api_key"),
+            if key_set {
+                "已配置（已隐藏）"
+            } else {
+                "未配置"
+            },
+            key_set,
+        )?,
+        status_row(ui, page, tr("cloud.connection"), test_status, false)?,
+        status_row(
+            ui,
+            page,
+            tr("cloud.download_mirror"),
+            mirror_label(dl.mirror),
+            false,
+        )?,
+        badge_wrap(
+            ui,
+            page,
+            &[
+                (
+                    if dl.require_signed_models {
+                        "强制签名校验"
+                    } else {
+                        "允许未签名"
+                    },
+                    dl.require_signed_models,
+                ),
+                (
+                    if dl.resume_enabled {
+                        "断点续传：开"
+                    } else {
+                        "断点续传：关"
+                    },
+                    dl.resume_enabled,
+                ),
+            ],
+        )?,
+        note_box(
+            ui,
+            page,
+            "密钥只从环境变量或本地安全配置读取，此栏永不回显密钥内容。",
+        )?,
+    ];
+    let right = vec![side_card(
+        ui,
+        page,
+        "隐私与连接摘要",
+        Some(if predict.enabled {
+            "云联想已开"
+        } else {
+            "仅本地模式"
+        }),
+        &cloud_body,
+    )?];
+    finish_dual(ui, page, out, right)
 }
 
 fn mirror_label(mirror: DownloadMirror) -> &'static str {

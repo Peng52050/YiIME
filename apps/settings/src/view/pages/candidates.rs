@@ -13,6 +13,7 @@ use crate::support::Feature;
 use crate::view::Page;
 use crate::view::parts::branch::{branch, nested};
 use crate::view::parts::controls::{choice, select, toggle_info, toggle_with};
+use crate::view::parts::dual_pane::{badge_wrap, finish_dual, note_box, side_card, status_row};
 
 pub fn candidates(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderError> {
     let theme = &page.theme;
@@ -79,8 +80,18 @@ pub fn candidates(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
             false,
         )?);
     }
-    out.push(section_title(ui, theme, tr("candidates.section_display"))?);
-    out.push(group(ui, theme, &rows)?);
+    let (sub_tab, sub_bar) = crate::view::content::page_subtabs(
+        ui,
+        page,
+        crate::page_id::PageId::Candidates,
+        "candidates-tab",
+        &["候选显示", "来源与学习", "排序与造词", "超级提示"],
+    )?;
+    let show_all = sub_bar.is_none();
+    if show_all || sub_tab == 0 {
+        out.push(section_title(ui, theme, tr("candidates.section_display"))?);
+        out.push(group(ui, theme, &rows)?);
+    }
 
     let rows = vec![
         count(
@@ -108,8 +119,10 @@ pub fn candidates(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
             general.symbols,
         )?,
     ];
-    out.push(section_title(ui, theme, tr("candidates.section_extras"))?);
-    out.push(group(ui, theme, &rows)?);
+    if show_all || sub_tab == 0 {
+        out.push(section_title(ui, theme, tr("candidates.section_extras"))?);
+        out.push(group(ui, theme, &rows)?);
+    }
 
     let rows = vec![
         toggle_info(
@@ -131,8 +144,10 @@ pub fn candidates(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
             false,
         )?,
     ];
-    out.push(section_title(ui, theme, tr("candidates.section_ranking"))?);
-    out.push(group(ui, theme, &rows)?);
+    if show_all || sub_tab == 2 {
+        out.push(section_title(ui, theme, tr("candidates.section_ranking"))?);
+        out.push(group(ui, theme, &rows)?);
+    }
 
     let english = toggle_info(
         ui,
@@ -455,18 +470,20 @@ pub fn candidates(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
         }
         Ok(children)
     })?;
-    out.push(section_title(ui, theme, tr("candidates.section_markers"))?);
-    out.push(nested(
-        ui,
-        page,
-        vec![
-            sc_branch,
-            Branch::leaf(priority_row),
-            Branch::leaf(delimiter_row),
-            Branch::leaf(auto_word_row),
-            Branch::leaf(code_rule_row),
-        ],
-    )?);
+    if show_all || sub_tab == 1 {
+        out.push(section_title(ui, theme, tr("candidates.section_markers"))?);
+        out.push(nested(
+            ui,
+            page,
+            vec![
+                sc_branch,
+                Branch::leaf(priority_row),
+                Branch::leaf(delimiter_row),
+                Branch::leaf(auto_word_row),
+                Branch::leaf(code_rule_row),
+            ],
+        )?);
+    }
 
     let st = &config.super_tips;
     let st_enabled = toggle_info(
@@ -517,13 +534,176 @@ pub fn candidates(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
         )?);
         Ok(children)
     })?;
-    out.push(section_title(
+    if show_all || sub_tab == 3 {
+        out.push(section_title(
+            ui,
+            theme,
+            tr("candidates.section_super_tips"),
+        )?);
+        out.push(nested(ui, page, vec![st_branch])?);
+    }
+
+    let on_off = |on: bool| if on { "开" } else { "关" };
+    let priority_label = match sc.user_word_priority.trim() {
+        "boost" => tr("candidates.priority_boost"),
+        "normal" => tr("candidates.priority_normal"),
+        _ => tr("candidates.priority_top"),
+    };
+    let extras_summary = format!(
+        "Emoji {} · 颜文字 {} · 符号 {}",
+        general.emoji.get(),
+        general.kaomoji.get(),
+        general.symbols.get()
+    );
+    let english_summary = if general.english_in_chinese {
+        format!(
+            "开（最多 {} 个，第 {} 位起）",
+            general.english_max_in_chinese(),
+            general.english_min_position()
+        )
+    } else {
+        "关".to_owned()
+    };
+    let marker_summary = if sc.enabled {
+        format!(
+            "开（缩放 {}% · 透明度 {}%）",
+            (sc.clamped_scale() * 100.0).round() as i64,
+            (sc.clamped_opacity() * 100.0).round() as i64
+        )
+    } else {
+        "关".to_owned()
+    };
+    let tips_summary = if st.enabled {
+        let key = st.commit_key.trim();
+        if key.is_empty() {
+            "开（未设上屏键）".to_owned()
+        } else {
+            format!("开（上屏键 {}）", key)
+        }
+    } else {
+        "关".to_owned()
+    };
+    let tips_conflict = st.enabled && st.conflicts_with_page_keys(general.page_keys());
+    let mut preview_body = vec![
+        status_row(
+            ui,
+            page,
+            tr("candidates.page_size"),
+            &format!("{} 个", size),
+            true,
+        )?,
+        status_row(
+            ui,
+            page,
+            tr("candidates.traditional"),
+            general.traditional().label(),
+            false,
+        )?,
+        status_row(
+            ui,
+            page,
+            tr("candidates.section_extras"),
+            &extras_summary,
+            false,
+        )?,
+        status_row(
+            ui,
+            page,
+            tr("candidates.learning"),
+            on_off(general.learning),
+            general.learning,
+        )?,
+        status_row(
+            ui,
+            page,
+            tr("candidates.local_model"),
+            on_off(config.model.enabled),
+            config.model.enabled,
+        )?,
+        status_row(
+            ui,
+            page,
+            tr("candidates.english_in_chinese"),
+            &english_summary,
+            false,
+        )?,
+        status_row(
+            ui,
+            page,
+            tr("candidates.marker_show"),
+            &marker_summary,
+            false,
+        )?,
+        status_row(
+            ui,
+            page,
+            tr("candidates.user_word_priority"),
+            priority_label,
+            false,
+        )?,
+        status_row(
+            ui,
+            page,
+            tr("candidates.super_tips_enabled"),
+            &tips_summary,
+            st.enabled,
+        )?,
+    ];
+    let mut badges = Vec::new();
+    if general.show_tones {
+        badges.push(("声调显示", true));
+    }
+    if sc.show_tone_pinyin {
+        badges.push(("带调拼音", false));
+    }
+    if sc.show_aux_hint {
+        badges.push(("辅助码提示", false));
+    }
+    if sc.show_chaizi {
+        badges.push(("拆字提示", false));
+    }
+    if !badges.is_empty() {
+        preview_body.push(badge_wrap(ui, page, &badges)?);
+    }
+    if tips_conflict {
+        preview_body.push(note_box(
+            ui,
+            page,
+            tr("candidates.super_tips_commit_key_conflict"),
+        )?);
+    } else {
+        preview_body.push(note_box(
+            ui,
+            page,
+            "此栏实时汇总当前候选显示、追加项、排序与提示配置；调整左侧任意开关后立即刷新。",
+        )?);
+    }
+    let right = vec![side_card(
         ui,
-        theme,
-        tr("candidates.section_super_tips"),
-    )?);
-    out.push(nested(ui, page, vec![st_branch])?);
-    Ok(out)
+        page,
+        "候选配置摘要",
+        Some(if general.learning {
+            "实时配置"
+        } else {
+            "静态排序"
+        }),
+        &preview_body,
+    )?];
+    let dual = finish_dual(ui, page, out, right)?;
+    if let Some(bar) = sub_bar {
+        let tip = crate::view::cq::tip_footer(
+            ui,
+            page,
+            "候选显示、来源标记、排序造词与超级提示已按子标签拆分，修改后即时保存生效。",
+        )?;
+        let mut res = Vec::with_capacity(dual.len() + 2);
+        res.push(bar);
+        res.extend(dual);
+        res.push(tip);
+        Ok(res)
+    } else {
+        Ok(dual)
+    }
 }
 
 fn english_max_stepper(

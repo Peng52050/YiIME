@@ -88,7 +88,8 @@ $data = @(
     'data\schemes\yima_easy_fixed3\table.tsv',
     'data\schemes\yima_yi\scheme.toml',
     'data\schemes\yima_yi\table.tsv',
-    'data\schemes\yima_yi\table-fixed3.tsv'
+    'data\schemes\yima_yi_fixed3\scheme.toml',
+    'data\schemes\yima_yi_fixed3\table.tsv'
 )
 if (-not $ReviewMigratedRoot) {
     $data += @(

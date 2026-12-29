@@ -122,7 +122,10 @@ impl Settings {
                 if section == "general"
                     && matches!(
                         key,
-                        "settings_backdrop" | "settings_opacity" | "settings_tint"
+                        "settings_backdrop"
+                            | "settings_opacity"
+                            | "settings_tint"
+                            | "settings_appearance"
                     )
                 {
                     self.queue_backdrop_command();
@@ -165,6 +168,9 @@ impl Settings {
                             "forbid_minor_start",
                             preset.forbid_minor_start.into(),
                         ),
+                        (section, "top", preset.top.into()),
+                        (section, "auto_commit", preset.auto_commit.into()),
+                        (section, "empty_action", "keep".into()),
                     ]) {
                         self.notice = Some((
                             "code_ding",

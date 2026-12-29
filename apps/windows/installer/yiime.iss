@@ -126,7 +126,8 @@ Source: "{#Repo}\data\schemes\yima_easy_fixed3\scheme.toml"; DestDir: "{app}\dat
 Source: "{#Repo}\data\schemes\yima_easy_fixed3\table.tsv"; DestDir: "{app}\data\generated\schemes\yima_easy_fixed3"; Flags: ignoreversion
 Source: "{#Repo}\data\schemes\yima_yi\scheme.toml"; DestDir: "{app}\data\generated\schemes\yima_yi"; Flags: ignoreversion
 Source: "{#Repo}\data\schemes\yima_yi\table.tsv"; DestDir: "{app}\data\generated\schemes\yima_yi"; Flags: ignoreversion
-Source: "{#Repo}\data\schemes\yima_yi\table-fixed3.tsv"; DestDir: "{app}\data\generated\schemes\yima_yi"; Flags: ignoreversion
+Source: "{#Repo}\data\schemes\yima_yi_fixed3\scheme.toml"; DestDir: "{app}\data\generated\schemes\yima_yi_fixed3"; Flags: ignoreversion
+Source: "{#Repo}\data\schemes\yima_yi_fixed3\table.tsv"; DestDir: "{app}\data\generated\schemes\yima_yi_fixed3"; Flags: ignoreversion
 ; —— 随包辅码码表（笔画，开箱可用）：Server 扫 data\generated\codes\；CNS11643 筆順資料派生，署名见「关于」页 ——
 ;    产品数据一律不加 skipifsourcedoesntexist：缺了就编不过，不悄悄打出少数据的包（build.ps1 编译前先查一遍）
 #ifndef ReviewMigratedRoot

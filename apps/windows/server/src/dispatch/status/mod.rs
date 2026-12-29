@@ -32,11 +32,15 @@ impl Router {
     }
 
     /// DLL 那边用户切了模式：记入当前应用或全局模式。内置英文模式关着时不收英文。
+    /// `WCB.1`: 用户主动切换（`user_initiated == true`）按 `(session, switch_seq)` 去重并必弹独立图标，
+    /// 彻底根治 `FLAG_ENGLISH` / `SyncMode` 提前同步导致 `prev_english == self.english` 静默吞弹（含 `preedit = "inline"`）。
     pub(super) fn handle_mode_changed(
         &mut self,
         session: SessionId,
         english: bool,
         vietnamese: bool,
+        user_initiated: bool,
+        switch_seq: u64,
     ) {
         let prev_english = self.english;
         self.mode_session = Some(session);
@@ -45,7 +49,12 @@ impl Router {
         self.remember_mode();
         self.note_ime_activity();
         self.ime_active = true;
-        if prev_english != self.english {
+        let is_dup_seq = switch_seq != 0 && self.last_mode_switch == Some((session, switch_seq));
+        let should_popup = !is_dup_seq && (user_initiated || prev_english != self.english);
+        if should_popup {
+            if switch_seq != 0 {
+                self.last_mode_switch = Some((session, switch_seq));
+            }
             self.emit_mode_icon_popup(self.english);
         }
         self.reconcile_status();
@@ -89,8 +98,8 @@ impl Router {
                     }
                 }
                 self.remember_mode();
+                // WCB.1: 统一只走独立 TransientPopup，不再用会受 preedit=inline 屏蔽的候选窗 word_notice 寄生提示。
                 self.emit_mode_icon_popup(self.english);
-                self.show_mode_bubble(if self.english { "英文" } else { "中文" });
                 tracing::debug!(english = self.english, "status bar toggled input mode");
             }
             StatusEvent::SetMode { english } => {

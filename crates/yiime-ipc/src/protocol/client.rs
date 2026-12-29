@@ -58,6 +58,12 @@ pub enum ClientMessage {
         english: bool,
         #[serde(default)]
         vietnamese: bool,
+        /// `WCB.1`: 是否为用户主动按切换键/菜单触发（即使异步状态已提前同步 `english`，仍按 `switch_seq` 去重必弹图标）。
+        #[serde(default)]
+        user_initiated: bool,
+        /// `WCB.1`: 单调切换序号（非 0 时服务端按 `(session, switch_seq)` 幂等去重）。
+        #[serde(default)]
+        switch_seq: u64,
     },
     SyncMode {
         session: SessionId,
