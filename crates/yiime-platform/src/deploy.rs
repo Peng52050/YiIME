@@ -281,14 +281,18 @@ pub fn send_preview_popup(_scheme_toast: bool, _english: bool) -> io::Result<()>
 }
 
 /// 在后台线程非阻塞地触发 `YiIMEServer` 无副作用鼠标旁切换提示预览（绝不阻塞 UI 主线程）。
+#[cfg(windows)]
 pub fn send_preview_popup_async(scheme_toast: bool, english: bool) {
-    #[cfg(windows)]
     std::thread::spawn(move || {
         if let Err(error) = send_preview_popup(scheme_toast, english) {
             tracing::debug!(%error, "后台触发 YiIMEServer 预览弹窗跳过或失败");
         }
     });
 }
+
+/// 非 Windows 平台没有命名管道可用，空实现（参数不用）。
+#[cfg(not(windows))]
+pub fn send_preview_popup_async(_scheme_toast: bool, _english: bool) {}
 
 #[cfg(test)]
 mod tests {
