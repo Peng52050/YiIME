@@ -35,6 +35,13 @@ impl Drop for SchemeDir {
 }
 
 const YIMA_YI: &str = include_str!("../../../data/schemes/yima_yi/scheme.toml");
+const YIMA_YI_FIXED3: &str = include_str!("../../../data/schemes/yima_yi_fixed3/scheme.toml");
+
+/// WCB.4：奕码拆成两个独立方案后，方案内不再自带 42顶↔3定 切换（改由 Ctrl+Shift+D 切方案）。
+/// 要验证切换语义的用例，用这份显式打开 `toggle_ding_mode` 的描述符。
+fn with_ding_toggle(descriptor: &str) -> String {
+    format!("{descriptor}\ntoggle_ding_mode = true\n")
+}
 
 #[test]
 fn parses_kind_alias_and_preserves_scheme_ding_defaults_on_partial_override() {
@@ -45,7 +52,7 @@ fn parses_kind_alias_and_preserves_scheme_ding_defaults_on_partial_override() {
         assert_eq!(entry.ding_rule.category, DingCategory::Hybrid);
         assert_eq!(entry.ding_rule.pattern, "AUBB");
         assert_eq!(entry.ding_rule.unique_auto_commit_len, 3);
-        assert!(entry.toggle_ding_mode);
+        assert!(!entry.toggle_ding_mode, "奕码拆分后方案内不再自带顶功切换");
         let customized = entry.with_rules(CodeRules {
             no_conflict_top: Some(false),
             unique_auto_commit_len: Some(0),
@@ -61,13 +68,19 @@ fn parses_kind_alias_and_preserves_scheme_ding_defaults_on_partial_override() {
         assert_eq!(rule.unique_auto_commit_len, 0);
         assert!(!rule.forbid_minor_start);
     }
+    // 拆分后两个方案各自独立：yima_yi 是 42顶，yima_yi_fixed3 是三定。
+    let fixed3 = SchemeDir::new("yima_yi_fixed3", YIMA_YI_FIXED3);
+    let fixed3_entry = code_schemes::from_dir(&fixed3.0).unwrap();
+    assert_eq!(fixed3_entry.input_mode, CodeInputMode::Fixed3);
+    assert!(!fixed3_entry.toggle_ding_mode);
+
     let legacy_aux = SchemeDir::new("not_code", "kind = \"aux\"");
     assert!(code_schemes::from_dir(&legacy_aux.0).is_none());
 }
 
 #[test]
 fn toggle_twice_preserves_personalized_rules_and_ignores_unsupported_modes() {
-    let src = SchemeDir::new("yima_yi", YIMA_YI);
+    let src = SchemeDir::new("yima_yi", &with_ding_toggle(YIMA_YI));
     let customized = code_schemes::from_dir(&src.0)
         .unwrap()
         .with_rules(CodeRules {
@@ -122,7 +135,7 @@ fn toggle_twice_preserves_personalized_rules_and_ignores_unsupported_modes() {
 
 #[test]
 fn hybrid_classifies_aa_and_aaab_and_only_tops_at_the_invalid_slot() {
-    let src = SchemeDir::new("yima_yi", YIMA_YI);
+    let src = SchemeDir::new("yima_yi", &with_ding_toggle(YIMA_YI));
     let entry = code_schemes::from_dir(&src.0).unwrap();
     // bc 是 AA（大码+大码），bcbe 是 AAAB；第三位的大码不属于 AUBB。
     assert!(entry.ding_rule.allows(0, 'b'));
@@ -302,9 +315,18 @@ fn built_in_preset_requires_table_and_loads_rules_from_packed_id() {
 #[test]
 fn easy_and_grand_split_four_keys_without_losing_the_third() {
     let easy = include_str!("../../../data/schemes/yima_easy/scheme.toml");
+    let yi_with_toggle = with_ding_toggle(YIMA_YI);
     for (id, descriptor, keys, next, whole, first, remaining) in [
         ("yima_easy", easy, "nsj", 'd', "种", "和", "jd"),
-        ("yima_yi", YIMA_YI, "kdu", 'v', "得", "大", "uv"),
+        (
+            "yima_yi",
+            yi_with_toggle.as_str(),
+            "kdu",
+            'v',
+            "得",
+            "大",
+            "uv",
+        ),
     ] {
         let src = SchemeDir::new(id, descriptor);
         fs::write(
@@ -367,7 +389,7 @@ fn delayed_top_does_not_guess_between_two_exact_words() {
 
 #[test]
 fn grand_session_returns_to_toggled_mode_without_rewriting_config() {
-    let src = SchemeDir::new("yima_yi", YIMA_YI);
+    let src = SchemeDir::new("yima_yi", &with_ding_toggle(YIMA_YI));
     let bundle = src.0.parent().unwrap();
     let config_path = bundle.join("config.toml");
     fs::write(&config_path, "").unwrap();
