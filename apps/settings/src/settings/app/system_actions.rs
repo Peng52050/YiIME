@@ -115,10 +115,17 @@ impl Settings {
                             .insert(field_id, bamboo_slip::TextEdit::new(fallback));
                     }
                 }
-                if section == "general" && matches!(key, "scheme" | "code_scheme" | "custom_scheme")
-                {
+                if section == "general" && matches!(key, "scheme" | "code" | "custom_scheme") {
                     self.refresh_scheme_dict_plan();
                     self.refresh_symbol_statuses();
+                }
+                if section == "general"
+                    && matches!(
+                        key,
+                        "settings_backdrop" | "settings_opacity" | "settings_tint"
+                    )
+                {
+                    self.queue_backdrop_command();
                 }
             }
             Message::SetList(section, key, values) => self.write_list(section, key, &values),
@@ -312,14 +319,17 @@ impl Settings {
                 self.notice = Some(("schemes_dir", tr("input.schemes_dir_reset_done").to_owned()));
             }
             Message::ActivateCustomScheme { id, is_code } => {
-                // 单轴互斥切换：切音码自动关形码，切形码自动关音码，杜绝隐式误入混输（WAX.1）。
-                if is_code {
-                    self.write("general", "scheme", "none");
-                    self.write("general", "code", id.as_str());
+                // WBX.1：统一走 PrimarySchemeId 单轴主键，原子写入 scheme 与 code（杜绝 "none"/"off" 分裂与双次写盘）。
+                let target = if is_code {
+                    yiime_platform::PrimarySchemeId::Shape(id)
                 } else {
-                    self.write("general", "code", "off");
-                    self.write("general", "scheme", id.as_str());
-                }
+                    yiime_platform::PrimarySchemeId::Phonetic(id)
+                };
+                let (scheme_val, code_val) = target.to_config_pair();
+                self.write_many([
+                    ("general", "scheme", scheme_val.into()),
+                    ("general", "code", code_val.into()),
+                ]);
                 self.refresh_scheme_dict_plan();
                 self.notify_server_reload();
             }

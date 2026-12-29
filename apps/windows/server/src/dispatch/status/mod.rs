@@ -7,15 +7,19 @@
 mod bubble;
 mod event;
 mod indicator_menu;
+mod popup;
 mod sink;
 mod view;
 
 use yiime_core::TraditionalVariant;
 use yiime_platform::protocol::{IndicatorCommand, SessionId};
-use yiime_platform::{Config, Scheme};
+use yiime_platform::{Config, PrimarySchemeId, Scheme};
 
 pub use self::event::StatusEvent;
 pub use self::indicator_menu::{IndicatorMenu, SchemeMenuItem};
+pub use self::popup::{
+    PopupIconStyle, ToastPosition, TransientPopupKind, TransientPopupView, alpha_for_elapsed,
+};
 pub use self::sink::{NoopStatusSink, StatusSink};
 pub use self::view::StatusView;
 use super::Router;
@@ -34,12 +38,16 @@ impl Router {
         english: bool,
         vietnamese: bool,
     ) {
+        let prev_english = self.english;
         self.mode_session = Some(session);
         self.english = english && self.config.english_mode;
         self.vietnamese_mode = vietnamese && !self.english;
         self.remember_mode();
         self.note_ime_activity();
         self.ime_active = true;
+        if prev_english != self.english {
+            self.emit_mode_icon_popup(self.english);
+        }
         self.reconcile_status();
     }
 
@@ -81,6 +89,7 @@ impl Router {
                     }
                 }
                 self.remember_mode();
+                self.emit_mode_icon_popup(self.english);
                 self.show_mode_bubble(if self.english { "英文" } else { "中文" });
                 tracing::debug!(english = self.english, "status bar toggled input mode");
             }
@@ -93,6 +102,7 @@ impl Router {
                     self.english = english;
                     self.vietnamese_mode = false;
                     self.remember_mode();
+                    self.emit_mode_icon_popup(self.english);
                     tracing::debug!(english, "indicator menu set input mode");
                 }
             }
@@ -182,6 +192,26 @@ impl Router {
                 std::process::exit(0);
             }
             StatusEvent::ShowTrayMenu { x, y } => {
+                self.handle_indicator(IndicatorCommand::ShowMenu { x, y });
+                return;
+            }
+            StatusEvent::PreviewModeIcon { english } => {
+                // WBY.5: 严格无副作用预览，不修改 english/mode/config。
+                self.emit_mode_icon_popup_force(english);
+                return;
+            }
+            StatusEvent::PreviewSchemeToast => {
+                // WBY.5: 严格无副作用预览当前生效方案与子模式胶囊。
+                let name = self.current_scheme_display_name();
+                let tag = self.active_scheme_type_tag();
+                self.emit_scheme_pill_popup_force(name, tag);
+                return;
+            }
+            StatusEvent::ToggleRecentScheme => {
+                let _ = self.toggle_recent_scheme_with_hud();
+                return;
+            }
+            StatusEvent::OpenSchemeSelector { x, y } => {
                 self.handle_indicator(IndicatorCommand::ShowMenu { x, y });
                 return;
             }
@@ -295,77 +325,11 @@ impl Router {
             .collect()
     }
 
-    /// 响应状态栏右键菜单的方案切换：先校验启用状态与目标可用性，再写入 `config.toml` 并立即热重载。
+    /// 响应状态栏右键菜单的方案切换：统一走 `WBX.1`/`WBX.2` 事务化切换协议（单次 prepare、零重解析、诚实失败回显）。
     fn switch_to_scheme_id(&mut self, id: &str) {
-        let Some(path) = self.config_path().map(std::path::Path::to_path_buf) else {
-            return;
-        };
-        if let Ok(current) = Config::load(&path)
-            && !current.general.is_scheme_enabled(id)
-        {
-            tracing::info!(%id, "忽略切换至已停用方案");
-            return;
-        }
-        let (scheme, code) = if let Some(code_id) = id.strip_prefix("code:") {
-            ("off", code_id)
-        } else {
-            (id, "off")
-        };
-        let custom = self
-            .reload
-            .as_ref()
-            .and_then(|r| r.dirs.user.as_ref())
-            .map(|u| u.custom());
-        let committed = Config::set_scheme_pair_if_prepared(&path, scheme, code, |candidate| {
-            let prepared = self.scheme_slot.prepare(
-                candidate,
-                custom.as_deref(),
-                self.bundled_schemes.as_deref(),
-                self.engine
-                    .code_scheme()
-                    .is_some_and(|c| !c.table.is_empty()),
-            );
-            let ready = if id.starts_with("code:") {
-                prepared.has_usable_code()
-            } else {
-                prepared.pinyin().is_on()
-            };
-            ready.then_some(prepared)
-        });
-        match committed {
-            Ok(Some((next, _prepared))) => {
-                if let Some(reload) = &mut self.reload
-                    && let Ok(meta) = std::fs::metadata(&reload.config_path)
-                    && let Ok(modified) = meta.modified()
-                {
-                    reload.last_mtime = Some(modified);
-                }
-                self.reset_composition();
-                self.apply_config(&next);
-                let name = self.scheme_slot.scheme_name(next.general.scheme());
-                let key = format!("scheme:{id}");
-                let badge = self
-                    .config
-                    .status_bar
-                    .badges
-                    .get(&key)
-                    .and_then(|v| yiime_platform::StatusBarConfig::clamp_badge(v));
-                let display = match badge {
-                    Some(b) if b != name => format!("{b} · {name}"),
-                    _ => name,
-                };
-                let msg = yiime_platform::scheme_switch_notice(
-                    (!display.is_empty()).then_some(display.as_str()),
-                );
-                self.show_scheme_switch_toast(msg);
-                self.reconcile_status();
-            }
-            Ok(None) => {
-                let msg = yiime_platform::scheme_switch_notice(None);
-                self.show_scheme_switch_toast(msg);
-            }
-            Err(error) => tracing::warn!(%error, %id, "状态栏右键切换方案失败"),
-        }
+        let target = PrimarySchemeId::from_catalog_id(id);
+        let req = yiime_platform::SwitchRequest::new(target, "tray");
+        let _ = self.switch_scheme_with_hud(req, false);
     }
 
     /// 在当前输入光标位置（无光标时回退屏幕鼠标位置）弹出 1.8 秒方案切换浮窗提示。
@@ -421,6 +385,7 @@ impl Router {
     /// 按 `[general] language_queue` 顺序轮换输入语言并同步英文/越语/繁简状态。
     pub(super) fn cycle_language_queue(&mut self) -> yiime_platform::language_queue::InputLanguage {
         use yiime_platform::language_queue::{HantVariant, InputLanguage};
+        let prev_english = self.english;
         let current = self.current_input_language();
         let next = self.config.language_queue.next_after(current);
         match next {
@@ -448,6 +413,9 @@ impl Router {
                 self.config.traditional = false;
                 self.engine.set_traditional(TraditionalVariant::Off);
             }
+        }
+        if prev_english != self.english {
+            self.emit_mode_icon_popup(self.english);
         }
         self.reconcile_status();
         next
@@ -505,15 +473,19 @@ impl Router {
         } else {
             "zh_hans"
         };
-        let scheme_id = self.config.scheme.key();
+        let primary_id = self.active_primary_scheme();
         let scheme_label = self.scheme_slot.scheme_label(self.config.scheme);
         let minimal_fallback = (self.config.status_bar.badge_style
             == yiime_platform::BadgeStyle::Minimal)
             .then(|| scheme_label.chars().next().map(|c| c.to_string()))
             .flatten();
+        // WBX.1: 使用归一化后的主轴键查找徽章，绝不再查找 `"scheme:off"` / `"scheme:none"`。
+        let badge_scheme_key = primary_id
+            .badge_lookup_key()
+            .map(|k| k.strip_prefix("scheme:").unwrap_or(&k).to_owned());
         let badge = self.config.status_bar.resolve_badge(
             lang_key,
-            Some(scheme_id),
+            badge_scheme_key.as_deref(),
             minimal_fallback
                 .as_deref()
                 .or_else(|| (!scheme_label.is_empty()).then_some(scheme_label.as_str())),

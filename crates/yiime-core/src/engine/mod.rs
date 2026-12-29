@@ -562,7 +562,11 @@ pub struct Engine {
     nine_key_unpinned: Option<(String, Vec<(usize, String)>)>,
 
     /// 形码方案（五笔或用户导入的）。`Some` 时编码参与查询，按前缀查表（见 [`Engine::query_code`]）。
-    code: Option<CodeScheme>,
+    /// 以 `Arc` 存储以便切方案快照与回滚时做 O(1) 引用计数替换，零深拷贝 `CodeTable`。
+    code: Option<Arc<CodeScheme>>,
+
+    /// 形主音辅（`ShapePrimary`）三档对称形音混输模式（`WBX.7`）。
+    shape_mix_tier: crate::code_scheme::ShapeMixTier,
 
     ding_42_selection: Option<ding_42_selection::Ding42Selection>,
 
@@ -1003,6 +1007,7 @@ impl Engine {
             nine_key_english_index: std::cell::RefCell::new(None),
             nine_key_unpinned: None,
             code: None,
+            shape_mix_tier: crate::code_scheme::ShapeMixTier::Off,
             ding_42_selection: None,
             phonetic: true,
             emoji: None,

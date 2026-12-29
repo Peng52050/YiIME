@@ -34,6 +34,7 @@ def release_data_dir() -> Path:
     return ROOT / "target/release-data"
 BASE_DICTIONARY = Path("data/generated/dict.qj")
 MIGRATED_BASE_DICTIONARY = BASE_DICTIONARY.with_suffix(".yi")
+PRECOMPILED_SCHEME_IDS = ("yima", "yima_yi", "yima_easy", "yima_easy_fixed3")
 BINARIES = {
     "YiIME.exe": "YiIME.exe",
     "YiIMEServer.exe": "bin/YiIMEServer.exe",
@@ -246,6 +247,98 @@ def bundled_scheme_files(root: Path) -> list[Path]:
     return paths
 
 
+def find_dict_compiler(release_dir: Path | None = None) -> Path | None:
+    """定位 `yiime-dict-convert` 编译器；缺失时返回 None（干检/CI 优雅回退到 .tsv）。"""
+    if env := os.environ.get("YIMA_DICT_CONVERT"):
+        candidate = Path(env)
+        if candidate.is_file():
+            return candidate
+    names = ("yiime-dict-convert.exe", "yiime-dict-convert") if os.name == "nt" else ("yiime-dict-convert",)
+    search_dirs: list[Path] = []
+    if release_dir is not None:
+        search_dirs.append(release_dir)
+    search_dirs.extend([ROOT / "target/release", ROOT / "target/debug"])
+    for directory in search_dirs:
+        for name in names:
+            candidate = directory / name
+            if candidate.is_file():
+                return candidate
+    for name in names:
+        if found := shutil.which(name):
+            return Path(found)
+    return None
+
+
+def is_valid_yi_table(path: Path) -> bool:
+    """校验 `.yi` 码表容器头部是否有效（`YIMA\0\0\0\0` 魔数）。"""
+    try:
+        with path.open("rb") as stream:
+            head = stream.read(12)
+        return len(head) == 12 and head[:8] == b"YIMA\0\0\0\0"
+    except OSError:
+        return False
+
+
+def precompile_bundled_scheme_tables(
+    stage_schemes_dir: Path,
+    *,
+    compiler: Path | None = None,
+) -> list[Path]:
+    """WBX.4: 预编译或校验随包 `yima`/`yima_yi`/`yima_easy`/`yima_easy_fixed3` 码表为 `.yi`。
+
+    - 若同目录已存在有效 `.yi`，直接通过校验；
+    - 否则若存在 `yiime-dict-convert`，调用 `pack codetable` 预编译并验证魔数；
+    - 干检或无编译器时优雅回退保留 `.tsv`，绝不中断干检打包流程。
+    """
+    verified: list[Path] = []
+    for sid in PRECOMPILED_SCHEME_IDS:
+        descriptor = stage_schemes_dir / sid / "scheme.toml"
+        if not descriptor.is_file():
+            continue
+        config = tomllib.loads(descriptor.read_text(encoding="utf-8"))
+        table_names = [config.get("table")]
+        if "fixed3_table" in config:
+            table_names.append(config["fixed3_table"])
+        for name in table_names:
+            if not isinstance(name, str) or not name.endswith(".tsv"):
+                continue
+            tsv_path = stage_schemes_dir / sid / name
+            if not tsv_path.is_file():
+                continue
+            yi_path = tsv_path.with_suffix(".yi")
+            if yi_path.is_file() and is_valid_yi_table(yi_path):
+                verified.append(yi_path)
+                continue
+            if compiler is None:
+                continue
+            result = subprocess.run(
+                [
+                    str(compiler),
+                    "pack",
+                    "codetable",
+                    "--input",
+                    str(tsv_path),
+                    "--output",
+                    str(yi_path),
+                    "--name",
+                    sid,
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if result.returncode == 0 and is_valid_yi_table(yi_path):
+                verified.append(yi_path)
+            else:
+                if yi_path.exists():
+                    yi_path.unlink(missing_ok=True)
+                print(
+                    f"警告: 预编译 {sid}/{name} 失败，回退保留 .tsv（rc={result.returncode}）",
+                    file=sys.stderr,
+                )
+    return verified
+
+
 def assemble(release_dir: Path, stage: Path, version: str, unsigned_qa: bool = False,
              without_schemes: bool = False, minimal_qa: bool = False,
              migrated_base: Path | None = None, lite: bool = False,
@@ -293,6 +386,7 @@ def assemble(release_dir: Path, stage: Path, version: str, unsigned_qa: bool = F
         src, dest = ROOT / "data/schemes", stage / "data/generated/schemes"
         for relative in bundled_scheme_files(src):
             copy_verified(src / relative, dest / relative)
+        precompile_bundled_scheme_tables(dest, compiler=find_dict_compiler(release_dir))
     if not (lite or minimal_qa):
         component_rev = ROOT / "data/reverse/component.yirev"
         if component_rev.is_file():

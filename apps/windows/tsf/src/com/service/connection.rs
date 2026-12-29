@@ -42,11 +42,18 @@ impl TextService_Impl {
                 // Server 只在登录时由「启动」文件夹拉起，中途挂了以前只能等下次登录；
                 // 这里自己起一次（进程内冷却 + 跨进程互斥体，不会砸出一串 Server）。
                 match launch::launch_server() {
-                    launch::LaunchOutcome::Requested | launch::LaunchOutcome::InFlight => {
-                        // 不等 RECONNECT_INTERVAL：Server 一百多毫秒就监听管道，下一键就该连上。
+                    launch::LaunchOutcome::Requested => {
+                        // 不等 RECONNECT_INTERVAL：Server 刚请求拉起，下一键就该重连试试。
                         self.last_connect_failure.set(None);
-                        // 拉起在路上：给一小段宽限继续吞拼音键。只在这次断连里记一次（`is_none` 挡住），
-                        // 别让每 5 秒一次的重试把宽限无限续下去——宽限到点必须真的放行。
+                        if self.launch_grace_until.get().is_none() {
+                            self.launch_grace_until
+                                .set(Some(Instant::now() + LAUNCH_GRACE));
+                            self.launch_grace_logged.set(false);
+                        }
+                    }
+                    launch::LaunchOutcome::InFlight => {
+                        // WBX.6: 别处已在拉起或处于冷却期时严禁清零 `last_connect_failure`，
+                        // 否则每次按键都绕过退避并重置 250ms 断连熔断器，造成反复吞键死循环。
                         if self.launch_grace_until.get().is_none() {
                             self.launch_grace_until
                                 .set(Some(Instant::now() + LAUNCH_GRACE));

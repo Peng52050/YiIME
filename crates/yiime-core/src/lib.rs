@@ -55,8 +55,9 @@ pub use candidate::{
 pub use code_scheme::{
     ActiveInputFamily, AlphabetContract, BUILTIN_DING_PRESETS, CodeInputMode, CodeScheme,
     CommitmentDecision, CommitmentInput, DingCategory, DingPreset, DingRule, EmptyCodeAction,
-    GrammarSpec, MAX_ENCODING_KEYS, MAX_EXTRA_CODE_KEYS, TrellisHookBudget, TrellisHookOutcome,
-    TrellisSandboxHook, UnityTableEncoder, resolve_commitment, resolve_commitment_with_hook,
+    GrammarSpec, MAX_ENCODING_KEYS, MAX_EXTRA_CODE_KEYS, ShapeMixTier, TrellisHookBudget,
+    TrellisHookOutcome, TrellisSandboxHook, UnityTableEncoder, resolve_commitment,
+    resolve_commitment_with_hook,
 };
 pub use composition::Composition;
 pub use contacts::{Contact, ContactBook};

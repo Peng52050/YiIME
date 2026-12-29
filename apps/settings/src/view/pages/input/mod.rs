@@ -8,6 +8,9 @@ mod overview;
 mod phonetic;
 mod phonetic_spelling;
 mod reverse_panel;
+mod scheme_workbench;
+
+pub(crate) use overview::active_code_mode_badge;
 
 use bamboo_slip::taffy::NodeId;
 use bamboo_slip::{RenderError, Segmented, Ui};
@@ -35,6 +38,7 @@ pub fn input_for_tab(
         InputTab::Fixed => "input-tab-fixed",
         InputTab::Ding => "input-tab-ding",
         InputTab::Aux => "input-tab-aux",
+        InputTab::Manage => "input-tab-manage",
     });
     let body = ui.region(key, |ui| match tab {
         InputTab::Phonetic => {
@@ -50,6 +54,7 @@ pub fn input_for_tab(
             out.extend(reverse_panel::render(ui, page)?);
             Ok(out)
         }
+        InputTab::Manage => scheme_workbench::render(ui, page),
     })?;
     let mut out = overview::render(ui, page)?;
     out.push(switcher);

@@ -27,6 +27,22 @@ pub enum Message {
     PageAtRow(PageId, &'static str),
     ThemeFilter(ThemeFilter),
     InputTab(InputTab),
+    SchemeFilter(SchemeFilterTab),
+    SelectSchemeMeta(String),
+    ResetSchemeMeta(String),
+    ConfirmSchemeMeta(String),
+    SetSchemeMetaType {
+        id: String,
+        value: &'static str,
+    },
+    SetSchemeMetaShowType {
+        id: String,
+        value: bool,
+    },
+    SetSchemeSubMode(&'static str),
+    PreviewPopupIcon,
+    PreviewPopupScheme,
+    ResetSettingsWindow,
     ThemeViewMode(ThemeViewMode),
     ThemePreview(String),
     ThemePage(usize),
@@ -43,6 +59,7 @@ pub enum Message {
     BlockedTableUndo,
     BlockedTableImportTsv,
     BlockedTableExportTsv,
+    UnifiedTableTab(usize),
     EditDingPreview(usize, Edit),
     ResetDingPreview(usize),
     EditSpellingRules(Edit),
@@ -427,6 +444,42 @@ impl ThemeFilter {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PopupPreviewKind {
+    Icon,
+    Scheme,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SchemeFilterTab {
+    #[default]
+    All,
+    Phonetic,
+    Shape,
+    Mixed,
+    Aux,
+}
+
+impl SchemeFilterTab {
+    pub const ALL: [Self; 5] = [
+        Self::All,
+        Self::Phonetic,
+        Self::Shape,
+        Self::Mixed,
+        Self::Aux,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::All => crate::i18n::tr("input.filter_all"),
+            Self::Phonetic => crate::i18n::tr("input.filter_phonetic"),
+            Self::Shape => crate::i18n::tr("input.filter_shape"),
+            Self::Mixed => crate::i18n::tr("input.filter_mixed"),
+            Self::Aux => crate::i18n::tr("input.filter_aux"),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum InputTab {
     #[default]
@@ -434,10 +487,17 @@ pub enum InputTab {
     Fixed,
     Ding,
     Aux,
+    Manage,
 }
 
 impl InputTab {
-    pub const ALL: [Self; 4] = [Self::Phonetic, Self::Fixed, Self::Ding, Self::Aux];
+    pub const ALL: [Self; 5] = [
+        Self::Phonetic,
+        Self::Fixed,
+        Self::Ding,
+        Self::Aux,
+        Self::Manage,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -445,6 +505,7 @@ impl InputTab {
             Self::Fixed => crate::i18n::tr("input.tab_fixed"),
             Self::Ding => crate::i18n::tr("input.tab_ding"),
             Self::Aux => crate::i18n::tr("input.tab_aux"),
+            Self::Manage => crate::i18n::tr("input.tab_manage"),
         }
     }
 }

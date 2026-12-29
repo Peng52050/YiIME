@@ -54,7 +54,7 @@ use file::{ColorRef, FontRef, LockedAppearance, SCHEMA, ThemeFile};
 /// 内置主题编进程序的图片：主题里写的路径与文件内容。
 type EmbeddedFiles = &'static [(&'static str, &'static [u8])];
 /// 内置主题：id、源文件与图片，按设置界面列出的顺序；第一个是缺省主题。
-const BUILTINS: [(&str, &str, EmbeddedFiles); 15] = [
+const BUILTINS: [(&str, &str, EmbeddedFiles); 16] = [
     (
         "zhiyi",
         include_str!("../../themes/zhiyi/theme.json"),
@@ -70,6 +70,11 @@ const BUILTINS: [(&str, &str, EmbeddedFiles); 15] = [
         ],
     ),
     ("yima", include_str!("../../themes/yima/theme.json"), &[]),
+    (
+        "yiime-jade",
+        include_str!("../../themes/yiime-jade/theme.json"),
+        &[],
+    ),
     (
         "system-blue",
         include_str!("../../themes/system-blue/theme.json"),
@@ -1145,6 +1150,7 @@ mod tests {
         let lib = ThemeLibrary::load(None);
         for (id, dark_modes) in [
             ("yima", &[false, true][..]),
+            ("yiime-jade", &[false, true][..]),
             ("zhiyi", &[false, true][..]),
             ("wechat", &[false, true][..]),
             ("system-blue", &[false, true][..]),

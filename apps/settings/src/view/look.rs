@@ -20,19 +20,16 @@ pub fn current() -> Look {
 /// 窗口背后垫不垫系统材质：只在本平台自己那套外观上垫（macOS 侧栏毛玻璃、Windows 亚克力），
 /// 系统不支持或用户关了透明效果时不垫。Windows 用 `Transient` 的亚克力而不是 Mica：设置页要的是
 /// 半透明卡片浮在模糊底上的玻璃感，Mica 只在桌面上取色、模糊很淡。
+#[allow(dead_code)]
 pub fn backdrop(look: Look) -> Option<Backdrop> {
     match look {
         Look::Mac if cfg!(target_os = "macos") => {
             Backdrop::Window.available().then_some(Backdrop::Window)
         }
-        Look::Fluent if cfg!(windows) => Backdrop::Window
+        Look::Fluent if cfg!(windows) => Backdrop::Transient
             .available()
-            .then_some(Backdrop::Window)
-            .or_else(|| {
-                Backdrop::Transient
-                    .available()
-                    .then_some(Backdrop::Transient)
-            }),
+            .then_some(Backdrop::Transient)
+            .or_else(|| Backdrop::Window.available().then_some(Backdrop::Window)),
         _ => None,
     }
 }

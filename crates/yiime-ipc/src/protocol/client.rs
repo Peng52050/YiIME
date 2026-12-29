@@ -123,6 +123,17 @@ pub enum ClientMessage {
     ReloadBinariesV2 {
         session: SessionId,
     },
+    /// 事务化方案切换请求（`WBX.2`）：返回 `ServerMessage::SwitchSchemeResult`。
+    SwitchScheme {
+        session: SessionId,
+        request: super::scheme_switch::SwitchRequest,
+    },
+    /// 无副作用鼠标旁切换提示预览（`WBY.5`）：不修改真实中英/方案/组句状态。
+    PreviewPopup {
+        session: SessionId,
+        scheme_toast: bool,
+        english: bool,
+    },
     CloseSession {
         session: SessionId,
     },
@@ -156,6 +167,8 @@ impl ClientMessage {
             | Self::CommitAckV2 { session, .. }
             | Self::ReconcileTerminated { session, .. }
             | Self::ReconcileTerminatedV2 { session, .. }
+            | Self::SwitchScheme { session, .. }
+            | Self::PreviewPopup { session, .. }
             | Self::CloseSession { session } => session,
         }
     }

@@ -43,6 +43,9 @@ impl Settings {
             self.reset_field(id);
         }
         self.reset_field(FieldId::ThemeSearch);
+        self.reset_field(FieldId::SchemeSearch);
+        self.reset_field(FieldId::SchemeDisplayLabel);
+        self.reset_field(FieldId::SchemePersonalTags);
         self
     }
 
@@ -55,9 +58,22 @@ impl Settings {
             FieldId::ApiKey => String::new(),
             FieldId::HalfWidthSymbols => self.config.general.half_width_symbols.clone(),
             FieldId::FuzzyCustom => self.config.fuzzy.custom.join(" "),
-            FieldId::VocabularySearch | FieldId::ThemeSearch | FieldId::UnifiedTableSearch => {
-                String::new()
-            }
+            FieldId::VocabularySearch
+            | FieldId::ThemeSearch
+            | FieldId::SchemeSearch
+            | FieldId::UnifiedTableSearch => String::new(),
+            FieldId::SchemeDisplayLabel => self
+                .config
+                .scheme_meta
+                .get(&self.selected_scheme_id)
+                .map(|m| m.display_label.clone())
+                .unwrap_or_default(),
+            FieldId::SchemePersonalTags => self
+                .config
+                .scheme_meta
+                .get(&self.selected_scheme_id)
+                .map(|m| m.personal_tags.join(" "))
+                .unwrap_or_default(),
             FieldId::WaveBwCandidateLatinFont => self.config.wave_bw.candidate_latin_font.clone(),
             FieldId::WaveBwAnnotationLatinFont => self.config.wave_bw.annotation_latin_font.clone(),
             // 屏蔽词输入框每次都是空的，等这一条敲完再提交
@@ -142,7 +158,29 @@ impl Settings {
             | FieldId::PhraseText
             | FieldId::VocabularySearch
             | FieldId::ThemeSearch
+            | FieldId::SchemeSearch
             | FieldId::UnifiedTableSearch => return,
+            FieldId::SchemeDisplayLabel => {
+                let id = self.selected_scheme_id.clone();
+                if !id.is_empty() {
+                    let section = format!("scheme_meta.{id}");
+                    self.write(&section, "display_label", text);
+                }
+            }
+            FieldId::SchemePersonalTags => {
+                let id = self.selected_scheme_id.clone();
+                if !id.is_empty() {
+                    let tags: Vec<String> = text
+                        .split(|c: char| {
+                            c.is_whitespace() || matches!(c, ',' | '，' | '、' | ';' | '；')
+                        })
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_owned)
+                        .collect();
+                    let section = format!("scheme_meta.{id}");
+                    self.write_list(&section, "personal_tags", &tags);
+                }
+            }
             FieldId::WaveBwCandidateLatinFont | FieldId::WaveBwAnnotationLatinFont => {
                 self.write("wave_bw", id.key(), text);
             }

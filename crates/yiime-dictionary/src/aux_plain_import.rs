@@ -1,7 +1,7 @@
 //! `WBW.6`：零依赖纯文本辅助码表直导与编码检测。
 //!
-//! 自动识别 UTF-8 BOM、UTF-8、UTF-16LE 与 UTF-16BE（无外部 `encoding_rs` 依赖时对原始
-//! GBK/Big5 等非 UTF 编码返回明确提示），支持：
+//! 自动识别 UTF-8 BOM、UTF-8、UTF-16LE 与 UTF-16BE，并预留 `Gbk` / `Big5` 与
+//! `parse_plain_aux_with_decoder` 回调供平台层零依赖直解传统 CJK 编码，支持：
 //! - `字=码`
 //! - `字<Tab>码` / `码<Tab>字`
 //! - `字码`（单汉字紧接 ASCII 字母/数字码）
@@ -17,6 +17,8 @@ pub enum PlainAuxEncoding {
     Utf8Bom,
     Utf16Le,
     Utf16Be,
+    Gbk,
+    Big5,
 }
 
 impl fmt::Display for PlainAuxEncoding {
@@ -26,6 +28,8 @@ impl fmt::Display for PlainAuxEncoding {
             Self::Utf8Bom => "UTF-8 (BOM)",
             Self::Utf16Le => "UTF-16LE",
             Self::Utf16Be => "UTF-16BE",
+            Self::Gbk => "GBK (CP936)",
+            Self::Big5 => "Big5 (CP950)",
         })
     }
 }
@@ -107,7 +111,27 @@ pub fn parse_plain_aux_table(
     is_yaml_hint: bool,
     csv_cols: Option<(usize, usize)>,
 ) -> Result<PlainAuxImportResult, String> {
-    let (encoding, text) = decode_plain_aux_bytes(bytes)?;
+    parse_plain_aux_with_decoder(bytes, is_yaml_hint, csv_cols, |_| None)
+}
+
+/// 同 [`parse_plain_aux_table`]，当 UTF-8/UTF-16 解码失败时调用平台层提供的 `fallback_decoder`
+/// （例如 Windows `MultiByteToWideChar` 解码原始 GBK/Big5），保持 `yiime-dictionary` 零 `unsafe`。
+pub fn parse_plain_aux_with_decoder<F>(
+    bytes: &[u8],
+    is_yaml_hint: bool,
+    csv_cols: Option<(usize, usize)>,
+    fallback_decoder: F,
+) -> Result<PlainAuxImportResult, String>
+where
+    F: FnOnce(&[u8]) -> Option<(PlainAuxEncoding, String)>,
+{
+    let (encoding, text) = match decode_plain_aux_bytes(bytes) {
+        Ok(decoded) => decoded,
+        Err(utf_err) => match fallback_decoder(bytes) {
+            Some(decoded) => decoded,
+            None => return Err(utf_err),
+        },
+    };
     let (format, entries, skipped_lines) = if let Some((char_col, code_col)) = csv_cols {
         let (rows, skipped) = parse_csv(&text, char_col, code_col);
         (PlainAuxFormat::Csv { char_col, code_col }, rows, skipped)
@@ -289,6 +313,12 @@ mod tests {
 
         let raw_gbk = [0xD6, 0xD0, b'=', b'z', b'd'];
         assert!(decode_plain_aux_bytes(&raw_gbk).is_err());
+        let with_fb = parse_plain_aux_with_decoder(&raw_gbk, false, None, |_| {
+            Some((PlainAuxEncoding::Gbk, "中=zd".to_owned()))
+        })
+        .unwrap();
+        assert_eq!(with_fb.encoding, PlainAuxEncoding::Gbk);
+        assert_eq!(with_fb.entries, vec![("中".into(), "zd".into())]);
     }
 
     #[test]

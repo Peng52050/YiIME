@@ -15,6 +15,37 @@ use yiime_ipc::protocol::KeyEvent;
 /// 单次键入等待预算：避免 80ms 过早超时断管，同时绝不进行非幂等二次发送。
 const KEY_WAIT_TIMEOUT_MS: u32 = 240;
 
+/// WBX.6: 断连或超时逃生舱熔断阈值（ms）：超过 250ms 强制直通，绝不制造死键盘。
+pub(super) const DISCONNECT_ESCAPE_MS: u64 = 250;
+
+/// WBX.6: 判定是否已达到 250ms 断连直通熔断阈值。
+pub(super) fn disconnect_circuit_open(last_failure: Option<Instant>) -> bool {
+    last_failure
+        .is_some_and(|at| at.elapsed() >= std::time::Duration::from_millis(DISCONNECT_ESCAPE_MS))
+}
+
+/// 重连对账 `EditAck` / `CommitAck` 校验结果。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum ReconcileAckAction {
+    /// 服务端已接受对账且存在在途缓冲，保持缓冲续拼。
+    KeepBuffer,
+    /// 服务端已接受对账且无在途缓冲（或未接受/重连新实例），按常规收口清理本地序号。
+    ResetAndFlush,
+}
+
+/// 校验重连后的 `ReconcileTerminatedV2` 回执是否与当前 `edit_seq` 兼容。
+pub(super) fn evaluate_reconcile_ack(
+    accepted: bool,
+    server_buffered_chars: u32,
+    is_continue: bool,
+) -> ReconcileAckAction {
+    if accepted && (server_buffered_chars > 0 || is_continue) {
+        ReconcileAckAction::KeepBuffer
+    } else {
+        ReconcileAckAction::ResetAndFlush
+    }
+}
+
 /// P0-1 / WBS.2: 非组句态断连退避期直接在 OnTestKeyDown 放行，避免吞 WM_CHAR。
 pub(super) fn should_passthrough_disconnected(
     composing: bool,
@@ -40,13 +71,19 @@ pub(super) fn is_composing_code_key(event: &KeyEvent, ext: Option<VisibleStateEx
     }
 }
 
-/// WBP.2 / WBS.2 / WBU.2: 断连兜底严禁写裸英文字母或 30 键起手符号（读取 `eat_bitmap`），也严禁写单字符后又返 false 双写。
+/// WBP.2 / WBS.2 / WBU.2 / WBX.6: 断连兜底严禁写裸英文字母或 30 键起手符号（读取 `eat_bitmap`），
+/// 但若断连/超时已满 250ms（`DISCONNECT_ESCAPE_MS`），必须触发熔断逃生舱返回 `false` 直通，绝不死键盘！
 pub(super) fn fallback_eat(
     shared: &Shared,
     english_mode: bool,
     event: &KeyEvent,
     snap: Option<yiime_ipc::VisibleStateSnapshot>,
+    last_failure: Option<Instant>,
 ) -> bool {
+    if disconnect_circuit_open(last_failure) {
+        log("server disconnected >= 250ms: circuit breaker open, passing key through");
+        return false;
+    }
     if shared.composing() || !shared.preedit().is_empty() {
         log("server unavailable while composing: holding buffer (degraded hold, no raw dump)");
         return true;
@@ -100,6 +137,7 @@ pub(super) fn reconcile_and_send_key(
             let baked = shared.baked_orphan_text();
             let flushed = baked.clone().unwrap_or_else(|| shared.flushed_inline());
             let flushed_utf16 = flushed.encode_utf16().count() as u32;
+            let mut ack_keep_buffer = false;
             let _ = client
                 .reconcile_terminated_v2(
                     shared.session_key(),
@@ -108,14 +146,22 @@ pub(super) fn reconcile_and_send_key(
                     flushed_utf16,
                     0,
                 )
-                .map(|(commit_id, accepted, _)| {
+                .map(|(commit_id, accepted, server_buffered_chars)| {
                     if accepted && commit_id != 0 {
                         let _ = shared.mark_commit_id_seen(commit_id);
+                    }
+                    ack_keep_buffer = matches!(
+                        evaluate_reconcile_ack(accepted, server_buffered_chars, is_continue),
+                        ReconcileAckAction::KeepBuffer
+                    );
+                    if !accepted {
+                        shared.reset_preedit_seq();
                     }
                 });
             // P0-5: 存在 baked_orphan 且用户按了空格/数字/退格/Esc 等组句交互键时，
             // 严禁先调 client.commit() 清空服务端缓冲并丢弃 baked_orphan，确保空格原地替换为中文！
             let keep_buffer = ledger::should_keep_server_buffer(&flushed, is_continue)
+                || ack_keep_buffer
                 || (baked.is_some() && is_interact);
             if !keep_buffer {
                 let server_left = client.commit()?;
@@ -173,5 +219,49 @@ mod tests {
         assert!(!is_composing_code_key(&key('?'), Some(ext)));
         assert!(!is_composing_code_key(&key(';'), None));
         assert!(is_composing_code_key(&key('a'), None));
+    }
+
+    #[test]
+    fn wbx6_disconnect_circuit_breaker_opens_after_250ms() {
+        let now = Instant::now();
+        let expired = now - std::time::Duration::from_millis(DISCONNECT_ESCAPE_MS + 10);
+        assert!(!disconnect_circuit_open(None));
+        assert!(!disconnect_circuit_open(Some(now)));
+        assert!(disconnect_circuit_open(Some(expired)));
+
+        let engine: crate::com::service::SharedClient =
+            std::rc::Rc::new(std::cell::RefCell::new(None));
+        let shared = Shared::new(engine);
+        let key = KeyEvent {
+            virtual_key: 0x41,
+            character: Some('a'),
+            modifiers: KeyModifiers::default(),
+            repeat: false,
+        };
+        // 刚断连（< 250ms）：拒绝吐裸字母
+        assert!(fallback_eat(&shared, false, &key, None, Some(now)));
+        // 断连超过 250ms：熔断器打开，放行直通，绝不死键盘
+        assert!(!fallback_eat(&shared, false, &key, None, Some(expired)));
+    }
+
+    #[test]
+    fn wbx6_reconcile_ack_handles_reconnect_cleanly() {
+        assert_eq!(
+            evaluate_reconcile_ack(true, 3, false),
+            ReconcileAckAction::KeepBuffer
+        );
+        assert_eq!(
+            evaluate_reconcile_ack(true, 0, true),
+            ReconcileAckAction::KeepBuffer
+        );
+        assert_eq!(
+            evaluate_reconcile_ack(true, 0, false),
+            ReconcileAckAction::ResetAndFlush
+        );
+        // 服务端重启 / 拒收对账：复位并清理本地状态
+        assert_eq!(
+            evaluate_reconcile_ack(false, 4, true),
+            ReconcileAckAction::ResetAndFlush
+        );
     }
 }

@@ -78,6 +78,12 @@ pub struct InputSettings {
     pub translate_panel: Option<KeyCombo>,
     #[serde(default = "passthrough_fullscreen_default")]
     pub passthrough_fullscreen_games: bool,
+    /// 当前生效方案世代号（`WBX.1`/`WBX.2`）。
+    #[serde(default)]
+    pub scheme_epoch: u64,
+    /// 服务端实例标识（`WBX.1`/`WBX.2`）。
+    #[serde(default)]
+    pub server_instance: u64,
 }
 
 fn english_candidates_default() -> bool {
@@ -127,6 +133,8 @@ impl Default for InputSettings {
             translate_selection: None,
             translate_panel: None,
             passthrough_fullscreen_games: true,
+            scheme_epoch: 0,
+            server_instance: 0,
         }
     }
 }
@@ -193,6 +201,11 @@ pub enum ServerMessage {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         error: Option<String>,
     },
+    /// 事务化方案切换结果回执（`WBX.2`）。
+    SwitchSchemeResult {
+        session: SessionId,
+        result: super::scheme_switch::SwitchResult,
+    },
 }
 
 impl ServerMessage {
@@ -205,7 +218,8 @@ impl ServerMessage {
             | Self::ModeSync { session, .. }
             | Self::RequestSelection { session, .. }
             | Self::CommitAck { session, .. }
-            | Self::ReloadAck { session, .. } => session,
+            | Self::ReloadAck { session, .. }
+            | Self::SwitchSchemeResult { session, .. } => session,
         }
     }
 }

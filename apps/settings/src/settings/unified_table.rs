@@ -60,6 +60,10 @@ impl UnifiedTable {
         }
     }
 
+    pub fn is_selected(&self, index: usize) -> bool {
+        self.selected.contains(&index)
+    }
+
     pub fn selected_count(&self) -> usize {
         self.selected.len()
     }
@@ -157,6 +161,8 @@ mod tests {
         tbl.set_query("术语");
         assert_eq!(tbl.visible_indices(), vec![0]);
         tbl.toggle_select(0);
+        assert!(tbl.is_selected(0));
+        assert!(!tbl.is_selected(1));
         assert_eq!(tbl.selected_count(), 1);
         assert_eq!(tbl.delete_selected(), 1);
         assert_eq!(tbl.entries().len(), 1);

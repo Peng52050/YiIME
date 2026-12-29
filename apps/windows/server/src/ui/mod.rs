@@ -52,7 +52,7 @@ use self::status::StatusBar;
 use self::tray::TrayIcon;
 use crate::dispatch::{
     CandidateMenu, CandidateSink, IndicatorMenu, KeyHintView, PanelFrame, RenderSettings,
-    StatusEvent, StatusSink, StatusView,
+    StatusEvent, StatusSink, StatusView, TransientPopupView,
 };
 
 /// 状态条与任务栏菜单上的操作回给 Router 的回调，由 UI 线程或独立菜单线程调。
@@ -206,6 +206,10 @@ impl StatusSink for UiHandle {
             badge,
             tooltip,
         });
+    }
+
+    fn show_transient_popup(&self, view: TransientPopupView) {
+        self.post(UiCommand::TransientPopup(Box::new(view)));
     }
 
     fn note_ime_activity(&self, seq: u64) {
@@ -436,9 +440,6 @@ fn apply(
                 format!("逸输入法（{badge}）· 左键切换 / 右键菜单")
             };
             sync_lazy_tray(tray, on_status, view.tray_icon, &badge, &tip);
-            if let Some(popup) = mode_popup {
-                popup.notify_mode(&view.mode.input);
-            }
             if let Some(status) = status {
                 status.update(*view);
             }
@@ -454,6 +455,11 @@ fn apply(
             tooltip,
         } => {
             sync_lazy_tray(tray, on_status, enabled, &badge, &tooltip);
+        }
+        UiCommand::TransientPopup(popup_view) => {
+            if let Some(popup) = mode_popup {
+                popup.show_popup(*popup_view);
+            }
         }
         UiCommand::Configure(settings) => {
             Painter::configure(painter, &settings);

@@ -48,9 +48,18 @@ impl Router {
         user_dirs: Option<&yiime_platform::UserDirs>,
     ) {
         self.bundled_schemes = bundled_schemes;
-        let _ = self.reload_schemes_in(config, user_dirs);
+        if let Err(error) = self.reload_schemes_in(config, user_dirs) {
+            tracing::warn!(%error, "启动装配方案失败，保留当前可用状态");
+        }
         let scope = config.shortcode_scope();
         self.activate_scheme_pipeline(config, user_dirs, Some(scope.as_str()), true, true);
+        self.record_recent_scheme(
+            yiime_platform::PrimarySchemeId::from_axes(
+                &config.general.scheme,
+                &config.general.code,
+            )
+            .canonical_key(),
+        );
     }
 
     /// 三路切方案（冷启动 / 配置热加载 / 快捷键轮切）共用的统一事务收口（`WAY.4`）：
@@ -91,7 +100,9 @@ impl Router {
 
     /// 热加载：按新配置的两条轴重新装配；方案与码表都没变时不重读码表。
     pub(super) fn reload_schemes(&mut self, config: &Config) {
-        let _ = self.reload_schemes_in(config, None);
+        if let Err(error) = self.reload_schemes_in(config, None) {
+            tracing::warn!(%error, "热加载方案失败，保留原活跃方案");
+        }
     }
 
     pub(super) fn reload_schemes_checked(&mut self, config: &Config) -> Result<(), String> {
@@ -520,8 +531,13 @@ impl Router {
             self.apply_scheme_overlay(config, overlay);
         }
         self.rebuild_compiled_keymap(config);
-        // WAX.9: 写入轻量化方案加载健康账单（user/cache/scheme-health.json）。
-        if !active_scheme_id.is_empty() {
+        // WAX.9 / WBX.1: 写入轻量化方案加载健康账单（user/cache/scheme-health.json），
+        // 使用归一化 PrimarySchemeId::health_key()，确保纯形码切换有独立键且绝不写入 "off"。
+        let health_primary = yiime_platform::PrimarySchemeId::from_axes(
+            &config.general.scheme,
+            &config.general.code,
+        );
+        if !health_primary.is_none() {
             let now_secs = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_secs());
@@ -531,7 +547,7 @@ impl Router {
                 yiime_core::SchemeProfile::Mixed => "mixed",
             };
             let report = yiime_platform::scheme_dict_cache::rime_tree::SchemeHealthReport {
-                scheme_id: active_scheme_id.clone(),
+                scheme_id: health_primary.health_key(),
                 scheme_name: self.scheme_name(),
                 profile: profile.to_owned(),
                 active_lexicon: health_active_lexicon,
@@ -541,8 +557,53 @@ impl Router {
                 warnings: health_warnings,
                 updated_at_secs: now_secs,
             };
-            let _ = report.save_in(&user_dirs.cache());
+            if let Err(error) = report.save_in(&user_dirs.cache()) {
+                tracing::warn!(%error, "写入 scheme-health.json 失败");
+            }
         }
+    }
+
+    /// `WBX.1` / `WBX.2`: 生成当前服务端进程实例唯一标识。
+    pub(in crate::dispatch) fn generate_server_instance_id() -> u64 {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(1, |d| d.as_nanos() as u64);
+        let pid = u64::from(std::process::id());
+        (nanos ^ pid.rotate_left(17)).max(1)
+    }
+
+    pub(in crate::dispatch) fn active_primary_scheme(&self) -> yiime_platform::PrimarySchemeId {
+        let phonetic = self.config.scheme.key();
+        let code = self.config.code_id.as_deref().unwrap_or("off");
+        yiime_platform::PrimarySchemeId::from_axes(phonetic, code)
+    }
+
+    pub(in crate::dispatch) fn record_recent_scheme(&mut self, canonical_key: String) {
+        if canonical_key.is_empty() || canonical_key == "none" {
+            return;
+        }
+        if self.recent_schemes[0].as_deref() == Some(canonical_key.as_str()) {
+            return;
+        }
+        let prev = self.recent_schemes[0].take();
+        self.recent_schemes[0] = Some(canonical_key);
+        if prev.is_some() {
+            self.recent_schemes[1] = prev;
+        }
+    }
+
+    pub(in crate::dispatch) fn bump_scheme_epoch(&mut self) -> u64 {
+        self.scheme_epoch = self.scheme_epoch.saturating_add(1).max(1);
+        self.scheme_epoch
+    }
+
+    pub(in crate::dispatch) fn recent_other_scheme(&self) -> Option<String> {
+        let active = self.active_primary_scheme().canonical_key();
+        self.recent_schemes
+            .iter()
+            .flatten()
+            .find(|k| *k != &active && *k != "none")
+            .cloned()
     }
 
     /// 仅重新叠加当前激活方案（音码先、形码后）的 `[scheme.overlay]`，不重读大词库（`WBD.6` / `S1`）。

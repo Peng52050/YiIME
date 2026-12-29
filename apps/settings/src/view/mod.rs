@@ -26,7 +26,7 @@ use crate::message::Message;
 use crate::page_id::PageId;
 use crate::search::Entry;
 use crate::settings::Settings;
-use palette::palette;
+use palette::palette_with;
 
 /// 照系统设置的两套用系统的字号；竹青那套比引擎缺省大一档：13 点的正文在设置里读着吃力。
 fn widget_theme(look: Look, colors: WidgetColors, scale: f32) -> WidgetTheme {
@@ -49,7 +49,11 @@ pub fn view(
     (width, height): (u32, u32),
 ) -> Result<NodeId, RenderError> {
     let look = look::current();
-    let palette = palette(look, settings.system_dark, settings.backdrop);
+    let general = &settings.config.general;
+    let backdrop_mode = bamboo_slip::BackdropMode::parse(general.settings_backdrop.key());
+    let opacity_pct = general.settings_opacity_for(settings.system_dark);
+    let tint = crate::view::palette::GlassTint::parse(general.settings_tint.key());
+    let palette = palette_with(look, settings.system_dark, backdrop_mode, opacity_pct, tint);
     let page = Page {
         settings,
         theme: widget_theme(look, palette.widgets, scale),
@@ -148,7 +152,11 @@ pub(crate) fn page_start_key(page: PageId) -> bamboo_slip::Key {
 pub fn index(settings: &Settings) -> Vec<Entry> {
     let interaction = Interaction::new();
     let look = look::current();
-    let palette = palette(look, false, false);
+    let general = &settings.config.general;
+    let backdrop_mode = bamboo_slip::BackdropMode::parse(general.settings_backdrop.key());
+    let opacity_pct = general.settings_opacity_for(false);
+    let tint = crate::view::palette::GlassTint::parse(general.settings_tint.key());
+    let palette = palette_with(look, false, backdrop_mode, opacity_pct, tint);
     let page = Page {
         settings,
         theme: widget_theme(look, palette.widgets, 1.0),

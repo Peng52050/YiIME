@@ -307,6 +307,26 @@ class PortablePackageChecks(unittest.TestCase):
             self.assertEqual(archive.read("bin/yiime_tsf_x86.dll"), bytes(header))
             portable.verify_archive(archive, sorted(archive.namelist()))
 
+    def test_precompiled_scheme_tables_verify_existing_and_fallback_without_compiler(self):
+        schemes = self.root / "stage/schemes"
+        for sid in portable.PRECOMPILED_SCHEME_IDS:
+            d = schemes / sid
+            d.mkdir(parents=True, exist_ok=True)
+            extra = 'fixed3_table = "table-fixed3.tsv"\n' if sid == "yima_yi" else ""
+            (d / "scheme.toml").write_text(f'id = "{sid}"\ntype = "code"\ntable = "table.tsv"\n{extra}')
+            (d / "table.tsv").write_bytes(b"a\tcode\t1\n")
+            if sid == "yima_yi":
+                (d / "table-fixed3.tsv").write_bytes(b"b\tcod\t1\n")
+        # 无编译器时优雅回退，不抛错
+        self.assertEqual(portable.precompile_bundled_scheme_tables(schemes, compiler=None), [])
+        # 已有合法 YIMA 头 .yi 时直接校验通过
+        valid_yi = b"YIMA\0\0\0\0" + struct.pack("<HH", 1, 1) + b"payload"
+        (schemes / "yima/table.yi").write_bytes(valid_yi)
+        (schemes / "yima_yi/table-fixed3.yi").write_bytes(valid_yi)
+        verified = portable.precompile_bundled_scheme_tables(schemes, compiler=None)
+        self.assertEqual({p.relative_to(schemes).as_posix() for p in verified},
+                         {"yima/table.yi", "yima_yi/table-fixed3.yi"})
+
 
 if __name__ == "__main__":
     unittest.main()

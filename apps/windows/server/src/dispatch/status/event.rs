@@ -45,4 +45,16 @@ pub enum StatusEvent {
 
     /// 独立系统托盘「逸」图标右键请求弹出完整菜单。
     ShowTrayMenu { x: i32, y: i32 },
+
+    /// `WBY.5`: 无副作用预览 0.8s 中英文模式图标弹窗（不改变真实输入状态）。
+    PreviewModeIcon { english: bool },
+
+    /// `WBY.5`: 无副作用预览 1.8s 方案名称与类型胶囊（不改变真实方案）。
+    PreviewSchemeToast,
+
+    /// `WBX.3`: 最近双方案闪切。
+    ToggleRecentScheme,
+
+    /// `WBX.3`: 打开方案快选器（`Ctrl+~` 挂接）。
+    OpenSchemeSelector { x: i32, y: i32 },
 }

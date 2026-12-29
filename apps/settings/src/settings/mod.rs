@@ -50,7 +50,9 @@ use crate::jobs::restore::Restore;
 use crate::jobs::update_check::UpdateCheck;
 use crate::jobs::webdav::WebDavJob;
 use crate::library::Library;
-use crate::message::{ClearTarget, FieldId, InputTab, Popup, SizeKind, ThemeFilter, ThemeViewMode};
+use crate::message::{
+    ClearTarget, FieldId, InputTab, Popup, SchemeFilterTab, SizeKind, ThemeFilter, ThemeViewMode,
+};
 use crate::page_id::PageId;
 use crate::phrase_editor::PhraseEditor;
 use crate::search::Search;
@@ -87,6 +89,10 @@ pub struct Settings {
     pub studio: theme_studio::ThemeStudioState,
 
     pub input_tab: InputTab,
+    pub scheme_filter: SchemeFilterTab,
+    pub selected_scheme_id: String,
+    pub popup_preview: Option<(crate::message::PopupPreviewKind, std::time::Instant)>,
+    pub pending_window_command: Option<bamboo_slip::WindowCommand>,
 
     pub page: PageId,
 
@@ -106,6 +112,7 @@ pub struct Settings {
     reverse_pool: reverse_pool::ReversePool,
 
     pub logo: Option<Arc<SvgImage>>,
+    pub logo_dark: Option<Arc<SvgImage>>,
 
     /// 侧栏品牌字用的宋体字族。
     pub serif: FamilyId,
@@ -135,6 +142,7 @@ pub struct Settings {
 
     pub aux_preview: aux_preview::AuxPreview,
     pub blocked_table: unified_table::UnifiedTable,
+    pub unified_table_tab: usize,
 
     pub tolerant_spelling_editor: spelling::SpellingEditor,
     pub spelling_editor: spelling::SpellingEditor,
@@ -344,6 +352,10 @@ impl Settings {
             .map(Arc::new)
             .inspect_err(|error| tracing::warn!(%error, "logo 解析失败"))
             .ok();
+        let logo_dark = SvgImage::parse(include_bytes!("../../assets/logo-dark.svg"))
+            .map(Arc::new)
+            .inspect_err(|error| tracing::warn!(%error, "logo-dark 解析失败"))
+            .ok();
         let download_config = config.download.clone();
         let octagram_status = yiime_lm::OctagramStatus::Unconfigured;
         let ollama = ollama::OllamaManager::default();
@@ -384,6 +396,10 @@ impl Settings {
             theme_page: 0,
             studio: theme_studio::ThemeStudioState::default(),
             input_tab: InputTab::Phonetic,
+            scheme_filter: SchemeFilterTab::All,
+            selected_scheme_id: String::new(),
+            popup_preview: None,
+            pending_window_command: None,
             page: PageId::Input,
             back: Vec::new(),
             forward: Vec::new(),
@@ -392,6 +408,7 @@ impl Settings {
             previews: RefCell::new(Previews::new()),
             reverse_pool: reverse_pool::ReversePool::default(),
             logo,
+            logo_dark,
             serif: FamilyId::default(),
             menu: None,
             fonts: None,
@@ -408,6 +425,7 @@ impl Settings {
             fields: HashMap::new(),
             aux_preview: aux_preview::AuxPreview::default(),
             blocked_table,
+            unified_table_tab: 0,
             spelling_editor,
             tolerant_spelling_editor,
             rime_punctuation_editor: None,
@@ -477,6 +495,41 @@ impl Settings {
         }
         .with_fields()
         .with_cached_statuses()
+    }
+
+    /// 按深浅外观返回对应的飞羽 v2 Logo（缺失深色版本时回退浅色版本）。
+    pub fn active_logo(&self) -> Option<&Arc<SvgImage>> {
+        if self.system_dark {
+            self.logo_dark.as_ref().or(self.logo.as_ref())
+        } else {
+            self.logo.as_ref()
+        }
+    }
+
+    /// 预览弹窗到期后仅唤醒一次重绘清除预览胶囊，不产生后台常驻线程。
+    pub(super) fn schedule_popup_preview_clear(&self, delay_ms: u32) {
+        if let Some(waker) = self.waker.clone() {
+            let delay = std::time::Duration::from_millis(u64::from(delay_ms) + 20);
+            let _ = std::thread::Builder::new()
+                .name("yiime-popup-preview-timer".to_owned())
+                .spawn(move || {
+                    std::thread::sleep(delay);
+                    waker.wake();
+                });
+        }
+    }
+
+    /// 按当前配置构造实时背景命令，免重启热切四档材质与透明度。
+    pub(super) fn queue_backdrop_command(&mut self) {
+        let general = &self.config.general;
+        let mode = bamboo_slip::BackdropMode::parse(general.settings_backdrop.key());
+        let opacity_pct = general.settings_opacity_for(self.system_dark);
+        self.pending_window_command = Some(bamboo_slip::WindowCommand::SetBackdrop {
+            mode,
+            opacity_pct,
+            dark: self.system_dark,
+        });
+        self.backdrop = mode.resolve_effective().to_backdrop().is_some();
     }
 
     /// 请求下一帧重绘（用于外观页主题卡片渐进式补齐缩略图）。

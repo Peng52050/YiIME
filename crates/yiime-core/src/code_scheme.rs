@@ -72,6 +72,52 @@ impl CodeInputMode {
     }
 }
 
+/// 形主音辅（`ShapePrimary`）三档对称形音混输模式（`WBX.7`）。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ShapeMixTier {
+    /// 传统混输（保持旧版 `phonetic == true` 守卫行为）。
+    #[default]
+    Off,
+    /// 五笔免引导直混：无需 `z` 前缀同段直混，保留 30 键扩展编码键与形码回显。
+    Wubi,
+    /// 逸码/奕码顶功保真双通道混输：混输下保留四二顶 / 二码顶 / 无格式顶功与 30 键扩展键。
+    YimaDing,
+    /// 共生过渡直混：形音双路对称召回并回显形码拆字编码，合法拼音前缀不被误顶。
+    CoEvolving,
+}
+
+impl ShapeMixTier {
+    pub fn parse_str(raw: &str) -> Self {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "wubi" | "wubi_direct" | "direct" => Self::Wubi,
+            "yima" | "yima_yi" | "yima_ding" | "ding" => Self::YimaDing,
+            "co_evolving" | "coevolving" | "co-evolving" | "symbiotic" => Self::CoEvolving,
+            _ => Self::Off,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Wubi => "wubi",
+            Self::YimaDing => "yima_ding",
+            Self::CoEvolving => "co_evolving",
+        }
+    }
+
+    pub fn is_active(self) -> bool {
+        !matches!(self, Self::Off)
+    }
+
+    pub fn preserves_ding(self) -> bool {
+        matches!(self, Self::YimaDing)
+    }
+
+    pub fn echoes_shape_code(self) -> bool {
+        self.is_active()
+    }
+}
+
 /// 纯形码空码动作策略（`empty_action`）。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum EmptyCodeAction {
@@ -241,7 +287,7 @@ pub const BUILTIN_DING_PRESETS: &[DingPreset] = &[
         name: "奕码（四二顶 ↹ 三定）",
         category: DingCategory::Hybrid,
         mode: "ding_set",
-        major_keys: "bcdfghjklmnpqrstwxyz",
+        major_keys: "bcdfghjklmnpqrstvwxyz",
         minor_keys: "aeiou",
         pattern: "AUBB",
         unique_auto_commit_len: 3,
@@ -253,7 +299,7 @@ pub const BUILTIN_DING_PRESETS: &[DingPreset] = &[
         name: "奕码（三定）",
         category: DingCategory::ThreeKey,
         mode: "fixed_3",
-        major_keys: "bcdfghjklmnpqrstwxyz",
+        major_keys: "bcdfghjklmnpqrstvwxyz",
         minor_keys: "aeiou",
         pattern: "AUUB",
         unique_auto_commit_len: 3,
@@ -265,7 +311,7 @@ pub const BUILTIN_DING_PRESETS: &[DingPreset] = &[
         name: "易码（42顶）",
         category: DingCategory::Hybrid,
         mode: "ding_set",
-        major_keys: "bcdfghjklmnpqrstwxyz",
+        major_keys: "bcdfghjklmnpqrstvwxyz",
         minor_keys: "aeiou",
         pattern: "AUBB",
         unique_auto_commit_len: 3,
@@ -293,7 +339,7 @@ impl Default for DingRule {
     fn default() -> Self {
         Self {
             category: DingCategory::TwoKey,
-            major_keys: "bcdfghjklmnpqrstwxyz".to_owned(),
+            major_keys: "bcdfghjklmnpqrstvwxyz".to_owned(),
             minor_keys: "aeiou".to_owned(),
             pattern: "AUBU".to_owned(),
             unique_auto_commit_len: 0,
@@ -1418,5 +1464,72 @@ mod trellis_tests {
         assert!(!c31.is_valid());
         assert!(!c31.contains_encoding('`'));
         assert!(!c31.diagnostics.is_empty());
+    }
+
+    #[test]
+    fn wbx5_yima_yi_presets_and_scheme_toml_cover_all_26_letters() {
+        let full_alpha: std::collections::BTreeSet<char> = ('a'..='z').collect();
+        for preset in BUILTIN_DING_PRESETS {
+            let rule = preset.to_rule().normalized();
+            assert!(
+                rule.validate().is_ok(),
+                "preset {} failed DingRule::validate",
+                preset.id
+            );
+            let covered: std::collections::BTreeSet<char> = rule
+                .major_keys
+                .chars()
+                .chain(rule.minor_keys.chars())
+                .collect();
+            assert_eq!(
+                covered, full_alpha,
+                "preset {} must cover all 26 ASCII letters without omission",
+                preset.id
+            );
+            assert_eq!(
+                rule.major_keys.len() + rule.minor_keys.len(),
+                26,
+                "preset {} must partition 26 letters with zero duplicates",
+                preset.id
+            );
+        }
+        let default_rule = DingRule::default().normalized();
+        let default_covered: std::collections::BTreeSet<char> = default_rule
+            .major_keys
+            .chars()
+            .chain(default_rule.minor_keys.chars())
+            .collect();
+        assert_eq!(default_covered, full_alpha);
+
+        // Lock bundled yima_yi / yima_easy / yima_easy_fixed3 scheme.toml against regressing missing 'v'.
+        for rel in [
+            "../../data/schemes/yima_yi/scheme.toml",
+            "../../data/schemes/yima_easy/scheme.toml",
+            "../../data/schemes/yima_easy_fixed3/scheme.toml",
+        ] {
+            let toml_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(rel);
+            let raw =
+                std::fs::read_to_string(&toml_path).unwrap_or_else(|e| panic!("read {rel}: {e}"));
+            let mut major = String::new();
+            let mut minor = String::new();
+            for line in raw.lines() {
+                if let Some(rest) = line.trim().strip_prefix("ding_major_keys")
+                    && let Some(val) = rest.split('=').nth(1)
+                {
+                    major = val.trim().trim_matches('"').to_owned();
+                } else if let Some(rest) = line.trim().strip_prefix("ding_minor_keys")
+                    && let Some(val) = rest.split('=').nth(1)
+                {
+                    minor = val.trim().trim_matches('"').to_owned();
+                }
+            }
+            let toml_covered: std::collections::BTreeSet<char> =
+                major.chars().chain(minor.chars()).collect();
+            assert_eq!(
+                toml_covered, full_alpha,
+                "{rel} must cover all 26 ASCII letters"
+            );
+            assert!(major.contains('v'), "{rel} major_keys must include 'v'");
+        }
     }
 }

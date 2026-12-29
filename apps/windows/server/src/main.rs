@@ -135,6 +135,28 @@ fn main() -> ExitCode {
     let template = write_config_template();
     let config = load_config();
     let _log_guard = init_logging(&config);
+    let logs_dir = yiime_platform::dirs::log_dir();
+    let startup_primary =
+        yiime_platform::PrimarySchemeId::from_axes(&config.general.scheme, &config.general.code);
+    panic_log::set_context(
+        logs_dir.clone(),
+        "startup",
+        &startup_primary.canonical_key(),
+        1,
+    );
+    if let Some(dir) = logs_dir.as_deref()
+        && let Some(prev) = yiime_platform::SchemeBootGuard::previous_interrupted(dir)
+    {
+        tracing::warn!(
+            phase = %prev.phase,
+            scheme = %prev.active_scheme.canonical_key(),
+            epoch = prev.scheme_epoch,
+            "检测到上次运行在方案启动或切换阶段异常中断"
+        );
+    }
+    let mut boot_guard = logs_dir.as_deref().map(|dir| {
+        yiime_platform::SchemeBootGuard::begin(dir, &startup_primary, 1, "startup_assemble")
+    });
     if raw_args.first().map(String::as_str) == Some("--deploy") {
         let Some(user) = yiime_platform::dirs::user_dirs() else {
             tracing::error!("--deploy 失败：找不到用户数据目录");
@@ -387,6 +409,10 @@ fn main() -> ExitCode {
         );
     }
     router.rebuild_compiled_keymap(&config);
+    if let Some(guard) = boot_guard.as_mut() {
+        guard.commit();
+    }
+    panic_log::set_context(logs_dir, "running", &startup_primary.canonical_key(), 1);
     tracing::info!(
         dict = %dict.display(),
         glossary = glossary.as_ref().map(|(_, p)| p.display().to_string()).unwrap_or_default(),

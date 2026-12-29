@@ -25,7 +25,7 @@ mod widgets;
 pub use animation::{Easing, Keyframe, Keyframes};
 pub use app::{App, Runner, Waker, WindowCommand};
 pub use appearance::Accent;
-pub use backdrop::Backdrop;
+pub use backdrop::{Backdrop, BackdropMode};
 pub use canvas::Canvas;
 pub use color::Color;
 pub use error::RenderError;

@@ -244,7 +244,7 @@ pub fn about(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErr
 fn header(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError> {
     let theme = &page.theme;
     let mut brand = Vec::new();
-    if let Some(logo) = &page.settings.logo {
+    if let Some(logo) = page.settings.active_logo() {
         let height = page.px(44.0);
         let (width, natural) = logo.size();
         brand.push(ui.scene().node(

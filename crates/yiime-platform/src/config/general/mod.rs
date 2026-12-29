@@ -2,9 +2,14 @@ use serde::{Deserialize, Serialize};
 use yiime_core::{ShuangpinScheme, TraditionalVariant};
 
 use super::scheme::Scheme;
+use super::settings_window::{
+    DEFAULT_SETTINGS_OPACITY, MAX_SETTINGS_OPACITY, MIN_SETTINGS_OPACITY, SettingsBackdrop,
+    SettingsTint, settings_opacity_default_for,
+};
 use super::{
     Appearance, CandidateRenderer, EmojiCount, FontSize, KeyHintMode, LayoutMode,
-    LegacyTraditional, LogLevel, NumpadDigit, PreeditMode, ShiftLetter, ThirdInputMethod,
+    LegacyTraditional, LogLevel, NumpadDigit, PreeditMode, ShapeMixTier, ShiftLetter,
+    ThirdInputMethod,
 };
 use crate::code_schemes::{self, WUBI86};
 
@@ -403,6 +408,22 @@ pub struct GeneralConfig {
     #[serde(default)]
     pub mixed_code: String,
 
+    /// `ShapePrimary` 三档对称形音混输模式（`WBX.7`）。
+    #[serde(default)]
+    pub shape_mix_tier: ShapeMixTier,
+
+    /// 设置窗口背景材质（`[general] settings_backdrop`，默认 `"acrylic"`）。
+    #[serde(default)]
+    pub settings_backdrop: SettingsBackdrop,
+
+    /// 设置窗口不透明度百分比（`35..=100`，默认 `78`；`0` 时按主题取深 `76` / 浅 `84`）。
+    #[serde(default = "default_settings_opacity")]
+    pub settings_opacity: u8,
+
+    /// 设置窗口玻璃态色调（`"jade_glass"` / `"system_accent"`，默认 `"jade_glass"`）。
+    #[serde(default)]
+    pub settings_tint: SettingsTint,
+
     /// 多语言有序轮换队列（`zh-Hans` / `en` / `zh-Hant` / `yue` / `vi`，支持 per-language 方案记忆）。
     #[serde(default)]
     pub language_queue: crate::language_queue::LanguageQueue,
@@ -436,6 +457,10 @@ pub const UI_LANGUAGE_SYSTEM: &str = "system";
 
 fn default_auto_frequency() -> bool {
     true
+}
+
+fn default_settings_opacity() -> u8 {
+    DEFAULT_SETTINGS_OPACITY
 }
 
 fn default_letter_guide_runv_keys() -> String {
@@ -556,6 +581,10 @@ impl Default for GeneralConfig {
             mixed_enabled: false,
             mixed_phonetic: String::new(),
             mixed_code: String::new(),
+            shape_mix_tier: ShapeMixTier::default(),
+            settings_backdrop: SettingsBackdrop::default(),
+            settings_opacity: DEFAULT_SETTINGS_OPACITY,
+            settings_tint: SettingsTint::default(),
             language_queue: crate::language_queue::LanguageQueue::default(),
             stats_enabled: true,
             log_level: LogLevel::default(),
@@ -738,6 +767,26 @@ impl GeneralConfig {
         f32::from(self.glass_opacity()) / 100.0
     }
 
+    /// 设置窗口不透明度（钳制到 `35..=100`；`0` 时取默认 `78`）。
+    pub fn settings_opacity(&self) -> u8 {
+        if self.settings_opacity == 0 {
+            DEFAULT_SETTINGS_OPACITY
+        } else {
+            self.settings_opacity
+                .clamp(MIN_SETTINGS_OPACITY, MAX_SETTINGS_OPACITY)
+        }
+    }
+
+    /// 按深浅主题返回设置窗口不透明度（`0` 时深色 `76` / 浅色 `84`，其余钳制到 `35..=100`）。
+    pub fn settings_opacity_for(&self, dark: bool) -> u8 {
+        if self.settings_opacity == 0 {
+            settings_opacity_default_for(dark)
+        } else {
+            self.settings_opacity
+                .clamp(MIN_SETTINGS_OPACITY, MAX_SETTINGS_OPACITY)
+        }
+    }
+
     /// 候选面板纯 Alpha 底色不透明度覆盖（`None` 跟随皮肤默认，`Some(40..=100)` 覆盖无材质面板底色 alpha）。
     pub fn panel_opacity_pct(&self) -> Option<u8> {
         (self.panel_opacity > 0).then(|| self.panel_opacity.clamp(40, 100))
@@ -830,9 +879,14 @@ impl GeneralConfig {
         (!matches!(key, "off" | "none")).then(|| key.to_owned())
     }
 
-    /// 拼音与形码同时开着 = 混输：两边都出候选，编码打全的形码词在前。
-    pub fn mixed(&self) -> bool {
+    /// 拼音与形码是否同时存在（不考虑 `mixed_enabled` 开关，用于兼容检测旧双轴配置）。
+    pub fn has_dual_axes(&self) -> bool {
         self.scheme().is_on() && self.code().is_some()
+    }
+
+    /// 拼音与形码混输是否真正启用：严格尊重 `mixed_enabled` 开关（`WBX.7`）。
+    pub fn mixed(&self) -> bool {
+        self.mixed_enabled && (self.explicit_mixed_pair().is_some() || self.has_dual_axes())
     }
 
     /// 辅码输入模式：`"direct"` 为双拼直接辅码，其余（含空串与 `"trigger"`）为引导键模式。

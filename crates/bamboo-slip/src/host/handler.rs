@@ -55,6 +55,10 @@ pub(super) struct Handler<A: App> {
     /// 面板上一次画好的位图，滑入时重贴，见 [`Self::present_again`]。
     last_frame: Option<Painted>,
 
+    /// 最近一次已应用到窗口的背景材质状态，防止 60fps 拖动滑块时重复调 Win11 DWM API。
+    #[cfg(target_os = "windows")]
+    applied_backdrop: Option<(crate::backdrop::BackdropMode, u8, bool)>,
+
     #[allow(dead_code)]
     proxy: EventLoopProxy<HostEvent>,
 
@@ -115,6 +119,8 @@ impl<A: App> Handler<A> {
             cursor: Cursor::Default,
             slide: None,
             last_frame: None,
+            #[cfg(target_os = "windows")]
+            applied_backdrop: None,
             proxy,
             error: None,
         }
@@ -169,12 +175,31 @@ impl<A: App> Handler<A> {
         } else {
             None
         };
+        let dark = window.theme() == Some(Theme::Dark);
+        #[cfg(target_os = "windows")]
+        {
+            let has_custom_titlebar = self.options.custom_titlebar && !self.options.panel;
+            self.applied_backdrop = match self.options.backdrop {
+                Some(Backdrop::Transient) => {
+                    if crate::appearance::read_build() < Some(22621) {
+                        let _ = crate::backdrop::apply_win32(
+                            &window,
+                            crate::backdrop::BackdropMode::Acrylic,
+                            76,
+                            dark,
+                            has_custom_titlebar,
+                        );
+                    }
+                    Some((crate::backdrop::BackdropMode::Acrylic, 76, dark))
+                }
+                Some(Backdrop::Window) => Some((crate::backdrop::BackdropMode::Mica, 76, dark)),
+                None => Some((crate::backdrop::BackdropMode::Solid, 100, dark)),
+            };
+        }
         self.runner
             .app_mut()
             .set_window(super::ParentWindow::from_window(&window));
-        self.runner
-            .app_mut()
-            .set_system_dark(window.theme() == Some(Theme::Dark));
+        self.runner.app_mut().set_system_dark(dark);
         self.runner.set_maximized(window.is_maximized());
         self.window = Some(Host {
             window,
@@ -289,6 +314,48 @@ impl<A: App> Handler<A> {
                     self.slide = None;
                     self.runner.reset_input();
                     window.set_visible(false);
+                }
+                WindowCommand::SetBackdrop {
+                    mode,
+                    opacity_pct,
+                    dark,
+                } => {
+                    let clamped = opacity_pct.clamp(35, 100);
+                    #[cfg(target_os = "windows")]
+                    {
+                        let on_win11 = crate::appearance::read_build() >= Some(22621);
+                        let unchanged = match self.applied_backdrop {
+                            Some((prev_mode, _, prev_dark)) if on_win11 => {
+                                prev_mode == mode && prev_dark == dark
+                            }
+                            Some((prev_mode, prev_pct, prev_dark)) => {
+                                prev_mode == mode && prev_pct == clamped && prev_dark == dark
+                            }
+                            None => false,
+                        };
+                        if !unchanged {
+                            let effective = crate::backdrop::apply_win32(
+                                window,
+                                mode,
+                                clamped,
+                                dark,
+                                self.options.custom_titlebar && !self.options.panel,
+                            );
+                            tracing::debug!(
+                                requested = ?mode,
+                                effective = ?effective,
+                                opacity_pct = clamped,
+                                dark,
+                                "window backdrop updated"
+                            );
+                            self.applied_backdrop = Some((mode, clamped, dark));
+                            window.request_redraw();
+                        }
+                    }
+                    #[cfg(not(target_os = "windows"))]
+                    {
+                        let _ = (mode, clamped, dark);
+                    }
                 }
             }
         }

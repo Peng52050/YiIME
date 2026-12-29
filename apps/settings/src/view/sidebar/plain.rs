@@ -16,8 +16,8 @@ use crate::message::Message;
 use crate::page_id::PageId;
 use crate::view::Page;
 
-/// 侧栏宽度（点）。
-pub const WIDTH: f32 = 216.0;
+/// 侧栏宽度（点）：对齐澄青 `layout.json` 规范。
+pub const WIDTH: f32 = 226.0;
 
 pub fn sidebar(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError> {
     let brand = brand(ui, page)?;
@@ -110,7 +110,7 @@ fn navigation(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderEr
 /// logo 加宋体的「逸码」。
 fn brand(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError> {
     let mut children = Vec::new();
-    if let Some(logo) = &page.settings.logo {
+    if let Some(logo) = page.settings.active_logo() {
         let height = page.px(24.0);
         let (width, natural) = logo.size();
         children.push(ui.scene().node(
@@ -164,7 +164,7 @@ fn brand(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError> {
 
 /// 当前页的竹节：选中项左边一段中间断开的竖线。
 fn joint(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError> {
-    let (thick, length) = (page.px(2.0), page.px(16.0));
+    let (thick, length) = (page.px(3.0), page.px(16.0));
     let part = length * 0.42;
     let mut pieces = Vec::new();
     for top in [0.0, length - part] {

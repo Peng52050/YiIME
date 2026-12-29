@@ -283,7 +283,8 @@ impl SchemeSlot {
             return Err(err.to_string());
         }
         let snapshot = self.clone();
-        let prev_code = engine.code_scheme().cloned();
+        // WBX.4: O(1) Arc ref-count snapshot instead of deep-cloning CodeTable/CodeScheme.
+        let prev_code = engine.code_scheme_arc();
         let prev_phonetic = engine.is_phonetic();
         let prev_zhuyin = engine.is_zhuyin_mode();
         self.apply_prepared(engine, prepared);
@@ -296,7 +297,7 @@ impl SchemeSlot {
                 "方案切换后引擎未挂载形码表，执行原子回滚"
             );
             *self = snapshot;
-            engine.set_code_scheme(prev_code);
+            engine.set_code_scheme_arc(prev_code);
             engine.set_phonetic(prev_phonetic);
             engine.set_zhuyin_mode(prev_zhuyin);
             return Err(format!("code scheme '{id}' failed to attach"));

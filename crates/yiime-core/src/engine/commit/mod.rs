@@ -311,7 +311,7 @@ impl Engine {
                     || self.making_word
                     || self
                         .code
-                        .as_ref()
+                        .as_deref()
                         .is_some_and(crate::CodeScheme::no_pattern_active))
                 .then(|| {
                     candidate

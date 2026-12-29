@@ -19,6 +19,11 @@ pub enum FieldId {
     VocabularySearch,
     /// 外观页主题卡片搜索框，不存进配置。
     ThemeSearch,
+    /// 「管理方案 → 类型与标签」搜索框，不存进配置。
+    SchemeSearch,
+    /// 「管理方案 → 类型与标签」显示标签与个人标签输入框。
+    SchemeDisplayLabel,
+    SchemePersonalTags,
     /// `Wave BW` 独立英文字体槽位与统一表格搜索框。
     WaveBwCandidateLatinFont,
     WaveBwAnnotationLatinFont,
@@ -124,6 +129,9 @@ impl FieldId {
             Self::PhraseText => "text",
             Self::VocabularySearch => "vocabulary-search",
             Self::ThemeSearch => "theme-search",
+            Self::SchemeSearch => "scheme-search",
+            Self::SchemeDisplayLabel => "display_label",
+            Self::SchemePersonalTags => "personal_tags",
             Self::WaveBwCandidateLatinFont => "candidate_latin_font",
             Self::WaveBwAnnotationLatinFont => "annotation_latin_font",
             Self::UnifiedTableSearch => "unified-table-search",

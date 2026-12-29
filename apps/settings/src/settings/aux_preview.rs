@@ -7,7 +7,8 @@ use std::time::{Duration, Instant, SystemTime};
 
 use bamboo_slip::{Edit, TextEdit};
 use yiime_core::{CandidateKind, Engine, ShuangpinLayout};
-use yiime_dictionary::{AuxCodeLookup, AuxCodeTable, Dictionary, parse_plain_aux_table};
+use yiime_dictionary::{AuxCodeLookup, AuxCodeTable, Dictionary};
+use yiime_platform::aux_encoding::parse_plain_aux_any_encoding;
 use yiime_platform::{AuxCodeConfig, Config};
 
 const DEMO_DICTIONARY: &str = "利\tli\t100\n力\tli\t90\n立\tli\t80\n你\tni\t100\n拟\tni\t80\n权利\tquan li\t100\n权力\tquan li\t90\n全力\tquan li\t80\n";
@@ -269,7 +270,7 @@ pub fn inspect_plain_aux_bytes(
     is_yaml_hint: bool,
     csv_cols: Option<(usize, usize)>,
 ) -> Result<PlainAuxSummary, String> {
-    let parsed = parse_plain_aux_table(bytes, is_yaml_hint, csv_cols)?;
+    let parsed = parse_plain_aux_any_encoding(bytes, is_yaml_hint, csv_cols)?;
     Ok(PlainAuxSummary {
         encoding: parsed.encoding.to_string(),
         format: parsed.format.label().to_owned(),
