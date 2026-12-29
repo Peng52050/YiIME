@@ -336,7 +336,8 @@ fn activate_custom_scheme_writes_unified_primary_scheme_id_atomically() {
         id: "yima_yi".to_owned(),
         is_code: true,
     });
-    assert_eq!(settings.config.general.scheme, "off");
+    // 规范约定：音码栏关闭写 "none"，形码栏关闭写 "off"（见 `PrimarySchemeId::to_config_pair`）。
+    assert_eq!(settings.config.general.scheme, "none");
     assert_eq!(settings.config.general.code, "yima_yi");
 
     settings.update(Message::ActivateCustomScheme {
@@ -354,12 +355,13 @@ fn activate_custom_scheme_writes_unified_primary_scheme_id_atomically() {
 #[test]
 fn active_code_mode_badge_shows_only_active_yima_yi_rule() {
     use yiime_core::CodeInputMode;
+    // 奕码拆成两个独立方案后：`yima_yi` 只走 42 顶，三顶定归 `yima_yi_fixed3`。
     assert_eq!(
         crate::view::pages::input::active_code_mode_badge("yima_yi", CodeInputMode::DingSet),
         "形·42顶"
     );
     assert_eq!(
-        crate::view::pages::input::active_code_mode_badge("yima_yi", CodeInputMode::Fixed3),
+        crate::view::pages::input::active_code_mode_badge("yima_yi_fixed3", CodeInputMode::Fixed3),
         "形·三顶定"
     );
     assert_eq!(

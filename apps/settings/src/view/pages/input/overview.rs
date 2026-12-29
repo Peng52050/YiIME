@@ -25,7 +25,7 @@ pub(crate) fn active_code_mode_badge(code_id: &str, mode: CodeInputMode) -> &'st
         return "形·42顶";
     }
     if code_id == "yima_yi_fixed3" {
-        return "形·3码定长";
+        return "形·三顶定";
     }
     if code_id == "yima" || code_id == "yima_v20" {
         return "形·2码顶";

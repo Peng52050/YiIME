@@ -337,7 +337,8 @@ pub(crate) fn page_subtabs(
     scope: &'static str,
     labels: &[&str],
 ) -> Result<(usize, Option<NodeId>), RenderError> {
-    if page.theme.look != Look::Fluent {
+    // 建搜索索引时（`Page::expand_all`）各子 Tab 的行都要建出来：收着的从属项也得搜得到。
+    if page.theme.look != Look::Fluent || page.expand_all {
         return Ok((0, None));
     }
     let selected = page

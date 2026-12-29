@@ -50,7 +50,8 @@ pub fn appearance(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
     } else {
         None
     };
-    let show_all = theme.look != Look::Fluent;
+    // 建搜索索引时（`Page::expand_all`）把各 Tab 的行都建出来。
+    let show_all = theme.look != Look::Fluent || page.expand_all;
     let mut out = Vec::new();
     if let Some(bar) = tab_bar {
         out.push(bar);
