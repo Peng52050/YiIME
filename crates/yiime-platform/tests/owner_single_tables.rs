@@ -35,6 +35,7 @@ fn all_five_owner_tables_load_and_keep_counts_and_layouts() {
         ("yima_easy", 8781),
         ("yima_easy_fixed3", 8781),
         ("yima_yi", 8906),
+        ("yima_yi_fixed3", 8932),
     ] {
         let entry = code_schemes::find(id, None, Some(&root)).unwrap();
         let scheme = entry.load().unwrap();
@@ -77,12 +78,9 @@ fn all_five_owner_tables_load_and_keep_counts_and_layouts() {
             .into_iter()
             .any(|key| exact(&easy.table, key) != exact(&fixed.table, key))
     );
-    let grand = code_schemes::find("yima_yi", None, Some(&root))
+    // WCB.4：奕码（三定）是独立方案，三定表就是它的主表。
+    let grand = code_schemes::find("yima_yi_fixed3", None, Some(&root))
         .unwrap()
-        .with_rules(CodeRules {
-            mode: Some("fixed_3".to_owned()),
-            ..Default::default()
-        })
         .load()
         .unwrap();
     assert_eq!(grand.input_mode, CodeInputMode::Fixed3);
@@ -111,10 +109,14 @@ fn replacement_validation_mode_switch_reload_and_factory_restore() {
     mode.install(user, "yima_yi", &replacement).unwrap();
     let (text, count) = {
         fs::write(&table, "a 去\r\nkd 大\r\nkdv 筲\r\n").unwrap();
-        SingleTable::Fixed3.preview("yima_yi", &table).unwrap()
+        SingleTable::Primary
+            .preview("yima_yi_fixed3", &table)
+            .unwrap()
     };
     assert_eq!(count, 3);
-    SingleTable::Fixed3.install(user, "yima_yi", &text).unwrap();
+    SingleTable::Primary
+        .install(user, "yima_yi_fixed3", &text)
+        .unwrap();
     let before = code_schemes::single_table_snapshot(user);
     assert_eq!(before.len(), 2);
     assert!(mode.install(user, "yima_yi", "坏词\txyz\n").is_err());
@@ -122,6 +124,12 @@ fn replacement_validation_mode_switch_reload_and_factory_restore() {
     assert_eq!(before, code_schemes::single_table_snapshot(user));
     let load = || {
         code_schemes::find("yima_yi", Some(user), Some(&root))
+            .unwrap()
+            .load()
+            .unwrap()
+    };
+    let load_fixed3 = || {
+        code_schemes::find("yima_yi_fixed3", Some(user), Some(&root))
             .unwrap()
             .load()
             .unwrap()
@@ -136,21 +144,19 @@ fn replacement_validation_mode_switch_reload_and_factory_restore() {
     assert_eq!(engine.commit_ding_42('a').as_deref(), Some("大"));
     assert_eq!(engine.composition().text(), "va");
     engine.clear();
-    engine.toggle_ding_42_fixed3().unwrap();
+    // WCB.4：三定是独立方案，不再靠方案内切换。
+    engine.set_code_scheme(Some(load_fixed3()));
     assert_eq!(exact(engine.code_table().unwrap(), "a"), ["去"]);
     assert_eq!(exact(engine.code_table().unwrap(), "kdv"), ["筲"]);
-    engine.toggle_ding_42_fixed3().unwrap();
-    assert!(exact(engine.code_table().unwrap(), "kdv").is_empty());
 
     mode.restore_factory(user, "yima_yi").unwrap();
     assert_eq!(load().table.codes_with_lines().count(), 8906);
     let after = code_schemes::single_table_snapshot(user);
     assert_eq!(after.len(), 1);
     assert!(user.join("single-codes/yima_yi.previous").is_file());
-    assert!(after[0].0.ends_with("yima_yi-fixed3.tsv"));
+    assert!(after[0].0.ends_with("yima_yi_fixed3.tsv"));
     fs::write(&after[0].0, "invalid file").unwrap();
-    engine.set_code_scheme(Some(load()));
-    engine.toggle_ding_42_fixed3().unwrap();
+    engine.set_code_scheme(Some(load_fixed3()));
     assert_eq!(
         engine.code_table().unwrap().codes_with_lines().count(),
         8932
@@ -193,13 +199,15 @@ fn platform_slot_activates_a_new_default_and_invalidates_cached_tables() {
         .unwrap();
     slot.apply(&mut engine, &config, Some(user), Some(&root));
     assert_eq!(exact(engine.code_table().unwrap(), "kd"), ["甲"]);
-    SingleTable::Fixed3
-        .install(user, "yima_yi", "乙\ta\n")
+    // WCB.4：三定是独立方案，换到它上面看覆盖表生效，再切回 42顶。
+    SingleTable::Primary
+        .install(user, "yima_yi_fixed3", "乙\ta\n")
         .unwrap();
-    slot.apply(&mut engine, &config, Some(user), Some(&root));
-    engine.toggle_ding_42_fixed3().unwrap();
+    let fixed3 = yiime_platform::Config::set_scheme_pair(&config_path, "none", "yima_yi_fixed3")
+        .expect("fixed3 shape");
+    slot.apply(&mut engine, &fixed3, Some(user), Some(&root));
     assert_eq!(exact(engine.code_table().unwrap(), "a"), ["乙"]);
-    engine.toggle_ding_42_fixed3().unwrap();
+    slot.apply(&mut engine, &config, Some(user), Some(&root));
     assert_eq!(exact(engine.code_table().unwrap(), "kd"), ["甲"]);
     SingleTable::Primary
         .restore_factory(user, "yima_yi")
@@ -228,7 +236,16 @@ fn official_grand_examples_use_the_attachment_not_the_site_tryout() {
     assert_eq!(exact(engine.code_table().unwrap(), "va"), ["脚"]);
 
     engine.clear();
-    engine.toggle_ding_42_fixed3().unwrap();
+    // WCB.4：三定是独立方案，用它自己的码表与规则。
+    let fixed3 = code_schemes::find("yima_yi_fixed3", None, Some(&root))
+        .unwrap()
+        .with_rules(CodeRules {
+            auto_commit: Some(false),
+            ..Default::default()
+        })
+        .load()
+        .unwrap();
+    engine.set_code_scheme(Some(fixed3));
     for key in "kdv".chars() {
         engine.push(key);
     }
@@ -309,7 +326,16 @@ fn shipped_catalog_orders_defaults_but_user_manifest_can_rename_and_hide() {
         .into_iter()
         .map(|entry| entry.id)
         .collect::<Vec<_>>();
-    assert_eq!(ids, ["yima", "yima_easy", "yima_easy_fixed3", "yima_yi"]);
+    assert_eq!(
+        ids,
+        [
+            "yima",
+            "yima_easy",
+            "yima_easy_fixed3",
+            "yima_yi",
+            "yima_yi_fixed3"
+        ]
+    );
 
     let scratch = Scratch::new("owner-schemes-catalog");
     let schemes = scratch.0.join("schemes");

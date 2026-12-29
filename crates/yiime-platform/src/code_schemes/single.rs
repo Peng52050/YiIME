@@ -216,11 +216,14 @@ fn valid_code(id: &str, variant: SingleTable, code: &str) -> bool {
             && MAJOR.contains(&code[..1])
             && (code.len() <= 2 || code[2..].chars().all(|key| MINOR.contains(key)))
     } else {
-        let min = if variant == SingleTable::Fixed3 || id == "yima_easy_fixed3" {
-            1
-        } else {
-            2
-        };
+        // 三定方案（WCB.4 起是独立方案）的单字码表允许单字母码。
+        let min =
+            if variant == SingleTable::Fixed3 || id == "yima_easy_fixed3" || id == "yima_yi_fixed3"
+            {
+                1
+            } else {
+                2
+            };
         (min..=3).contains(&code.len())
     }
 }

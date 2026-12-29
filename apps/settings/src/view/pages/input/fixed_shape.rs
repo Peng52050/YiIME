@@ -249,6 +249,7 @@ fn single_code_rows(
         }
         let label = match (entry.id.as_str(), variant) {
             ("yima_yi", SingleTable::Primary) => tr("single_codes.grand_42"),
+            ("yima_yi_fixed3", SingleTable::Primary) => tr("single_codes.grand_fixed3"),
             (_, SingleTable::Fixed3) => tr("single_codes.grand_fixed3"),
             _ => tr("single_codes.title"),
         };
