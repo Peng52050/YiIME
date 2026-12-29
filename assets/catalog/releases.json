@@ -2,6 +2,49 @@
   "schema_version": 1,
   "releases": [
     {
+      "version": "1.6.0",
+      "date": "2026-12-29",
+      "channel": "stable",
+      "notes": [
+        "**方案切换状态一致性、回执五态与 TSF 可靠性加固（Wave CC）**（Windows / 全平台）：`apply_config_checked` 失败时严禁发布无效 `applied_scheme_id` / `applied_schemes_dir` / `page_size` / `scheme`（附 `A01` 回归单测并清零死代码 `reload_schemes`）；`ServerMessage::ReloadAck` 新增可选五态字段 `ReloadState`（`Accepted` / `Deferred` / `Applied` / `Rejected` / `Superseded`），组句中触发 `ReloadBinariesV2` 诚实返回 `Deferred`（`ok: false`）而不再误报成功（附 `A02` 回归单测）；`SchemeBootGuard` 移至单实例互斥之后初始化消除竞态（`A03`）；冷启动 `eff_config` 全量统一装配（`A05`）；`PreparedScheme` 新增 `missing_custom_phonetic` 拦截未安装自定义音码静默回退（附 `A06` 回归单测）；`export_template_as_scheme` 无源表标为 `draft = true` 且拒覆已有方案目录（`A08`）；`cycle()` 回滚还原 `applied_scheme_config`/`id`/`dir`/`last_mtime`（`FW-04`）；`reset_shortcuts()` 补齐 `switch_scheme_prev`/`back`（`FW-13`）；修复混输后台词库重编改传 `PrimarySchemeId::canonical_key()`（`FW-01`/`B02`）；TSF `RetryPending` 接入 STA `poll_once` 定时器泵出（`FW-02`）；TSF 对称接线 `switch_scheme_prev` 与 `switch_scheme_back`（`FW-03`）；`YiBus` 共享内存客户端降权为 `FILE_MAP_READ | FILE_MAP_WRITE` 适配 UWP/AppContainer（`FW-06`）；挂起恢复键改用 `canonical_key()`（`FW-08`）；`rime_tree.rs` 临时文件加 PID+序号并清理 `active_scheme_lexicon_paths`（`FW-09`）；`remove_blocked_word` 递增缓存代际（`FW-11`）；`build.ps1` 32 位 TSF DLL 统一 `+crt-static`（`XP-02`）；启动器 DLL 备份随 `(len, modified)` 刷新（`XP-03`）并为提权加白等待退出码（`XP-04`）；Android `set_blocked_words` 前置热更新（`XP-05`）；清理废弃下载脚本域名至 `Peng52050/YiIME`（`XP-06`）；`size-guard.yml` 补充 `push: main` 与 `docs-contract.yml` 废弃域名检查（`XP-10`）",
+        "**澄青全模块图标、原语与核心外观双栏页 1:1 复刻（Wave CD）**（Windows / 全平台）：新建 `cq/icons.rs`（25 枚澄青内联线性 SVG + 飞羽 v2）与 `cq/ui.rs`（`cq_hero`、`cq_modes_pill`、`cq_primary_btn`、`cq_cols` `1.06fr:1fr`、`cq_card_icon`、`cq_row`、`cq_well`、`cq_badge`、`cq_swatch_strip`、`cq_tip_banner`）；侧栏切换为澄青单色着色图标；新增 `appearance/cq_views.rs` 实现 `32-window`（四色卡条 + 实算 WCAG）、`33-themes`（真实 `yiime-render` 预览 + 主题库）、`34-layout`（三行多列展开网格示意）；`scheme_workbench.rs` 右栏页脚接入 `cq_tip_banner`；`CQ_ROUTES` 接入设置搜索索引并修正 `yima_easy` 标签为 `形·42顶`（`C02`）；全量 16 套内置主题名接入 7 语种本地化（`UI-11`）；输入页自动组词区新增「确定性形码预设」按钮一键关闭自动学习/调频/自动构词/整句（`B09`）",
+        "**主题对比度、效率降耗与 `Wave BW` 缺陷修复**（全平台）：`yiime-jade` 修复 `\"extends\": \"yima\"`、浅色 `diff #a73500` 并精简冷门字体至跨平台办公字体栈（`UI-05`），`slate` 提升 `faint`、`yima` 校正 `diff #b3262e/#ff8585`（惠及继承主题）、`high-contrast-light` 保持聚焦框 `focus` 满足选中块 3:1 对比度、移除 `zhiyi` 死变量 `accent_cloud`（`C04`/`UI-09`）；修复 `language.rs:234` 与 `candidates.rs:196` 子 Tab 卡片泄漏（`UI-01`）与 `dictionaries.rs:390`/`wave_bw.rs` 屏蔽词计数错表（`UI-02`/`CA-04`）；`squeeze_highlight` 按密度衰减（`UI-07`）；主题包导入改后台线程（`PF-01`）、`symbol_recompiler` 接入热重载（`PF-02`）、设置页任务完成回调改异步扫盘（`PF-03`）、预览缓存扩至 `64` 槽（`PF-04`）、`query()` 去重复用单 `String` 消除堆分配（`PF-05`）、`Painter` 按目录 `mtime` 缓存便携字体清单（`PF-06`）、GDI 回退传 `stride = cap_w` 复用 DIB（`PF-07`）、`fetch_verified_index` 复用单个 `Client` 与 `Runtime`（`PF-08`）、`shortcodes.rs` 标点前缀改排序二分（`PF-09`）、搜索清空保持 `generation` 递增（`PF-10`）、`tips.txt` 加 `16 MiB` 读取门禁（`PF-11`）；修复长句首屏限流接入真实 `page_size`（`CA-03`）、`phrase_aux.rs` 精确屏蔽（`CA-05`）、英文后半角标点（`CA-06`）、`direct_aux_first` 触发条件与顺序（`CA-07`）、`mcp.rs` 校验工具名（`CA-09`）、数字后量词提权移至简码与 TTL 锁定前并受 `aux_filter` 保护（`CA-12`）、五笔+双拼 `uses_semicolon()` 放行 `;`（`CA-14`）",
+        "**已知问题：本机 `yiime-settings` 单测二进制仍依赖本地 C 编译器（`libsqlite3-sys`）；`CA-10`（需宿主回传通道）与 Windows 实机 1,500 次切换矩阵 / 100–200% DPI 截图仍待后续 CI 与宿主机验收**"
+      ],
+      "mirrors": [],
+      "commit": "7629a3325315df3b3fcfc54f3381da22b9958ba0",
+      "built_at": "2026-12-29T15:15:37Z",
+      "toolchain": "rustc 1.100.0 (x86_64-pc-windows-gnu)",
+      "assets": [
+        {
+          "platform": "windows",
+          "arch": "x64 portable",
+          "cpu": "x86_64",
+          "file": "YiIME-1.6.0-windows-x86_64-portable.zip",
+          "url": "https://github.com/Peng52050/YiIME/releases/download/v1.6.0/YiIME-1.6.0-windows-x86_64-portable.zip",
+          "size": 109401522,
+          "sha256": "f0bfbbacbe4008b0cf24910104a6dc28daa3735c987c7f71879151c604be204c",
+          "name": "YiIME-1.6.0-windows-x86_64-portable.zip",
+          "bytes": 109401522,
+          "tag": "v1.6.0",
+          "variant": "portable"
+        },
+        {
+          "platform": "windows",
+          "arch": "x64 portable lite",
+          "cpu": "x86_64",
+          "file": "YiIME-1.6.0-windows-x86_64-portable-lite.zip",
+          "url": "https://github.com/Peng52050/YiIME/releases/download/v1.6.0/YiIME-1.6.0-windows-x86_64-portable-lite.zip",
+          "size": 31403764,
+          "sha256": "fab02b48b6dbf7a3e7ee3431b53c8e90dfba055b5a5d9ba70aee5f2da086a898",
+          "name": "YiIME-1.6.0-windows-x86_64-portable-lite.zip",
+          "bytes": 31403764,
+          "tag": "v1.6.0",
+          "variant": "portable-lite"
+        }
+      ]
+    },
+    {
       "version": "1.5.1",
       "date": "2026-12-28",
       "channel": "stable",
@@ -811,6 +854,6 @@
       ]
     }
   ],
-  "latest": "1.5.1",
-  "generated": "2026-12-28T14:45:39Z"
+  "latest": "1.6.0",
+  "generated": "2026-12-29T15:40:19Z"
 }
