@@ -179,7 +179,7 @@ fn imported_code_words_reload_and_respect_last_valid_config() {
 }
 
 #[test]
-fn custom_shuangpin_is_loaded_and_reloaded() {
+fn custom_shuangpin_is_loaded_and_silent_fallback_is_rejected() {
     let dir = temp_dir("custom-shuangpin");
     let path = dir.join("schemes/my-xiaohe");
     std::fs::create_dir_all(&path).unwrap();
@@ -190,8 +190,9 @@ fn custom_shuangpin_is_loaded_and_reloaded() {
     .unwrap();
     let mut router = watched(&dir, "[general]\nscheme = \"my-xiaohe\"\n");
     assert!(router.engine.shuangpin().is_some());
+    // A06：自定义音码方案文件缺失时拒绝静默回退到拼音，保持原方案（原双拼布局仍挂载）。
     std::fs::remove_file(path.join("scheme.toml")).unwrap();
     poll(&mut router);
-    assert!(router.engine.shuangpin().is_none());
+    assert!(router.engine.shuangpin().is_some());
     std::fs::remove_dir_all(dir).unwrap();
 }

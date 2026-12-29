@@ -47,9 +47,10 @@ jobs:
                   return None
               return DEFAULT_LIMIT
 
-          base = os.environ["BASE_REF"]
+          base = os.environ.get("BASE_REF", "").strip()
+          diff_ref = f"origin/{base}...HEAD" if base else "HEAD~1..HEAD"
           out = subprocess.check_output(
-              ["git", "diff", "-z", "--name-only", "--diff-filter=ACMR", f"origin/{base}...HEAD"], text=True
+              ["git", "diff", "-z", "--name-only", "--diff-filter=ACMR", diff_ref], text=True
           )
           bad = []
           n = 0

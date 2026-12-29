@@ -66,6 +66,8 @@ use crate::vocabulary::Vocabulary;
 const SIZES: std::ops::RangeInclusive<f32> = 6.0..=72.0;
 
 type DeployResult = Result<(yiime_platform::deploy::DeploySummary, Vec<String>, Library), String>;
+/// 后台异步主题包导入结果：`(Ok((name, changed_ids, loaded_library)) | Err((reason, display_msg)))`。
+type ThemeImportOutcome = Result<(String, Vec<String>, ThemeLibrary), (String, String)>;
 type SchemeBundleResult = Result<
     (
         String,
@@ -191,11 +193,7 @@ pub struct Settings {
     >,
     pub recipe_pulling: Option<String>,
     /// 后台异步主题包导入通道（`PF-01`）：`(Ok((name, changed_ids, loaded_library)) | Err((reason, display_msg)))`。
-    pub theme_import_rx: Option<
-        std::sync::mpsc::Receiver<
-            Result<(String, Vec<String>, yiime_render::ThemeLibrary), (String, String)>,
-        >,
-    >,
+    pub theme_import_rx: Option<std::sync::mpsc::Receiver<ThemeImportOutcome>>,
 
     /// 正在下的模型或词库，一次一个。
     pub download: Downloads,

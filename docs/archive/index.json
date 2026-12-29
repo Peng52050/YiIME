@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "description": "Windows 便携版完整使用手册（v1.5.1）：精简版/全量版选择、主题库精修（v2.3.0/v2.4.0）、Wave BW 核心能力净室吸收、Weasel 风格中英切换图标弹窗、状态条 mode_icon 三选一。详见仓库 docs/archive。",
+  "description": "Windows 便携版完整使用手册（v1.6.0）：精简版/全量版选择、方案切换状态一致性与回执五态（Wave CC）、澄青全模块图标与核心外观双栏页（Wave CD）、主题对比度与效率降耗、Wave BW 缺陷修复、双位宽 TSF。详见仓库 docs/archive。",
   "repository": "https://github.com/Peng52050/YiIME",
   "docs": [
     {
@@ -8,13 +8,13 @@
       "name": "Windows 便携版使用说明",
       "kind": "guide",
       "language": "zh",
-      "version": "1.5.1",
-      "tag": "v1.5.1",
-      "file": "YiIME-1.5.1-portable-guide.md",
-      "bytes": 4840,
-      "sha256": "b94eead01534ba628aa87e885353234424e1fc0ab382e910718c33bff6acdaa6",
+      "version": "1.6.0",
+      "tag": "v1.6.0",
+      "file": "YiIME-1.6.0-portable-guide.md",
+      "bytes": 4480,
+      "sha256": "a7ba85bdd7da166347a3cfa9e2b1e3871cbe1c34b6c9b1484b8fd9f32cf6e1a0",
       "license": "GPL-3.0-or-later",
-      "description": "Windows 便携版完整使用手册（v1.5.1）：精简版/全量版选择、主题库精修（v2.3.0/v2.4.0）、Wave BW 核心能力净室吸收、Weasel 风格中英切换图标弹窗、状态条 mode_icon 三选一、模型管理、自定义方案与实战范例。详见仓库 docs/archive。",
+      "description": "Windows 便携版完整使用手册（v1.6.0）：精简版/全量版选择、方案切换状态一致性与回执五态（Wave CC）、澄青全模块图标与核心外观双栏页（Wave CD）、主题对比度与效率降耗、Wave BW 缺陷修复、双位宽 TSF、模型管理、自定义方案与实战范例。详见仓库 docs/archive。",
       "author": {
         "name": "逸输入法",
         "url": "https://github.com/Peng52050/YiIME"
