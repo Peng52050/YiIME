@@ -215,6 +215,8 @@ jobs:
           persist-credentials: true
 
       - name: 验证原索引并签发本次正式版的更新目录
+        # 客户端的稳定更新目录只收正式版（update_catalog.py 只认 vX.Y.Z），测试版不动它。
+        if: ${{ !contains(inputs.tag, '-') }}
         env:
           TAG: ${{ inputs.tag }}
         run: |
@@ -229,7 +231,7 @@ jobs:
           "$signer" verify "$RUNNER_TEMP/release/SHA256SUMS"
           gh release upload "$TAG" "$index" "${index}.sig" "$RUNNER_TEMP/release/SHA256SUMS.sig" --clobber --repo "$GITHUB_REPOSITORY"
 
-      - name: 原子转正草稿并同步客户端索引
+      - name: 原子转正草稿
         env:
           TAG: ${{ inputs.tag }}
         run: |
@@ -239,6 +241,14 @@ jobs:
           latest=(--latest=false)
           if [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then latest=(--latest); fi
           gh release edit "$TAG" --title "$title" --draft=false "${latest[@]}" --repo "$GITHUB_REPOSITORY"
+
+      - name: 同步客户端索引
+        # 正式版才把索引写回主线；测试版只公开自己的资产，不动稳定目录。
+        if: ${{ !contains(inputs.tag, '-') }}
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
           cd catalog-main
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
