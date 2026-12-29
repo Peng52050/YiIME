@@ -69,11 +69,22 @@ pub(super) fn render(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, R
         let length = SettingRow::new(tr("input.auto_phrase_length"))
             .info(tr("input.auto_phrase_length_info"))
             .control(control);
+        let preset_btn = Button::new(tr("input.deterministic_shape_preset_btn")).build(
+            ui,
+            theme,
+            "deterministic-shape-preset",
+            Message::ApplyDeterministicShapePreset,
+        )?;
+        let preset_row = SettingRow::new(tr("input.deterministic_shape_preset_btn"))
+            .info(tr("input.deterministic_shape_preset_info"))
+            .control(preset_btn)
+            .build(ui, theme)?;
         let rows = vec![branch(ui, page, "auto-phrase", enabled, |ui| {
             Ok(vec![length.build(ui, theme)?])
         })?];
         out.push(section_title(ui, theme, tr("input.section_auto_phrase"))?);
         out.push(nested(ui, page, rows)?);
+        out.push(bamboo_slip::group(ui, theme, &[preset_row])?);
     }
 
     out.push(section_title(

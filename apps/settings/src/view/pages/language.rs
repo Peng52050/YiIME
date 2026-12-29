@@ -231,7 +231,9 @@ pub fn language(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Render
             false,
         )?));
     }
-    out.push(nested(ui, page, rows)?);
+    if show_all || sub_tab == 1 {
+        out.push(nested(ui, page, rows)?);
+    }
 
     if Feature::StatusBar.here() {
         let status = toggle(

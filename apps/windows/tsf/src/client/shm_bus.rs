@@ -5,7 +5,7 @@ use std::sync::atomic::Ordering;
 
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
 use windows::Win32::System::Memory::{
-    FILE_MAP_ALL_ACCESS, MEMORY_MAPPED_VIEW_ADDRESS, MapViewOfFile, OpenFileMappingW,
+    FILE_MAP_READ, FILE_MAP_WRITE, MEMORY_MAPPED_VIEW_ADDRESS, MapViewOfFile, OpenFileMappingW,
     UnmapViewOfFile,
 };
 use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
@@ -36,9 +36,10 @@ impl ShmBusClient {
                 .and_then(|u| u.to_sddl())
                 .unwrap_or_else(|_| "default".to_owned());
             let name = HSTRING::from(yibus_shm_name(&sid, session));
-            let handle = unsafe { OpenFileMappingW(FILE_MAP_ALL_ACCESS.0, false, &name).ok()? };
+            let access = FILE_MAP_READ | FILE_MAP_WRITE;
+            let handle = unsafe { OpenFileMappingW(access.0, false, &name).ok()? };
             let size = std::mem::size_of::<YiBusShmLayout>();
-            let view = unsafe { MapViewOfFile(handle, FILE_MAP_ALL_ACCESS, 0, 0, size) };
+            let view = unsafe { MapViewOfFile(handle, access, 0, 0, size) };
             if view.Value.is_null() {
                 unsafe {
                     let _ = CloseHandle(handle);

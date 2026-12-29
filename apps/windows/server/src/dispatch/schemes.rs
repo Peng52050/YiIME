@@ -107,13 +107,7 @@ impl Router {
         self.scheme_slot.scheme_name(self.config.scheme)
     }
 
-    /// 热加载：按新配置的两条轴重新装配；方案与码表都没变时不重读码表。
-    pub(super) fn reload_schemes(&mut self, config: &Config) {
-        if let Err(error) = self.reload_schemes_in(config, None) {
-            tracing::warn!(%error, "热加载方案失败，保留原活跃方案");
-        }
-    }
-
+    /// 热加载：按新配置的两条轴重新装配并返回结果；方案与码表都没变时不重读码表。
     pub(super) fn reload_schemes_checked(&mut self, config: &Config) -> Result<(), String> {
         self.reload_schemes_in(config, None)
     }
@@ -342,6 +336,11 @@ impl Router {
                     let bg_build = build_dir.clone();
                     let bg_ovr = override_dir.clone();
                     let bg_id = active_scheme_id.clone();
+                    let bg_canonical_id = yiime_platform::PrimarySchemeId::from_axes(
+                        &config.general.scheme,
+                        &config.general.code,
+                    )
+                    .canonical_key();
                     let (tx, rx) = std::sync::mpsc::channel();
                     let req_gen = if let Some(reload) = &mut self.reload {
                         reload.pending_scheme_compile_gen =
@@ -362,7 +361,7 @@ impl Router {
                                 &bg_id,
                             ) {
                                 Ok(_) => {
-                                    let _ = tx.send((req_gen, bg_id, bg_build));
+                                    let _ = tx.send((req_gen, bg_canonical_id, bg_build));
                                 }
                                 Err(err) => {
                                     tracing::warn!(%err, scheme = %bg_id, "Background scheme recompile failed; keeping previous generation");

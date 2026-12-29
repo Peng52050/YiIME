@@ -200,18 +200,31 @@ pub enum ServerMessage {
         #[serde(default)]
         server_buffered_chars: u32,
     },
-    /// 服务端对 `ReloadBinaries` / `ReloadBinariesV2` 的热重载结果回执（`WBL.6` / `M-17`）。
+    /// 服务端对 `ReloadBinaries` / `ReloadBinariesV2` 的热重载结果回执（`WBL.6` / `M-17` / `A02`）。
     ReloadAck {
         session: SessionId,
         ok: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         error: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        state: Option<ReloadState>,
     },
     /// 事务化方案切换结果回执（`WBX.2`）。
     SwitchSchemeResult {
         session: SessionId,
         result: super::scheme_switch::SwitchResult,
     },
+}
+
+/// 热重载回执五态（`A02`）：仅 `Applied` 可视为生效；旧客户端按 `ok` 兼容读取。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReloadState {
+    Accepted,
+    Deferred,
+    Applied,
+    Rejected,
+    Superseded,
 }
 
 impl ServerMessage {

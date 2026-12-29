@@ -387,7 +387,7 @@ pub fn dictionaries(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Re
         .filter(|d| config.is_enabled(&d.stem))
         .count();
     let total_user_dicts = library.dictionaries.len() + library.code_words.len();
-    let blocked_count = page.settings.blocked_table.entries().len();
+    let blocked_count = config.blocked.len();
     let order_summary = yiime_core::RankingPolicy::preview_layers(
         page.settings.config.shortcode_priority_mode().to_core(),
         page.settings.config.super_comment.priority_top(),

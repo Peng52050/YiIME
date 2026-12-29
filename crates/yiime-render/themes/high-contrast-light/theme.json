@@ -6,7 +6,7 @@
   "variables": {
     "surface": { "light": "#ffffff", "dark": "#111827" },
     "accent": { "light": "#164e63", "dark": "#7dd3fc" },
-    "focus": { "light": "#949494", "dark": "#686868" },
+    "focus": { "light": "#111827", "dark": "#f8fafc" },
     "text": { "light": "#111827", "dark": "#f8fafc" },
     "gloss": { "light": "#344154", "dark": "#cbd5e1" },
     "faint": { "light": "#344154", "dark": "#cbd5e1" },

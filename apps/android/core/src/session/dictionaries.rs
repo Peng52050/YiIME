@@ -32,6 +32,9 @@ impl Session {
             .chain(imported)
             .map(|(_, path)| mounted(path))
             .collect();
+        if self.engine.blocked_words() != options.blocked.as_slice() {
+            self.engine.set_blocked_words(options.blocked.clone());
+        }
         if wanted == self.dictionaries {
             return;
         }

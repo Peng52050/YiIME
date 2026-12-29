@@ -95,6 +95,7 @@ impl SchemeSlot {
         });
         let pinyin = config.general.scheme();
         let id = config.general.custom_shuangpin();
+        let mut missing_custom_phonetic = None;
         let shuangpin = match (pinyin, id.as_deref()) {
             (Scheme::Custom, Some(id)) => {
                 let found =
@@ -109,6 +110,7 @@ impl SchemeSlot {
                             id,
                             "custom shuangpin scheme unavailable, falling back to pinyin"
                         );
+                        missing_custom_phonetic = Some(id.to_owned());
                     }
                 }
                 found
@@ -165,6 +167,7 @@ impl SchemeSlot {
                 },
                 pinyin,
                 code: None,
+                missing_custom_phonetic,
             };
         }
         let mut code = None;
@@ -197,6 +200,7 @@ impl SchemeSlot {
             },
             pinyin,
             code,
+            missing_custom_phonetic,
         }
     }
 
@@ -263,6 +267,13 @@ impl SchemeSlot {
         requested_code: Option<&str>,
         prepared: PreparedScheme,
     ) -> Result<(), String> {
+        if let Some(id) = &prepared.missing_custom_phonetic {
+            tracing::error!(
+                id = %id,
+                "目标自定义音码方案缺失或不可用，已拒绝静默回退并保持原方案"
+            );
+            return Err(format!("custom phonetic scheme '{id}' unavailable"));
+        }
         if let Some(id) = requested_code
             && prepared.slot.code.is_none()
         {
@@ -380,6 +391,7 @@ mod tests {
             slot: SchemeSlot::default(),
             pinyin: Scheme::Off,
             code: None,
+            missing_custom_phonetic: None,
         };
         let err = slot
             .apply_prepared_atomic_for(&mut engine, Some("shape-gone"), missing)
@@ -390,10 +402,27 @@ mod tests {
             slot: SchemeSlot::default(),
             pinyin: Scheme::Pinyin,
             code: None,
+            missing_custom_phonetic: None,
         };
         assert!(
             slot.apply_prepared_atomic_for(&mut engine, None, closed)
                 .is_ok()
         );
+    }
+
+    #[test]
+    fn a06_missing_custom_phonetic_rejects_without_silent_fallback() {
+        let mut engine = Engine::new(yiime_dictionary::Dictionary::parse("").unwrap());
+        let mut slot = SchemeSlot::default();
+        let bad = PreparedScheme {
+            slot: SchemeSlot::default(),
+            pinyin: Scheme::Custom,
+            code: None,
+            missing_custom_phonetic: Some("not_installed_foo".to_owned()),
+        };
+        let err = slot
+            .apply_prepared_atomic_for(&mut engine, None, bad)
+            .expect_err("missing custom phonetic must fail");
+        assert!(err.contains("not_installed_foo"));
     }
 }

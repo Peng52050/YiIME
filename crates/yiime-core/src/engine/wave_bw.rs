@@ -93,7 +93,7 @@ impl AutocorrectFlags {
 }
 
 /// `Engine` 内聚的 `Wave BW` 状态包（单字段挂载，零膨胀）。
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Clone)]
 pub(in crate::engine) struct WaveBwState {
     pub sentence_window: SentenceWindowConfig,
     pub context_recommend: ContextRecommendConfig,
@@ -101,8 +101,25 @@ pub(in crate::engine) struct WaveBwState {
     pub direct_aux_first: bool,
     pub mispronunciation_tolerance: bool,
     pub commit_sentence_on_switch: bool,
+    /// 当前生效每页候选数（供长句首屏限流使用，默认 `9`）。
+    pub page_size: usize,
     /// `WBW.5`：句中单个词原地修改光标（`Some(word_idx)` 表示正标记某词段）。
     pub sentence_word_cursor: Option<usize>,
+}
+
+impl Default for WaveBwState {
+    fn default() -> Self {
+        Self {
+            sentence_window: SentenceWindowConfig::default(),
+            context_recommend: ContextRecommendConfig::default(),
+            autocorrect: AutocorrectFlags::default(),
+            direct_aux_first: false,
+            mispronunciation_tolerance: false,
+            commit_sentence_on_switch: false,
+            page_size: 9,
+            sentence_word_cursor: None,
+        }
+    }
 }
 
 /// `WBW.1`：将首屏超出限额的整句移至第 2 页开头（保留全部整句不丢弃）。
@@ -310,7 +327,9 @@ pub fn promote_aux_matched_first(items: &mut Vec<Candidate>) {
     let mut matched = Vec::new();
     let mut rest = Vec::new();
     for item in items.drain(..) {
-        if item.aux_code.as_deref().is_some_and(|s| !s.is_empty()) {
+        if item.kind == CandidateKind::Chinese
+            && item.aux_code.as_deref().is_some_and(|s| !s.is_empty())
+        {
             matched.push(item);
         } else {
             rest.push(item);
@@ -497,6 +516,18 @@ impl Engine {
     pub fn set_sentence_window_config(&mut self, cfg: SentenceWindowConfig) {
         self.wave_bw.sentence_window = cfg;
         self.invalidate_choice_snapshot();
+    }
+
+    pub fn set_page_size(&mut self, size: usize) {
+        let clamped = size.max(1);
+        if self.wave_bw.page_size != clamped {
+            self.wave_bw.page_size = clamped;
+            self.invalidate_choice_snapshot();
+        }
+    }
+
+    pub fn page_size(&self) -> usize {
+        self.wave_bw.page_size.max(1)
     }
 
     pub fn set_context_recommend_config(&mut self, cfg: ContextRecommendConfig) {

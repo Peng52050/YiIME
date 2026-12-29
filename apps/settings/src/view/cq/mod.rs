@@ -4,8 +4,10 @@
 //! 警告/提示条（`.tip` / `.tip.warning`）、26 键顶功大小码实时矩阵（`.grid`）、
 //! 配置来源徽章与进度条（`.meter`）。
 
+pub(crate) mod icons;
 pub(crate) mod illustrations;
 pub(crate) mod routes;
+pub(crate) mod ui;
 
 use bamboo_slip::taffy::{
     AlignItems, Dimension, FlexDirection, FlexWrap, JustifyContent, LengthPercentage, NodeId, Rect,

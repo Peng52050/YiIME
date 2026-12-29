@@ -113,6 +113,24 @@ pub(super) fn mark_retry_or_drop(context_key: usize) -> bool {
     })
 }
 
+/// 若 `context_key` 处于 `RetryPending` 且属于 `focus_epoch`，切至 `Scheduled` 并返回待重试 `edit_seq`。
+pub(super) fn take_retry(context_key: usize, focus_epoch: u64) -> Option<u64> {
+    SLOTS.with(|slots| {
+        let mut map = slots.borrow_mut();
+        let slot = map.get_mut(&context_key)?;
+        if slot.focus_epoch != focus_epoch {
+            return None;
+        }
+        match slot.state {
+            EditState::RetryPending { .. } => {
+                slot.state = EditState::Scheduled;
+                Some(slot.latest_edit_seq)
+            }
+            _ => None,
+        }
+    })
+}
+
 /// 查询当前上下文槽位状态（供单测与诊断使用）。
 #[cfg(test)]
 pub(super) fn slot_state(context_key: usize) -> EditState {

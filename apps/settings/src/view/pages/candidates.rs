@@ -193,7 +193,9 @@ pub fn candidates(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
             )?,
         ])
     })?;
-    out.push(nested(ui, page, vec![english_branch])?);
+    if show_all || sub_tab == 0 {
+        out.push(nested(ui, page, vec![english_branch])?);
+    }
 
     let sc = &config.super_comment;
     let sc_enabled = toggle_info(

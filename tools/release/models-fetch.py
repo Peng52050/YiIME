@@ -36,8 +36,7 @@ def default_cache() -> Path:
 
 CACHE = default_cache()
 RELEASE_HOSTS = (
-    "https://gitee.com/yima/yima-models/releases/download",
-    "https://github.com/Peng52050/yima-models/releases/download",
+    "https://github.com/Peng52050/YiIME/releases/download",
     # 只接受与 models.lock 完全一致的原始压缩包。
     "https://github.com/qingjian-team/qingjian-models/releases/download",
 )

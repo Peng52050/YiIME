@@ -1,6 +1,7 @@
 //! 「外观」页：预览卡，外观（外观、主题），排布（排布、拼音显示位置），文字（渲染引擎、字体、两个字号、候选字粗细），动效。
 
 mod color_tweaks;
+mod cq_views;
 pub mod studio;
 mod themes;
 
@@ -56,22 +57,13 @@ pub fn appearance(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
     if let Some(bar) = tab_bar {
         out.push(bar);
     }
+    if !show_all && tab == 0 {
+        out.extend(cq_views::window_tab(ui, page)?);
+        return Ok(out);
+    }
     if show_all || tab == 0 {
         out.push(themes::preview(ui, page)?);
         out.extend(settings_window_card(ui, page)?);
-        let contrast =
-            crate::view::palette::contrast_ratio(page.theme.colors.text, page.theme.colors.surface);
-        out.push(crate::view::cq::illustrations::contrast_meter(
-            ui, page, contrast,
-        )?);
-    }
-    if !show_all && tab == 0 {
-        out.push(crate::view::cq::tip_footer(
-            ui,
-            page,
-            "设置窗口的材质与不透明度独立于候选框，调整后实时生效。",
-        )?);
-        return Ok(out);
     }
 
     let appearance = choice(
@@ -189,18 +181,16 @@ pub fn appearance(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
     }
     top_branches.push(Branch::leaf(reset_theme_defaults));
     top_branches.push(themes_branch);
+    if !show_all && tab == 1 {
+        let cards = themes::cards(ui, page)?;
+        out.extend(cq_views::themes_tab(ui, page, cards)?);
+        out.extend(color_tweaks::render(ui, page)?);
+        return Ok(out);
+    }
     if show_all || tab == 1 {
         out.push(section_title(ui, theme, tr("appearance.appearance"))?);
         out.push(nested(ui, page, top_branches)?);
         out.extend(color_tweaks::render(ui, page)?);
-    }
-    if !show_all && tab == 1 {
-        out.push(crate::view::cq::tip_footer(
-            ui,
-            page,
-            "切换主题后实时预览效果；跟随系统时可分别为浅色与深色指定独立主题。",
-        )?);
-        return Ok(out);
     }
 
     let layout = choice(
@@ -245,6 +235,10 @@ pub fn appearance(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
         .control(preedit)
         .build(ui, theme)?;
     if show_all || tab == 2 {
+        if !show_all {
+            out.extend(cq_views::layout_tab(ui, page)?);
+            return Ok(out);
+        }
         out.push(section_title(ui, theme, tr("appearance.layout"))?);
         out.push(nested(ui, page, vec![layout, Branch::leaf(preedit)])?);
     }

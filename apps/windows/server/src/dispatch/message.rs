@@ -183,18 +183,25 @@ impl Router {
                 let _ = self.reload_all_binaries(false);
                 None
             }
-            ClientMessage::ReloadBinariesV2 { session } => match self.reload_all_binaries(true) {
-                Ok(()) => Some(ServerMessage::ReloadAck {
+            ClientMessage::ReloadBinariesV2 { session } => {
+                use yiime_platform::protocol::ReloadState;
+                let (ok, error, state) = match self.reload_all_binaries_status(true) {
+                    Ok(ReloadState::Applied) => (true, None, ReloadState::Applied),
+                    Ok(ReloadState::Deferred) => (
+                        false,
+                        Some("deferred: composition active".to_owned()),
+                        ReloadState::Deferred,
+                    ),
+                    Ok(other) => (false, None, other),
+                    Err(err) => (false, Some(err), ReloadState::Rejected),
+                };
+                Some(ServerMessage::ReloadAck {
                     session,
-                    ok: true,
-                    error: None,
-                }),
-                Err(error) => Some(ServerMessage::ReloadAck {
-                    session,
-                    ok: false,
-                    error: Some(error),
-                }),
-            },
+                    ok,
+                    error,
+                    state: Some(state),
+                })
+            }
             ClientMessage::PauseLearning { timeout_secs, .. } => {
                 self.pause_learning(timeout_secs);
                 None

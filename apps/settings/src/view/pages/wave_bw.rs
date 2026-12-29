@@ -269,7 +269,7 @@ pub(super) fn render(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, R
         Message::UnifiedTableTab,
     )?;
     let total_label = if active_tab == 0 {
-        format!("共 {} 条", page.settings.blocked_table.entries().len())
+        format!("共 {} 条", page.settings.config.dictionaries.blocked.len())
     } else {
         format!("共 {} 条", page.settings.config.custom_phrases.len())
     };

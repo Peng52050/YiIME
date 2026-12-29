@@ -607,10 +607,11 @@ fn render_right_pane(
         );
     }
 
-    rows.push(crate::view::cq::tip_footer(
+    rows.push(crate::view::cq::ui::cq_tip_banner(
         ui,
         page,
         tr("input.workbench_safe_notice"),
+        false,
     )?);
 
     group(ui, theme, &rows)

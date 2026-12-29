@@ -179,6 +179,19 @@ impl Settings {
                     }
                 }
             }
+            Message::ApplyDeterministicShapePreset => {
+                if self.write_many([
+                    ("general", "learning", false.into()),
+                    ("general", "auto_frequency", false.into()),
+                    ("auto_phrase", "enabled", false.into()),
+                    ("general", "sentence_input", false.into()),
+                ]) {
+                    self.notice = Some((
+                        "auto_phrase",
+                        tr("notice.deterministic_shape_preset_applied").to_owned(),
+                    ));
+                }
+            }
             Message::SetThemeFont(font) => {
                 self.menu = None;
                 self.set_theme_font(font);

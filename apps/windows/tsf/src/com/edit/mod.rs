@@ -14,4 +14,6 @@ pub(crate) use self::selection::request_selection;
 pub(crate) use self::surrounding::{
     InputContext, focus_window_is_password, input_context, verify_word_guide_scope,
 };
-pub(crate) use self::update::{request_focus_loss_commit, request_pair_backspace, request_update};
+pub(crate) use self::update::{
+    request_focus_loss_commit, request_pair_backspace, request_update, retry_pending,
+};

@@ -336,7 +336,11 @@ impl Engine {
     pub fn remove_blocked_word(&mut self, word: &str) -> bool {
         let before = self.blocked.len();
         self.blocked.retain(|w| w != word);
-        self.blocked.len() != before
+        let removed = self.blocked.len() != before;
+        if removed {
+            self.invalidate_choice_snapshot();
+        }
+        removed
     }
 
     /// 换掉全部附加词库（导入、移除、开关之后）。格子缓存随之作废。

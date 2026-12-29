@@ -109,6 +109,7 @@ pub(crate) struct ConfigReload {
     pub(in crate::dispatch) dirs: DataDirs,
 
     pub(super) punctuation_watcher: yiime_core::SharedPunctuationWatcher,
+    pub(super) symbol_recompiler: yiime_core::SharedSymbolRecompiler,
 
     /// 上次看到的形码词库快照：变了就按当前配置重装形码方案。
     pub(super) shortcode_scope: String,

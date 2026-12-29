@@ -8,6 +8,8 @@ name: File Size Guard
 
 on:
   pull_request:
+  push:
+    branches: [main]
 
 permissions:
   contents: read

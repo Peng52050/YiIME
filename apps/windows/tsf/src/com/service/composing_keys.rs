@@ -189,6 +189,8 @@ impl TextService_Impl {
             self.translate_panel_combo.get(),
             self.traditional_combo.get(),
             self.switch_scheme_combo.get(),
+            self.switch_scheme_prev_combo.get(),
+            self.switch_scheme_back_combo.get(),
             self.toggle_status_bar_combo.get(),
             self.ding_mode_combo.get(),
             self.punctuation_combo.get(),

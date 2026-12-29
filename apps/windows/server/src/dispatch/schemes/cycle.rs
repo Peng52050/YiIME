@@ -571,6 +571,12 @@ impl Router {
                 true,
                 true,
             );
+            if let Some(reload) = &mut self.reload {
+                reload.applied_scheme_config = current_cfg;
+                reload.applied_scheme_id = prev_primary_key;
+                reload.applied_schemes_dir = prev_eff.general.schemes_dir.trim().to_owned();
+                reload.last_mtime = std::fs::metadata(cfg_path).and_then(|m| m.modified()).ok();
+            }
             return None;
         }
         let target_scope = eff_cfg.resolved_scopes().primary;

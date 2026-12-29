@@ -9,7 +9,7 @@ use super::{IndexState, Listing, Status};
 
 use yiime_platform::DownloadConfig;
 
-use crate::{Notify, fetch_small_with};
+use crate::Notify;
 
 pub struct RemoteIndex<T> {
     /// 缓存 `index.json` 的目录；没有时不读也不写缓存。
@@ -91,41 +91,7 @@ impl<T: Listing> RemoteIndex<T> {
                     .into_iter()
                     .map(|candidate| candidate.url)
                     .collect();
-            let mut last_err = None;
-            let mut result = None;
-            for url in urls {
-                let sig_url = format!("{url}.sig");
-                let fetched = fetch_small_with(vec![url], &config, |bytes| Ok(bytes.to_vec()));
-                let Ok(bytes) = fetched else {
-                    last_err = fetched.err();
-                    continue;
-                };
-                let sig = match fetch_small_with(vec![sig_url], &config, |s| Ok(s.to_vec())) {
-                    Ok(s) => s,
-                    Err(err) => {
-                        last_err = Some(err);
-                        continue;
-                    }
-                };
-                if let Err(err) = crate::release_auth::verify_catalog_signature(&bytes, &sig) {
-                    last_err = Some(err);
-                    continue;
-                }
-                match T::parse(&bytes) {
-                    Ok(items) => {
-                        result = Some(Ok((items, bytes)));
-                        break;
-                    }
-                    Err(err) => last_err = Some(err),
-                }
-            }
-            let result = result.unwrap_or_else(|| {
-                Err(last_err.unwrap_or_else(|| {
-                    crate::DownloadError::BadIndex(
-                        "no verified remote index source succeeded".to_owned(),
-                    )
-                }))
-            });
+            let result = crate::fetch::fetch_verified_index(&urls, &config, T::parse);
             if let Ok(mut slot) = state.lock() {
                 match result {
                     Ok((items, bytes)) => {

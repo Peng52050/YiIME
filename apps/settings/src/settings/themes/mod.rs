@@ -45,6 +45,9 @@ pub(super) struct ImportedTheme {
 
 impl Settings {
     pub(super) fn import_theme(&mut self) {
+        if self.theme_import_rx.is_some() {
+            return;
+        }
         let Some(themes_dir) = paths::themes_dir() else {
             self.notice = Some((SLOT, tr("appearance.theme_dir_unavailable").to_owned()));
             return;
@@ -59,27 +62,27 @@ impl Settings {
             return;
         };
         let current = self.config.general.theme_id().to_owned();
-        match import_theme_archive_with_active(&source, &themes_dir, Some(&current)) {
-            Ok(imported) => {
-                tracing::info!(id = imported.id, "theme imported");
-                self.themes = ThemeLibrary::load(Some(&themes_dir));
-                self.theme_page = 0;
-                let mut previews = self.previews.borrow_mut();
-                for id in &imported.changed_ids {
-                    previews.clear_theme(id);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let waker = self.waker.clone();
+        let started = std::thread::Builder::new()
+            .name("yiime-theme-import".to_owned())
+            .spawn(move || {
+                let outcome =
+                    import_theme_archive_with_active(&source, &themes_dir, Some(&current))
+                        .map(|imported| {
+                            tracing::info!(id = imported.id, "theme imported");
+                            let lib = ThemeLibrary::load(Some(&themes_dir));
+                            (imported.name, imported.changed_ids, lib)
+                        })
+                        .map_err(|error| (error.reason().to_owned(), error.to_string()));
+                let _ = tx.send(outcome);
+                if let Some(waker) = waker {
+                    waker.wake();
                 }
-                self.notice = Some((
-                    SLOT,
-                    tr_args("appearance.theme_imported", &[("name", &imported.name)]),
-                ));
-            }
-            Err(error) => {
-                tracing::warn!(reason = error.reason(), ?error, "theme import failed");
-                self.notice = Some((
-                    SLOT,
-                    tr_args("appearance.theme_import_failed", &[("error", &error)]),
-                ));
-            }
+            });
+        if started.is_ok() {
+            self.theme_import_rx = Some(rx);
+            self.notice = Some((SLOT, tr("appearance.theme_importing").to_owned()));
         }
     }
 }

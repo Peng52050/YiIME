@@ -212,6 +212,36 @@ pub(crate) fn request_update(
     res
 }
 
+/// STA 轮询拍泵出 `RetryPending` 队列（`FW-02`）：避免宿主管控拒锁后待上屏中文永久挂起。
+pub(crate) fn retry_pending(
+    context: &ITfContext,
+    client_id: u32,
+    engine: SharedClient,
+    shared: Rc<Shared>,
+) {
+    let ctx_key = context.as_raw() as usize;
+    let focus_epoch = shared.focus_epoch();
+    let Some(edit_seq) = single_flight::take_retry(ctx_key, focus_epoch) else {
+        return;
+    };
+    let session = UpdateSession {
+        context: context.clone(),
+        engine,
+        focus_epoch,
+        edit_seq,
+        shared,
+        focus_loss: false,
+        commit: None,
+        preedit: String::new(),
+        caret: None,
+        coalesced: true,
+        client_id,
+    };
+    if request(context, client_id, session.into(), TF_ES_READWRITE).is_err() {
+        let _ = single_flight::mark_retry_or_drop(ctx_key);
+    }
+}
+
 /// 失焦的原文只交回原 TSF 文档上下文，不模拟按键，不更新新焦点的组句/私密状态。
 pub(crate) fn request_focus_loss_commit(
     context: &ITfContext,

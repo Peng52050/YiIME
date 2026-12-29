@@ -107,7 +107,9 @@ impl TipsTable {
             }
             for name in ["tips_show.txt", "tips.yaml", "tips.yml", "tips.txt"] {
                 let candidate = base.join(name);
-                if let Ok(text) = std::fs::read_to_string(&candidate) {
+                let ok_len =
+                    std::fs::metadata(&candidate).is_ok_and(|m| m.len() <= 16 * 1024 * 1024);
+                if ok_len && let Ok(text) = std::fs::read_to_string(&candidate) {
                     let parsed = Self::parse(&text);
                     if !parsed.is_empty() {
                         return parsed;

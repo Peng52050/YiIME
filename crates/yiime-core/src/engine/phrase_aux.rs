@@ -164,10 +164,7 @@ impl Engine {
             };
             if !crate::sentence::is_han(ch)
                 || seen_chars.contains(&ch)
-                || self
-                    .blocked
-                    .iter()
-                    .any(|word| hit.text.contains(word.as_str()))
+                || super::wave_bw::is_candidate_blocked(&self.blocked, hit.text)
             {
                 continue;
             }
@@ -197,7 +194,7 @@ impl Engine {
             replaced[focus.index] = ch;
             let text: String = replaced.into_iter().collect();
             if existing.iter().any(|c| c.text == text)
-                || self.blocked.iter().any(|word| text.contains(word.as_str()))
+                || super::wave_bw::is_candidate_blocked(&self.blocked, &text)
             {
                 continue;
             }

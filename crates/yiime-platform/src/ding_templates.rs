@@ -226,17 +226,41 @@ pub fn export_template_as_scheme(
         ));
     }
     let scheme_dir = user_root.join("schemes").join(new_id);
-    fs::create_dir_all(&scheme_dir)?;
-    if let Some(src) = source_table
-        && src.is_file()
-    {
-        fs::copy(src, scheme_dir.join("table.tsv"))?;
+    let out_path = scheme_dir.join("scheme.toml");
+    if out_path.exists() {
+        return Err(io::Error::new(
+            io::ErrorKind::AlreadyExists,
+            format!("scheme '{new_id}' already exists"),
+        ));
     }
+    let has_table = match source_table {
+        Some(src) => {
+            if !src.is_file() {
+                return Err(io::Error::new(
+                    io::ErrorKind::NotFound,
+                    format!("source table not found: {}", src.display()),
+                ));
+            }
+            true
+        }
+        None => false,
+    };
+    fs::create_dir_all(&scheme_dir)?;
+    if let Some(src) = source_table {
+        let tmp_table = scheme_dir.join(format!("table.tsv.{}.tmp", std::process::id()));
+        fs::copy(src, &tmp_table)?;
+        fs::rename(&tmp_table, scheme_dir.join("table.tsv"))?;
+    }
+    let table_line = if has_table {
+        "table = \"table.tsv\"\n"
+    } else {
+        "draft = true\n"
+    };
     let toml_text = format!(
         "id = {id:?}\n\
          name = {name:?}\n\
          type = \"code\"\n\
-         table = \"table.tsv\"\n\
+         {table_line}\
          description = {desc:?}\n\
          mode = {mode:?}\n\
          ding_category = {cat:?}\n\
@@ -326,7 +350,11 @@ mod tests {
         assert!(out.exists());
         let content = fs::read_to_string(&out).unwrap();
         assert!(content.contains("id = \"my_clone\""));
+        assert!(content.contains("draft = true"));
+        assert!(!content.contains("table = \"table.tsv\""));
         assert!(content.contains("ding_major_keys = \"bcdfghjklmnpqrstvwxyz\""));
+        let dup_err = export_template_as_scheme(&dir, "my_clone", "重复", &tpl, None).unwrap_err();
+        assert_eq!(dup_err.kind(), io::ErrorKind::AlreadyExists);
 
         assert!(delete_template(&dir, "my_two_key").unwrap());
         assert!(!delete_template(&dir, "my_two_key").unwrap());

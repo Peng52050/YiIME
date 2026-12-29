@@ -211,11 +211,12 @@ mod tests {
                     families,
                     ["PingFang SC", "Microsoft YaHei", "Avenir Next", "Segoe UI"]
                 ),
-                // 内置澄青保留书法字体栈，缺失字体按回退链落到系统字族
+                // 内置澄青使用精简跨平台办公字体栈，缺失字体按回退链落到系统字族
                 "yiime-jade" => assert!(
-                    families.first().map(String::as_str) == Some("姜浩硬笔楷书")
-                        && families.iter().any(|f| f == "婉风正宋")
-                        && families.iter().any(|f| f == "香萃等粗宋"),
+                    families.first().map(String::as_str) == Some("LXGW WenKai GB Screen R")
+                        && families.iter().any(|f| f == "KaiTi")
+                        && families.iter().any(|f| f == "Microsoft YaHei UI")
+                        && families.iter().any(|f| f == "Consolas"),
                     "unexpected yiime-jade font families: {families:?}"
                 ),
                 id => assert!(families.is_empty(), "{id}"),

@@ -280,6 +280,10 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
             self.traditional_combo.get()
         } else if guid == preserved::GUID_SWITCH_SCHEME {
             self.switch_scheme_combo.get()
+        } else if guid == preserved::GUID_SWITCH_SCHEME_PREV {
+            self.switch_scheme_prev_combo.get()
+        } else if guid == preserved::GUID_SWITCH_SCHEME_BACK {
+            self.switch_scheme_back_combo.get()
         } else if guid == preserved::GUID_TOGGLE_STATUS_BAR {
             self.toggle_status_bar_combo.get()
         } else if guid == preserved::GUID_DING_MODE {
@@ -591,15 +595,16 @@ impl TextService_Impl {
                 .flatten()
                 .any(|combo| combo.matches(event))
                     || matches_pick_char(input.pick_char, event)))
-            || input
-                .switch_scheme
-                .is_some_and(|combo| combo.matches(event))
-            || input
-                .toggle_status_bar
-                .is_some_and(|combo| combo.matches(event))
-            || input
-                .toggle_ding_mode
-                .is_some_and(|combo| combo.matches(event))
+            || [
+                input.switch_scheme,
+                input.switch_scheme_prev,
+                input.switch_scheme_back,
+                input.toggle_status_bar,
+                input.toggle_ding_mode,
+            ]
+            .into_iter()
+            .flatten()
+            .any(|combo| combo.matches(event))
     }
 
     /// 没在组句的数字：在 Test 里先问 Server。

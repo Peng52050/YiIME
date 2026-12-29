@@ -494,13 +494,30 @@ mod app {
             let params = HSTRING::from(args);
             let mut info = SHELLEXECUTEINFOW {
                 cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
+                fMask: windows::Win32::UI::Shell::SEE_MASK_NOCLOSEPROCESS,
                 lpVerb: w!("runas"),
                 lpFile: w!("powershell.exe"),
                 lpParameters: PCWSTR(params.as_ptr()),
                 nShow: SW_SHOWNORMAL.0,
                 ..Default::default()
             };
-            unsafe { ShellExecuteExW(&mut info).is_ok() }
+            unsafe {
+                ShellExecuteExW(&mut info).is_ok() && !info.hProcess.is_invalid() && {
+                    let mut code = 1u32;
+                    let _ = windows::Win32::System::Threading::WaitForSingleObject(
+                        info.hProcess,
+                        15_000,
+                    );
+                    let ok = windows::Win32::System::Threading::GetExitCodeProcess(
+                        info.hProcess,
+                        &mut code,
+                    )
+                    .is_ok()
+                        && code == 0;
+                    let _ = windows::Win32::Foundation::CloseHandle(info.hProcess);
+                    ok
+                }
+            }
         };
         if ok {
             set_op_status("操作状态：已请求将便携版目录加入 Windows Defender 排除项");
@@ -516,15 +533,22 @@ mod app {
     fn ensure_tsf_dll_backup_or_restore() {
         let Some(bin) = bin_dir() else { return };
         let dll = bin.join("yiime_tsf.dll");
-        let root = std::env::current_exe()
+        let Some(root) = std::env::current_exe()
             .ok()
-            .and_then(|p| p.parent().map(Path::to_path_buf));
-        let Some(root) = root else { return };
+            .and_then(|p| p.parent().map(Path::to_path_buf))
+        else {
+            return;
+        };
         let bak_dir = root.join("data").join("backup");
         let bak = bak_dir.join("yiime_tsf.dll.bak");
         if dll.is_file() {
             let _ = crate::rm_locks::clear_pending_delete_on_reboot(&dll);
-            if !bak.is_file() {
+            let stamp = |p: &Path| {
+                std::fs::metadata(p)
+                    .ok()
+                    .map(|m| (m.len(), m.modified().ok()))
+            };
+            if stamp(&dll) != stamp(&bak) {
                 let _ = std::fs::create_dir_all(&bak_dir);
                 let _ = std::fs::copy(&dll, &bak);
             }

@@ -29,5 +29,5 @@ pub use scheme_switch::{
     PrimarySchemeId, SchemeEpoch, ServerInstanceId, SwitchRequest, SwitchResult,
 };
 pub use screen_rect::ScreenRect;
-pub use server::{InputSettings, ServerMessage};
+pub use server::{InputSettings, ReloadState, ServerMessage};
 pub use session::{InputPrivacy, SessionId, SessionKey};

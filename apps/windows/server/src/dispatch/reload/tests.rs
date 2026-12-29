@@ -577,3 +577,94 @@ fn wbr6_e01_discards_stale_dict_reload_generation() {
     drop(router);
     cleanup_temp_dir(&dir);
 }
+
+#[test]
+fn a01_apply_config_checked_rejects_bad_scheme_without_publishing_state() {
+    let dir = std::env::temp_dir().join(format!(
+        "yiime-a01-bad-scheme-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let config_path = dir.join("config.toml");
+    std::fs::write(
+        &config_path,
+        "[general]\nscheme = \"pinyin\"\ncode = \"off\"\npage_size = 9\n",
+    )
+    .unwrap();
+    let good_cfg = Config::load(&config_path).unwrap();
+    let mut router = Router::new(
+        yiime_core::Engine::new(Dictionary::parse("你\tni\t1000\n").unwrap()),
+        crate::dispatch::RouterConfig::from(&good_cfg),
+    );
+    router.watch_config(
+        &good_cfg,
+        config_path,
+        dir.clone(),
+        DataDirs {
+            user: Some(UserDirs::at(dir.clone())),
+            ..DataDirs::default()
+        },
+    );
+    assert_eq!(router.config.page_size, 9);
+    assert_eq!(router.reload.as_ref().unwrap().applied_scheme_id, "pinyin");
+
+    let mut bad_cfg = good_cfg.clone();
+    bad_cfg.general.scheme = "none".to_owned();
+    bad_cfg.general.code = "nonexistent_bad_table".to_owned();
+    bad_cfg.general.page_size = 4;
+
+    let res = router.apply_config_checked(&bad_cfg);
+    assert!(res.is_err(), "expected missing code table to return Err");
+    assert_eq!(router.config.page_size, 9, "must preserve active page_size");
+    assert_eq!(
+        router.reload.as_ref().unwrap().applied_scheme_id,
+        "pinyin",
+        "must not publish failed target as applied_scheme_id"
+    );
+    drop(router);
+    cleanup_temp_dir(&dir);
+}
+
+#[test]
+fn a02_reload_binaries_while_composing_reports_deferred() {
+    let dir = std::env::temp_dir().join(format!(
+        "yiime-a02-deferred-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let config_path = dir.join("config.toml");
+    std::fs::write(
+        &config_path,
+        "[general]\nscheme = \"pinyin\"\npage_size = 9\n",
+    )
+    .unwrap();
+    let cfg = Config::load(&config_path).unwrap();
+    let mut router = Router::new(
+        yiime_core::Engine::new(Dictionary::parse("你\tni\t1000\n").unwrap()),
+        crate::dispatch::RouterConfig::from(&cfg),
+    );
+    router.watch_config(
+        &cfg,
+        config_path,
+        dir.clone(),
+        DataDirs {
+            user: Some(UserDirs::at(dir.clone())),
+            ..DataDirs::default()
+        },
+    );
+    router.engine.push('n');
+    let state = router.reload_all_binaries_status(true).unwrap();
+    assert_eq!(state, yiime_platform::protocol::ReloadState::Deferred);
+    assert!(router.reload.as_ref().unwrap().pending_binary_reload);
+    assert!(router.reload.as_ref().unwrap().pending_force_config);
+    drop(router);
+    cleanup_temp_dir(&dir);
+}

@@ -802,7 +802,12 @@ pub fn compile_scheme_rime_bundle_in(
         let gen_dst = build_dir.join(&gen_name);
         if !gen_dst.is_file() {
             let dict = Dictionary::parse(&tsv).map_err(|e| format!("编译 {gen_name} 失败: {e}"))?;
-            let tmp = build_dir.join(format!("{gen_name}.tmp"));
+            static TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let tmp = build_dir.join(format!(
+                "{gen_name}.{}.{}.tmp",
+                std::process::id(),
+                TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            ));
             let meta = Metadata {
                 name: scheme_id.to_owned(),
                 entries: lexicon_map.len() as u64,

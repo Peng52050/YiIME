@@ -203,6 +203,15 @@ fn poll_once(context: &PollContext) {
         super::service::on_focus_grace_expired();
         return;
     }
+    // FW-02: 若上拍 RequestEditSession 被宿主同步拒锁，在 STA 定时器拍内主动泵出 RetryPending 队列。
+    if let Some(last_ctx) = context.shared.last_context() {
+        super::edit::retry_pending(
+            &last_ctx,
+            context.client_id,
+            context.engine.clone(),
+            context.shared.clone(),
+        );
+    }
     let translating = context.shared.translating();
     if !context.shared.composing() && !translating {
         context.consecutive_timeouts.set(0);

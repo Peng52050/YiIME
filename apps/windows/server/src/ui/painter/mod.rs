@@ -329,10 +329,20 @@ fn is_font_file(path: &Path) -> bool {
 
 /// 扫描 `user/fonts/` 下的字体文件，并一次性以 `FR_PRIVATE` 登记到当前进程，免安装即可用于 GDI 回退与自绘渲染器。
 fn register_and_list_portable_fonts() -> Vec<PathBuf> {
+    type FontCache = (Option<std::time::SystemTime>, Vec<PathBuf>);
     static REGISTERED: OnceLock<Mutex<HashSet<PathBuf>>> = OnceLock::new();
+    static DIR_CACHE: OnceLock<Mutex<Option<FontCache>>> = OnceLock::new();
     let Some(dir) = yiime_platform::dirs::fonts_dir() else {
         return Vec::new();
     };
+    let dir_mtime = std::fs::metadata(&dir).ok().and_then(|m| m.modified().ok());
+    let cache = DIR_CACHE.get_or_init(|| Mutex::new(None));
+    if let Ok(guard) = cache.lock()
+        && let Some((cached_mtime, cached_files)) = guard.as_ref()
+        && *cached_mtime == dir_mtime
+    {
+        return cached_files.clone();
+    }
     let Ok(entries) = std::fs::read_dir(&dir) else {
         return Vec::new();
     };
@@ -341,6 +351,9 @@ fn register_and_list_portable_fonts() -> Vec<PathBuf> {
         .filter(|path| is_font_file(path))
         .collect();
     files.sort();
+    if let Ok(mut guard) = cache.lock() {
+        *guard = Some((dir_mtime, files.clone()));
+    }
 
     let seen = REGISTERED.get_or_init(|| Mutex::new(HashSet::new()));
     if let Ok(mut guard) = seen.lock() {

@@ -41,6 +41,20 @@ pub fn handle_jsonrpc_line(line: &str, mcp_enabled: bool) -> Option<Value> {
                     "MCP server is disabled in config ([wave_bw] mcp_enabled = false)".to_owned(),
                 ))
             } else {
+                let tool_name = req
+                    .get("params")
+                    .and_then(|p| p.get("name"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                if tool_name != "validate_words" {
+                    return id.map(|id| {
+                        json!({
+                            "jsonrpc": "2.0",
+                            "id": id,
+                            "error": { "code": -32601, "message": format!("unknown tool: {tool_name}") }
+                        })
+                    });
+                }
                 let args = req
                     .get("params")
                     .and_then(|p| p.get("arguments"))

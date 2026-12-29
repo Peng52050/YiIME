@@ -45,7 +45,13 @@ impl Builder<'_> {
         let mut layout = self.compact_box(layout, is_root);
         // WAN.4: 可选 1.5pt 挤压高亮呼吸感（仅作用于高亮候选节点，未开启时零像素变化）。
         if !is_root && self.theme.squeeze_highlight() && ctx.holds("highlighted") {
-            let squeeze = 1.5_f32;
+            let squeeze = if self.theme.density().is_ultra() {
+                0.5_f32
+            } else if self.theme.is_compact() {
+                1.0_f32
+            } else {
+                1.5_f32
+            };
             let mut pad = layout.padding.unwrap_or(Edges {
                 top: Length::Points(0.0),
                 right: Length::Points(0.0),

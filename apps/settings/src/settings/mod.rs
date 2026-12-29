@@ -190,6 +190,12 @@ pub struct Settings {
         std::sync::mpsc::Receiver<Result<yiime_download::recipes::RecipeInstallReport, String>>,
     >,
     pub recipe_pulling: Option<String>,
+    /// 后台异步主题包导入通道（`PF-01`）：`(Ok((name, changed_ids, loaded_library)) | Err((reason, display_msg)))`。
+    pub theme_import_rx: Option<
+        std::sync::mpsc::Receiver<
+            Result<(String, Vec<String>, yiime_render::ThemeLibrary), (String, String)>,
+        >,
+    >,
 
     /// 正在下的模型或词库，一次一个。
     pub download: Downloads,
@@ -457,6 +463,7 @@ impl Settings {
             scheme_dict_rebuild: None,
             recipe_pull_rx: None,
             recipe_pulling: None,
+            theme_import_rx: None,
             download: Downloads::with_config(downloads_dir(), download_config),
             dict_index: DictIndex::new(cache_dir()),
             model_index: ModelIndex::new(cache_dir()),

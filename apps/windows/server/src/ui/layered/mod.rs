@@ -161,24 +161,18 @@ pub(super) fn composite(hwnd: HWND, layered: &Layered) -> Result<()> {
         }
         let canvas = guard.as_mut().expect("composite canvas initialized above");
         let (cap_w, _) = canvas.size();
-        // 按实际 w*h 填充左上角（若池化缓冲比当前窗更宽，用临时紧致缓冲避免行跨距不对齐）。
-        let mut tight = if cap_w == w {
-            None
-        } else {
-            Some(Canvas::new(w, h)?)
-        };
-        let active = tight.as_mut().unwrap_or(canvas);
         fill_shadow_and_background(
-            active.pixels(),
+            canvas.pixels(),
             w,
             h,
+            cap_w,
             &round,
             layered.background,
             layered.margin,
         );
 
         // 视口原点挪到内容左上，内容闭包按自己的坐标画。
-        let hdc = active.dc();
+        let hdc = canvas.dc();
         unsafe {
             let _ = SetViewportOrgEx(hdc, layered.margin, layered.margin, None);
         }
@@ -193,8 +187,8 @@ pub(super) fn composite(hwnd: HWND, layered: &Layered) -> Result<()> {
             let _ = SetViewportOrgEx(hdc, 0, 0, None);
         }
         // GDI 只写 RGB、把碰到的像素 alpha 留成 0（分层窗口里会全透明），画完把内容区补回 255。
-        restore_content_alpha(active.pixels(), w, h, &round);
-        update(hwnd, active.dc(), layered.win_pos, (w, h), 255)
+        restore_content_alpha(canvas.pixels(), w, h, cap_w, &round);
+        update(hwnd, canvas.dc(), layered.win_pos, (w, h), 255)
     })
 }
 
@@ -300,6 +294,7 @@ fn fill_shadow_and_background(
     pixels: &mut [u8],
     w: i32,
     h: i32,
+    stride: i32,
     round: &RoundRect,
     background: COLORREF,
     margin: i32,
@@ -312,7 +307,7 @@ fn fill_shadow_and_background(
     let margin = (margin as f64).max(1.0);
     for y in 0..h {
         for x in 0..w {
-            let idx = ((y * w + x) * 4) as usize;
+            let idx = ((y * stride + x) * 4) as usize;
             let d = round.distance(x, y);
             if d <= 0.0 {
                 pixels[idx] = bg_b;
@@ -334,11 +329,11 @@ fn fill_shadow_and_background(
 }
 
 /// 把内容区所有像素 alpha 补成 255。
-fn restore_content_alpha(pixels: &mut [u8], w: i32, h: i32, round: &RoundRect) {
+fn restore_content_alpha(pixels: &mut [u8], w: i32, h: i32, stride: i32, round: &RoundRect) {
     for y in 0..h {
         for x in 0..w {
             if round.distance(x, y) <= 0.0 {
-                let idx = ((y * w + x) * 4) as usize;
+                let idx = ((y * stride + x) * 4) as usize;
                 pixels[idx + 3] = 255;
             }
         }

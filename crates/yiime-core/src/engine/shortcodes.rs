@@ -40,8 +40,8 @@ pub struct ShortcodeTable {
     entries: HashMap<String, Vec<String>>,
     /// 与 `entries` 同键同下标对齐的可选第 3 列权重（全 0 桶可省略）。
     weights: HashMap<String, Vec<u32>>,
-    /// 是否包含任意带 ASCII 标点的编码键，供 `has_punct_prefix` O(1) 短路。
-    has_any_punct_key: bool,
+    /// 仅包含带 ASCII 标点编码键的有序清单，供 `has_punct_prefix` `O(log P)` 二分判定（`PF-09`）。
+    punct_keys: Vec<String>,
 }
 
 impl ShortcodeTable {
@@ -50,10 +50,14 @@ impl ShortcodeTable {
     }
 
     pub(crate) fn recompute_punct_flag(&mut self) {
-        self.has_any_punct_key = self
+        self.punct_keys = self
             .entries
             .keys()
-            .any(|k| k.bytes().any(|b| b.is_ascii_punctuation()));
+            .filter(|k| k.bytes().any(|b| b.is_ascii_punctuation()))
+            .cloned()
+            .collect();
+        self.punct_keys.sort_unstable();
+        self.punct_keys.dedup();
     }
 
     pub(crate) fn word_weight(&self, code: &str, idx: usize) -> u32 {
@@ -99,22 +103,23 @@ impl ShortcodeTable {
 
     /// 简码表中是否存在以 `prefix` 开头且包含 ASCII 标点的编码（供组句态精确判定是否把标点纳入编码）。
     pub fn has_punct_prefix(&self, prefix: &str) -> bool {
-        if !self.has_any_punct_key {
+        if self.punct_keys.is_empty() {
             return false;
         }
         let p = prefix.trim().to_ascii_lowercase();
         if p.is_empty() {
             return false;
         }
-        self.entries
-            .keys()
-            .any(|k| k.starts_with(&p) && k.bytes().any(|b| b.is_ascii_punctuation()))
+        let idx = self.punct_keys.partition_point(|k| k.as_str() < p.as_str());
+        self.punct_keys.get(idx).is_some_and(|k| k.starts_with(&p))
     }
 
     /// 合并另一张简码表（保留最大权重，按权重降序与先后顺序稳定去重）。
     pub fn merge(&mut self, other: Self) {
-        if other.has_any_punct_key {
-            self.has_any_punct_key = true;
+        if !other.punct_keys.is_empty() {
+            self.punct_keys.extend(other.punct_keys);
+            self.punct_keys.sort_unstable();
+            self.punct_keys.dedup();
         }
         let mut other_weights = other.weights;
         for (code, words) in other.entries {

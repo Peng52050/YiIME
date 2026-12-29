@@ -59,8 +59,22 @@ const PREVIEW_PADDING: f32 = 12.0;
 
 pub(super) fn theme_name(theme: &Theme) -> &str {
     match theme.id() {
+        "bocchi" => tr("appearance.theme_bocchi"),
+        "dafeiyu" => tr("appearance.theme_dafeiyu"),
+        "glass" => tr("appearance.theme_glass"),
         "high-contrast-light" => tr("appearance.high_contrast_light"),
         "high-contrast-dark" => tr("appearance.high_contrast_dark"),
+        "liquid-highlight" => tr("appearance.theme_liquid_highlight"),
+        "miku" => tr("appearance.theme_miku"),
+        "sakura" => tr("appearance.theme_sakura"),
+        "shuishan-glass" => tr("appearance.theme_shuishan_glass"),
+        "slate" => tr("appearance.theme_slate"),
+        "sujian" => tr("appearance.theme_sujian"),
+        "system-blue" => tr("appearance.theme_system_blue"),
+        "wechat" => tr("appearance.theme_wechat"),
+        "yiime-jade" => tr("appearance.theme_yiime_jade"),
+        "yima" => tr("appearance.theme_yima"),
+        "zhiyi" => tr("appearance.theme_zhiyi"),
         _ => theme.name(),
     }
 }

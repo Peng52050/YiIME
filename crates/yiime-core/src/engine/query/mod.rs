@@ -547,6 +547,12 @@ impl Engine {
                 query.tail.is_empty(),
             );
         }
+        if self.aux_filter().is_none() {
+            super::wave_bw::boost_classifiers_after_digit(
+                &mut query.candidates.items,
+                self.previous_char(),
+            );
+        } // CA-12
         // 用户明确关闭「词库置顶」时保留其正常排序，否则简码（全局 ≥ 方案）在重排之后最高；
         // 直接辅码（syllable_aux）场景下仍优先保留精确简码命中，仅显式辅码过滤态（aux_filter）让路。
         if self.shortcode_priority == super::ShortcodePriority::Top && self.aux_filter().is_none() {
@@ -560,10 +566,6 @@ impl Engine {
                 self.composition.scope(),
             );
         }
-        super::wave_bw::boost_classifiers_after_digit(
-            &mut query.candidates.items,
-            self.previous_char(),
-        );
         // 问字/Unicode 码点输入（如 `U4e00` → 一）不参与大写开头英文词置顶，
         // 否则原文 `U4e00` 会被当成英文词排到码点汉字前面。
         if !self.question_mode() {
@@ -575,7 +577,7 @@ impl Engine {
         if let Some(seg) = query.segmentations.first() {
             super::wave_bw::apply_sentence_window(
                 &mut query.candidates.items,
-                9,
+                self.wave_bw.page_size.max(1),
                 seg.last_is_partial(),
                 seg.syllables.len(),
                 None,
@@ -619,19 +621,22 @@ impl Engine {
         self.apply_sequences(&mut query.candidates.items);
         // 复用 QueryScratch 对最终候选执行幂等去重（保留最高优先级首条）。
         {
+            use std::fmt::Write as _;
             let mut scratch = self.query_scratch.borrow_mut();
+            let mut key = String::with_capacity(32);
             scratch.reset();
             query.candidates.items.retain(|c| {
-                let key = format!("{:?}:{}", c.kind, c.text);
+                key.clear();
+                let _ = write!(key, "{:?}:{}", c.kind, c.text);
                 scratch.insert_unique(&key)
             });
         }
         query.spelled = result::spelling_for(&query.segmentations, query.candidates.items.first());
         // 给输入日志留个摘要：上屏时才知道选了什么，这里才知道看到了什么
-        // 九宫格没有切分，拼音取拼音行（首选读到的写法），云联想也用它问
-        let custom_spelling = query.correction.as_ref().is_some_and(|correction| {
-            matches!(correction.edit, crate::correction::Edit::WholeRule { .. })
-        });
+        let custom_spelling = query
+            .correction
+            .as_ref()
+            .is_some_and(|c| matches!(c.edit, crate::correction::Edit::WholeRule { .. }));
         let pinyin = match (&query.correction, &query.typed_display) {
             (Some(correction), _) if custom_spelling => correction.original.clone(),
             (Some(correction), _) => correction.segmentation.joined("'"),

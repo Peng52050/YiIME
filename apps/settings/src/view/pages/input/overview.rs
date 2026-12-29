@@ -30,7 +30,10 @@ pub(crate) fn active_code_mode_badge(code_id: &str, mode: CodeInputMode) -> &'st
     if code_id == "yima" || code_id == "yima_v20" {
         return "形·2码顶";
     }
-    if code_id == "yima_easy" || code_id == "yima_easy_fixed3" {
+    if code_id == "yima_easy" {
+        return "形·42顶";
+    }
+    if code_id == "yima_easy_fixed3" {
         return "形·3码定长";
     }
     if code_id == "wubi86" || code_id == "wubi98" {

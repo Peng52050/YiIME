@@ -87,6 +87,8 @@ impl TextService_Impl {
         let always_on_changing = self.punctuation_combo.get() != input.toggle_punctuation
             || self.traditional_combo.get() != input.toggle_traditional
             || self.switch_scheme_combo.get() != input.switch_scheme
+            || self.switch_scheme_prev_combo.get() != input.switch_scheme_prev
+            || self.switch_scheme_back_combo.get() != input.switch_scheme_back
             || self.toggle_status_bar_combo.get() != input.toggle_status_bar
             || self.ding_mode_combo.get() != ding_mode
             || self.translate_combo.get() != translate_selection
@@ -107,6 +109,18 @@ impl TextService_Impl {
             &preserved::GUID_SWITCH_SCHEME,
             input.switch_scheme,
             "切换输入方案（逸码）",
+        );
+        self.sync_optional_preserved_key(
+            &self.switch_scheme_prev_combo,
+            &preserved::GUID_SWITCH_SCHEME_PREV,
+            input.switch_scheme_prev,
+            "切换上一方案（逸码）",
+        );
+        self.sync_optional_preserved_key(
+            &self.switch_scheme_back_combo,
+            &preserved::GUID_SWITCH_SCHEME_BACK,
+            input.switch_scheme_back,
+            "返回上次方案（逸码）",
         );
         self.sync_optional_preserved_key(
             &self.toggle_status_bar_combo,

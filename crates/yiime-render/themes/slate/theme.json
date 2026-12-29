@@ -11,7 +11,7 @@
   "variables": {
     "text":  { "light": "#14232b", "dark": "#e6f0f4" },
     "gloss": { "light": "#1e3a46d9", "dark": "#b8d0d9" },
-    "faint": { "light": "#1e3a46ad", "dark": "#8daab5" },
+    "faint": { "light": "#1e3a46cc", "dark": "#9eb7c1" },
     "fresh": { "light": "#b45e02", "dark": "#f0a24a" },
     "cloud": { "light": "#1d7d8c", "dark": "#58c9d8" },
     "status_accent": { "light": "#1d7d8c", "dark": "#58c9d8" },

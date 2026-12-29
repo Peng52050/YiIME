@@ -148,6 +148,7 @@ impl Search {
         *self = Self {
             spotlight: self.spotlight,
             spotlight_revision: self.spotlight_revision,
+            generation: self.generation.wrapping_add(1).max(1),
             ..Self::default()
         };
     }

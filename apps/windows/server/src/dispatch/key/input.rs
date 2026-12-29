@@ -1208,7 +1208,7 @@ impl Router {
                 .is_some_and(|ch| ch.is_ascii_alphanumeric())
         {
             let mapped = yiime_core::engine::wave_bw::map_english_auto_punct(c);
-            if mapped != c {
+            if mapped != c || matches!(c, ',' | '.' | ';' | ':' | '?' | '!') {
                 self.engine.note_passthrough(mapped);
                 return Effect::Changed(Some(mapped.to_string()));
             }

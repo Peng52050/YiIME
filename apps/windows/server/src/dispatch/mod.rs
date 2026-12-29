@@ -440,7 +440,7 @@ impl Router {
                 resume_token,
                 session_key,
                 privacy,
-                scheme_id: self.config.scheme.key().to_owned(),
+                scheme_id: self.active_primary_scheme().canonical_key(),
                 raw_keys,
                 is_vietnamese,
                 clicked,

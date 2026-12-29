@@ -417,6 +417,11 @@ impl Engine {
             let has_whole_word = items
                 .iter()
                 .any(|c| c.kind == CandidateKind::Chinese && c.syllables.len() == lead_edges.len());
+            if self.wave_bw.direct_aux_first
+                && (has_gather_lock || direct_edges.iter().flatten().any(|e| e.aux.is_some()))
+            {
+                crate::engine::wave_bw::promote_aux_matched_first(&mut items);
+            }
             let suppress_completions = lead_end == trimmed.len() || has_whole_word;
             self.insert_english(
                 &mut items,
@@ -428,9 +433,6 @@ impl Engine {
             self.insert_shortcuts(&mut items, keys);
             self.insert_emoji(&mut items);
             self.insert_keyword_shortcuts(&mut items);
-        }
-        if self.wave_bw.direct_aux_first {
-            crate::engine::wave_bw::promote_aux_matched_first(&mut items);
         }
 
         let rank = rank_start.elapsed();

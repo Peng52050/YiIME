@@ -154,6 +154,7 @@ impl Router {
             root,
             dirs,
             punctuation_watcher: Default::default(),
+            symbol_recompiler: Default::default(),
             shortcode_scope,
             shortcode_stamp,
             last_mtime,
@@ -418,6 +419,13 @@ impl Router {
     }
 
     pub(super) fn reload_all_binaries(&mut self, force_config: bool) -> Result<(), String> {
+        self.reload_all_binaries_status(force_config).map(|_| ())
+    }
+
+    pub(super) fn reload_all_binaries_status(
+        &mut self,
+        force_config: bool,
+    ) -> Result<yiime_platform::protocol::ReloadState, String> {
         let Some(reload) = &mut self.reload else {
             return Err("config reload watcher is not initialized".to_owned());
         };
@@ -425,7 +433,7 @@ impl Router {
             reload.pending_binary_reload = true;
             reload.pending_force_config |= force_config;
             tracing::debug!(force_config, "组字进行中，延后执行二进制资源热重载");
-            return Ok(());
+            return Ok(yiime_platform::protocol::ReloadState::Deferred);
         }
         let (loaded_config, config_err) = reload.load_config_for_ipc_reload(force_config);
         let effective_config = loaded_config
@@ -482,6 +490,7 @@ impl Router {
         }
         self.scheme_dict_lru.clear();
         self.scheme_dict_stamps.clear();
+        self.active_scheme_lexicon_paths.clear();
         let glossaries = reload.dirs.glossary_snapshot();
         if glossaries != reload.glossary_files {
             reload.glossary_files = glossaries;
@@ -508,14 +517,18 @@ impl Router {
         if let Some(punct) = reloaded_punctuation {
             self.engine.apply_rime_punctuation_file(punct);
         }
-        if let Some(user) = self
-            .reload
-            .as_ref()
-            .and_then(|reload| reload.dirs.user.as_ref())
+        if let Some(reload) = &mut self.reload
+            && let Some(user) = &reload.dirs.user
         {
             let eff = effective_config.effective_for_active_scheme();
             let scopes = eff.resolved_scopes();
             let schemes_dir = user.root().join("schemes");
+            if let Err(err) = reload
+                .symbol_recompiler
+                .refresh_for_scheme(&schemes_dir, &scopes.primary)
+            {
+                tracing::debug!(%err, scope = %scopes.primary, "符号 YAML 后台重编译跳过");
+            }
             eff.apply_shortcodes(&mut self.engine, &user.custom());
             self.engine
                 .reload_semicolon_phrases_dir(&schemes_dir, &scopes.primary);
@@ -530,17 +543,21 @@ impl Router {
         }
         // 无论 config.toml 是否同时变更，均强制刷新反查池与 .yirev 热表
         let reload_aux = loaded_config.is_none();
-        if let Some(config) = &loaded_config {
-            self.apply_config(config);
-        }
+        let mut scheme_err = loaded_config
+            .as_ref()
+            .and_then(|c| self.apply_config_checked(c).err());
         let eff_config = effective_config.effective_for_active_scheme();
         self.reload_aux_codes(&eff_config);
-        let scheme_err = self.reload_schemes_checked(&eff_config).err();
+        if scheme_err.is_none() {
+            scheme_err = self.reload_schemes_checked(&eff_config).err();
+        }
         if scheme_err.is_none() {
             self.activate_scheme_pipeline(&eff_config, None, None, reload_aux, true);
         }
         tracing::info!("已按 IPC 指令完成全部二进制资源热重载");
-        config_err.or(scheme_err).map_or(Ok(()), Err)
+        config_err
+            .or(scheme_err)
+            .map_or(Ok(yiime_platform::protocol::ReloadState::Applied), Err)
     }
 
     /// 登记单字底座与英文/音标/emoji 资产路径供 `ReloadBinaries` 热替换（`WAX.6`）。
@@ -679,7 +696,7 @@ pub fn apply_engine_settings(engine: &mut Engine, config: &Config) {
     engine.set_letter_guide_runv(config.general.letter_guide_runv);
     engine.set_letter_guide_runv_keys(&config.general.letter_guide_runv_keys);
     engine.set_symbol_guide_key(config.general.symbol_guide_key());
-    engine.set_rime_punctuation(&config.general.rime_punctuation);
+    engine.set_page_size(config.general.page_size());
     engine.set_stats_enabled(config.general.stats_enabled);
     engine.set_shuangpin_raw_preedit(config.general.shuangpin_raw_preedit);
     engine.set_shuangpin_raw_window(config.general.shuangpin_raw_window);
@@ -706,11 +723,18 @@ pub fn apply_engine_settings(engine: &mut Engine, config: &Config) {
 impl Router {
     /// 应用新配置。学习语言变了换释义表（词汇等级表启动时已全装，不用换）。
     pub(super) fn apply_config(&mut self, raw_config: &Config) {
+        let _ = self.apply_config_checked(raw_config);
+    }
+
+    pub(super) fn apply_config_checked(&mut self, raw_config: &Config) -> Result<(), String> {
         let eff_config = raw_config.effective_for_active_scheme();
         let config = &eff_config;
         crate::clipboard_process::sync(config.clipboard.enabled);
-        // 拼音侧与形码侧一起装配（双拼 / 注音 / 混输都在里面）
-        self.reload_schemes(config);
+        let scheme_res = self.reload_schemes_checked(config);
+        let scheme_ok = scheme_res.is_ok();
+        if let Err(ref error) = scheme_res {
+            tracing::warn!(%error, "热加载方案失败，保留原活跃方案与身份");
+        }
         apply_engine_settings(&mut self.engine, config);
         if let Some(reload) = &mut self.reload
             && let Some(user) = &reload.dirs.user
@@ -723,7 +747,11 @@ impl Router {
             }
         }
         let previous = self.config.render_settings();
-        let next = RouterConfig::from(config);
+        let mut next = RouterConfig::from(config);
+        if !scheme_ok {
+            next.scheme = self.config.scheme;
+            next.page_size = self.config.page_size;
+        }
         if next.log_level != self.config.log_level {
             crate::logging::set_level(next.log_level);
         }
@@ -731,9 +759,9 @@ impl Router {
         let themes_stamp = self.config.themes_stamp;
         self.config = next;
         self.config.themes_stamp = themes_stamp;
-        // WBD.6 (S1): 用全局基线重建 RouterConfig 后必须重新叠加当前方案 overlay，
-        // 避免改动画/颜色/日志等无关配置把 page_size / 二三选 / aux_code_key 冲回默认值。
-        self.reapply_active_scheme_overlay(config);
+        if scheme_ok {
+            self.reapply_active_scheme_overlay(config);
+        }
         // 两个展开开关都不生效了（排布切走 / 开关关掉）：展开着的矩阵收回去，等下一帧照单行画
         if !self.config.grid_keys() && !self.config.page_keys_expand() {
             self.collapse_grid();
@@ -746,7 +774,7 @@ impl Router {
         self.apply_model_config(&config.model);
 
         let Some(reload) = &mut self.reload else {
-            return;
+            return scheme_res;
         };
         reload.update = config.update.clone();
         reload.webdav = config.webdav.clone();
@@ -777,8 +805,9 @@ impl Router {
         )
         .canonical_key();
         let next_schemes_dir = config.general.schemes_dir.trim();
-        let scheme_domain_changed = next_primary_key != reload.applied_scheme_id
-            || next_schemes_dir != reload.applied_schemes_dir;
+        let scheme_domain_changed = scheme_ok
+            && (next_primary_key != reload.applied_scheme_id
+                || next_schemes_dir != reload.applied_schemes_dir);
         if scheme_domain_changed {
             reload.applied_scheme_id = next_primary_key;
             reload.applied_schemes_dir = next_schemes_dir.to_owned();
@@ -841,6 +870,7 @@ impl Router {
             aux_changed || scheme_domain_changed,
             reverse_changed || scheme_domain_changed,
         );
+        scheme_res
     }
 
     /// 按当前配置重装辅码码表：`codes/` 目录变了或 `[aux_code]` 变了都走这里。

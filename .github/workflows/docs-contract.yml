@@ -53,7 +53,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import pathlib, sys
-          bad_tokens = ("https://yima.app", "https://yima.im", "github.com/Peng52050/yima/download")
+          bad_tokens = ("https://yima.app", "https://yima.im", "github.com/Peng52050/yima/download", "github.com/Peng52050/yima-dicts", "github.com/Peng52050/yima-models", "gitee.com/yima/")
           check_paths = [
               pathlib.Path("README.md"),
               pathlib.Path("crates/yiime-download/src/dicts/builtin.json"),

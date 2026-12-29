@@ -32,7 +32,6 @@
     "hl_shine": { "light": "#ffffff38", "dark": "#ffffff36" },
     "hl_glow": { "light": "#365edc38", "dark": "#4d6de648" },
     "hl_indicator": { "light": "#dce8ff", "dark": "#dce8ff" },
-    "accent_cloud": { "light": "#5b6cf9", "dark": "#6366f1" },
     "status_accent": { "light": "#074cd1", "dark": "#7cb6ff" },
 
     "hl_text": { "light": "#ffffff", "dark": "#ffffff" },

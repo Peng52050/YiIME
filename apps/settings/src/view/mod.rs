@@ -182,7 +182,9 @@ pub fn index(settings: &Settings) -> Vec<Entry> {
             key: None,
             title: id.label().to_owned(),
             detail: None,
-            keywords: Vec::new(),
+            keywords: cq::routes::routes_for_page(id)
+                .map(|r| r.title.to_owned())
+                .collect(),
             regions: Vec::new(),
         });
         let mut ui = Ui::new(&interaction);

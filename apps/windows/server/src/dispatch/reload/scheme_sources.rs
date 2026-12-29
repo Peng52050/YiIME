@@ -631,7 +631,7 @@ mod tests {
         sender.send(through).unwrap();
         router.reload.as_mut().unwrap().scheme_sources.pending = Some(receiver);
         let other = Config::default();
-        router.reload_schemes(&other);
+        let _ = router.reload_schemes_checked(&other);
         assert!(
             router
                 .reload

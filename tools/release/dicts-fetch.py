@@ -36,16 +36,14 @@ def default_cache() -> Path:
 CACHE = default_cache()
 GENERATED = ROOT / "data/generated"
 RELEASE_HOSTS = (
-    "https://gitee.com/yima/yima-dicts/releases/download",
-    "https://github.com/Peng52050/yima-dicts/releases/download",
+    "https://github.com/Peng52050/YiIME/releases/download",
 )
 # 已锁定的压缩包可从上游回源，但 --update 不从上游引入新锁。
 LOCKED_RELEASE_HOSTS = (*RELEASE_HOSTS,
     "https://github.com/qingjian-team/qingjian-dicts/releases/download",
 )
 RAW_HOSTS = (
-    "https://gitee.com/yima/yima-dicts/raw/main",
-    "https://raw.githubusercontent.com/Peng52050/yima-dicts/main",
+    "https://raw.githubusercontent.com/Peng52050/YiIME/main",
 )
 # 壳认得的 .qj 格式版本；词库仓库升了格式要先改壳再改这里
 QJ_FORMAT = 1

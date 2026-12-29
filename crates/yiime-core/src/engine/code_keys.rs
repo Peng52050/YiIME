@@ -718,9 +718,15 @@ impl Engine {
         let allowed_prefix = scheme.wubi_phrases
             || ((pfx != "z" || !self.reverse_tables.is_empty())
                 && scheme.table.lookup(pfx, 1).is_empty());
+        let allow_semi = self
+            .shuangpin
+            .as_deref()
+            .is_some_and(|l| l.uses_semicolon());
         (allowed_prefix
             && !body.is_empty()
-            && body.bytes().all(|b| b.is_ascii_lowercase() || b == b'\''))
+            && body
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b == b'\'' || (allow_semi && b == b';')))
         .then_some(body)
     }
 

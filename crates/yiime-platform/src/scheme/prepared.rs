@@ -15,6 +15,9 @@ pub struct PreparedScheme {
 
     /// 新读的码表；身份存在但这里为空时，沿用引擎已装的码表。
     pub(super) code: Option<CodeScheme>,
+
+    /// 用户请求了自定义音码方案，但既不在双拼目录也不在辅码目录中（`A06`）。
+    pub(super) missing_custom_phonetic: Option<String>,
 }
 
 impl PreparedScheme {

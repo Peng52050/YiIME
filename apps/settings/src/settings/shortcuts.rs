@@ -90,6 +90,22 @@ impl Settings {
                     .map_or_else(String::new, |combo| combo.key_string())
                     .into(),
             ),
+            (
+                "shortcut",
+                "switch_scheme_prev",
+                defaults
+                    .switch_scheme_prev
+                    .map_or_else(String::new, |combo| combo.key_string())
+                    .into(),
+            ),
+            (
+                "shortcut",
+                "switch_scheme_back",
+                defaults
+                    .switch_scheme_back
+                    .map_or_else(String::new, |combo| combo.key_string())
+                    .into(),
+            ),
             ("shortcut", "shift_quick_select", false.into()),
             (
                 "shortcut",

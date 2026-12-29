@@ -108,6 +108,47 @@ pub fn fetch_small_with<T>(
         .map(|(value, _)| value)
 }
 
+/// 复用单个 `reqwest::Client` 与 `tokio::runtime::Runtime` 顺序抓取镜像 `index.json` 与 `.sig` 并验签（`PF-08`）。
+pub(crate) fn fetch_verified_index<T>(
+    urls: &[String],
+    config: &DownloadConfig,
+    parse: impl Fn(&[u8]) -> Result<T, DownloadError>,
+) -> Result<(T, Vec<u8>), DownloadError> {
+    let client = client_with(config)?;
+    let rt = runtime()?;
+    rt.block_on(async {
+        let mut last_err = None;
+        for url in urls {
+            let sig_url = format!("{url}.sig");
+            let bytes = match first_ok(&client, vec![url.clone()], |b| Ok(b.to_vec())).await {
+                Ok((b, _)) => b,
+                Err(err) => {
+                    last_err = Some(err);
+                    continue;
+                }
+            };
+            let sig = match first_ok(&client, vec![sig_url], |s| Ok(s.to_vec())).await {
+                Ok((s, _)) => s,
+                Err(err) => {
+                    last_err = Some(err);
+                    continue;
+                }
+            };
+            if let Err(err) = crate::release_auth::verify_catalog_signature(&bytes, &sig) {
+                last_err = Some(err);
+                continue;
+            }
+            match parse(&bytes) {
+                Ok(items) => return Ok((items, bytes)),
+                Err(err) => last_err = Some(err),
+            }
+        }
+        Err(last_err.unwrap_or_else(|| {
+            DownloadError::BadIndex("no verified remote index source succeeded".to_owned())
+        }))
+    })
+}
+
 fn runtime() -> Result<tokio::runtime::Runtime, DownloadError> {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()

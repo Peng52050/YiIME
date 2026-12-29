@@ -62,7 +62,7 @@ impl Router {
         if token == 0 {
             return;
         }
-        let current_scheme = self.config.scheme.key();
+        let current_scheme = self.active_primary_scheme().canonical_key();
         let Some(idx) = self.parked_sessions.iter().position(|entry| {
             let key_ok = match (entry.session_key, key) {
                 (Some(expected), Some(actual)) => expected.matches_same_context(actual),

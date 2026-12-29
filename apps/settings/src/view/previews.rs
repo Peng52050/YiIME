@@ -7,8 +7,8 @@ use std::sync::Arc;
 use bamboo_slip::FontLibrary;
 use yiime_render::{Frame, Layout, Pixmap, Renderer, Theme, sample};
 
-/// 最多保留最近渲染过的 36 张候选窗预览位图（严格覆盖单页 16 张卡片 + 顶部主预览，消除切页与悬停 LRU 颠簸）。
-const MAX_PREVIEW_CACHE: usize = 36;
+/// 最多保留最近渲染过的 64 张候选窗预览位图（同时容纳 16 张卡片原尺寸/缩放帧 + 主预览 + 工坊，消除颠簸）。
+const MAX_PREVIEW_CACHE: usize = 64;
 
 /// 一张预览的参数：主题 id、深色、紧凑面板、排布、窗口内显示拼音行、显示几个候选、倍数、字号（位模式）与纯 Alpha 面板不透明度。
 type PreviewKey = (

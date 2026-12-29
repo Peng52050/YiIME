@@ -144,19 +144,6 @@ fn main() -> ExitCode {
         &startup_primary.canonical_key(),
         1,
     );
-    if let Some(dir) = logs_dir.as_deref()
-        && let Some(prev) = yiime_platform::SchemeBootGuard::previous_interrupted(dir)
-    {
-        tracing::warn!(
-            phase = %prev.phase,
-            scheme = %prev.active_scheme.canonical_key(),
-            epoch = prev.scheme_epoch,
-            "检测到上次运行在方案启动或切换阶段异常中断"
-        );
-    }
-    let mut boot_guard = logs_dir.as_deref().map(|dir| {
-        yiime_platform::SchemeBootGuard::begin(dir, &startup_primary, 1, "startup_assemble")
-    });
     if raw_args.first().map(String::as_str) == Some("--deploy") {
         let Some(user) = yiime_platform::dirs::user_dirs() else {
             tracing::error!("--deploy 失败：找不到用户数据目录");
@@ -202,6 +189,20 @@ fn main() -> ExitCode {
         };
         inst
     };
+    // A03: 取得单实例互斥后再检查与写入启动守卫，避免第二实例退出时干扰活跃服务记录。
+    if let Some(dir) = logs_dir.as_deref()
+        && let Some(prev) = yiime_platform::SchemeBootGuard::previous_interrupted(dir)
+    {
+        tracing::warn!(
+            phase = %prev.phase,
+            scheme = %prev.active_scheme.canonical_key(),
+            epoch = prev.scheme_epoch,
+            "检测到上次运行在方案启动或切换阶段异常中断"
+        );
+    }
+    let mut boot_guard = logs_dir.as_deref().map(|dir| {
+        yiime_platform::SchemeBootGuard::begin(dir, &startup_primary, 1, "startup_assemble")
+    });
     match template {
         Some(Ok(true)) => tracing::info!("config template written"),
         Some(Err(error)) => tracing::warn!(%error, "failed to write config template"),
@@ -320,11 +321,13 @@ fn main() -> ExitCode {
     engine.set_clipboard_source(std::sync::Arc::new(
         crate::dispatch::clipboard_source::SystemClipboard::system(),
     ));
-    dispatch::apply_engine_settings(&mut engine, &config);
+    // A05: 冷启动与运行期统一使用 effective_for_active_scheme()，确保 page_size / 覆盖层 / 键图一致。
+    let eff_config = config.effective_for_active_scheme();
+    dispatch::apply_engine_settings(&mut engine, &eff_config);
     if let Some(user_dirs) = &user {
         let schemes_dir = user_dirs.root().join("schemes");
-        let scope = config.shortcode_scope();
-        config.apply_shortcodes(&mut engine, user_dirs.root());
+        let scope = eff_config.shortcode_scope();
+        eff_config.apply_shortcodes(&mut engine, user_dirs.root());
         engine.apply_prepared_symbol_guide(yiime_core::PreparedSymbolGuide::load_for_scheme(
             &schemes_dir,
             &scope,
@@ -340,9 +343,9 @@ fn main() -> ExitCode {
     let usage_path = user
         .as_ref()
         .map(|user| user.records().join(yiime_predict::API_USAGE_FILE));
-    yiime_windows_server::clipboard_process::sync(config.clipboard.enabled);
-    dispatch::attach_cloud(&mut engine, &config.predict, usage_path);
-    let router_config = RouterConfig::from(&config);
+    yiime_windows_server::clipboard_process::sync(eff_config.clipboard.enabled);
+    dispatch::attach_cloud(&mut engine, &eff_config.predict, usage_path);
+    let router_config = RouterConfig::from(&eff_config);
     let mut router = Router::new(engine, router_config.clone());
     if config.general.double_shift_input == yiime_platform::ThirdInputMethod::Vietnamese {
         let vietnamese_words = generated(&root, "vietnamese.qj").and_then(|path| {
@@ -380,14 +383,14 @@ fn main() -> ExitCode {
         router.set_vietnamese_glossary(vietnamese_glossary);
     }
     router.set_bundled_reverse(dispatch::find_bundled_reverse(&root));
-    router.configure_schemes(&config, dispatch::find_bundled_schemes(&root));
+    router.configure_schemes(&eff_config, dispatch::find_bundled_schemes(&root));
     router.configure_local_model(
         dispatch::ModelDirs {
             user_models: user.as_ref().map(|u| u.root().join("models")),
             downloaded: user.as_ref().map(UserDirs::models),
             bundled_root: root.clone(),
         },
-        &config.model,
+        &eff_config.model,
     );
     if let Some(path) = config_path() {
         router.watch_config(
@@ -408,7 +411,7 @@ fn main() -> ExitCode {
             spec.emoji.clone(),
         );
     }
-    router.rebuild_compiled_keymap(&config);
+    router.rebuild_compiled_keymap(&eff_config);
     if let Some(guard) = boot_guard.as_mut() {
         guard.commit();
     }

@@ -86,6 +86,8 @@ pub enum Message {
     SetCodeRuleStr(&'static str, &'static str),
     /// 一键应用内置顶功方案预设（逸码 / 奕码 / 易码）。
     ApplyDingPreset(&'static str),
+    /// 确定性形码预设（`B09`）：关闭学习/调频/自动构词/整句，保码表原序与仅显式造词。
+    ApplyDeterministicShapePreset,
     /// 改当前主题的自定义字体（`[theme_fonts] <theme_id> = "<font>"`，空串为「跟随主题」）。
     SetThemeFont(String),
     OpenMenu(Popup),

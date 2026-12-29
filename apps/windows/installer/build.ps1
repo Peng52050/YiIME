@@ -125,7 +125,11 @@ if (-not $SkipBuild) {
         }
         cargo build --release --locked -p yiime-windows-server -p yiime-windows-tsf -p yiime-settings -p yiime-clipboard-app -p yiime-windows-settings
         if ($LASTEXITCODE -ne 0) { throw "cargo build 失败（退出码 $LASTEXITCODE）" }
-        cargo build --release --locked -p yiime-windows-tsf --target i686-pc-windows-msvc
+        $prevRustFlags = $env:RUSTFLAGS
+        try {
+            $env:RUSTFLAGS = if ($prevRustFlags) { "$prevRustFlags -C target-feature=+crt-static" } else { '-C target-feature=+crt-static' }
+            cargo build --release --locked -p yiime-windows-tsf --target i686-pc-windows-msvc
+        } finally { $env:RUSTFLAGS = $prevRustFlags }
         if ($LASTEXITCODE -ne 0) { throw "32 位 DLL cargo build 失败（退出码 $LASTEXITCODE）" }
     } finally { Pop-Location }
 }

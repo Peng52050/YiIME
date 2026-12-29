@@ -87,17 +87,18 @@ pub(in crate::view) fn search_field(
     Ok(node)
 }
 
-/// 一页的导航项配上这页的图标：竹青是线条图标，macOS 是彩色圆角方块，Windows 是 Fluent 彩色图标。
+/// 一页的导航项配上这页的图标：竹青是线条图标，macOS 是彩色圆角方块，Windows/澄青是线性 SVG 图标。
 pub(super) fn decorate<'a>(
     ui: &mut Ui<Message>,
     page: &Page,
     item: NavItem<'a>,
     id: PageId,
+    selected: bool,
 ) -> Result<NavItem<'a>, RenderError> {
     Ok(match page.theme.look {
         Look::Plain => item.icon(Arc::new(id.glyph())),
         Look::Mac => item.leading(mac::tile(ui, page, id)?),
-        Look::Fluent => item.leading(fluent::icon(ui, page, id)?),
+        Look::Fluent => item.leading(fluent::icon(ui, page, id, selected)?),
     })
 }
 
@@ -118,6 +119,7 @@ pub(super) fn navigation(
                 page,
                 NavItem::new(id.sidebar_label()).selected(selected),
                 id,
+                selected,
             )?;
             items.push(item.build(ui, theme, id, Message::Page(id))?);
         }
@@ -196,7 +198,7 @@ pub(super) fn results(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, 
                     item = item.line(hit.page.label());
                 }
             }
-            let item = decorate(ui, page, item, hit.page)?;
+            let item = decorate(ui, page, item, hit.page, false)?;
             items.push(item.build(ui, theme, index, Message::Jump(index))?);
         }
         Ok(items)

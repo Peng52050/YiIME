@@ -132,6 +132,12 @@ impl ITfTextInputProcessor_Impl for TextService_Impl {
             if let Some(combo) = self.switch_scheme_combo.take() {
                 preserved::unregister(&keystroke, &preserved::GUID_SWITCH_SCHEME, combo);
             }
+            if let Some(combo) = self.switch_scheme_prev_combo.take() {
+                preserved::unregister(&keystroke, &preserved::GUID_SWITCH_SCHEME_PREV, combo);
+            }
+            if let Some(combo) = self.switch_scheme_back_combo.take() {
+                preserved::unregister(&keystroke, &preserved::GUID_SWITCH_SCHEME_BACK, combo);
+            }
             if let Some(combo) = self.toggle_status_bar_combo.take() {
                 preserved::unregister(&keystroke, &preserved::GUID_TOGGLE_STATUS_BAR, combo);
             }

@@ -38,6 +38,10 @@ pub(crate) const GUID_TRADITIONAL: GUID = GUID::from_u128(0x9bd77850_55e8_45cd_a
 
 /// 轮切方案保留键标识。
 pub(crate) const GUID_SWITCH_SCHEME: GUID = GUID::from_u128(0x9bd77850_55e8_45cd_aa35_1c02ea349002);
+pub(crate) const GUID_SWITCH_SCHEME_PREV: GUID =
+    GUID::from_u128(0x9bd77850_55e8_45cd_aa35_1c02ea349005);
+pub(crate) const GUID_SWITCH_SCHEME_BACK: GUID =
+    GUID::from_u128(0x9bd77850_55e8_45cd_aa35_1c02ea349006);
 pub(crate) const GUID_TOGGLE_STATUS_BAR: GUID =
     GUID::from_u128(0x9bd77850_55e8_45cd_aa35_1c02ea349003);
 
@@ -321,6 +325,8 @@ mod tests {
             super::GUID_PUNCTUATION,
             super::GUID_TRADITIONAL,
             super::GUID_SWITCH_SCHEME,
+            super::GUID_SWITCH_SCHEME_PREV,
+            super::GUID_SWITCH_SCHEME_BACK,
             super::GUID_TOGGLE_STATUS_BAR,
             super::GUID_DING_MODE,
             super::GUID_SINGLE_CHARS,

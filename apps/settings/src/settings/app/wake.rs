@@ -44,11 +44,45 @@ impl Settings {
             }
             changed = true;
         }
+        if let Some(job) = self.theme_import_rx.as_ref() {
+            match job.try_recv() {
+                Ok(Ok((name, changed_ids, lib))) => {
+                    self.theme_import_rx = None;
+                    self.themes = lib;
+                    self.theme_page = 0;
+                    {
+                        let mut previews = self.previews.borrow_mut();
+                        for id in &changed_ids {
+                            previews.clear_theme(id);
+                        }
+                    }
+                    self.notice = Some((
+                        "themes",
+                        tr_args("appearance.theme_imported", &[("name", &name)]),
+                    ));
+                    changed = true;
+                }
+                Ok(Err((reason, error))) => {
+                    self.theme_import_rx = None;
+                    tracing::warn!(%reason, %error, "theme import failed");
+                    self.notice = Some((
+                        "themes",
+                        tr_args("appearance.theme_import_failed", &[("error", &error)]),
+                    ));
+                    changed = true;
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    self.theme_import_rx = None;
+                    changed = true;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            }
+        }
         if let Some(job) = self.scheme_dict_rebuild.as_ref() {
             match job.try_recv() {
                 Ok((name, result)) => {
                     self.scheme_dict_rebuild = None;
-                    self.library = Library::scan_for(&self.config);
+                    self.start_library_scan_async();
                     let text = match result {
                         Ok(()) => tr_args("dictionaries.cache_rebuilt", &[("name", &name)]),
                         Err(error) => tr_args("dictionaries.cache_failed", &[("error", &error)]),
@@ -68,7 +102,7 @@ impl Settings {
                 Ok(result) => {
                     self.recipe_pull_rx = None;
                     self.recipe_pulling = None;
-                    self.library = Library::scan_for(&self.config);
+                    self.start_library_scan_async();
                     let text = match result {
                         Ok(rep) => format!(
                             "已拉取社区方案 {}：写入 {} 个文件，跳过 {} 个未变更文件（目录 user/schemes/{}）",
@@ -102,7 +136,7 @@ impl Settings {
             }
             // 下好的词库和导入的一样缺省开着，重扫清单显示出来并通知输入法热加载
             Some(Item::Dict(id)) => {
-                self.library = Library::scan_for(&self.config);
+                self.start_library_scan_async();
                 self.notify_server_reload();
                 self.restore.done(&id);
                 self.restore_next();
