@@ -578,3 +578,192 @@ fn wbr5_d01_lru_invalidates_same_length_replaced_dict() {
     assert_ne!(s1, s2, "same-length content replacement must change stamp");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn wbx1_pure_shape_identity_never_collides_or_looks_up_off() {
+    let wubi = yiime_platform::PrimarySchemeId::from_axes("off", "wubi86");
+    let yima = yiime_platform::PrimarySchemeId::from_axes("none", "yima");
+    let yima_yi = yiime_platform::PrimarySchemeId::from_axes("", "yima_yi");
+    assert_ne!(wubi.canonical_key(), yima.canonical_key());
+    assert_ne!(yima.canonical_key(), yima_yi.canonical_key());
+    assert_eq!(wubi.canonical_key(), "code:wubi86");
+    assert_eq!(yima.canonical_key(), "code:yima");
+    assert_eq!(yima_yi.canonical_key(), "code:yima_yi");
+    assert_eq!(
+        yiime_platform::PrimarySchemeId::from_axes("off", "off").badge_lookup_key(),
+        None
+    );
+    assert_eq!(
+        yiime_platform::PrimarySchemeId::from_axes("none", "off").badge_lookup_key(),
+        None
+    );
+}
+
+#[test]
+fn wbx2_wbx3_transactional_switch_admission_gate_and_skip_broken_ring() {
+    let dir = temp_test_dir("wbx2-wbx3");
+    let user = UserDirs::at(dir.clone());
+    user.prepare();
+
+    // 1 个损坏方案 + 1 个「待确认」方案 + 1 个正常方案
+    let bad = user.custom().join("schemes/aa_broken");
+    std::fs::create_dir_all(&bad).unwrap();
+    std::fs::write(bad.join("scheme.toml"), "type = \"code\"\nname = \"坏表\"").unwrap();
+    std::fs::write(bad.join("table.tsv"), "bad_row_without_tabs\n").unwrap();
+
+    let unverified = user.custom().join("schemes/ab_unverified");
+    std::fs::create_dir_all(&unverified).unwrap();
+    std::fs::write(
+        unverified.join("scheme.toml"),
+        "type = \"code\"\nname = \"待确认表\"",
+    )
+    .unwrap();
+    std::fs::write(unverified.join("table.tsv"), "字\tabc\t1\n").unwrap();
+
+    let good = user.custom().join("schemes/ac_good");
+    std::fs::create_dir_all(&good).unwrap();
+    std::fs::write(
+        good.join("scheme.toml"),
+        "type = \"code\"\nname = \"好形码\"",
+    )
+    .unwrap();
+    std::fs::write(good.join("table.tsv"), "好\thao\t10\n").unwrap();
+
+    let cfg_path = dir.join("config.toml");
+    std::fs::write(
+        &cfg_path,
+        r#"
+[general]
+scheme = "pinyin"
+code = "off"
+enabled_schemes = []
+
+[scheme_meta."code:ab_unverified"]
+needs_confirm = true
+"#,
+    )
+    .unwrap();
+    let cfg = Config::load(&cfg_path).unwrap();
+    let mut router = Router::new(Engine::new(Dictionary::default()), RouterConfig::from(&cfg));
+    router.configure_schemes_in(&cfg, None, Some(&user));
+    let initial_epoch = router.scheme_epoch;
+
+    // 1) enabled_schemes 为空表示启用全部已校验方案；轮切自动绕过坏表与待确认表，命中「好形码」
+    assert_eq!(
+        router.cycle_scheme_in(&user, &cfg_path).as_deref(),
+        Some("好形码")
+    );
+    assert!(router.scheme_epoch > initial_epoch);
+
+    // 2) 事务化切换：阻断待确认方案并返回诚实错误，保留当前「好形码」与世代号
+    let epoch_before_blocked = router.scheme_epoch;
+    let blocked_req = yiime_platform::SwitchRequest::new(
+        yiime_platform::PrimarySchemeId::Shape("ab_unverified".to_owned()),
+        "settings",
+    );
+    let blocked_res = router.switch_scheme_tx_in(&user, &cfg_path, blocked_req);
+    assert!(!blocked_res.ok);
+    assert_eq!(
+        blocked_res.active_scheme,
+        yiime_platform::PrimarySchemeId::Shape("ac_good".to_owned())
+    );
+    assert_eq!(blocked_res.epoch, epoch_before_blocked);
+    assert!(
+        blocked_res
+            .error_reason
+            .as_deref()
+            .is_some_and(|s| s.contains("待确认"))
+    );
+
+    // 3) 事务化切换：拒绝过期 expected_epoch
+    let mut stale_req = yiime_platform::SwitchRequest::new(
+        yiime_platform::PrimarySchemeId::Phonetic("pinyin".to_owned()),
+        "settings",
+    );
+    stale_req.expected_epoch = Some(0);
+    let stale_res = router.switch_scheme_tx_in(&user, &cfg_path, stale_req);
+    assert!(!stale_res.ok);
+    assert!(stale_res.error_reason.is_some());
+
+    // 4) 最近双方案闪切：good <-> pinyin
+    assert_eq!(router.recent_other_scheme().as_deref(), Some("pinyin"));
+    let back_req = yiime_platform::SwitchRequest::new(
+        yiime_platform::PrimarySchemeId::Phonetic("pinyin".to_owned()),
+        "hotkey_recent",
+    );
+    let back_res = router.switch_scheme_tx_in(&user, &cfg_path, back_req);
+    assert!(back_res.ok);
+    assert_eq!(
+        back_res.active_scheme,
+        yiime_platform::PrimarySchemeId::Phonetic("pinyin".to_owned())
+    );
+    assert_eq!(
+        router.recent_other_scheme().as_deref(),
+        Some("code:ac_good")
+    );
+
+    drop(router);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn wby4_wby5_independent_popup_ignores_status_bar_and_preview_is_side_effect_free() {
+    use std::sync::{Arc, Mutex};
+
+    struct CaptureSink(Arc<Mutex<Vec<crate::dispatch::TransientPopupView>>>);
+    impl crate::dispatch::StatusSink for CaptureSink {
+        fn show_status(&self, _view: crate::dispatch::StatusView) {}
+        fn hide_status(&self) {}
+        fn show_transient_popup(&self, view: crate::dispatch::TransientPopupView) {
+            self.0.lock().unwrap().push(view);
+        }
+    }
+
+    let captured = Arc::new(Mutex::new(Vec::new()));
+    let mut cfg = Config::default();
+    cfg.status_bar.enabled = false;
+    cfg.transient_popup.show_mode_icon = true;
+    cfg.transient_popup.icon_duration_ms = 800;
+    cfg.transient_popup.scheme_duration_ms = 1800;
+
+    let mut router = Router::new(Engine::new(Dictionary::default()), RouterConfig::from(&cfg));
+    router.set_status_sink(Box::new(CaptureSink(Arc::clone(&captured))));
+    router.ime_active = false;
+    router.english = false;
+
+    // 1) 无副作用预览图标：不改变 english / ime_active / status_enabled
+    router.handle_status_event(crate::dispatch::StatusEvent::PreviewModeIcon { english: true });
+    assert!(!router.english);
+    assert!(!router.ime_active);
+    assert!(!router.config.status_enabled);
+    {
+        let popups = captured.lock().unwrap();
+        assert_eq!(popups.len(), 1);
+        assert_eq!(popups[0].duration_ms, 800);
+        assert!(matches!(
+            popups[0].kind,
+            crate::dispatch::TransientPopupKind::ModeIcon { english: true, .. }
+        ));
+    }
+
+    // 2) 无副作用预览方案胶囊：不改变当前方案
+    router.handle_status_event(crate::dispatch::StatusEvent::PreviewSchemeToast);
+    {
+        let popups = captured.lock().unwrap();
+        assert_eq!(popups.len(), 2);
+        assert_eq!(popups[1].duration_ms, 1800);
+        assert!(!popups[1].is_failure());
+    }
+
+    // 3) 首次真实切换（即使 status_enabled=false 且 ime_active=false，也不吞首次弹窗！）
+    router.handle_status_event(crate::dispatch::StatusEvent::ToggleMode);
+    assert!(router.english);
+    {
+        let popups = captured.lock().unwrap();
+        assert_eq!(popups.len(), 3);
+        assert!(matches!(
+            popups[2].kind,
+            crate::dispatch::TransientPopupKind::ModeIcon { english: true, .. }
+        ));
+    }
+}

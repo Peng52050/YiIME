@@ -193,11 +193,12 @@ impl Engine {
                 }
             }
         }
-        let is_no_pattern = !self.phonetic
+        let is_no_pattern = (!self.phonetic
+            || (self.preserves_ding_in_mixed() && !self.is_valid_pinyin_prefix(keys)))
             && self.sentence_input
             && self
                 .code
-                .as_ref()
+                .as_deref()
                 .is_some_and(CodeScheme::no_pattern_active);
         let dp_paths = if is_no_pattern {
             self.code
@@ -601,9 +602,18 @@ impl Engine {
         };
         let mut prefixed = code.candidates.items;
         // 双拼 + 形码混输禁用无前缀抢占：仅精确满码排前列，其余并列合并（对齐 `WAX.4`）。
+        // ShapePrimary 三档对称策略（`WBX.7`）：Wubi/YimaDing 在非合法拼音前缀下形码整体优先，
+        // 合法拼音前缀与 CoEvolving 均保留「精确形码 → 拼音召回 → 前缀形码」。
         let priority = if self.shuangpin.is_none()
-            && self.code.as_ref().is_some_and(|scheme| scheme.mixed_top)
-        {
+            && self.code.as_ref().is_some_and(|scheme| {
+                scheme.mixed_top
+                    || (!self.is_valid_pinyin_prefix(keys)
+                        && matches!(
+                            self.shape_mix_tier,
+                            crate::code_scheme::ShapeMixTier::Wubi
+                                | crate::code_scheme::ShapeMixTier::YimaDing
+                        ))
+            }) {
             prefixed.len()
         } else {
             exact.min(prefixed.len())
@@ -618,7 +628,11 @@ impl Engine {
             .filter(|candidate| seen.insert(candidate.text.clone()))
             .take(MAX_CANDIDATES)
             .collect();
-        if let Some(scheme) = self.code.as_ref().filter(|scheme| scheme.show_code) {
+        if let Some(scheme) = self
+            .code
+            .as_ref()
+            .filter(|scheme| scheme.show_code || self.shape_mix_tier.echoes_shape_code())
+        {
             annotate_code_hints(scheme, &mut combined);
         }
         query.candidates.items = combined;

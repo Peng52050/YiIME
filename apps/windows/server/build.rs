@@ -11,7 +11,29 @@ use embed_manifest::{embed_manifest, new_manifest};
 fn main() {
     // build.rs 跑在宿主机上，只有目标是 Windows 时才嵌。
     println!("cargo:rerun-if-env-changed=YIMA_UIACCESS");
+    println!("cargo:rerun-if-env-changed=CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER");
+    println!("cargo:rerun-if-env-changed=RUSTC_LINKER");
     if std::env::var_os("CARGO_CFG_WINDOWS").is_some() {
+        // WBX.4: 将 YiIMEServer.exe 主线程默认栈保留提升至 8 MiB（8388608 字节），
+        // 避免深层方案装配 / 配置解析在 1 MiB 默认栈下触发不可捕获的 0xC00000FD。
+        let target_env = std::env::var("CARGO_CFG_TARGET_ENV").unwrap_or_default();
+        if target_env == "msvc" {
+            println!("cargo:rustc-link-arg-bin=YiIMEServer=/STACK:8388608");
+        } else if target_env == "gnu" {
+            let linker_env = std::env::var("CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER")
+                .or_else(|_| std::env::var("RUSTC_LINKER"))
+                .unwrap_or_default()
+                .to_ascii_lowercase();
+            let encoded_flags = std::env::var("CARGO_ENCODED_RUSTFLAGS")
+                .unwrap_or_default()
+                .to_ascii_lowercase();
+            if linker_env.contains("gcc") || encoded_flags.contains("gcc") {
+                println!("cargo:rustc-link-arg-bin=YiIMEServer=-Wl,--stack,8388608");
+            } else {
+                // `.cargo/config.toml` 配置 `linker = "rust-lld"` 直接调用 `lld -flavor gnu`，不识别 `-Wl,` 前缀。
+                println!("cargo:rustc-link-arg-bin=YiIMEServer=--stack=8388608");
+            }
+        }
         // cmd 里 `set YIMA_UIACCESS=1 && …` 会把 && 前的空格一起写进值
         let ui_access = std::env::var("YIMA_UIACCESS").is_ok_and(|v| v.trim() == "1");
         if ui_access {

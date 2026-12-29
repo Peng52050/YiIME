@@ -91,18 +91,6 @@ pub(super) fn render(
             "scheme-filter-custom",
             Message::set("general", "show_custom_schemes", !show_custom),
         )?;
-    let open_dir_btn = Button::new(tr("dictionaries.scheme_open")).build(
-        ui,
-        theme,
-        "open-schemes-dir",
-        Message::OpenSchemesDir,
-    )?;
-    let apply_btn = Button::new(tr("input.scheme_reload")).build(
-        ui,
-        theme,
-        "apply-reload-schemes",
-        Message::ApplyAndReloadSchemes,
-    )?;
     let filter_controls = ui.scene().node(
         Style {
             flex_direction: FlexDirection::Row,
@@ -111,17 +99,13 @@ pub(super) fn render(
             ..Style::default()
         },
         Visual::Group,
-        &[builtin_cb, custom_cb, open_dir_btn, apply_btn],
+        &[builtin_cb, custom_cb],
     )?;
-    let filter_row = with_notice(
-        ui,
-        page,
-        SettingRow::new(tr("input.scheme_manage"))
-            .detail(tr("input.scheme_manage_info"))
-            .stacked()
-            .control(filter_controls),
-        "schemes_reload",
-    )?;
+    let filter_row = SettingRow::new(tr("input.scheme_manage"))
+        .detail(tr("input.scheme_manage_info"))
+        .stacked()
+        .control(filter_controls)
+        .build(ui, theme)?;
 
     let schemes_dir_label = if general.schemes_dir.trim().is_empty() {
         tr("input.schemes_dir_default").to_owned()
@@ -458,7 +442,11 @@ pub(super) fn render(
     if scheme.is_shuangpin() && Feature::KeyHint.here() {
         rows.push(super::fixed_shape::key_hint(ui, page)?);
     }
-    out.push(section_title(ui, theme, tr("input.section_scheme"))?);
+    out.push(section_title(
+        ui,
+        theme,
+        tr("input.section_phonetic_options"),
+    )?);
     out.push(nested(ui, page, rows)?);
     Ok((out, current))
 }

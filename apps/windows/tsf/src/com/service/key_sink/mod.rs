@@ -784,7 +784,13 @@ impl TextService_Impl {
 
     fn fallback_insert_printable(&self, _pic: &Ref<ITfContext>, event: &KeyEvent) -> bool {
         let snap = self.visible_state.borrow_mut().read();
-        reconcile::fallback_eat(&self.shared, self.mode_state.english(), event, snap)
+        reconcile::fallback_eat(
+            &self.shared,
+            self.mode_state.english(),
+            event,
+            snap,
+            self.last_connect_failure.get(),
+        )
     }
 
     /// 向 Server 问一次按键，在引擎借用里做完；调用方再按 [`Next`] 更新文档。
@@ -912,7 +918,10 @@ impl TextService_Impl {
                 *guard = None;
                 self.synced_session_key
                     .set(yiime_ipc::protocol::SessionKey::default());
-                self.last_connect_failure.set(None);
+                // WBX.6: 保留首次断连时间戳以驱动 250ms 断连直通熔断器。
+                if self.last_connect_failure.get().is_none() {
+                    self.last_connect_failure.set(Some(Instant::now()));
+                }
                 // WBP.2: 严禁在返回 Next::Abort 前调用 end_composing()！
                 // 否则 preedit="window" 模式下 apply_key_outcome 会误判为非组句态而把首字母 'j' 自动上屏。
                 Next::Abort

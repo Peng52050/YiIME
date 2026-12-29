@@ -7,6 +7,7 @@
 
 mod loader;
 mod models;
+mod reaper;
 mod state;
 
 use std::time::{Duration, Instant};
@@ -18,36 +19,10 @@ use yiime_platform::protocol::SessionId;
 pub(crate) use self::loader::ModelLoader;
 use self::loader::{Loaded, LoadedModel};
 pub use self::models::{ModelDirs, find_model};
+pub(crate) use self::reaper::ModelReaper;
 pub(crate) use self::state::RescoreState;
 use super::Router;
 use super::composed::{Composed, marked_parts};
-
-#[cfg(windows)]
-fn soft_trim_working_set() {
-    #[link(name = "kernel32")]
-    unsafe extern "system" {
-        fn GetCurrentProcess() -> *mut core::ffi::c_void;
-        fn SetProcessWorkingSetSizeEx(
-            hProcess: *mut core::ffi::c_void,
-            dwMinimumWorkingSetSize: usize,
-            dwMaximumWorkingSetSize: usize,
-            Flags: u32,
-        ) -> i32;
-    }
-    // QUOTA_LIMITS_HARDWS_MIN_DISABLE (0x2): 仅解除硬下限，交由 OS 按需回收真正冷页。
-    const QUOTA_LIMITS_HARDWS_MIN_DISABLE: u32 = 0x2;
-    unsafe {
-        let _ = SetProcessWorkingSetSizeEx(
-            GetCurrentProcess(),
-            usize::MAX,
-            usize::MAX,
-            QUOTA_LIMITS_HARDWS_MIN_DISABLE,
-        );
-    }
-}
-
-#[cfg(not(windows))]
-fn soft_trim_working_set() {}
 
 impl Router {
     /// 启动时：记下去哪找模型，按 `[model] enabled` 决定要不要加载。
@@ -155,22 +130,21 @@ impl Router {
             tracing::info!("没有本地模型文件，不重排");
             return;
         };
+        self.model_reaper.cancel_pending_pool_release();
         self.model_loader = ModelLoader::spawn(files, &self.applied_model);
     }
 
-    /// 卸掉模型（配置关掉或换了模型）；立即置位取消令牌并释放句柄。
+    /// 卸掉模型（配置关掉或换了模型）；立即置位取消令牌并将旧加载器/推理线程池交由后台 `ModelReaper` 异步释放，
+    /// 绝不在主路由热路径同步调用 `release_inference_pool`、`HeapCompact` 或 `SetProcessWorkingSetSizeEx`。
     fn unload_local_model(&mut self) {
         if let Some(loader) = self.model_loader.take() {
             loader.cancel();
+            self.model_reaper.reap_loader(loader);
         }
         self.engine.set_async_sentence_scorer(None);
         self.engine.set_choice_model(None);
         self.rescore.stop();
-        yiime_neural::release_inference_pool();
-        // 卸掉大模型后归并空闲堆并软性允许系统回收冷页（不使用 EmptyWorkingSet 避免热页缺页风暴）。
-        #[cfg(windows)]
-        crate::ui::compact_process_heap();
-        soft_trim_working_set();
+        self.model_reaper.schedule_pool_release();
     }
 
     /// 加载线程有结果了就接到 Engine 上；每次按键 / tick 顺手看一眼，不阻塞。

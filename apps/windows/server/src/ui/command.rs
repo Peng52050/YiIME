@@ -3,7 +3,9 @@
 use yiime_platform::protocol::{Frame, ScreenRect};
 use yiime_render::Mode;
 
-use crate::dispatch::{CandidateMenu, KeyHintView, PanelFrame, RenderSettings, StatusView};
+use crate::dispatch::{
+    CandidateMenu, KeyHintView, PanelFrame, RenderSettings, StatusView, TransientPopupView,
+};
 
 /// `UiCommand::Show` 携带的整帧数据（装箱避免枚举过胖）。
 type ShowFrame = (
@@ -40,6 +42,9 @@ pub(super) enum UiCommand {
         badge: String,
         tooltip: String,
     },
+
+    /// `WBY.4`: 独立瞬态提示弹窗通道（脱离 `StatusShow`，豁免托盘点击 `ime_active = false`）。
+    TransientPopup(Box<TransientPopupView>),
 
     /// 换画法（渲染器 / 字体）。
     Configure(RenderSettings),

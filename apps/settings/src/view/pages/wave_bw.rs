@@ -252,6 +252,32 @@ pub(super) fn render(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, R
     ];
     out.push(section_title(ui, theme, tr("wave_bw.unified_table_title"))?);
     let mut tnodes = Vec::new();
+    let active_tab = page.settings.unified_table_tab.min(1);
+    let tab_switch = choice(
+        ui,
+        page,
+        "wave-bw-table-tab",
+        &[0usize, 1],
+        active_tab,
+        |idx| {
+            if idx == 0 {
+                "屏蔽词"
+            } else {
+                "自定义短语"
+            }
+        },
+        Message::UnifiedTableTab,
+    )?;
+    let total_label = if active_tab == 0 {
+        format!("共 {} 条", page.settings.blocked_table.entries().len())
+    } else {
+        format!("共 {} 条", page.settings.config.custom_phrases.len())
+    };
+    tnodes.push(
+        SettingRow::new(&total_label)
+            .control(tab_switch)
+            .build(ui, theme)?,
+    );
     if let Some(search_edit) = page.settings.fields.get(&FieldId::UnifiedTableSearch) {
         let search = TextField::new(search_edit)
             .raw_keys()
@@ -266,66 +292,142 @@ pub(super) fn render(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, R
             )?;
         tnodes.push(search);
     }
-    let tbl = &page.settings.blocked_table;
-    let sel_cnt = tbl.selected_count();
-    let del_btn = Button::new(tr("wave_bw.unified_table_delete"))
-        .disabled(sel_cnt == 0)
-        .build(
+    if active_tab == 0 {
+        let tbl = &page.settings.blocked_table;
+        let sel_cnt = tbl.selected_count();
+        let del_label = if sel_cnt > 0 {
+            format!("{} ({sel_cnt})", tr("wave_bw.unified_table_delete"))
+        } else {
+            tr("wave_bw.unified_table_delete").to_owned()
+        };
+        let del_btn = Button::new(&del_label).disabled(sel_cnt == 0).build(
             ui,
             theme,
             "wave-bw-tbl-del",
             Message::BlockedTableDeleteSelected,
         )?;
-    let undo_btn = Button::new(tr("wave_bw.unified_table_undo")).build(
-        ui,
-        theme,
-        "wave-bw-tbl-undo",
-        Message::BlockedTableUndo,
-    )?;
-    let imp_btn = Button::new(tr("wave_bw.unified_table_import")).build(
-        ui,
-        theme,
-        "wave-bw-tbl-imp",
-        Message::BlockedTableImportTsv,
-    )?;
-    let exp_btn = Button::new(tr("wave_bw.unified_table_export")).build(
-        ui,
-        theme,
-        "wave-bw-tbl-exp",
-        Message::BlockedTableExportTsv,
-    )?;
-    tnodes.push(ui.scene().node(
-        Style {
-            flex_direction: FlexDirection::Row,
-            flex_wrap: FlexWrap::Wrap,
-            gap: page.gap(6.0),
-            ..Style::default()
-        },
-        Visual::Group,
-        &[del_btn, undo_btn, imp_btn, exp_btn],
-    )?);
-    let vis = tbl.visible_indices();
-    if vis.is_empty() {
-        tnodes.push(paragraph(
+        let undo_btn = Button::new(tr("wave_bw.unified_table_undo")).build(
             ui,
             theme,
-            tr("wave_bw.unified_table_empty"),
-            None,
+            "wave-bw-tbl-undo",
+            Message::BlockedTableUndo,
+        )?;
+        let imp_btn = Button::new(tr("wave_bw.unified_table_import")).build(
+            ui,
+            theme,
+            "wave-bw-tbl-imp",
+            Message::BlockedTableImportTsv,
+        )?;
+        let exp_btn = Button::new(tr("wave_bw.unified_table_export")).build(
+            ui,
+            theme,
+            "wave-bw-tbl-exp",
+            Message::BlockedTableExportTsv,
+        )?;
+        tnodes.push(ui.scene().node(
+            Style {
+                flex_direction: FlexDirection::Row,
+                flex_wrap: FlexWrap::Wrap,
+                gap: page.gap(6.0),
+                ..Style::default()
+            },
+            Visual::Group,
+            &[del_btn, undo_btn, imp_btn, exp_btn],
         )?);
-    } else {
-        let mut rnodes = Vec::new();
-        for idx in vis.into_iter().take(20) {
-            if let Some(entry) = tbl.entries().get(idx) {
-                let btn = Button::new("选择").build(
-                    ui,
-                    theme,
-                    ("wave-bw-tbl-row", idx),
-                    Message::BlockedTableToggle(idx),
-                )?;
-                rnodes.push(SettingRow::new(&entry.key).control(btn).build(ui, theme)?);
+        let vis = tbl.visible_indices();
+        if vis.is_empty() {
+            tnodes.push(paragraph(
+                ui,
+                theme,
+                tr("wave_bw.unified_table_empty"),
+                None,
+            )?);
+        } else {
+            let mut rnodes = Vec::new();
+            for idx in vis.into_iter().take(20) {
+                if let Some(entry) = tbl.entries().get(idx) {
+                    let selected = tbl.is_selected(idx);
+                    let btn = Button::new(if selected { "已选" } else { "选择" }).build(
+                        ui,
+                        theme,
+                        ("wave-bw-tbl-row", idx),
+                        Message::BlockedTableToggle(idx),
+                    )?;
+                    rnodes.push(SettingRow::new(&entry.key).control(btn).build(ui, theme)?);
+                }
             }
+            tnodes.push(group(ui, theme, &rnodes)?);
         }
-        tnodes.push(group(ui, theme, &rnodes)?);
+    } else {
+        let query = page
+            .settings
+            .fields
+            .get(&FieldId::UnifiedTableSearch)
+            .map(|e| e.text().trim().to_lowercase())
+            .unwrap_or_default();
+        let exp_btn = Button::new(tr("wave_bw.unified_table_export")).build(
+            ui,
+            theme,
+            "wave-bw-tbl-exp",
+            Message::BlockedTableExportTsv,
+        )?;
+        let open_phrases = Button::new("前往短语页编辑").build(
+            ui,
+            theme,
+            "wave-bw-tbl-open-phrases",
+            Message::Page(crate::page_id::PageId::Phrases),
+        )?;
+        tnodes.push(ui.scene().node(
+            Style {
+                flex_direction: FlexDirection::Row,
+                flex_wrap: FlexWrap::Wrap,
+                gap: page.gap(6.0),
+                ..Style::default()
+            },
+            Visual::Group,
+            &[exp_btn, open_phrases],
+        )?);
+        let matches: Vec<_> = page
+            .settings
+            .config
+            .custom_phrases
+            .iter()
+            .filter(|p| {
+                query.is_empty()
+                    || p.code.to_lowercase().contains(&query)
+                    || p.text.to_lowercase().contains(&query)
+            })
+            .take(20)
+            .collect();
+        if matches.is_empty() {
+            tnodes.push(paragraph(
+                ui,
+                theme,
+                tr("wave_bw.unified_table_empty"),
+                None,
+            )?);
+        } else {
+            let mut rnodes = Vec::new();
+            for p in matches {
+                let preview = if p.text.chars().count() > 18 {
+                    let s: String = p.text.chars().take(18).collect();
+                    format!("{s}…")
+                } else {
+                    p.text.clone()
+                };
+                let state = if p.enabled {
+                    format!("权重 {}", p.weight)
+                } else {
+                    "已停用".to_owned()
+                };
+                rnodes.push(
+                    SettingRow::new(&format!("{} → {preview}", p.code))
+                        .detail(&state)
+                        .build(ui, theme)?,
+                );
+            }
+            tnodes.push(group(ui, theme, &rnodes)?);
+        }
     }
     if let Some(("wave-bw-table", note)) = page.settings.notice.as_ref() {
         tnodes.push(paragraph(ui, theme, note, None)?);

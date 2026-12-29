@@ -259,3 +259,166 @@ fn wax6_five_slot_lexicon_masks_general_without_dropping_personal_and_hot_swaps_
     eng.replace_base_dictionary(new_base);
     assert_eq!(eng.lexicon_slot_summary().base_chars_entries, 2);
 }
+
+#[test]
+fn wbx4_arc_code_scheme_swap_is_o1_pointer_identity() {
+    let table_a = CodeTable::parse("甲\taaaa\t500\n").unwrap();
+    let table_b = CodeTable::parse("乙\tbbbb\t500\n").unwrap();
+    let arc_a = std::sync::Arc::new(CodeScheme::new("scheme_a", table_a));
+    let arc_b = std::sync::Arc::new(CodeScheme::new("scheme_b", table_b));
+
+    let dict = yiime_dictionary::Dictionary::parse("你\tni\t1000\n").unwrap();
+    let mut eng = Engine::new(dict);
+    eng.set_code_scheme_arc(Some(std::sync::Arc::clone(&arc_a)));
+    let snap_a = eng.code_scheme_arc().expect("arc_a present");
+    assert!(std::sync::Arc::ptr_eq(&snap_a, &arc_a));
+
+    let prev = eng.swap_code_scheme_arc(Some(std::sync::Arc::clone(&arc_b)));
+    assert!(prev.is_some_and(|p| std::sync::Arc::ptr_eq(&p, &arc_a)));
+    assert!(
+        eng.code_scheme_arc()
+            .is_some_and(|p| std::sync::Arc::ptr_eq(&p, &arc_b))
+    );
+
+    // Mutating through set_code_rules uses Arc::make_mut and does NOT affect saved snapshot arc_a.
+    eng.set_code_rules(true, true);
+    assert!(eng.code_scheme().unwrap().auto_commit);
+    assert!(!arc_b.auto_commit);
+    assert!(!snap_a.auto_commit);
+}
+
+#[test]
+fn wbx7_shape_primary_wubi_and_coevolving_echo_shape_codes_on_pinyin_candidates() {
+    let table = CodeTable::parse("你\twqiy\t500\n好\tvbg\t500\n甲\txwxw\t500\n").unwrap();
+    let mut scheme = CodeScheme::new("wubi86_test", table);
+    scheme.code_length = 4;
+    scheme.show_code = false; // ShapePrimary must auto-echo even when show_code is false
+    let dict = yiime_dictionary::Dictionary::parse("你\tni\t5000\n好\thao\t5000\n").unwrap();
+    let mut eng = Engine::new(dict);
+    eng.set_code_scheme(Some(scheme));
+    eng.set_phonetic(true);
+
+    // Legacy Off: pinyin-recalled 你 has no shape code echo
+    for ch in "ni".chars() {
+        eng.push(ch);
+    }
+    let q_off = eng.query().unwrap();
+    let ni_off = q_off
+        .candidates
+        .items
+        .iter()
+        .find(|c| c.text == "你")
+        .unwrap();
+    assert_eq!(ni_off.aux_code, None);
+
+    // Wubi direct mix: pinyin-recalled 你 carries shape-code echo metadata "wqiy"
+    eng.set_shape_mix_tier(crate::ShapeMixTier::Wubi);
+    let q_wubi = eng.query().unwrap();
+    let ni_wubi = q_wubi
+        .candidates
+        .items
+        .iter()
+        .find(|c| c.text == "你")
+        .unwrap();
+    assert_eq!(ni_wubi.aux_code.as_deref(), Some("wqiy"));
+
+    // CoEvolving direct mix: same symmetric shape-code echo and valid pinyin guard
+    eng.set_shape_mix_tier(crate::ShapeMixTier::CoEvolving);
+    let q_co = eng.query().unwrap();
+    let ni_co = q_co
+        .candidates
+        .items
+        .iter()
+        .find(|c| c.text == "你")
+        .unwrap();
+    assert_eq!(ni_co.aux_code.as_deref(), Some("wqiy"));
+
+    // Wubi direct mix enables auto-commit/top on non-pinyin 4-key code when scheme.auto_commit/top are on
+    eng.set_shape_mix_tier(crate::ShapeMixTier::Wubi);
+    eng.set_code_rules(true, true);
+    eng.clear();
+    for ch in "xwxw".chars() {
+        eng.push(ch);
+    }
+    assert!(eng.code_tops('q'));
+    assert_eq!(eng.commit_unique_code().as_deref(), Some("甲"));
+}
+
+#[test]
+fn wbx7_shape_primary_yima_ding_preserves_ding42_no_pattern_and_30_key_extras() {
+    // 1. ding_42 preserved in YimaDing mixed mode, while valid pinyin prefix is protected.
+    let table =
+        CodeTable::parse("甲\tbcf\t500\n乙\tbc\t500\n简码\tjian\t500\n丙\t;\t500\n").unwrap();
+    let mut scheme = CodeScheme::new("yima_yi", table);
+    scheme.ding_42 = true;
+    scheme.toggle_ding_mode = true;
+    scheme.top = true;
+    scheme.input_mode = CodeInputMode::DingSet;
+    scheme.ding_rule = crate::BUILTIN_DING_PRESETS
+        .iter()
+        .find(|p| p.id == "yima_yi")
+        .unwrap()
+        .to_rule();
+    scheme.ding_rule.major_keys.push(';');
+    let dict = yiime_dictionary::Dictionary::parse("简码\tjian ma\t1000\n").unwrap();
+    let mut eng = Engine::new(dict);
+    eng.set_code_scheme(Some(scheme));
+    eng.set_phonetic(true);
+
+    // Off: 30-key extra ';' and ding toggle are blocked in mixed mode
+    assert!(!eng.code_accepts_extra_key(';'));
+    assert!(!eng.supports_ding_toggle());
+
+    // YimaDing: 30-key extra ';', ding toggle, and ding_42 are active in mixed mode!
+    eng.set_shape_mix_tier(crate::ShapeMixTier::YimaDing);
+    assert!(eng.code_accepts_extra_key(';'));
+    assert!(eng.supports_ding_toggle());
+    for ch in "bcq".chars() {
+        eng.push(ch);
+    }
+    // 4th key on non-pinyin ding_42 sequence commits the unique 2-key prefix "乙" ("bc") and keeps "qw"
+    assert_eq!(eng.commit_ding_42('w').as_deref(), Some("乙"));
+    assert_eq!(eng.composition().scope(), "qw");
+
+    // Toggle to Fixed3 in YimaDing mixed mode -> requires_exact_ding_top is active on non-empty buffer
+    eng.clear();
+    assert_eq!(
+        eng.toggle_ding_42_fixed3().map(|(mode, _)| mode),
+        Some("fixed_3")
+    );
+    eng.push('b');
+    assert!(eng.requires_exact_ding_top());
+    eng.clear();
+    assert_eq!(
+        eng.toggle_ding_42_fixed3().map(|(mode, _)| mode),
+        Some("ding_set")
+    );
+
+    // Valid pinyin prefix stays protected from ding_42 truncation
+    eng.clear();
+    for ch in "jia".chars() {
+        eng.push(ch);
+    }
+    assert!(eng.commit_ding_42('n').is_none());
+
+    // 2. no_pattern preserved in YimaDing mixed mode for non-pinyin sequences
+    let np_table = CodeTable::parse("他\tbcd\t500\n的\tfghj\t500\n").unwrap();
+    let mut np_scheme = CodeScheme::new("xiaofeng_mix", np_table);
+    np_scheme.input_mode = CodeInputMode::DingNoPattern;
+    np_scheme.ding_rule.category = DingCategory::NoPattern;
+    np_scheme.ding_rule.major_keys = "abcdefghijklmnopqrstuvwxyz".into();
+    np_scheme.ding_rule.minor_keys.clear();
+    np_scheme.top = true;
+    let dict2 = yiime_dictionary::Dictionary::parse("你\tni\t1000\n").unwrap();
+    let mut eng2 = Engine::new(dict2);
+    eng2.set_code_scheme(Some(np_scheme));
+    eng2.set_phonetic(true);
+    eng2.set_shape_mix_tier(crate::ShapeMixTier::YimaDing);
+    for ch in ['b', 'c', 'd'] {
+        assert!(eng2.try_no_pattern_top(ch).is_none());
+        eng2.push(ch);
+    }
+    assert_eq!(eng2.try_no_pattern_top('f').as_deref(), Some("他"));
+    eng2.push('f');
+    assert_eq!(eng2.composition().scope(), "f");
+}

@@ -297,3 +297,104 @@ fn saves_and_toggles_tolerant_rules_separately_from_correction() {
     assert!(config.spelling_rules.rules.is_empty());
     std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
 }
+
+#[test]
+fn feiyu_v2_logo_svgs_parse_cleanly() {
+    for (name, bytes) in [
+        (
+            "logo.svg",
+            include_bytes!("../../assets/logo.svg").as_slice(),
+        ),
+        (
+            "logo-dark.svg",
+            include_bytes!("../../assets/logo-dark.svg").as_slice(),
+        ),
+        (
+            "wordmark-light.svg",
+            include_bytes!("../../assets/wordmark-light.svg").as_slice(),
+        ),
+        (
+            "wordmark-dark.svg",
+            include_bytes!("../../assets/wordmark-dark.svg").as_slice(),
+        ),
+    ] {
+        let svg = bamboo_slip::SvgImage::parse(bytes)
+            .unwrap_or_else(|err| panic!("{name} failed SvgImage::parse: {err}"));
+        let (w, h) = svg.size();
+        assert!(w > 0.0 && h > 0.0, "{name} has empty dimensions");
+    }
+}
+
+#[test]
+fn activate_custom_scheme_writes_unified_primary_scheme_id_atomically() {
+    use crate::message::Message;
+    use bamboo_slip::App;
+
+    let path = temp_config("activate-unified", "");
+    let mut settings = Settings::load(path.clone());
+    settings.update(Message::ActivateCustomScheme {
+        id: "yima_yi".to_owned(),
+        is_code: true,
+    });
+    assert_eq!(settings.config.general.scheme, "off");
+    assert_eq!(settings.config.general.code, "yima_yi");
+
+    settings.update(Message::ActivateCustomScheme {
+        id: "xiaohe".to_owned(),
+        is_code: false,
+    });
+    assert_eq!(settings.config.general.scheme, "xiaohe");
+    assert_eq!(settings.config.general.code, "off");
+    let reloaded = Config::load(&path).unwrap();
+    assert_eq!(reloaded.general.scheme, "xiaohe");
+    assert_eq!(reloaded.general.code, "off");
+    std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+}
+
+#[test]
+fn active_code_mode_badge_shows_only_active_yima_yi_rule() {
+    use yiime_core::CodeInputMode;
+    assert_eq!(
+        crate::view::pages::input::active_code_mode_badge("yima_yi", CodeInputMode::DingSet),
+        "形·42顶"
+    );
+    assert_eq!(
+        crate::view::pages::input::active_code_mode_badge("yima_yi", CodeInputMode::Fixed3),
+        "形·三顶定"
+    );
+    assert_eq!(
+        crate::view::pages::input::active_code_mode_badge("wubi86", CodeInputMode::Fixed4),
+        "形·4码定长"
+    );
+}
+
+#[test]
+fn settings_window_backdrop_and_opacity_debounce_queue_window_command() {
+    use crate::message::Message;
+    use bamboo_slip::{App, BackdropMode, WindowCommand};
+
+    let path = temp_config("settings-window-backdrop", "");
+    let mut settings = Settings::load(path.clone());
+    settings.update(Message::set("general", "settings_backdrop", "mica"));
+    assert!(matches!(
+        settings.take_window_command(),
+        Some(WindowCommand::SetBackdrop {
+            mode: BackdropMode::Mica,
+            ..
+        })
+    ));
+    settings.update(Message::set("general", "settings_opacity", 62_i64));
+    assert!(matches!(
+        settings.take_window_command(),
+        Some(WindowCommand::SetBackdrop {
+            mode: BackdropMode::Mica,
+            opacity_pct: 62,
+            ..
+        })
+    ));
+    settings.update(Message::ResetSettingsWindow);
+    assert_eq!(settings.config.general.settings_backdrop.key(), "acrylic");
+    assert_eq!(settings.config.general.settings_tint.key(), "jade_glass");
+    assert!(settings.take_window_command().is_some());
+    std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+}

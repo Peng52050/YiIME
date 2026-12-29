@@ -1,4 +1,4 @@
-use super::{IndicatorMenu, StatusView};
+use super::{IndicatorMenu, StatusView, TransientPopupView};
 
 /// 状态条输出端。Router 在工人线程上调，窗口在 UI 线程上，故要 `Send`。
 pub trait StatusSink: Send {
@@ -8,6 +8,9 @@ pub trait StatusSink: Send {
 
     /// 同步独立系统托盘通知区「逸」字主控图标（与悬浮状态条显隐解耦）。
     fn sync_tray(&self, _enabled: bool, _badge: String, _tooltip: String) {}
+
+    /// `WBY.4`: 独立瞬态提示弹窗（脱离 `StatusShow`，豁免 `ime_active = false` 与状态条开关）。
+    fn show_transient_popup(&self, _view: TransientPopupView) {}
 
     /// 记录一次来自前台逸码 DLL 的活跃信号（单调递增序号）；UI 线程据此判断切窗后新前台是否仍在用逸码。
     fn note_ime_activity(&self, _seq: u64) {}

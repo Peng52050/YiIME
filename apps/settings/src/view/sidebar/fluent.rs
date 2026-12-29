@@ -13,8 +13,8 @@ use crate::message::Message;
 use crate::page_id::PageId;
 use crate::view::Page;
 
-/// 导航宽度（点）：4 分组精简侧栏，将更多横向空间让给内容区。
-pub const WIDTH: f32 = 212.0;
+/// 导航宽度（点）：对齐澄青 `layout.json` 226pt 规范。
+pub const WIDTH: f32 = 226.0;
 
 /// 导航左右的内边距（点）：照 Win11 设置，选中块离窗口左边 16 点，右边留 4 点，再加内容区的边距到正文卡片约 28 点。
 const SIDE: (f32, f32) = (16.0, 4.0);

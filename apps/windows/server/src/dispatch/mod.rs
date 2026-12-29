@@ -49,11 +49,12 @@ pub use self::panel::{PanelCell, PanelFrame, PanelMouse};
 use self::reload::ConfigReload;
 pub use self::reload::{DataDirs, apply_engine_settings, attach_cloud};
 pub use self::rescore::{ModelDirs, find_model};
-use self::rescore::{ModelLoader, RescoreState};
+use self::rescore::{ModelLoader, ModelReaper, RescoreState};
 pub use self::schemes::{find_bundled_reverse, find_bundled_schemes};
 use self::session::SessionInfo;
 pub use self::status::{
-    IndicatorMenu, NoopStatusSink, SchemeMenuItem, StatusEvent, StatusSink, StatusView,
+    IndicatorMenu, NoopStatusSink, PopupIconStyle, SchemeMenuItem, StatusEvent, StatusSink,
+    StatusView, ToastPosition, TransientPopupKind, TransientPopupView, alpha_for_elapsed,
 };
 use self::translate::Translation;
 
@@ -208,6 +209,9 @@ pub struct Router {
     /// 进行中的模型加载；加载完接到 Engine 上就清掉。
     model_loader: Option<ModelLoader>,
 
+    /// 后台异步模型 / 推理线程池回收器（`WBX.6`）。
+    model_reaper: ModelReaper,
+
     /// 上次套用的 `[model]`，变了才重载 / 卸载。
     applied_model: LocalModelConfig,
 
@@ -250,6 +254,11 @@ pub struct Router {
     async_frame_seq: u32,
     settings_seq: u32,
     server_alive_tick: u16,
+
+    /// `WBX.1` / `WBX.2`: 方案切换世代号、服务实例 ID 与最近双方案记忆（供 `recent-2` 闪切）。
+    scheme_epoch: u64,
+    server_instance: u64,
+    recent_schemes: [Option<String>; 2],
 
     /// 管道异常断开时按会话隔离暂存的活跃组句快照（`WBD.1`：上限 8 条、TTL 500ms，
     /// 须验明 `resume_token` + `app` + `scheme_id` + 隐私兼容后才续接，绝不被其他连接 `OpenSession` 破坏）。
@@ -334,6 +343,7 @@ impl Router {
             pending_word_making: None,
             scheme_slot: SchemeSlot::default(),
             model_loader: None,
+            model_reaper: ModelReaper::default(),
             applied_model: LocalModelConfig::default(),
             applied_model_stamp: Vec::new(),
             surrounding_before: String::new(),
@@ -348,6 +358,9 @@ impl Router {
             async_frame_seq: 0,
             settings_seq: 0,
             server_alive_tick: 0,
+            scheme_epoch: 1,
+            server_instance: Self::generate_server_instance_id(),
+            recent_schemes: [None, None],
             parked_sessions: Vec::new(),
             comp_gen: 0,
             commit_seq: 0,
@@ -685,6 +698,8 @@ impl Router {
             translate_selection: self.config.translate_selection,
             translate_panel: self.config.translate_panel,
             passthrough_fullscreen_games: self.config.apps.passthrough_fullscreen_games,
+            scheme_epoch: self.scheme_epoch,
+            server_instance: self.server_instance,
         }
     }
 
@@ -709,13 +724,17 @@ impl Router {
             .next()
             .map(|c| c.to_string())
             .unwrap_or_else(|| "逸".to_owned());
+        let primary_id = self.active_primary_scheme();
+        let badge_scheme_key = primary_id
+            .badge_lookup_key()
+            .map(|k| k.strip_prefix("scheme:").unwrap_or(&k).to_owned());
         let badge = self.config.status_bar.resolve_badge(
             if self.config.traditional {
                 "zh_hant"
             } else {
                 "zh_hans"
             },
-            Some(self.config.scheme.key()),
+            badge_scheme_key.as_deref(),
             Some(&fallback),
             "逸",
         );

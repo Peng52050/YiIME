@@ -6,8 +6,8 @@ use bamboo_slip::{
 };
 use yiime_platform::language_queue::{HantVariant, InputLanguage};
 use yiime_platform::{
-    BadgeStyle, DEFAULT_ENGLISH_CANDIDATES_ON, ShiftLetter, StatusModeIcon, SwitchKey,
-    ThirdInputMethod,
+    BadgeStyle, DEFAULT_ENGLISH_CANDIDATES_ON, PopupIconStyle, ShiftLetter, StatusModeIcon,
+    SwitchKey, ThirdInputMethod, ToastPosition,
 };
 
 use crate::i18n::tr;
@@ -301,6 +301,7 @@ pub fn language(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Render
         status_rows.push(Branch::leaf(taskbar_badge_row));
         status_rows.push(Branch::leaf(tray_row));
         out.push(nested(ui, page, status_rows)?);
+        out.extend(transient_popup_card(ui, page)?);
     }
     if Feature::MenubarIndicator.here() {
         let indicator = toggle_info(
@@ -538,6 +539,226 @@ fn punctuation_editor(
         content.push(bamboo_slip::toolbar(ui, theme, &buttons)?);
     }
     Ok(content)
+}
+
+/// `05/05` 独立「鼠标旁切换提示」控制卡（`WBY.5`，与常驻悬浮状态条彻底解耦）。
+fn transient_popup_card(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderError> {
+    let theme = &page.theme;
+    let config = &page.settings.config;
+    let tp = &config.transient_popup;
+
+    // 1. 悬浮状态条（仅管桌面常驻工具条）
+    let floating_bar = toggle_info(
+        ui,
+        page,
+        tr("language.popup_floating_bar"),
+        Some(tr("language.popup_floating_bar_info")),
+        ("status_bar", "enabled"),
+        config.status_bar.enabled,
+        false,
+    )?;
+
+    // 2. 中英文图标（0.8s）+ 无副作用预览图标
+    let preview_icon_btn = Button::new(tr("language.popup_preview_icon_btn")).build(
+        ui,
+        theme,
+        "popup-preview-icon",
+        Message::PreviewPopupIcon,
+    )?;
+    let icon_sw = switch(page, tp.show_mode_icon).build(
+        ui,
+        theme,
+        "popup-show-mode-icon",
+        Message::set("transient_popup", "show_mode_icon", !tp.show_mode_icon),
+    )?;
+    let icon_ctrls = ui.scene().node(
+        Style {
+            flex_direction: FlexDirection::Row,
+            align_items: bamboo_slip::taffy::AlignItems::CENTER,
+            gap: page.gap(8.0),
+            ..Style::default()
+        },
+        Visual::Group,
+        &[preview_icon_btn, icon_sw],
+    )?;
+    let mode_icon_row = SettingRow::new(tr("language.popup_mode_icon"))
+        .info(tr("language.popup_mode_icon_info"))
+        .control(icon_ctrls)
+        .build(ui, theme)?;
+
+    // 3. 方案名称与类型（1.8s）+ 无副作用预览方案
+    let preview_scheme_btn = Button::new(tr("language.popup_preview_scheme_btn")).build(
+        ui,
+        theme,
+        "popup-preview-scheme",
+        Message::PreviewPopupScheme,
+    )?;
+    let scheme_sw = switch(page, tp.show_scheme_toast).build(
+        ui,
+        theme,
+        "popup-show-scheme-toast",
+        Message::set(
+            "transient_popup",
+            "show_scheme_toast",
+            !tp.show_scheme_toast,
+        ),
+    )?;
+    let scheme_ctrls = ui.scene().node(
+        Style {
+            flex_direction: FlexDirection::Row,
+            align_items: bamboo_slip::taffy::AlignItems::CENTER,
+            gap: page.gap(8.0),
+            ..Style::default()
+        },
+        Visual::Group,
+        &[preview_scheme_btn, scheme_sw],
+    )?;
+    let scheme_toast_row = SettingRow::new(tr("language.popup_scheme_toast"))
+        .info(tr("language.popup_scheme_toast_info"))
+        .control(scheme_ctrls)
+        .build(ui, theme)?;
+
+    // 4. 提示位置（鼠标旁 / 输入光标旁）
+    let pos_ctrl = choice(
+        ui,
+        page,
+        "popup-toast-position",
+        &ToastPosition::ALL,
+        tp.toast_position,
+        |p| match p {
+            ToastPosition::Cursor => tr("language.popup_pos_cursor"),
+            ToastPosition::Caret => tr("language.popup_pos_caret"),
+        },
+        |p| Message::set("transient_popup", "toast_position", p.key()),
+    )?;
+    let pos_row = SettingRow::new(tr("language.popup_position"))
+        .control(pos_ctrl)
+        .build(ui, theme)?;
+
+    // 5. 图标样式（原始图标 / 随主题着色 / 主题文字）
+    let style_ctrl = choice(
+        ui,
+        page,
+        "popup-icon-style",
+        &PopupIconStyle::ALL,
+        tp.icon_style,
+        |s| match s {
+            PopupIconStyle::Original => tr("language.popup_style_original"),
+            PopupIconStyle::ThemeTint => tr("language.popup_style_tint"),
+            PopupIconStyle::ThemeText => tr("language.popup_style_text"),
+        },
+        |s| Message::set("transient_popup", "icon_style", s.key()),
+    )?;
+    let style_row = SettingRow::new(tr("language.popup_icon_style"))
+        .control(style_ctrl)
+        .build(ui, theme)?;
+
+    // 6. 减少动画
+    let reduce_motion_row = toggle_info(
+        ui,
+        page,
+        tr("language.popup_reduce_motion"),
+        Some(tr("language.popup_reduce_motion_info")),
+        ("transient_popup", "reduce_motion"),
+        tp.reduce_motion,
+        false,
+    )?;
+
+    let mut rows = vec![
+        floating_bar,
+        mode_icon_row,
+        scheme_toast_row,
+        pos_row,
+        style_row,
+        reduce_motion_row,
+    ];
+
+    // 实时无副作用预览胶囊（关闭悬浮条或候选框隐藏时仍可即时查看，不改变真实输入态）
+    let active_preview = page.settings.popup_preview.map(|(kind, _)| kind);
+    if let Some(kind) = active_preview {
+        let preview_text = match kind {
+            crate::message::PopupPreviewKind::Icon => tr("language.popup_sample_icon").to_owned(),
+            crate::message::PopupPreviewKind::Scheme => config
+                .general
+                .code()
+                .and_then(|id| {
+                    page.settings
+                        .library
+                        .code_schemes
+                        .iter()
+                        .find(|e| e.id == id)
+                        .map(|e| {
+                            (
+                                id,
+                                e.label.clone(),
+                                e.clone().with_rules(config.code_rules(&e.id)).input_mode,
+                            )
+                        })
+                })
+                .map(|(id, label, mode)| {
+                    format!(
+                        "[{}] {}  {}",
+                        tr("language.popup_sample_cn"),
+                        label,
+                        super::input::active_code_mode_badge(&id, mode)
+                    )
+                })
+                .unwrap_or_else(|| {
+                    let s = config.general.scheme();
+                    format!(
+                        "[{}] {}  {}",
+                        tr("language.popup_sample_cn"),
+                        s.label(),
+                        tr("input.tab_phonetic")
+                    )
+                }),
+        };
+        let capsule_text = ui.scene().node(
+            Style::default(),
+            Visual::Text {
+                text: preview_text,
+                style: theme.text(theme.font.size, 600, theme.colors.chip_text),
+            },
+            &[],
+        )?;
+        let capsule = ui.scene().node(
+            Style {
+                padding: bamboo_slip::taffy::Rect {
+                    left: bamboo_slip::taffy::LengthPercentage::length(page.px(12.0)),
+                    right: bamboo_slip::taffy::LengthPercentage::length(page.px(12.0)),
+                    top: bamboo_slip::taffy::LengthPercentage::length(page.px(6.0)),
+                    bottom: bamboo_slip::taffy::LengthPercentage::length(page.px(6.0)),
+                },
+                ..Style::default()
+            },
+            Visual::Box(bamboo_slip::BoxPaint {
+                fill: Some(bamboo_slip::Fill::Solid(theme.colors.chip)),
+                border: Some((page.px(1.0), theme.colors.accent)),
+                radius: page.px(999.0),
+            }),
+            &[capsule_text],
+        )?;
+        rows.push(with_notice(
+            ui,
+            page,
+            SettingRow::new(tr("language.popup_preview_active"))
+                .detail(tr("language.popup_preview_hint"))
+                .control(capsule),
+            "transient_popup",
+        )?);
+    } else {
+        rows.push(with_notice(
+            ui,
+            page,
+            SettingRow::new(tr("language.popup_preview_hint")),
+            "transient_popup",
+        )?);
+    }
+
+    Ok(vec![
+        section_title(ui, theme, tr("language.section_transient_popup"))?,
+        group(ui, theme, &rows)?,
+    ])
 }
 
 /// 「英文模式」开关下面的细项：切换键、默认英文与按应用记、英文模式也给候选（下面挂「只在写字的应用里给」）。

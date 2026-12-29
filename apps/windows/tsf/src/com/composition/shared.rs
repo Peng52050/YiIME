@@ -396,6 +396,10 @@ impl Shared {
         self.ledger.borrow_mut().accept_preedit_seq(seq)
     }
 
+    pub(crate) fn reset_preedit_seq(&self) {
+        self.ledger.borrow_mut().reset_preedit_seq();
+    }
+
     pub(crate) fn is_grace_parked(&self) -> bool {
         matches!(
             self.focus_machine.get().state(),

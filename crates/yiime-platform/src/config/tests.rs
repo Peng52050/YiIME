@@ -198,3 +198,76 @@ fn effective_aux_code_key_and_deterministic_shape_preset() {
     assert!(!cfg.auto_phrase.enabled);
     assert!(!cfg.general.sentence_input);
 }
+
+#[test]
+fn wbx_wby_wbz_new_config_sections_and_primary_scheme_id_roundtrip() {
+    let raw = r#"
+[general]
+scheme = "off"
+code = "yima_yi"
+mixed_enabled = false
+shape_mix_tier = "yima_ding"
+settings_backdrop = "translucent"
+settings_opacity = 68
+settings_tint = "system_accent"
+
+[scheme_meta.yima_yi]
+type_override = "shape"
+display_label = "形·42顶"
+personal_tags = ["主力", "顶功"]
+show_type_on_switch = true
+needs_confirm = true
+
+[transient_popup]
+show_mode_icon = true
+show_scheme_toast = true
+icon_duration_ms = 800
+scheme_duration_ms = 1800
+toast_position = "caret"
+icon_style = "theme_text"
+reduce_motion = true
+"#;
+    let cfg = Config::from_text(raw).unwrap();
+    assert_eq!(
+        cfg.primary_scheme_id(),
+        yiime_ipc::protocol::PrimarySchemeId::Shape("yima_yi".into())
+    );
+    assert_eq!(cfg.general.shape_mix_tier, crate::ShapeMixTier::YimaDing);
+    assert_eq!(
+        cfg.general.settings_backdrop,
+        crate::SettingsBackdrop::Translucent
+    );
+    assert_eq!(cfg.general.settings_opacity(), 68);
+    assert_eq!(cfg.general.settings_tint, crate::SettingsTint::SystemAccent);
+    assert!(cfg.is_scheme_needs_confirm("yima_yi"));
+    assert_eq!(
+        cfg.effective_scheme_display_label("yima_yi", "奕码"),
+        "形·42顶"
+    );
+    assert_eq!(cfg.effective_scheme_display_label("wubi86", "五笔"), "五笔");
+    assert_eq!(cfg.transient_popup.icon_duration_ms, 800);
+    assert_eq!(cfg.transient_popup.scheme_duration_ms, 1800);
+    assert_eq!(
+        cfg.transient_popup.toast_position,
+        crate::ToastPosition::Caret
+    );
+    assert_eq!(
+        cfg.transient_popup.icon_style,
+        crate::PopupIconStyle::ThemeText
+    );
+    assert!(cfg.transient_popup.reduce_motion);
+
+    // 旧配置完全缺失新增节与字段时应平滑回退默认值
+    let legacy = Config::from_text("[general]\nscheme = \"xiaohe\"\n").unwrap();
+    assert_eq!(
+        legacy.primary_scheme_id(),
+        yiime_ipc::protocol::PrimarySchemeId::Phonetic("xiaohe".into())
+    );
+    assert_eq!(
+        legacy.general.settings_backdrop,
+        crate::SettingsBackdrop::Acrylic
+    );
+    assert_eq!(legacy.general.settings_opacity(), 78);
+    assert_eq!(legacy.transient_popup.icon_duration_ms, 800);
+    assert!(!legacy.is_scheme_needs_confirm("xiaohe"));
+}

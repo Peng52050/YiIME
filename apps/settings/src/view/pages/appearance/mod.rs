@@ -25,6 +25,7 @@ pub fn appearance(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
     let theme = &page.theme;
     let general = &page.settings.config.general;
     let mut out = vec![themes::preview(ui, page)?];
+    out.extend(settings_window_card(ui, page)?);
 
     let appearance = choice(
         ui,
@@ -438,6 +439,90 @@ pub fn appearance(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
     out.extend(color_tweaks::render(ui, page)?);
     out.extend(studio::render(ui, page)?);
     Ok(out)
+}
+
+/// `WBZ.3`「设置窗口界面」控制卡：四档玻璃态材质、35%–100% 实时防抖滑块、恢复默认、主题色调。
+fn settings_window_card(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderError> {
+    use yiime_platform::{SettingsBackdrop, SettingsTint};
+    let theme = &page.theme;
+    let general = &page.settings.config.general;
+
+    let mode_ctrl = choice(
+        ui,
+        page,
+        "settings-backdrop-mode",
+        &SettingsBackdrop::ALL,
+        general.settings_backdrop,
+        |m| match m {
+            SettingsBackdrop::Acrylic => tr("appearance.backdrop_acrylic"),
+            SettingsBackdrop::Mica => tr("appearance.backdrop_mica"),
+            SettingsBackdrop::Translucent => tr("appearance.backdrop_translucent"),
+            SettingsBackdrop::Solid => tr("appearance.backdrop_solid"),
+        },
+        |m| Message::set("general", "settings_backdrop", m.key()),
+    )?;
+    let requested = bamboo_slip::BackdropMode::parse(general.settings_backdrop.key());
+    let effective = requested.resolve_effective();
+    let mode_info = if effective != requested {
+        tr("appearance.backdrop_fallback_solid")
+    } else {
+        tr("appearance.backdrop_info")
+    };
+    let mode_row = SettingRow::new(tr("appearance.backdrop_mode"))
+        .info(mode_info)
+        .control(mode_ctrl)
+        .build(ui, theme)?;
+
+    let opacity_pct = general.settings_opacity_for(page.settings.system_dark);
+    let opacity_text = format!("{opacity_pct}%");
+    let opacity_slider = bamboo_slip::Slider::new(
+        f32::from(opacity_pct),
+        f32::from(crate::view::palette::OPACITY_MIN_PCT),
+        f32::from(crate::view::palette::OPACITY_MAX_PCT),
+    )
+    .step(1.0)
+    .label(&opacity_text)
+    .disabled(effective == bamboo_slip::BackdropMode::Solid)
+    .build(ui, theme, "settings_opacity", |value| {
+        Message::set("general", "settings_opacity", value.round() as i64)
+    })?;
+    let reset_btn = Button::new(tr("appearance.window_reset_btn")).build(
+        ui,
+        theme,
+        "reset-settings-window",
+        Message::ResetSettingsWindow,
+    )?;
+    let opacity_row = SettingRow::new(tr("appearance.settings_opacity"))
+        .info(tr("appearance.settings_opacity_info"))
+        .control(opacity_slider)
+        .below(reset_btn)
+        .build(ui, theme)?;
+
+    let tint_ctrl = choice(
+        ui,
+        page,
+        "settings-tint",
+        &SettingsTint::ALL,
+        general.settings_tint,
+        |t| match t {
+            SettingsTint::JadeGlass => tr("appearance.tint_jade_glass"),
+            SettingsTint::SystemAccent => tr("appearance.tint_system_accent"),
+        },
+        |t| Message::set("general", "settings_tint", t.key()),
+    )?;
+    let tint_row = with_notice(
+        ui,
+        page,
+        SettingRow::new(tr("appearance.settings_tint"))
+            .info(tr("appearance.settings_tint_info"))
+            .control(tint_ctrl),
+        "settings_window",
+    )?;
+
+    Ok(vec![
+        section_title(ui, theme, tr("appearance.section_settings_window"))?,
+        group(ui, theme, &[mode_row, opacity_row, tint_row])?,
+    ])
 }
 
 fn size(

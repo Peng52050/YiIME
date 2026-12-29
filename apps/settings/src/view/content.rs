@@ -57,7 +57,7 @@ pub fn max_width(look: Look) -> Option<f32> {
     match look {
         Look::Plain => None,
         Look::Mac => Some(620.0),
-        Look::Fluent => Some(820.0),
+        Look::Fluent => Some(1180.0),
     }
 }
 

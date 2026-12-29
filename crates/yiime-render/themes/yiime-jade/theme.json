@@ -1,0 +1,1040 @@
+{
+  "extends": "yiime",
+  "schema": 1,
+  "meta": {
+    "id": "yiime-jade",
+    "name": "澄青 · Jade Glass",
+    "author": "YiIME 设计提案",
+    "license": "GPL-3.0-or-later",
+    "description": "YiIME 澄青双态主题（v2.4.0 标准）：浅色 92% / 深色 89% 通透磨砂底板、三段式 135° 翡翠渐变高亮与四周柔光光晕、无外框溢光、书法字体栈与底部翻页布局。",
+    "version": "2.4.0",
+    "tags": [
+      "双态",
+      "澄青",
+      "翡翠",
+      "毛玻璃",
+      "护眼"
+    ]
+  },
+  "variables": {
+    "surface": {
+      "light": "#f3f6f9eb",
+      "dark": "#0e1b2be3"
+    },
+    "accent": {
+      "light": "#12675f",
+      "dark": "#7ce4d1"
+    },
+    "hl_bg_top": {
+      "light": "#0f665e",
+      "dark": "#96f2e2"
+    },
+    "hl_bg_mid": {
+      "light": "#0c5750",
+      "dark": "#7ce4d1"
+    },
+    "hl_bg_bottom": {
+      "light": "#08433e",
+      "dark": "#52cbb5"
+    },
+    "hl_border": {
+      "light": "#5eead488",
+      "dark": "#b8fff0b8"
+    },
+    "hl_shine": {
+      "light": "#ffffff44",
+      "dark": "#ffffff80"
+    },
+    "hl_inner_glow": {
+      "light": "#5eead430",
+      "dark": "#0e4d4732"
+    },
+    "hl_glow": {
+      "light": "#16a08568",
+      "dark": "#7ce4d172"
+    },
+    "hl_indicator": {
+      "light": "#d2fff5",
+      "dark": "#0e3740"
+    },
+    "text": {
+      "light": "#172f40",
+      "dark": "#e5eff6"
+    },
+    "gloss": {
+      "light": "#354e65",
+      "dark": "#c2d3e3"
+    },
+    "faint": {
+      "light": "#4c637b",
+      "dark": "#a2b8ce"
+    },
+    "fresh": {
+      "light": "#954903",
+      "dark": "#ffca91"
+    },
+    "cloud": {
+      "light": "#145bc3",
+      "dark": "#91c1ff"
+    },
+    "diff": {
+      "light": "#b83c00",
+      "dark": "#ff7b72"
+    },
+    "status_accent": {
+      "light": "#12675f",
+      "dark": "#7ce4d1"
+    },
+    "caret_accent": {
+      "light": "#12675f",
+      "dark": "#7ce4d1"
+    },
+    "preedit_typed": {
+      "light": "#12675f",
+      "dark": "#7ce4d1"
+    },
+    "hl_text": {
+      "light": "#f7fffd",
+      "dark": "#0b1c2a"
+    },
+    "hl_gloss": {
+      "light": "#d9faf2",
+      "dark": "#0f333e"
+    },
+    "hl_faint": {
+      "light": "#c8f2e9",
+      "dark": "#143d48"
+    },
+    "hl_fresh": {
+      "light": "#ffe9a8",
+      "dark": "#4d2b05"
+    },
+    "hl_cloud": {
+      "light": "#dff1ff",
+      "dark": "#092f58"
+    },
+    "hl_diff": {
+      "light": "#ffd452",
+      "dark": "#8f000e"
+    },
+    "dim": {
+      "light": "#4c637b58",
+      "dark": "#a2b8ce58"
+    },
+    "key": {
+      "light": "#172f4012",
+      "dark": "#dceef818"
+    },
+    "edge": {
+      "light": "#b8ccd8d9",
+      "dark": "#46647ed9"
+    },
+    "divider": {
+      "light": "#172f401a",
+      "dark": "#dceef81a"
+    },
+    "menu_bg": {
+      "light": "#f6f9fbf5",
+      "dark": "#132336f5"
+    },
+    "menu_hover": {
+      "light": "#def4ef",
+      "dark": "#153f40"
+    }
+  },
+  "text": {
+    "gamma": {
+      "light": 0.9,
+      "dark": 0.8
+    },
+    "styles": {
+      "candidate": {
+        "size": 17.5,
+        "line_height": 22.0
+      },
+      "annotation": {
+        "size": 11.8,
+        "line_height": 15.0,
+        "family": [
+          "婉风正宋",
+          "TH-Tshyn-P0",
+          "TH-Tshyn-P1",
+          "TH-Tshyn-P2",
+          "TH-Tshyn-P16",
+          "LXGW WenKai GB Screen R",
+          "Consolas",
+          "Segoe UI Emoji",
+          "Noto Color Emoji",
+          "TumanPUA",
+          "Microsoft YaHei UI",
+          "system",
+          "SimSun",
+          "SimSun-ExtB",
+          "SimSun-ExtG",
+          "Plangothic P1",
+          "Plangothic P2",
+          "HanaMinA",
+          "HanaMinB",
+          "BabelStone Han",
+          "Segoe UI Symbol"
+        ]
+      },
+      "index": {
+        "size": 12.0,
+        "line_height": 16.0,
+        "family": [
+          "香萃等粗宋",
+          "筑紫A丸 M",
+          "京華老宋体",
+          "LXGW WenKai GB Screen R",
+          "Microsoft YaHei UI",
+          "system",
+          "SimSun",
+          "SimSun-ExtB",
+          "SimSun-ExtG",
+          "TH-Tshyn-P0",
+          "TH-Tshyn-P1",
+          "TH-Tshyn-P2",
+          "TH-Tshyn-P16",
+          "Plangothic P1",
+          "Plangothic P2",
+          "HanaMinA",
+          "HanaMinB",
+          "BabelStone Han"
+        ]
+      },
+      "status": {
+        "size": 13.5,
+        "line_height": 16.5
+      }
+    },
+    "family": [
+      "姜浩硬笔楷书",
+      "大运楷书",
+      "永乐大典",
+      "牡丹亭行楷",
+      "姑苏行楷",
+      "标准行楷",
+      "安托行书",
+      "欧体楷书",
+      "临安楷书",
+      "泥巴江山行书",
+      "丽笔行书",
+      "泥巴行楷",
+      "柳体楷书",
+      "泥巴商务行书",
+      "夜幕楷书",
+      "华亭瘦金楷",
+      "惊鸿楷书",
+      "清雅行楷",
+      "诗序行楷",
+      "残月行书",
+      "桃花诗楷书",
+      "韦小中行楷",
+      "仓耳今楷03",
+      "悠雅宋 M",
+      "筑紫A丸 R",
+      "LXGW WenKai GB Screen R",
+      "KaiTi",
+      "Consolas",
+      "Segoe UI Emoji",
+      "Noto Color Emoji",
+      "Microsoft YaHei UI",
+      "system",
+      "SimSun",
+      "SimSun-ExtB",
+      "SimSun-ExtG",
+      "Plangothic P1",
+      "Plangothic P2",
+      "TH-Tshyn-P0",
+      "TH-Tshyn-P1",
+      "TH-Tshyn-P2",
+      "TH-Tshyn-P16",
+      "HanaMinA",
+      "HanaMinB",
+      "BabelStone Han",
+      "Segoe UI Symbol"
+    ]
+  },
+  "status": {
+    "font": "status",
+    "radius": 8,
+    "effects": []
+  },
+  "panel": {
+    "effects": [],
+    "underline_color": "@status_accent"
+  },
+  "keyboard": {
+    "effects": [],
+    "pressed_fill": "@accent",
+    "pressed_text": "@hl_text",
+    "initial": "@status_accent"
+  },
+  "windows": {
+    "vertical": {
+      "type": "frame",
+      "direction": "column",
+      "padding": [
+        7.0,
+        6.5,
+        6.0,
+        6.5
+      ],
+      "min_width": 68,
+      "fill": "@surface",
+      "radius": 7.5,
+      "effects": [],
+      "border": {
+        "width": 1,
+        "color": "@edge"
+      },
+      "children": [
+        {
+          "type": "use",
+          "component": "header_line"
+        },
+        {
+          "type": "frame",
+          "when": "candidates",
+          "table": {
+            "row_height": 24.5
+          },
+          "align_self": "stretch",
+          "children": [
+            {
+              "type": "repeat",
+              "bind": "candidates",
+              "component": "row"
+            }
+          ]
+        },
+        {
+          "type": "use",
+          "component": "footer_pager",
+          "when": "!preedit"
+        }
+      ]
+    },
+    "horizontal": {
+      "type": "frame",
+      "direction": "column",
+      "padding": [
+        6.0,
+        6.5,
+        5.5,
+        6.5
+      ],
+      "min_width": 108,
+      "fill": "@surface",
+      "radius": 7.5,
+      "effects": [],
+      "border": {
+        "width": 1,
+        "color": "@edge"
+      },
+      "children": [
+        {
+          "type": "use",
+          "component": "header_line"
+        },
+        {
+          "type": "frame",
+          "when": "candidates",
+          "align_self": "stretch",
+          "gap": 3,
+          "children": [
+            {
+              "type": "repeat",
+              "bind": "candidates",
+              "component": "item"
+            }
+          ]
+        },
+        {
+          "type": "annotation",
+          "bind": "highlighted.annotation",
+          "when": "highlighted.annotation|annotation_slot",
+          "font": "annotation",
+          "gloss": "@gloss",
+          "fresh": "@fresh",
+          "faint": "@faint",
+          "margin": [
+            2.0,
+            3.5,
+            0,
+            3.5
+          ],
+          "padding": 0
+        },
+        {
+          "type": "use",
+          "component": "footer_pager",
+          "when": "!preedit"
+        }
+      ]
+    }
+  },
+  "components": {
+    "row": {
+      "type": "frame",
+      "children": [
+        {
+          "type": "frame",
+          "id": "highlight",
+          "transition": {
+            "duration": 75,
+            "easing": "ease-out"
+          },
+          "when": "highlighted",
+          "span": "row",
+          "margin": [
+            0.8,
+            0.5,
+            0.8,
+            0.5
+          ],
+          "fill": {
+            "linear": 135,
+            "stops": [
+              "@hl_bg_top",
+              "@hl_bg_mid",
+              "@hl_bg_bottom"
+            ]
+          },
+          "border": {
+            "width": 1,
+            "color": "@hl_border"
+          },
+          "effects": [
+            {
+              "type": "drop-shadow",
+              "x": 0,
+              "y": 0,
+              "blur": 1.5,
+              "color": "@hl_glow"
+            },
+            {
+              "type": "inner-shadow",
+              "x": 0,
+              "y": 1,
+              "blur": 1.0,
+              "color": "@hl_shine"
+            },
+            {
+              "type": "inner-shadow",
+              "x": 0,
+              "y": -1,
+              "blur": 2.0,
+              "color": "@hl_inner_glow"
+            }
+          ],
+          "radius": 5.5
+        },
+        {
+          "type": "text",
+          "bind": "index",
+          "font": "index",
+          "margin": [
+            3.0,
+            3.0,
+            0,
+            8.5
+          ],
+          "color": {
+            "if": "highlighted",
+            "then": "@hl_faint",
+            "else": "@faint"
+          }
+        },
+        {
+          "type": "use",
+          "component": "word",
+          "margin": [
+            1.2,
+            5.0,
+            0,
+            3.0
+          ]
+        },
+        {
+          "type": "annotation",
+          "bind": "annotation",
+          "when": "annotations",
+          "font": "annotation",
+          "gloss": {
+            "if": "highlighted",
+            "then": "@hl_gloss",
+            "else": "@gloss"
+          },
+          "fresh": {
+            "if": "highlighted",
+            "then": "@hl_fresh",
+            "else": "@fresh"
+          },
+          "faint": {
+            "if": "highlighted",
+            "then": "@hl_faint",
+            "else": "@faint"
+          },
+          "margin": [
+            3.6,
+            5.0,
+            0,
+            3.5
+          ]
+        }
+      ]
+    },
+    "item": {
+      "type": "frame",
+      "padding": [
+        1.5,
+        6.0,
+        1.5,
+        6.0
+      ],
+      "children": [
+        {
+          "type": "frame",
+          "id": "highlight",
+          "transition": {
+            "duration": 75,
+            "easing": "ease-out"
+          },
+          "when": "highlighted",
+          "position": "absolute",
+          "inset": [
+            0.5,
+            0.5,
+            0.5,
+            0.5
+          ],
+          "fill": {
+            "linear": 135,
+            "stops": [
+              "@hl_bg_top",
+              "@hl_bg_mid",
+              "@hl_bg_bottom"
+            ]
+          },
+          "border": {
+            "width": 1,
+            "color": "@hl_border"
+          },
+          "effects": [
+            {
+              "type": "drop-shadow",
+              "x": 0,
+              "y": 0,
+              "blur": 1.5,
+              "color": "@hl_glow"
+            },
+            {
+              "type": "inner-shadow",
+              "x": 0,
+              "y": 1,
+              "blur": 1.0,
+              "color": "@hl_shine"
+            },
+            {
+              "type": "inner-shadow",
+              "x": 0,
+              "y": -1,
+              "blur": 2.0,
+              "color": "@hl_inner_glow"
+            }
+          ],
+          "radius": 5.5
+        },
+        {
+          "type": "text",
+          "bind": "index",
+          "font": "index",
+          "margin": [
+            2.6,
+            3.0,
+            0,
+            0
+          ],
+          "color": {
+            "if": "highlighted",
+            "then": "@hl_faint",
+            "else": "@faint"
+          }
+        },
+        {
+          "type": "use",
+          "component": "word"
+        }
+      ]
+    },
+    "compact-pager": {
+      "type": "frame",
+      "when": "page",
+      "align_self": "center",
+      "gap": 1,
+      "children": [
+        {
+          "type": "icon",
+          "icon": "chevron-left",
+          "size": 9,
+          "width": 11,
+          "height": 14,
+          "action": "previous_page",
+          "color": {
+            "if": "page.previous",
+            "then": "@faint",
+            "else": "@dim"
+          }
+        },
+        {
+          "type": "text",
+          "bind": "page",
+          "font": "annotation",
+          "color": "@gloss"
+        },
+        {
+          "type": "icon",
+          "icon": "chevron-right",
+          "size": 9,
+          "width": 11,
+          "height": 14,
+          "action": "next_page",
+          "color": {
+            "if": "page.next",
+            "then": "@faint",
+            "else": "@dim"
+          }
+        }
+      ]
+    },
+    "header_line": {
+      "type": "frame",
+      "direction": "column",
+      "when": "preedit",
+      "align_self": "stretch",
+      "children": [
+        {
+          "type": "frame",
+          "align_self": "stretch",
+          "padding": [
+            0,
+            3,
+            2,
+            3
+          ],
+          "gap": 4,
+          "children": [
+            {
+              "type": "preedit",
+              "when": "preedit",
+              "font": {
+                "base": "annotation",
+                "size": 14.0,
+                "line_height": 17.5
+              },
+              "typed": "@preedit_typed",
+              "rest": "@gloss",
+              "struck": "@faint",
+              "caret": {
+                "width": 1.5,
+                "color": "@caret_accent"
+              }
+            },
+            {
+              "type": "frame",
+              "when": "trailing",
+              "children": [
+                {
+                  "type": "icon",
+                  "icon": "cloud",
+                  "when": "trailing.cloud",
+                  "size": 12,
+                  "height": 15,
+                  "color": "@cloud",
+                  "margin": [
+                    0,
+                    3,
+                    0,
+                    0
+                  ]
+                },
+                {
+                  "type": "text",
+                  "bind": "trailing.text",
+                  "when": "trailing.cloud",
+                  "font": "annotation",
+                  "color": "@cloud"
+                },
+                {
+                  "type": "text",
+                  "bind": "trailing.text",
+                  "when": "!trailing.cloud",
+                  "font": "annotation",
+                  "color": "@gloss"
+                }
+              ]
+            },
+            {
+              "type": "use",
+              "component": "compact-pager",
+              "margin": [
+                0,
+                0,
+                0,
+                "auto"
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "align_self": "stretch",
+          "height": 1,
+          "fill": "@divider",
+          "margin": [
+            0,
+            3,
+            2,
+            3
+          ]
+        }
+      ]
+    },
+    "footer_pager": {
+      "type": "use",
+      "component": "footer_pager_bar"
+    },
+    "footer_pager_bar": {
+      "type": "frame",
+      "direction": "column",
+      "when": "page|trailing",
+      "align_self": "stretch",
+      "children": [
+        {
+          "type": "frame",
+          "align_self": "stretch",
+          "height": 1,
+          "fill": "@divider",
+          "margin": [
+            2,
+            5,
+            1,
+            5
+          ]
+        },
+        {
+          "type": "frame",
+          "align_self": "stretch",
+          "padding": [
+            0.5,
+            3,
+            0,
+            3
+          ],
+          "gap": 4,
+          "children": [
+            {
+              "type": "frame",
+              "when": "trailing",
+              "children": [
+                {
+                  "type": "icon",
+                  "icon": "cloud",
+                  "when": "trailing.cloud",
+                  "size": 12,
+                  "height": 14,
+                  "color": "@cloud",
+                  "margin": [
+                    0,
+                    3,
+                    0,
+                    0
+                  ]
+                },
+                {
+                  "type": "text",
+                  "bind": "trailing.text",
+                  "when": "trailing.cloud",
+                  "font": "annotation",
+                  "color": "@cloud"
+                },
+                {
+                  "type": "text",
+                  "bind": "trailing.text",
+                  "when": "!trailing.cloud",
+                  "font": "annotation",
+                  "color": "@gloss"
+                }
+              ]
+            },
+            {
+              "type": "use",
+              "component": "compact-pager",
+              "margin": [
+                0,
+                0,
+                0,
+                "auto"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "word": {
+      "type": "frame",
+      "children": [
+        {
+          "type": "icon",
+          "icon": "cloud",
+          "when": "cloud",
+          "size": 13,
+          "height": 19,
+          "color": {
+            "if": "highlighted",
+            "then": "@hl_cloud",
+            "else": "@cloud"
+          },
+          "margin": [
+            0,
+            4,
+            0,
+            0
+          ]
+        },
+        {
+          "type": "frame",
+          "when": "cloud",
+          "children": [
+            {
+              "type": "text",
+              "bind": "text",
+              "when": "highlighted",
+              "font": {
+                "base": "candidate",
+                "weight": "semibold"
+              },
+              "color": "@hl_cloud",
+              "diff": "@hl_diff"
+            },
+            {
+              "type": "text",
+              "bind": "text",
+              "when": "!highlighted",
+              "font": "candidate",
+              "color": "@cloud",
+              "diff": "@diff"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "when": "!cloud",
+          "children": [
+            {
+              "type": "text",
+              "bind": "text",
+              "when": "highlighted",
+              "font": {
+                "base": "candidate",
+                "weight": "semibold"
+              },
+              "color": "@hl_text",
+              "diff": "@hl_diff"
+            },
+            {
+              "type": "text",
+              "bind": "text",
+              "when": "!highlighted",
+              "font": "candidate",
+              "color": "@text",
+              "diff": "@diff"
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "bind": "code",
+          "when": "code",
+          "font": "annotation",
+          "color": {
+            "if": "highlighted",
+            "then": "@hl_gloss",
+            "else": "@gloss"
+          },
+          "margin": [
+            2,
+            2,
+            0,
+            2
+          ]
+        }
+      ]
+    },
+    "strip_cell": {
+      "type": "frame",
+      "direction": "column",
+      "padding": [
+        2,
+        8,
+        2,
+        8
+      ],
+      "children": [
+        {
+          "type": "frame",
+          "id": "highlight",
+          "transition": {
+            "duration": 75,
+            "easing": "ease-out"
+          },
+          "when": "highlighted",
+          "position": "absolute",
+          "inset": [
+            0,
+            2,
+            0,
+            2
+          ],
+          "fill": {
+            "linear": 135,
+            "stops": [
+              "@hl_bg_top",
+              "@hl_bg_mid",
+              "@hl_bg_bottom"
+            ]
+          },
+          "border": {
+            "width": 1,
+            "color": "@hl_border"
+          },
+          "radius": 6.5,
+          "effects": [
+            {
+              "type": "drop-shadow",
+              "x": 0,
+              "y": 0,
+              "blur": 1.5,
+              "color": "@hl_glow"
+            },
+            {
+              "type": "inner-shadow",
+              "x": 0,
+              "y": 1,
+              "blur": 1.0,
+              "color": "@hl_shine"
+            },
+            {
+              "type": "inner-shadow",
+              "x": 0,
+              "y": -1,
+              "blur": 2.0,
+              "color": "@hl_inner_glow"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "align_self": "center",
+          "children": [
+            {
+              "type": "icon",
+              "icon": "cloud",
+              "when": "cloud",
+              "size": 14,
+              "height": 23,
+              "color": {
+                "if": "highlighted",
+                "then": "@hl_cloud",
+                "else": "@cloud"
+              },
+              "margin": [
+                0,
+                4,
+                0,
+                0
+              ]
+            },
+            {
+              "type": "text",
+              "bind": "text",
+              "when": "cloud",
+              "font": {
+                "base": "candidate",
+                "size": 19,
+                "line_height": 23
+              },
+              "color": {
+                "if": "highlighted",
+                "then": "@hl_cloud",
+                "else": "@cloud"
+              },
+              "diff": {
+                "if": "highlighted",
+                "then": "@hl_diff",
+                "else": "@diff"
+              }
+            },
+            {
+              "type": "text",
+              "bind": "text",
+              "when": "!cloud",
+              "font": {
+                "base": "candidate",
+                "size": 19,
+                "line_height": 23
+              },
+              "color": {
+                "if": "highlighted",
+                "then": "@hl_text",
+                "else": "@text"
+              },
+              "diff": {
+                "if": "highlighted",
+                "then": "@hl_diff",
+                "else": "@diff"
+              }
+            }
+          ]
+        },
+        {
+          "type": "annotation",
+          "bind": "annotation",
+          "when": "annotations",
+          "align_self": "center",
+          "font": {
+            "base": "annotation",
+            "size": 11.5,
+            "line_height": 14
+          },
+          "gloss": {
+            "if": "highlighted",
+            "then": "@hl_gloss",
+            "else": "@gloss"
+          },
+          "fresh": {
+            "if": "highlighted",
+            "then": "@hl_fresh",
+            "else": "@fresh"
+          },
+          "faint": {
+            "if": "highlighted",
+            "then": "@hl_faint",
+            "else": "@faint"
+          }
+        }
+      ]
+    }
+  },
+  "squeeze_highlight": false,
+  "menu": {
+    "background": "@menu_bg",
+    "hover": "@menu_hover",
+    "text": "@text",
+    "line": "@edge",
+    "border_width": 1,
+    "radius": 8
+  }
+}

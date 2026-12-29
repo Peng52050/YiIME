@@ -1,4 +1,4 @@
-//! 全量 15 套内置主题 WCAG 对比度（含 4 套展示主题与 129 点渐变）、inline 底部分页与极紧凑密度回归测试。
+//! 全量 16 套内置主题 WCAG 对比度（含 4 套展示主题与 129 点渐变）、inline 底部分页与极紧凑密度回归测试。
 
 use bamboo_slip::{Color, FontLibrary};
 use yiime_render::{
@@ -89,6 +89,7 @@ fn all_15_builtin_themes_pass_accent_surface_and_129_stop_gradient_wcag() {
     for (id, modes) in [
         ("zhiyi", &[false, true][..]),
         ("yima", &[false, true][..]),
+        ("yiime-jade", &[false, true][..]),
         ("system-blue", &[false, true][..]),
         ("wechat", &[false, true][..]),
         ("sujian", &[false, true][..]),

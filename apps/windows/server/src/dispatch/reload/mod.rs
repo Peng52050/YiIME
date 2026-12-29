@@ -161,7 +161,11 @@ impl Router {
             applied_dictionaries: config.dictionaries.clone(),
             applied_aux_code: config.aux_code.clone(),
             applied_reverse_lookup: config.reverse_lookup.clone(),
-            applied_scheme_id: config.general.scheme.trim().to_owned(),
+            applied_scheme_id: yiime_platform::PrimarySchemeId::from_axes(
+                &config.general.scheme,
+                &config.general.code,
+            )
+            .canonical_key(),
             applied_schemes_dir: config.general.schemes_dir.trim().to_owned(),
             dict_reload_gen: 0,
             pending_dicts_rx: None,
@@ -753,12 +757,18 @@ impl Router {
         {
             reload.applied_language = language;
         }
-        let next_scheme_id = config.general.scheme.trim();
+        // WBX.1: 使用 PrimarySchemeId 规范主键（如 code:wubi86 / code:yima / code:yima_yi），
+        // 彻底消除纯形码横向切换身份键碰撞。
+        let next_primary_key = yiime_platform::PrimarySchemeId::from_axes(
+            &config.general.scheme,
+            &config.general.code,
+        )
+        .canonical_key();
         let next_schemes_dir = config.general.schemes_dir.trim();
-        let scheme_domain_changed = next_scheme_id != reload.applied_scheme_id
+        let scheme_domain_changed = next_primary_key != reload.applied_scheme_id
             || next_schemes_dir != reload.applied_schemes_dir;
         if scheme_domain_changed {
-            reload.applied_scheme_id = next_scheme_id.to_owned();
+            reload.applied_scheme_id = next_primary_key;
             reload.applied_schemes_dir = next_schemes_dir.to_owned();
         }
         // 仅当词库域实际变化，或方案域变化且之前挂载了方案级附加词库时才触发异步重载；

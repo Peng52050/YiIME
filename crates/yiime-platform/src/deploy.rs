@@ -257,6 +257,39 @@ pub fn send_reload_binaries_async() {
     });
 }
 
+/// 通过 IPC 请求运行中的 `YiIMEServer` 在鼠标旁显示无副作用切换提示预览（`WBY.5`）。
+#[cfg(windows)]
+pub fn send_preview_popup(scheme_toast: bool, english: bool) -> io::Result<()> {
+    let user = yiime_ipc::pipe::UserSid::current()?;
+    let pipe = yiime_ipc::pipe::pipe_name(&user)?;
+    let mut file = fs::OpenOptions::new().read(true).write(true).open(&pipe)?;
+    yiime_ipc::protocol::write_message(
+        &mut file,
+        &yiime_ipc::protocol::ClientMessage::PreviewPopup {
+            session: yiime_ipc::protocol::SessionId(0),
+            scheme_toast,
+            english,
+        },
+    )
+    .map_err(io::Error::other)?;
+    Ok(())
+}
+
+#[cfg(not(windows))]
+pub fn send_preview_popup(_scheme_toast: bool, _english: bool) -> io::Result<()> {
+    Ok(())
+}
+
+/// 在后台线程非阻塞地触发 `YiIMEServer` 无副作用鼠标旁切换提示预览（绝不阻塞 UI 主线程）。
+pub fn send_preview_popup_async(scheme_toast: bool, english: bool) {
+    #[cfg(windows)]
+    std::thread::spawn(move || {
+        if let Err(error) = send_preview_popup(scheme_toast, english) {
+            tracing::debug!(%error, "后台触发 YiIMEServer 预览弹窗跳过或失败");
+        }
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

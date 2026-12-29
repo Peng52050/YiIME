@@ -5,6 +5,12 @@ use super::*;
 impl Settings {
     pub(super) fn handle_wake(&mut self) -> bool {
         let mut changed = self.search.expire(Instant::now());
+        if let Some((_, expires_at)) = self.popup_preview
+            && Instant::now() >= expires_at
+        {
+            self.popup_preview = None;
+            changed = true;
+        }
         if let Some(deadline) = self.pending_slider_deadline {
             let now = Instant::now();
             if now >= deadline {

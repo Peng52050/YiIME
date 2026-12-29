@@ -4,6 +4,7 @@ mod client;
 mod codec;
 mod codec_bin;
 mod indicator;
+mod scheme_switch;
 mod screen_rect;
 mod server;
 mod session;
@@ -24,6 +25,9 @@ pub use codec::{
 pub use frame::{Frame, PreeditKind, PreeditSegment};
 pub use indicator::{IndicatorCommand, IndicatorState};
 pub use key::{CaretEdit, KeyEvent, KeyModifiers, KeyOutcome};
+pub use scheme_switch::{
+    PrimarySchemeId, SchemeEpoch, ServerInstanceId, SwitchRequest, SwitchResult,
+};
 pub use screen_rect::ScreenRect;
 pub use server::{InputSettings, ServerMessage};
 pub use session::{InputPrivacy, SessionId, SessionKey};

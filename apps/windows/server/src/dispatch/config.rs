@@ -238,6 +238,15 @@ pub struct RouterConfig {
     /// 拼音侧方案（`[general] scheme`）。
     pub scheme: Scheme,
 
+    /// 归一化后的形码轴 ID（绝不含 `"off"` / `"none"`，`WBX.1`）。
+    pub code_id: Option<String>,
+
+    /// 用户自定义方案类型与标签元数据（`[scheme_meta.<id>]`，`WBY.2`/`WBY.3`）。
+    pub scheme_meta: std::collections::BTreeMap<String, yiime_platform::SchemeUserMeta>,
+
+    /// 独立鼠标旁双切换提示设置（`[transient_popup]`，`WBY.5`）。
+    pub transient_popup: yiime_platform::TransientPopupConfig,
+
     /// 繁体输出（`[general] traditional_variant`），给候选窗口主题显示简 / 繁。
     pub traditional: bool,
 
@@ -545,6 +554,9 @@ impl From<&Config> for RouterConfig {
             status_pos: config.status_bar.x.zip(config.status_bar.y),
             status_size: config.status_bar.size.clamp(60, 150),
             scheme: config.general.scheme(),
+            code_id: config.general.code(),
+            scheme_meta: config.scheme_meta.clone(),
+            transient_popup: config.transient_popup.clone(),
             traditional: config.general.traditional() != TraditionalVariant::Off,
             last_traditional: config.general.last_traditional(),
             aux_code_key: config.general.aux_code_key(),

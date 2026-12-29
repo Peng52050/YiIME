@@ -13,6 +13,13 @@
 
 `python3 tools/release/releases_json.py --check` 按这些写法检查全部版本。
 
+## 1.6.0-beta.1 · 2026-12-29 · beta
+
+- **方案切换事务化与纯形码零崩溃加固（Wave BX：`WBX.1`–`WBX.7`）**（Windows / 全平台）：统一主轴 `PrimarySchemeId`、`scheme_epoch` 与 `server_instance`，消除 `"off"` / `"none"` 分裂、`code_scheme` 陈旧监听与纯形码身份碰撞（`wubi86`/`yima`/`yima_yi`）；落地 `SwitchRequest`/`SwitchResult` 单次 `prepare` 原子提交与回滚，升级四模式快捷键轮切（修复空 `enabled_schemes`、`Ctrl+Shift+H` 故障绕行、最近双方案闪切、四层门禁与 `needs_confirm` 拦截）；`YiIMEServer.exe` 链接栈空间提升至 `8 MiB`，`Engine` 改用 `Arc<CodeScheme>` 实现 `O(1)` 零深拷贝切换，便携包脚本新增 `yima`/`yima_yi`/`yima_easy`/`yima_easy_fixed3` `.yi` 预编译校验；补齐 `data/schemes/yima_yi/scheme.toml` 与 `BUILTIN_DING_PRESETS` 缺失的 `v` 键（26 键完整）；新增 `ModelReaper` 后台异步卸载并移除热路径 `HeapCompact`/`SetProcessWorkingSetSizeEx(-1,-1)`，接入 `SchemeBootGuard` 与脱敏 `last-crash.txt`；TSF 增加 `250ms` 断连直通逃生舱并修复 `LaunchOutcome::InFlight`；落地 `ShapePrimary` 三档对称形音混输（`Wubi`/`YimaDing`/`CoEvolving`）与拆字码回显
+- **输入页去重、双栏类型标签工作台与独立鼠标旁提示（Wave BY：`WBY.1`–`WBY.5`）**（Windows / 全平台）：移除 `phonetic.rs` 重复「当前方案」标题与按钮，收敛为顶部唯一『当前生效方案工作台』并补齐 `mixed_enabled` 与 `ShapeMixTier` 标签接线；新增双栏「管理方案 → 类型与标签」工作台（搜索、五分类筛选、`待确认` 准入门禁、动态单规则模式胶囊预览）；将 `ModePopup` 从 `UiCommand::StatusShow` 剥离为独立 `TransientPopup` 通道（`HWND_TOPMOST` + 鼠标穿透 + 托盘点击豁免 + 修复 `last_mode: None` 吞首次切换），新增 `0.8s` 中英图标 / `1.8s` 方案胶囊、`减少动画`、无副作用预览与失败诚实报错
+- **原生四档毛玻璃材质、四层景深与飞羽 v2 澄青视觉升级（Wave BZ：`WBZ.1`–`WBZ.5`）**（Windows / 全平台）：`view/look.rs` 改为优先 `Backdrop::Transient`（Acrylic），`bamboo-slip` 新增 `WindowCommand::SetBackdrop` 实现免重启热切换，支持 `acrylic`/`mica`/`translucent`/`solid` 四档材质（含 Win10 WCA 回退与 RDP/高对比度 `solid` 安全回退）；新增 `[general] settings_opacity`（`35%–100%`，默认深 `76%`/浅 `84%`）四层光学景深公式（文字锁定 `α=255`、低透明度区间 `CR >= 4.5:1` 钳制）及 `竹青翡翠玻璃`/`跟随系统强调色` 色调；「外观」新增『设置窗口界面』控制卡（`150ms` 防抖写盘 + 实时切换）；接入飞羽 v2（`logo.svg`/`logo-dark.svg`/`wordmark-light.svg`/`wordmark-dark.svg`），7 份语言文件对齐至 `1,998` 条
+- **已知问题：本机 `yiime-settings` 单测二进制仍依赖本地 C 编译器编译开发依赖 `libsqlite3-sys`（`yiime-clipboard` → `rusqlite`），且 `data/schemes/yima_easy` / `yima_easy_fixed3` 的 `v` 键尚未同步（待后续波次处理）**
+
 ## 1.5.1 · 2026-12-28 · stable
 
 - **内置与外部主题库全面精修（`v2.3.0`）**（Windows / 全平台）：9 套核心内置主题（`yima`、`glass`、`shuishan-glass`、`slate`、`zhiyi`、`wechat`、`sujian`、`system-blue`、`liquid-highlight`）升级为 `135°` 三色标渐变高亮胶囊与贴身三层光效、移除竖条 `hl_indicator` 碰撞节点与外层投影（保留 3 套毛玻璃材质门禁及 `hl_indicator` 变量定义）；`yima` 软键盘高亮与面板下划线对齐 `@status_accent`；配套外部 148 套主题同步升级至 `v2.3.0`（仅首选高亮词鲜明彩字、次选低饱和贴合底色、修复 96 套深色主题 `@preedit_typed`、精简冗余组件、差异化 9 组同质主题、规范名称与语义标签、修正文楷/楷体优先于 `Consolas` 的中西文回退链）

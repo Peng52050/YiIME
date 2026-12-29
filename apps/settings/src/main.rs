@@ -113,7 +113,8 @@ fn run(
         None => Settings::load(config_path),
     };
     let look = view::look::current();
-    let backdrop = view::look::backdrop(look);
+    let mode = bamboo_slip::BackdropMode::parse(settings.config.general.settings_backdrop.key());
+    let backdrop = mode.resolve_effective().to_backdrop();
     settings.backdrop = backdrop.is_some();
     let mut options = WindowOptions::new(
         i18n::tr("common.window_title"),

@@ -9,9 +9,9 @@ use crate::candidate::{Candidate, CandidateKind};
 use crate::code_scheme::{CodeInputMode, CodeScheme, EmptyCodeAction};
 
 impl Engine {
-    /// 当前纯形码方案是否显式支持顶功切换。
+    /// 当前纯形码或 `YimaDing` 混输方案是否显式支持顶功切换。
     pub fn supports_ding_toggle(&self) -> bool {
-        !self.phonetic
+        (!self.phonetic || self.preserves_ding_in_mixed())
             && self.code.as_ref().is_some_and(|scheme| {
                 scheme.toggle_ding_mode
                     && scheme.supports_hybrid_toggle
@@ -39,7 +39,7 @@ impl Engine {
         if self.english_mode || !self.composition.is_empty() || !self.supports_ding_toggle() {
             return None;
         }
-        let scheme = self.code.as_mut()?;
+        let scheme = std::sync::Arc::make_mut(self.code.as_mut()?);
         if let Some(previous) = scheme.ding_previous_mode.take() {
             scheme.set_input_mode(previous);
         } else {
@@ -155,9 +155,10 @@ impl Engine {
 
     /// 当前形码方案是否把非字母符号键 `c`（最多 4 个扩展键，总计 <= 30 键）当作编码/顶屏键使用。
     /// 在反查、符号引导、辅码、算式、问字、直输等瞬态子模式下自动让渡（对齐 `WAX.3` / `WBT.1`）。
+    /// `ShapePrimary` 混输三档下同样保留 30 键扩展编码键（`WBX.7`）。
     pub fn code_accepts_extra_key(&self, c: char) -> bool {
         !self.english_mode
-            && !self.phonetic
+            && (!self.phonetic || self.shape_primary_active())
             && self.aux_code.is_none()
             && !self.expression_mode()
             && !self.question_mode()
@@ -179,7 +180,7 @@ impl Engine {
         let Some(scheme) = self.code.as_ref().filter(|scheme| scheme.standard_yima()) else {
             return false;
         };
-        if self.phonetic
+        if (self.phonetic && !self.preserves_ding_in_mixed())
             || self.english_mode
             || self.aux_code.is_some()
             || self.raw_mode()
@@ -216,7 +217,7 @@ impl Engine {
     }
 
     pub fn requires_exact_ding_top(&self) -> bool {
-        !self.phonetic
+        (!self.phonetic || self.preserves_ding_in_mixed())
             && self.code_input().is_some_and(|scheme| {
                 scheme.standard_yima()
                     || (scheme.supports_hybrid_toggle
@@ -237,7 +238,8 @@ impl Engine {
             return;
         };
         let scope = self.composition.scope();
-        if self.phonetic
+        if (self.phonetic && !self.preserves_ding_in_mixed())
+            || (self.phonetic && self.is_valid_pinyin_prefix(scope))
             || !scheme.ding_42_active()
             || scope.len() != 2
             || !scope.chars().all(|ch| scheme.uses_code_key(ch))
@@ -289,7 +291,8 @@ impl Engine {
             scheme.ding_rule.major_keys.contains(c) || scheme.ding_rule.minor_keys.contains(c);
         let easy_semicolon_blocked =
             c == ';' && !explicitly_in_ding && scheme.blocks_unlisted_semicolon;
-        if self.phonetic
+        if (self.phonetic && !self.preserves_ding_in_mixed())
+            || (self.phonetic && self.is_valid_pinyin_prefix(scope))
             || self.in_custom_reverse()
             || self.in_symbol_guide()
             || self.wubi_temp_pinyin(scope).is_some()
@@ -356,7 +359,7 @@ impl Engine {
     /// 或无后续合法切分路径，自动把已定界的最左段顶上屏并保留余串继续组句（回溯顶屏）。
     /// 返回 `Some` 时仅消费已定界前缀，`c` 仍需调用方照常 `push(c)`。
     pub fn try_no_pattern_top(&mut self, c: char) -> Option<String> {
-        if self.phonetic
+        if (self.phonetic && !self.preserves_ding_in_mixed())
             || self.english_mode
             || self.aux_code.is_some()
             || self.making_word
@@ -373,7 +376,9 @@ impl Engine {
             return None;
         }
         let scope = self.composition.scope().to_owned();
-        if scope.is_empty() {
+        if scope.is_empty()
+            || (self.phonetic && (self.shuangpin.is_some() || self.is_valid_pinyin_prefix(&scope)))
+        {
             return None;
         }
         let next_keys = format!("{scope}{c}");
@@ -442,25 +447,32 @@ impl Engine {
             return false;
         }
         let scope = self.composition.scope();
-        if !self.phonetic && scheme.no_pattern_active() {
+        let ding_active = !self.phonetic || self.preserves_ding_in_mixed();
+        if ding_active && scheme.no_pattern_active() {
             return false;
         }
-        if !self.phonetic && scheme.standard_yima() {
+        if ding_active && scheme.standard_yima() {
+            if self.phonetic && (self.shuangpin.is_some() || self.is_valid_pinyin_prefix(scope)) {
+                return false;
+            }
             let c = c.to_ascii_lowercase();
-            return scheme.top
+            return (scheme.top || (self.phonetic && scheme.mixed_top))
                 && scheme.standard_yima_end(scope)
                 && scheme.ding_rule.allows(0, c)
                 && !scheme.ding_rule.allows(scope.len(), c)
                 && self.code_hits(scope, 1).iter().any(|hit| hit.exact);
         }
-        if !self.phonetic
+        if ding_active
             && scheme.supports_hybrid_toggle
             && scheme.ding_42
             && scheme.input_mode == CodeInputMode::Fixed3
         {
+            if self.phonetic && (self.shuangpin.is_some() || self.is_valid_pinyin_prefix(scope)) {
+                return false;
+            }
             return scope.len() == 3 && self.code_hits(scope, 1).iter().any(|hit| hit.exact);
         }
-        if !self.phonetic && scheme.ding_42_active() {
+        if ding_active && scheme.ding_42_active() {
             return false; // 已由 commit_ding_42 按前二分段，禁止用传统顶字逻辑提交整段。
         }
         if self.code_hits(scope, 1).is_empty() {
@@ -470,7 +482,19 @@ impl Engine {
             if self.shuangpin.is_some() || self.is_valid_pinyin_prefix(scope) {
                 return false;
             }
-            return scheme.mixed_top && scope.len() >= scheme.effective_code_length();
+            match self.shape_mix_tier {
+                crate::code_scheme::ShapeMixTier::Off
+                | crate::code_scheme::ShapeMixTier::CoEvolving => {
+                    return scheme.mixed_top && scope.len() >= scheme.effective_code_length();
+                }
+                crate::code_scheme::ShapeMixTier::Wubi => {
+                    return (scheme.mixed_top || scheme.top)
+                        && scope.len() >= scheme.effective_code_length();
+                }
+                crate::code_scheme::ShapeMixTier::YimaDing => {
+                    // 逸码/奕码顶功保真：落入下方与纯形码一致的 mode 判定。
+                }
+            }
         }
         let by_mode = match scheme.input_mode {
             CodeInputMode::Fixed3 | CodeInputMode::Fixed4 | CodeInputMode::Fixed5 => {
@@ -508,33 +532,53 @@ impl Engine {
     /// 壳在每次把字母收进缓冲区之后调。同码的自定义短语排在它前面时不自动上屏，留给用户选。
     pub fn commit_unique_code(&mut self) -> Option<String> {
         let scheme = self.code.as_ref()?;
-        if !self.phonetic && scheme.ding_42_active() {
+        let ding_active = !self.phonetic || self.preserves_ding_in_mixed();
+        if ding_active && scheme.ding_42_active() {
             return None;
         }
         let scope = self.composition.scope();
-        if !self.phonetic && scheme.no_pattern_active() {
+        if self.phonetic && (self.shuangpin.is_some() || self.is_valid_pinyin_prefix(scope)) {
+            return None;
+        }
+        if ding_active && scheme.no_pattern_active() {
             let paths = self.no_pattern_dp(scope, scheme);
             if paths.iter().any(|p| p.segments.len() >= 2) {
                 return None;
             }
         }
         let enabled = if self.phonetic {
-            if self.shuangpin.is_some() || self.is_valid_pinyin_prefix(scope) {
-                return None;
+            match self.shape_mix_tier {
+                crate::code_scheme::ShapeMixTier::Off
+                | crate::code_scheme::ShapeMixTier::CoEvolving => scheme.mixed_auto_commit,
+                crate::code_scheme::ShapeMixTier::Wubi => {
+                    scheme.mixed_auto_commit || scheme.auto_commit
+                }
+                crate::code_scheme::ShapeMixTier::YimaDing => {
+                    if scheme.supports_hybrid_toggle && scheme.ding_42 {
+                        (scheme.auto_commit || scheme.mixed_auto_commit)
+                            && scheme.input_mode == CodeInputMode::Fixed3
+                    } else {
+                        scheme.auto_commit
+                            || scheme.mixed_auto_commit
+                            || matches!(
+                                scheme.input_mode,
+                                CodeInputMode::Fixed3
+                                    | CodeInputMode::Fixed4
+                                    | CodeInputMode::Fixed5
+                            )
+                    }
+                }
             }
-            scheme.mixed_auto_commit
+        } else if scheme.supports_hybrid_toggle && scheme.ding_42 {
+            scheme.auto_commit && scheme.input_mode == CodeInputMode::Fixed3
         } else {
-            if scheme.supports_hybrid_toggle && scheme.ding_42 {
-                scheme.auto_commit && scheme.input_mode == CodeInputMode::Fixed3
-            } else {
-                scheme.auto_commit
-                    || matches!(
-                        scheme.input_mode,
-                        CodeInputMode::Fixed3 | CodeInputMode::Fixed4 | CodeInputMode::Fixed5
-                    )
-            }
+            scheme.auto_commit
+                || matches!(
+                    scheme.input_mode,
+                    CodeInputMode::Fixed3 | CodeInputMode::Fixed4 | CodeInputMode::Fixed5
+                )
         };
-        let target_len = if !self.phonetic
+        let target_len = if ding_active
             && scheme.input_mode.fixed_len().is_none()
             && scheme.ding_rule.unique_auto_commit_len > 0
         {
@@ -542,7 +586,7 @@ impl Engine {
         } else {
             scheme.effective_code_length()
         };
-        let standard = !self.phonetic && scheme.standard_yima();
+        let standard = ding_active && scheme.standard_yima();
         if !enabled
             || (standard && !scheme.standard_yima_end(scope))
             || (!standard && scope.len() != target_len)
@@ -685,7 +729,7 @@ impl Engine {
     /// 这些规则生效的前提：不在英文 / 辅码态、非 `z` 临时拼音、
     /// 光标在末尾、缓冲区全是字母（问字的 `?`、直输段的 `-` 都不算编码）。
     fn code_input(&self) -> Option<&CodeScheme> {
-        let scheme = self.code.as_ref()?;
+        let scheme = self.code.as_deref()?;
         let text = self.composition.text();
         let plain = !self.english_mode
             && self.compose_sub_mode() == super::ComposeSubMode::Normal

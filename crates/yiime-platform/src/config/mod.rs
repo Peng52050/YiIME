@@ -28,6 +28,8 @@ mod quick_select;
 mod retired;
 mod reverse_lookup;
 mod scheme;
+mod scheme_meta;
+mod settings_window;
 mod shift_letter;
 mod shortcut;
 mod spelling_rules;
@@ -37,6 +39,7 @@ mod super_tips;
 mod switch_key;
 mod third_input_method;
 mod transfer;
+mod transient_popup;
 mod update;
 mod wave_bw;
 mod webdav;
@@ -91,6 +94,12 @@ pub use preedit_mode::{PreeditMode, preedit_mode_label};
 pub use quick_select::QuickSelectKeys;
 pub use reverse_lookup::ReverseLookupConfig;
 pub use scheme::{Scheme, scheme_label, scheme_name};
+pub use scheme_meta::{SchemeTypeOverride, SchemeUserMeta, ShapeMixTier};
+pub use settings_window::{
+    DEFAULT_SETTINGS_OPACITY, DEFAULT_SETTINGS_OPACITY_DARK, DEFAULT_SETTINGS_OPACITY_LIGHT,
+    MAX_SETTINGS_OPACITY, MIN_SETTINGS_OPACITY, SettingsBackdrop, SettingsTint,
+    settings_opacity_default_for,
+};
 pub use shift_letter::ShiftLetter;
 pub use shortcut::{
     KeyBinding, KeyConflict, KeyScope, PickCharKeys, ShortcutConfig, gather_symbol_guide_conflict,
@@ -106,6 +115,10 @@ pub use super_tips::SuperTipsConfig;
 pub use switch_key::{SwitchKey, SwitchKeys, switch_key_label, switch_keys_describe};
 pub use third_input_method::ThirdInputMethod;
 pub use transfer::{export_settings, import_settings};
+pub use transient_popup::{
+    DEFAULT_ICON_DURATION_MS, DEFAULT_SCHEME_DURATION_MS, PopupIconStyle, ToastPosition,
+    TransientPopupConfig,
+};
 pub use update::{UpdateChannel, UpdateConfig};
 pub use wave_bw::WaveBwConfig;
 pub use webdav::{WEBDAV_PASSWORD_ENV, WebDavConfig, load_webdav_password, save_webdav_password};
@@ -261,6 +274,14 @@ pub struct Config {
 
     /// 万象式统一多路反查（`[reverse_lookup]`）。
     pub reverse_lookup: ReverseLookupConfig,
+
+    /// 用户对各方案的类型覆盖、显示标签、个人标签与 `待确认` 阻断标志（`[scheme_meta.<id>]`，`WBY.2`/`WBY.3`）。
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub scheme_meta: BTreeMap<String, SchemeUserMeta>,
+
+    /// 独立鼠标旁双切换提示设置（`[transient_popup]`，`WBY.5`）。
+    #[serde(default)]
+    pub transient_popup: TransientPopupConfig,
 }
 
 /// 模板的 `[apps]` 一节（Linux）：应用按 fcitx5 认到的名字（X11 是 WM_CLASS，Wayland 是 app_id）。
@@ -1022,6 +1043,40 @@ impl Config {
     /// 用户给形码方案 `id` 改的按键规则；没改过时全是 `None`。
     pub fn code_rules(&self, id: &str) -> CodeRules {
         self.code.get(id).cloned().unwrap_or_default()
+    }
+
+    /// 读取指定方案的「类型与标签」用户元数据（未配置时返回默认值）。
+    pub fn scheme_user_meta(&self, id: &str) -> SchemeUserMeta {
+        self.scheme_meta.get(id).cloned().unwrap_or_default()
+    }
+
+    /// 该方案是否处于 `待确认` 阻断态（准入门禁拦截进入可切换轮切环）。
+    pub fn is_scheme_needs_confirm(&self, id: &str) -> bool {
+        self.scheme_meta
+            .get(id)
+            .is_some_and(|meta| meta.needs_confirm)
+    }
+
+    /// 返回生效的方案显示标签：自定义 `display_label` 非空优先，否则回退 `fallback`。
+    pub fn effective_scheme_display_label<'a>(&'a self, id: &str, fallback: &'a str) -> &'a str {
+        self.scheme_meta
+            .get(id)
+            .map(|meta| meta.display_label.trim())
+            .filter(|label| !label.is_empty())
+            .unwrap_or(fallback)
+    }
+
+    /// 从当前配置解析统一的 [`yiime_ipc::protocol::PrimarySchemeId`]。
+    pub fn primary_scheme_id(&self) -> yiime_ipc::protocol::PrimarySchemeId {
+        let phonetic = if self.general.scheme().is_on() {
+            self.general
+                .custom_shuangpin()
+                .unwrap_or_else(|| self.general.scheme().key().to_owned())
+        } else {
+            "none".to_owned()
+        };
+        let code = self.general.code().unwrap_or_else(|| "off".to_owned());
+        yiime_ipc::protocol::PrimarySchemeId::from_axes(&phonetic, &code)
     }
 
     /// 当前主题生效的自定义字族名；空串表示「跟随主题」（主题未指定时用系统字体）。

@@ -238,7 +238,7 @@ pub(super) fn logo(
     side: f32,
 ) -> Result<NodeId, RenderError> {
     let mut children = Vec::new();
-    if let Some(logo) = &page.settings.logo {
+    if let Some(logo) = page.settings.active_logo() {
         let height = page.px(height);
         let (width, natural) = logo.size();
         children.push(ui.scene().node(

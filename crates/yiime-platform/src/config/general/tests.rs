@@ -35,3 +35,45 @@ fn opacity_is_clamped_to_safe_range() {
     assert_eq!(low.glass_opacity(), 20);
     assert_eq!(high.glass_opacity(), 95);
 }
+
+#[test]
+fn wbx7_mixed_respects_mixed_enabled_flag() {
+    let mut cfg = GeneralConfig {
+        scheme: "pinyin".to_owned(),
+        code: "wubi86".to_owned(),
+        mixed_enabled: false,
+        ..GeneralConfig::default()
+    };
+    assert!(cfg.has_dual_axes());
+    assert!(!cfg.mixed());
+    cfg.mixed_enabled = true;
+    assert!(cfg.mixed());
+    cfg.code = "off".to_owned();
+    assert!(!cfg.mixed());
+    cfg.mixed_code = "yima".to_owned();
+    assert!(cfg.mixed());
+}
+
+#[test]
+fn wbz2_settings_window_opacity_and_backdrop_defaults() {
+    let def = GeneralConfig::default();
+    assert_eq!(def.settings_backdrop, crate::SettingsBackdrop::Acrylic);
+    assert_eq!(def.settings_tint, crate::SettingsTint::JadeGlass);
+    assert_eq!(def.settings_opacity(), 78);
+    let themed = GeneralConfig {
+        settings_opacity: 0,
+        ..GeneralConfig::default()
+    };
+    assert_eq!(themed.settings_opacity_for(true), 76);
+    assert_eq!(themed.settings_opacity_for(false), 84);
+    let clamped_low = GeneralConfig {
+        settings_opacity: 10,
+        ..GeneralConfig::default()
+    };
+    let clamped_high = GeneralConfig {
+        settings_opacity: 120,
+        ..GeneralConfig::default()
+    };
+    assert_eq!(clamped_low.settings_opacity(), 35);
+    assert_eq!(clamped_high.settings_opacity(), 100);
+}

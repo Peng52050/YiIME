@@ -345,14 +345,26 @@ impl Router {
                 });
             }
         }
-        // 按 enabled_schemes 严格过滤；若 favorite_schemes 至少含 2 个已启用方案，仅在常用集合中按顺序轮切。
+        // WBX.3: enabled_schemes 为空时视为全部已校验方案启用；仅在非空时按列表过滤。
+        // 同时执行第 3 层准入门禁：阻断标记为 `needs_confirm`（待确认）的未确认方案。
         ring.retain(|entry| {
             let key = if entry.is_code {
                 format!("code:{}", entry.id)
             } else {
                 entry.id.clone()
             };
-            current_cfg.general.is_scheme_enabled(&key)
+            let enabled_ok = current_cfg.general.enabled_schemes.is_empty()
+                || current_cfg.general.is_scheme_enabled(&key)
+                || current_cfg.general.is_scheme_enabled(&entry.id);
+            let meta_blocked = current_cfg
+                .scheme_meta
+                .get(&key)
+                .or_else(|| current_cfg.scheme_meta.get(&entry.id))
+                .is_some_and(|m| m.needs_confirm);
+            if meta_blocked {
+                tracing::debug!(scheme = %key, "跳过处于「待确认」准入阻断态的方案");
+            }
+            enabled_ok && !meta_blocked
         });
         if !current_cfg.general.favorite_schemes.is_empty() {
             let mut fav_ring = Vec::new();
@@ -397,101 +409,375 @@ impl Router {
         if ring.len() <= 1 {
             return None;
         }
-        let current_code = current_cfg.general.code().unwrap_or_default();
-        let current_scheme = current_cfg.general.scheme.trim();
-        let current_scheme = if current_scheme.is_empty() {
-            "pinyin"
-        } else {
-            current_scheme
-        };
-        let next_idx = if !current_code.is_empty() && current_scheme != "none" {
-            ring.iter()
-                .position(|e| {
-                    e.mixed_phonetic.as_deref() == Some(current_scheme) && e.id == current_code
+        // WBX.1: 使用 PrimarySchemeId 统一归一化 "off" / "none" 双轴。
+        let current_primary = yiime_platform::PrimarySchemeId::from_axes(
+            &current_cfg.general.scheme,
+            &current_cfg.general.code,
+        );
+        let current_pos = match &current_primary {
+            yiime_platform::PrimarySchemeId::Mixed { phonetic, code } => {
+                ring.iter().position(|e| {
+                    e.mixed_phonetic.as_deref() == Some(phonetic.as_str()) && e.id == *code
                 })
-                .map_or(0, |pos| (pos + 1) % ring.len())
-        } else if !current_code.is_empty() {
-            ring.iter()
-                .position(|e| e.mixed_phonetic.is_none() && e.is_code && e.id == current_code)
-                .or_else(|| {
-                    ring.iter().position(|e| {
-                        e.mixed_phonetic.is_none() && !e.is_code && e.id == current_scheme
-                    })
-                })
-                .map_or(0, |pos| (pos + 1) % ring.len())
-        } else {
-            ring.iter()
-                .position(|e| e.mixed_phonetic.is_none() && !e.is_code && e.id == current_scheme)
-                .map_or(0, |pos| (pos + 1) % ring.len())
+            }
+            yiime_platform::PrimarySchemeId::Shape(code) => ring
+                .iter()
+                .position(|e| e.mixed_phonetic.is_none() && e.is_code && e.id == *code),
+            yiime_platform::PrimarySchemeId::Phonetic(phonetic) => ring
+                .iter()
+                .position(|e| e.mixed_phonetic.is_none() && !e.is_code && e.id == *phonetic),
+            yiime_platform::PrimarySchemeId::None => ring
+                .iter()
+                .position(|e| e.mixed_phonetic.is_none() && !e.is_code && e.id == "pinyin"),
         };
+        let start_idx = current_pos.map_or(0, |pos| (pos + 1) % ring.len());
+        let max_attempts = if current_pos.is_some() {
+            ring.len() - 1
+        } else {
+            ring.len()
+        };
+
+        // WBX.3: 故障自动绕行环——遇损坏/不可用方案自动记录告警并尝试下一个槽位，绝不卡死整条轮切。
+        let mut chosen: Option<(usize, Config, yiime_platform::PreparedScheme)> = None;
+        for step in 0..max_attempts {
+            let candidate_idx = (start_idx + step) % ring.len();
+            let entry = &ring[candidate_idx];
+            let (scheme, code) = if let Some(ref ph) = entry.mixed_phonetic {
+                (ph.as_str(), entry.id.as_str())
+            } else if entry.is_code {
+                ("none", entry.id.as_str())
+            } else {
+                (entry.id.as_str(), "off")
+            };
+            let committed =
+                Config::set_scheme_pair_if_prepared(cfg_path, scheme, code, |candidate| {
+                    let prepared = self.scheme_slot.prepare(
+                        candidate,
+                        Some(&custom),
+                        self.bundled_schemes.as_deref(),
+                        self.engine
+                            .code_scheme()
+                            .is_some_and(|code| !code.table.is_empty()),
+                    );
+                    let ready = if entry.is_code {
+                        prepared.has_usable_code()
+                    } else if prepared.pinyin() == yiime_platform::Scheme::Custom
+                        && !prepared.has_custom_shuangpin()
+                    {
+                        let sources = yiime_platform::code_tables::AuxCodeSources {
+                            bundled_codes: None,
+                            user_codes: Some(user_dirs.code_tables()),
+                            bundled_schemes: self.bundled_schemes.clone(),
+                            user_dir: Some(custom.clone()),
+                            schemes_dir: schemes_override.map(Path::to_path_buf),
+                        };
+                        prepared.pinyin().is_on()
+                            && sources.options().iter().any(|(id, _)| id == &entry.id)
+                            && {
+                                let mut aux = candidate.aux_code.clone();
+                                aux.enabled = true;
+                                aux.scheme.clone_from(&entry.id);
+                                !sources.load(&aux).is_empty()
+                            }
+                    } else {
+                        prepared.pinyin().is_on()
+                    };
+                    ready.then_some(prepared)
+                });
+            match committed {
+                Ok(Some((new_cfg, prepared))) => {
+                    chosen = Some((candidate_idx, new_cfg, prepared));
+                    break;
+                }
+                Ok(None) => {
+                    tracing::warn!(
+                        scheme = %entry.id,
+                        label = %entry.label,
+                        "轮切跳过不可用方案，继续尝试下一项"
+                    );
+                }
+                Err(error) => {
+                    tracing::warn!(%error, scheme = %entry.id, "Scheme switch could not be committed");
+                    return None;
+                }
+            }
+        }
+        let (next_idx, new_cfg, prepared) = chosen?;
         let next = &ring[next_idx];
-        let (scheme, code) = if let Some(ref ph) = next.mixed_phonetic {
-            (ph.as_str(), next.id.as_str())
-        } else if next.is_code {
-            ("none", next.id.as_str())
-        } else {
-            (next.id.as_str(), "off")
+        let new_primary = yiime_platform::PrimarySchemeId::from_axes(
+            &new_cfg.general.scheme,
+            &new_cfg.general.code,
+        );
+        let prev_primary_key = current_primary.canonical_key();
+        if let Some(reload) = &mut self.reload {
+            reload.scheme_sources.clear_state();
+            reload.applied_scheme_config = new_cfg.clone();
+            // WAX.2 / WBX.1: 同步 mtime 与归一化 PrimarySchemeId 域指纹，彻底消除 3s 后二次重装与纯形码碰撞。
+            reload.last_mtime = std::fs::metadata(cfg_path).and_then(|m| m.modified()).ok();
+            reload.applied_scheme_id = new_primary.canonical_key();
+            reload.applied_schemes_dir = new_cfg.general.schemes_dir.trim().to_owned();
+        }
+        self.reset_composition();
+        self.restore_scheme_baseline(&new_cfg, user_dirs);
+        let requested_code = new_cfg.general.code();
+        if let Err(error) =
+            self.apply_prepared_scheme(&new_cfg, Some(&custom), requested_code.as_deref(), prepared)
+        {
+            tracing::warn!(%error, target = %next.id, "安装预检方案失败，正在回滚至原配置");
+            let (prev_s, prev_c) = current_primary.to_config_pair();
+            let _ = Config::set_scheme_pair(cfg_path, &prev_s, &prev_c);
+            self.restore_scheme_baseline(&current_cfg, user_dirs);
+            return None;
+        }
+        self.activate_scheme_pipeline(&new_cfg, Some(user_dirs), Some(next.id.trim()), true, true);
+        self.record_recent_scheme(prev_primary_key);
+        self.record_recent_scheme(new_primary.canonical_key());
+        self.bump_scheme_epoch();
+        // WAX.2: 标记当帧随 KeyResult 立即回传 updated_input，消灭 TSF 250ms 旧键位盲窗。
+        self.mark_input_settings_dirty();
+        Some(next.label.clone())
+    }
+
+    /// `WBX.2` / `WBX.3`: 事务化切换方案（单次 `prepare` 复用、四层准入门禁、失败零副作用回滚并返回真实原因）。
+    pub(in crate::dispatch) fn switch_scheme_tx(
+        &mut self,
+        request: yiime_platform::SwitchRequest,
+    ) -> yiime_platform::SwitchResult {
+        let retained = self.active_primary_scheme();
+        let retained_mode = self.active_scheme_type_tag().unwrap_or_default();
+        if let Some(inst) = request.server_instance
+            && inst != self.server_instance
+        {
+            return yiime_platform::SwitchResult::err(
+                retained,
+                retained_mode,
+                self.scheme_epoch,
+                self.server_instance,
+                "服务端实例已变化，已拒绝过期切换请求",
+            );
+        }
+        if let Some(exp) = request.expected_epoch
+            && exp != self.scheme_epoch
+        {
+            return yiime_platform::SwitchResult::err(
+                retained,
+                retained_mode,
+                self.scheme_epoch,
+                self.server_instance,
+                format!("方案世代号已过期（期望 {exp}，当前 {}）", self.scheme_epoch),
+            );
+        }
+        let Some(cfg_path) = self
+            .reload
+            .as_ref()
+            .map(|r| r.config_path.clone())
+            .or_else(yiime_platform::dirs::config_path)
+        else {
+            return yiime_platform::SwitchResult::err(
+                retained,
+                retained_mode,
+                self.scheme_epoch,
+                self.server_instance,
+                "未配置 config.toml 路径",
+            );
         };
-        let (new_cfg, prepared) =
-            Config::set_scheme_pair_if_prepared(cfg_path, scheme, code, |candidate| {
+        let Some(user_dirs) = self.resolve_user_dirs() else {
+            return yiime_platform::SwitchResult::err(
+                retained,
+                retained_mode,
+                self.scheme_epoch,
+                self.server_instance,
+                "无法定位用户数据目录",
+            );
+        };
+        self.switch_scheme_tx_in(&user_dirs, &cfg_path, request)
+    }
+
+    pub(in crate::dispatch) fn switch_scheme_tx_in(
+        &mut self,
+        user_dirs: &yiime_platform::UserDirs,
+        cfg_path: &Path,
+        request: yiime_platform::SwitchRequest,
+    ) -> yiime_platform::SwitchResult {
+        let retained = self.active_primary_scheme();
+        let retained_mode = self.active_scheme_type_tag().unwrap_or_default();
+        if let Some(inst) = request.server_instance
+            && inst != self.server_instance
+        {
+            return yiime_platform::SwitchResult::err(
+                retained,
+                retained_mode,
+                self.scheme_epoch,
+                self.server_instance,
+                "服务端实例已变化",
+            );
+        }
+        if let Some(exp) = request.expected_epoch
+            && exp != self.scheme_epoch
+        {
+            return yiime_platform::SwitchResult::err(
+                retained,
+                retained_mode,
+                self.scheme_epoch,
+                self.server_instance,
+                format!("方案世代号已过期（期望 {exp}，当前 {}）", self.scheme_epoch),
+            );
+        }
+        let target = request.target;
+        if target.is_none() {
+            return yiime_platform::SwitchResult::err(
+                retained,
+                retained_mode,
+                self.scheme_epoch,
+                self.server_instance,
+                "目标方案为空",
+            );
+        }
+        let current_cfg = match Config::load(cfg_path) {
+            Ok(cfg) => cfg,
+            Err(error) => {
+                return yiime_platform::SwitchResult::err(
+                    retained,
+                    retained_mode,
+                    self.scheme_epoch,
+                    self.server_instance,
+                    format!("读取配置失败：{error}"),
+                );
+            }
+        };
+        if let Err(reason) = check_scheme_admission(&current_cfg, &target) {
+            return yiime_platform::SwitchResult::err(
+                retained,
+                retained_mode,
+                self.scheme_epoch,
+                self.server_instance,
+                reason,
+            );
+        }
+        let custom = user_dirs.custom();
+        let (scheme, code) = target.to_config_pair();
+        let is_code_target = target.code_id().is_some();
+        let committed =
+            Config::set_scheme_pair_if_prepared(cfg_path, &scheme, &code, |candidate| {
                 let prepared = self.scheme_slot.prepare(
                     candidate,
                     Some(&custom),
                     self.bundled_schemes.as_deref(),
                     self.engine
                         .code_scheme()
-                        .is_some_and(|code| !code.table.is_empty()),
+                        .is_some_and(|c| !c.table.is_empty()),
                 );
-                let ready = if next.is_code {
-                    prepared.has_usable_code()
-                } else if prepared.pinyin() == yiime_platform::Scheme::Custom
-                    && !prepared.has_custom_shuangpin()
-                {
-                    // 旧配置可以用辅码方案名作为拼音轴；真正有可装载的表才保留这条兼容路。
-                    let sources = yiime_platform::code_tables::AuxCodeSources {
-                        bundled_codes: None,
-                        user_codes: Some(user_dirs.code_tables()),
-                        bundled_schemes: self.bundled_schemes.clone(),
-                        user_dir: Some(custom.clone()),
-                        schemes_dir: schemes_override.map(Path::to_path_buf),
-                    };
-                    prepared.pinyin().is_on()
-                        && sources.options().iter().any(|(id, _)| id == &next.id)
-                        && {
-                            let mut aux = candidate.aux_code.clone();
-                            aux.enabled = true;
-                            aux.scheme.clone_from(&next.id);
-                            !sources.load(&aux).is_empty()
-                        }
-                } else {
-                    prepared.pinyin().is_on()
+                let ready = match &target {
+                    yiime_platform::PrimarySchemeId::Shape(_) => prepared.has_usable_code(),
+                    yiime_platform::PrimarySchemeId::Mixed { .. } => {
+                        prepared.pinyin().is_on() && prepared.has_usable_code()
+                    }
+                    yiime_platform::PrimarySchemeId::Phonetic(_) => prepared.pinyin().is_on(),
+                    yiime_platform::PrimarySchemeId::None => false,
                 };
                 ready.then_some(prepared)
-            })
-            .map_err(|error| tracing::warn!(%error, "Scheme switch could not be committed"))
-            .ok()??;
+            });
+        let (new_cfg, prepared) = match committed {
+            Ok(Some(pair)) => pair,
+            Ok(None) => {
+                return yiime_platform::SwitchResult::err(
+                    retained,
+                    retained_mode,
+                    self.scheme_epoch,
+                    self.server_instance,
+                    if is_code_target {
+                        "形码方案码表缺失或不可用"
+                    } else {
+                        "音码方案不可用"
+                    },
+                );
+            }
+            Err(error) => {
+                return yiime_platform::SwitchResult::err(
+                    retained,
+                    retained_mode,
+                    self.scheme_epoch,
+                    self.server_instance,
+                    format!("写入配置失败：{error}"),
+                );
+            }
+        };
+
+        // 复用单次 prepare 产物完成原子提交，不再调用 apply_config -> reload_schemes 双倍解析。
+        let prev_key = retained.canonical_key();
+        let next_key = target.canonical_key();
+        let scope = new_cfg.shortcode_scope();
+        let requested_code = new_cfg.general.code();
         if let Some(reload) = &mut self.reload {
             reload.scheme_sources.clear_state();
             reload.applied_scheme_config = new_cfg.clone();
-            // WAX.2: 同步 mtime 与方案域指纹，彻底消除 3s 后 poll_config_reload 二次重装。
             reload.last_mtime = std::fs::metadata(cfg_path).and_then(|m| m.modified()).ok();
-            reload.applied_scheme_id = new_cfg.general.scheme.trim().to_owned();
+            reload.applied_scheme_id = next_key.clone();
             reload.applied_schemes_dir = new_cfg.general.schemes_dir.trim().to_owned();
         }
         self.reset_composition();
         self.restore_scheme_baseline(&new_cfg, user_dirs);
-        let requested_code = new_cfg.general.code();
-        let _ = self.apply_prepared_scheme(
-            &new_cfg,
-            Some(&custom),
-            requested_code.as_deref(),
-            prepared,
-        );
-        self.activate_scheme_pipeline(&new_cfg, Some(user_dirs), Some(next.id.trim()), true, true);
-        // WAX.2: 标记当帧随 KeyResult 立即回传 updated_input，消灭 TSF 250ms 旧键位盲窗。
+        if let Err(error) =
+            self.apply_prepared_scheme(&new_cfg, Some(&custom), requested_code.as_deref(), prepared)
+        {
+            tracing::warn!(%error, target = %next_key, "方案原子提交失败，回滚至原方案");
+            let (prev_s, prev_c) = retained.to_config_pair();
+            let _ = Config::set_scheme_pair(cfg_path, &prev_s, &prev_c);
+            self.restore_scheme_baseline(&current_cfg, user_dirs);
+            if let Some(reload) = &mut self.reload {
+                reload.applied_scheme_config = current_cfg;
+                reload.applied_scheme_id = prev_key;
+                reload.last_mtime = std::fs::metadata(cfg_path).and_then(|m| m.modified()).ok();
+            }
+            return yiime_platform::SwitchResult::err(
+                retained,
+                retained_mode,
+                self.scheme_epoch,
+                self.server_instance,
+                error,
+            );
+        }
+        self.activate_scheme_pipeline(&new_cfg, Some(user_dirs), Some(scope.as_str()), true, true);
+        self.record_recent_scheme(prev_key);
+        self.record_recent_scheme(next_key);
+        let epoch = self.bump_scheme_epoch();
         self.mark_input_settings_dirty();
-        Some(next.label.clone())
+        self.reconcile_status();
+        let active_mode = self.active_scheme_type_tag().unwrap_or_default();
+        yiime_platform::SwitchResult::ok(target, active_mode, epoch, self.server_instance)
     }
+}
+
+/// 四层准入门禁（非空 + `enabled_schemes` + `scheme_meta.needs_confirm` 阻断；第 4 层由 `prepare` 预检承担）。
+pub(super) fn check_scheme_admission(
+    cfg: &Config,
+    target: &yiime_platform::PrimarySchemeId,
+) -> Result<(), String> {
+    if target.is_none() {
+        return Err("方案标识为空".to_owned());
+    }
+    let key = target.canonical_key();
+    if !cfg.general.enabled_schemes.is_empty() {
+        let enabled = cfg.general.is_scheme_enabled(&key)
+            || target
+                .code_id()
+                .is_some_and(|c| cfg.general.is_scheme_enabled(c))
+            || target
+                .phonetic_id()
+                .is_some_and(|p| cfg.general.is_scheme_enabled(p));
+        if !enabled {
+            return Err(format!("方案已停用：{key}"));
+        }
+    }
+    let meta = cfg
+        .scheme_meta
+        .get(&key)
+        .or_else(|| target.code_id().and_then(|c| cfg.scheme_meta.get(c)))
+        .or_else(|| target.phonetic_id().and_then(|p| cfg.scheme_meta.get(p)));
+    if meta.is_some_and(|m| m.needs_confirm) {
+        return Err(format!("方案处于「待确认」状态，暂不可切换：{key}"));
+    }
+    Ok(())
 }
 
 /// 收集方案目录下已启用、存在的预编译二进制词库（`.yi` / `.ym` / `.qj`），保持声明顺序并去重。

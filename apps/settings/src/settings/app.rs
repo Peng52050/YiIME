@@ -99,6 +99,11 @@ impl App for Settings {
                 | Message::OpenSchemesDir
                 | Message::PickSchemesDir
                 | Message::ClearSchemesDir
+                | Message::ResetSchemeMeta(_)
+                | Message::ConfirmSchemeMeta(_)
+                | Message::PreviewPopupIcon
+                | Message::PreviewPopupScheme
+                | Message::ResetSettingsWindow
         ) {
             self.notice = None;
         }
@@ -453,6 +458,96 @@ impl App for Settings {
             Message::InputTab(tab) => {
                 self.input_tab = tab;
             }
+            Message::SchemeFilter(filter) => {
+                self.scheme_filter = filter;
+            }
+            Message::SelectSchemeMeta(id) => {
+                self.selected_scheme_id = id;
+                self.reset_field(FieldId::SchemeDisplayLabel);
+                self.reset_field(FieldId::SchemePersonalTags);
+            }
+            Message::ResetSchemeMeta(id) => {
+                let section = format!("scheme_meta.{id}");
+                self.write_many([
+                    (section.as_str(), "type_override", "auto".into()),
+                    (section.as_str(), "display_label", "".into()),
+                    (
+                        section.as_str(),
+                        "personal_tags",
+                        toml_edit::Array::new().into(),
+                    ),
+                    (section.as_str(), "show_type_on_switch", true.into()),
+                ]);
+                self.reset_field(FieldId::SchemeDisplayLabel);
+                self.reset_field(FieldId::SchemePersonalTags);
+                self.notice = Some(("scheme_meta", tr("input.meta_reset_done").to_owned()));
+            }
+            Message::ConfirmSchemeMeta(id) => {
+                let section = format!("scheme_meta.{id}");
+                self.write(&section, "needs_confirm", false);
+                self.notice = Some(("scheme_meta", tr("input.meta_confirmed_done").to_owned()));
+            }
+            Message::SetSchemeMetaType { id, value } => {
+                let section = format!("scheme_meta.{id}");
+                self.write(&section, "type_override", value);
+            }
+            Message::SetSchemeMetaShowType { id, value } => {
+                let section = format!("scheme_meta.{id}");
+                self.write(&section, "show_type_on_switch", value);
+            }
+            Message::SetSchemeSubMode(mode_key) => {
+                if let Some(id) = self.config.general.code() {
+                    let section = format!("code.{id}");
+                    self.write(&section, "mode", mode_key);
+                    self.refresh_scheme_dict_plan();
+                    self.notify_server_reload();
+                }
+            }
+            Message::PreviewPopupIcon => {
+                // WBY.5：无副作用预览，不修改真实中英文/方案状态；同步通知运行中的服务端弹真实鼠标旁图标
+                yiime_platform::deploy::send_preview_popup_async(false, false);
+                let dur_ms = self.config.transient_popup.clamped_icon_duration_ms();
+                self.popup_preview = Some((
+                    crate::message::PopupPreviewKind::Icon,
+                    std::time::Instant::now() + std::time::Duration::from_millis(u64::from(dur_ms)),
+                ));
+                self.schedule_popup_preview_clear(dur_ms);
+                self.notice = Some((
+                    "transient_popup",
+                    tr("language.popup_preview_icon_sent").to_owned(),
+                ));
+            }
+            Message::PreviewPopupScheme => {
+                // WBY.5：无副作用预览，不修改真实中英文/方案状态；同步通知运行中的服务端弹真实方案胶囊
+                yiime_platform::deploy::send_preview_popup_async(true, false);
+                let dur_ms = self.config.transient_popup.clamped_scheme_duration_ms();
+                self.popup_preview = Some((
+                    crate::message::PopupPreviewKind::Scheme,
+                    std::time::Instant::now() + std::time::Duration::from_millis(u64::from(dur_ms)),
+                ));
+                self.schedule_popup_preview_clear(dur_ms);
+                self.notice = Some((
+                    "transient_popup",
+                    tr("language.popup_preview_scheme_sent").to_owned(),
+                ));
+            }
+            Message::ResetSettingsWindow => {
+                let default_opacity = crate::view::palette::default_opacity_pct(self.system_dark);
+                self.write_many([
+                    ("general", "settings_backdrop", "acrylic".into()),
+                    (
+                        "general",
+                        "settings_opacity",
+                        i64::from(default_opacity).into(),
+                    ),
+                    ("general", "settings_tint", "jade_glass".into()),
+                ]);
+                self.queue_backdrop_command();
+                self.notice = Some((
+                    "settings_window",
+                    tr("appearance.window_reset_done").to_owned(),
+                ));
+            }
             Message::ThemeViewMode(mode) => {
                 self.theme_view_mode = mode;
                 self.theme_page = 0;
@@ -536,6 +631,10 @@ impl App for Settings {
                     );
                 }
             }
+            Message::UnifiedTableTab(tab) => {
+                self.unified_table_tab = tab.min(1);
+                self.notice = None;
+            }
             Message::BlockedTableToggle(index) => self.blocked_table.toggle_select(index),
             Message::BlockedTableDeleteSelected => {
                 let removed = self.blocked_table.delete_selected();
@@ -585,7 +684,20 @@ impl App for Settings {
                 }
             }
             Message::BlockedTableExportTsv => {
-                let tsv = self.blocked_table.export_tsv();
+                let tsv = if self.unified_table_tab == 1 {
+                    let mut out = String::new();
+                    for p in &self.config.custom_phrases {
+                        out.push_str(&p.code);
+                        out.push('\t');
+                        out.push_str(&p.text);
+                        out.push('\t');
+                        out.push_str(&p.weight.to_string());
+                        out.push('\n');
+                    }
+                    out
+                } else {
+                    self.blocked_table.export_tsv()
+                };
                 let ok = bamboo_slip::try_set_clipboard(&tsv);
                 self.notice = Some((
                     "wave-bw-table",
@@ -606,11 +718,6 @@ impl App for Settings {
             }
             Message::Edit(id, edit) => {
                 self.dirty_fields.insert(id);
-                if id == FieldId::UnifiedTableSearch
-                    && let Some(edit) = self.fields.get(&id)
-                {
-                    self.blocked_table.set_query(edit.text().to_owned());
-                }
                 if id == FieldId::VocabularySearch
                     && let Some(vocabulary) = self.vocabulary.as_mut()
                 {
@@ -625,6 +732,11 @@ impl App for Settings {
                     .and_then(|field| field.apply(&edit))
                 {
                     bamboo_slip::set_clipboard(&copied);
+                }
+                if id == FieldId::UnifiedTableSearch
+                    && let Some(field) = self.fields.get(&id)
+                {
+                    self.blocked_table.set_query(field.text().to_owned());
                 }
             }
             Message::Quit => return false,
@@ -735,7 +847,14 @@ impl App for Settings {
     }
 
     fn set_system_dark(&mut self, dark: bool) {
-        self.system_dark = dark;
+        if self.system_dark != dark {
+            self.system_dark = dark;
+            self.queue_backdrop_command();
+        }
+    }
+
+    fn take_window_command(&mut self) -> Option<bamboo_slip::WindowCommand> {
+        self.pending_window_command.take()
     }
 
     /// 切回设置窗口时仅在输入页立即重扫方案，其余页面置脏标记延迟至切回输入页再扫，避免焦点切换卡顿。

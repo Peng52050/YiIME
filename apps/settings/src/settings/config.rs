@@ -18,7 +18,11 @@ impl Settings {
             (section, key),
             (
                 "general",
-                "glass_opacity" | "panel_opacity" | "key_hint_opacity" | "key_hint_size"
+                "glass_opacity"
+                    | "panel_opacity"
+                    | "key_hint_opacity"
+                    | "key_hint_size"
+                    | "settings_opacity"
             ) | ("status_bar", "size")
         )
     }
@@ -37,6 +41,13 @@ impl Settings {
                 ("general", "panel_opacity") => self.config.general.panel_opacity = clamped,
                 ("general", "key_hint_opacity") => self.config.general.key_hint_opacity = clamped,
                 ("general", "key_hint_size") => self.config.general.key_hint_size = clamped,
+                ("general", "settings_opacity") => {
+                    self.config.general.settings_opacity = clamped.clamp(
+                        crate::view::palette::OPACITY_MIN_PCT,
+                        crate::view::palette::OPACITY_MAX_PCT,
+                    );
+                    self.queue_backdrop_command();
+                }
                 ("status_bar", "size") => self.config.status_bar.size = clamped,
                 _ => {}
             }

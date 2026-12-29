@@ -282,6 +282,23 @@ impl Router {
                     server_buffered_chars,
                 })
             }
+            ClientMessage::SwitchScheme { session, request } => {
+                let result = self.switch_scheme_with_hud(request, false);
+                Some(ServerMessage::SwitchSchemeResult { session, result })
+            }
+            ClientMessage::PreviewPopup {
+                scheme_toast,
+                english,
+                ..
+            } => {
+                let event = if scheme_toast {
+                    super::StatusEvent::PreviewSchemeToast
+                } else {
+                    super::StatusEvent::PreviewModeIcon { english }
+                };
+                self.handle_status_event(event);
+                None
+            }
             ClientMessage::CloseSession { session } => {
                 self.sessions.remove(&session);
                 // 失焦关闭时清理该会话尚未拉取的点选上屏。

@@ -272,6 +272,7 @@ fn is_slow_work(work: &Work) -> bool {
                 | ClientMessage::ReloadBinariesV2 { .. }
                 | ClientMessage::PauseLearning { .. }
                 | ClientMessage::ReloadLearning { .. }
+                | ClientMessage::PreviewPopup { .. }
         ),
         _ => false,
     }

@@ -46,7 +46,8 @@ impl ConnectionSessions {
             | ClientMessage::ReloadBinaries { .. }
             | ClientMessage::ReloadBinariesV2 { .. }
             | ClientMessage::PauseLearning { .. }
-            | ClientMessage::ReloadLearning { .. } => {
+            | ClientMessage::ReloadLearning { .. }
+            | ClientMessage::PreviewPopup { .. } => {
                 self.open.get(&local).copied().unwrap_or(NO_SESSION)
             }
             _ => match self.open.get(&local) {
@@ -100,5 +101,28 @@ mod tests {
             }),
             Inbound::Reject
         ));
+    }
+
+    #[test]
+    fn preview_popup_is_forwarded_without_opening_a_session() {
+        let mut sessions = ConnectionSessions::default();
+        match sessions.inbound(ClientMessage::PreviewPopup {
+            session: SessionId(0),
+            scheme_toast: true,
+            english: false,
+        }) {
+            Inbound::Forward { message, local } => {
+                assert_eq!(local, SessionId(0));
+                assert!(matches!(
+                    message,
+                    ClientMessage::PreviewPopup {
+                        session: NO_SESSION,
+                        scheme_toast: true,
+                        english: false,
+                    }
+                ));
+            }
+            _ => panic!("expected PreviewPopup to be forwarded without opening a session"),
+        }
     }
 }

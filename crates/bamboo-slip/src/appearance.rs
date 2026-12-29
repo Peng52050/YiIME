@@ -124,6 +124,72 @@ fn read_transparency_uncached() -> Option<u32> {
 }
 
 #[cfg(target_os = "windows")]
+pub(crate) fn read_high_contrast() -> bool {
+    #[cfg(feature = "host")]
+    {
+        use windows::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
+        use windows::Win32::UI::WindowsAndMessaging::{SPI_GETHIGHCONTRAST, SystemParametersInfoW};
+
+        let mut hc = HIGHCONTRASTW {
+            cbSize: size_of::<HIGHCONTRASTW>() as u32,
+            ..Default::default()
+        };
+        // SAFETY: hc 结构体已正确初始化 cbSize，调用期间位于栈上。
+        unsafe {
+            SystemParametersInfoW(
+                SPI_GETHIGHCONTRAST,
+                hc.cbSize,
+                Some((&raw mut hc).cast()),
+                Default::default(),
+            )
+            .is_ok()
+                && (hc.dwFlags & HCF_HIGHCONTRASTON).0 != 0
+        }
+    }
+    #[cfg(not(feature = "host"))]
+    {
+        use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_SZ, RegGetValueW};
+        use windows::core::w;
+
+        let mut text = [0u16; 16];
+        let mut size = (text.len() * 2) as u32;
+        // SAFETY: 缓冲与长度（字节）对应，字符串是编译期 UTF-16 常量。
+        let status = unsafe {
+            RegGetValueW(
+                HKEY_CURRENT_USER,
+                w!(r"Control Panel\Accessibility\HighContrast"),
+                w!("Flags"),
+                RRF_RT_REG_SZ,
+                None,
+                Some(text.as_mut_ptr().cast()),
+                Some(&mut size),
+            )
+        };
+        if status.is_err() {
+            return false;
+        }
+        String::from_utf16_lossy(&text)
+            .trim_end_matches('\0')
+            .parse::<u32>()
+            .is_ok_and(|flags| (flags & 1) != 0)
+    }
+}
+
+#[cfg(target_os = "windows")]
+pub(crate) fn read_remote_session() -> bool {
+    #[cfg(feature = "host")]
+    {
+        use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_REMOTESESSION};
+        // SAFETY: 无状态只读查询。
+        unsafe { GetSystemMetrics(SM_REMOTESESSION) != 0 }
+    }
+    #[cfg(not(feature = "host"))]
+    {
+        false
+    }
+}
+
+#[cfg(target_os = "windows")]
 pub(crate) fn read_build() -> Option<u32> {
     use std::sync::OnceLock;
     static BUILD: OnceLock<Option<u32>> = OnceLock::new();

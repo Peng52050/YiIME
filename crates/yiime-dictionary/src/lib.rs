@@ -39,7 +39,7 @@ pub use aux_code_table::{
 };
 pub use aux_plain_import::{
     PlainAuxEncoding, PlainAuxFormat, PlainAuxImportResult, decode_plain_aux_bytes,
-    parse_plain_aux_table,
+    parse_plain_aux_table, parse_plain_aux_with_decoder,
 };
 pub use code_boundaries::{CodeBoundaries, check_code_boundaries};
 pub use code_table::{CodeTable, WILDCARD_MAX_RESULTS};

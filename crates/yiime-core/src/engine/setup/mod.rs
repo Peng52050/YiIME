@@ -221,6 +221,11 @@ impl Engine {
 
     /// 换形码方案，`None` 回到拼音的诸方案。编码与拼音是两套键，纠错缓存一并清掉。
     pub fn set_code_scheme(&mut self, scheme: Option<CodeScheme>) {
+        self.set_code_scheme_arc(scheme.map(Arc::new));
+    }
+
+    /// 以 `Arc<CodeScheme>` O(1) 替换当前形码方案（零码表深拷贝，`WBX.4`）。
+    pub fn set_code_scheme_arc(&mut self, scheme: Option<Arc<CodeScheme>>) {
         self.reset_transient_submode();
         self.cancel_rescoring();
         self.chain.reset();
@@ -230,9 +235,50 @@ impl Engine {
         self.forget_span_cache();
     }
 
+    /// O(1) 原子交换当前形码方案并返回旧句柄（`WBX.4`）。
+    pub fn swap_code_scheme_arc(
+        &mut self,
+        scheme: Option<Arc<CodeScheme>>,
+    ) -> Option<Arc<CodeScheme>> {
+        self.reset_transient_submode();
+        self.cancel_rescoring();
+        self.chain.reset();
+        let prev = std::mem::replace(&mut self.code, scheme);
+        self.sync_user_words_yaml_target();
+        *self.correction_cache.borrow_mut() = None;
+        self.forget_span_cache();
+        prev
+    }
+
+    /// 设置形主音辅（`ShapePrimary`）三档对称形音混输模式（`WBX.7`）。
+    pub fn set_shape_mix_tier(&mut self, tier: crate::code_scheme::ShapeMixTier) {
+        if self.shape_mix_tier != tier {
+            self.shape_mix_tier = tier;
+            self.ding_42_selection = None;
+            *self.correction_cache.borrow_mut() = None;
+            self.forget_span_cache();
+        }
+    }
+
+    /// 当前形主音辅混输档位。
+    pub fn shape_mix_tier(&self) -> crate::code_scheme::ShapeMixTier {
+        self.shape_mix_tier
+    }
+
+    /// 当前是否处于已启用的 `ShapePrimary` 混输模式。
+    pub fn shape_primary_active(&self) -> bool {
+        self.mixed() && self.shape_mix_tier.is_active()
+    }
+
+    /// 当前混输模式下是否保留顶功（四二顶 / 二码顶 / 无格式顶功）。
+    pub fn preserves_ding_in_mixed(&self) -> bool {
+        self.mixed() && self.shape_mix_tier.preserves_ding()
+    }
+
     /// 只改当前形码方案的按键规则，不换码表；没装形码时什么也不做。
     pub fn set_code_rules(&mut self, auto_commit: bool, top: bool) {
         if let Some(code) = &mut self.code {
+            let code = Arc::make_mut(code);
             code.auto_commit = auto_commit;
             code.top = top;
         }
@@ -241,6 +287,7 @@ impl Engine {
     /// 只改混输下的形码按键规则，缺省关闭，不影响纯拼音与纯形码。
     pub fn set_mixed_code_rules(&mut self, auto_commit: bool, top: bool) {
         if let Some(code) = &mut self.code {
+            let code = Arc::make_mut(code);
             code.mixed_auto_commit = auto_commit;
             code.mixed_top = top;
         }
@@ -249,14 +296,14 @@ impl Engine {
     /// 候选旁是否显示形码编码（纯形码与形码混输均生效）。
     pub fn set_code_show(&mut self, show: bool) {
         if let Some(code) = &mut self.code {
-            code.show_code = show;
+            Arc::make_mut(code).show_code = show;
         }
     }
 
     /// 纯形码满码空码后再敲字母是否自动清空错码重起。
     pub fn set_code_clear_on_empty(&mut self, clear: bool) {
         if let Some(code) = &mut self.code {
-            code.clear_on_empty = clear;
+            Arc::make_mut(code).clear_on_empty = clear;
         }
     }
 
@@ -268,6 +315,7 @@ impl Engine {
         empty_action: crate::EmptyCodeAction,
     ) {
         if let Some(code) = &mut self.code {
+            let code = Arc::make_mut(code);
             let ding_rule = ding_rule.normalized();
             if code.ding_rule != ding_rule
                 || code.empty_action != empty_action
@@ -291,7 +339,12 @@ impl Engine {
 
     /// 当前的形码方案。
     pub fn code_scheme(&self) -> Option<&CodeScheme> {
-        self.code.as_ref()
+        self.code.as_deref()
+    }
+
+    /// 当前形码方案的 `Arc` 句柄（O(1) 引用计数复制，零码表深拷贝，`WBX.4`）。
+    pub fn code_scheme_arc(&self) -> Option<Arc<CodeScheme>> {
+        self.code.clone()
     }
 
     /// 是否处在形码方案下。

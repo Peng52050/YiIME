@@ -169,6 +169,7 @@ pub struct CompiledKeymap {
     composing_bitmap_lo: u64,
     composing_bitmap_hi: u64,
     family: crate::code_scheme::ActiveInputFamily,
+    shape_mix_tier: crate::code_scheme::ShapeMixTier,
     punct_policy: PunctCommitPolicy,
     separator: Option<char>,
     notices: Vec<String>,
@@ -182,6 +183,15 @@ impl Default for CompiledKeymap {
 
 impl CompiledKeymap {
     pub fn compile(spec: &KeymapSpec) -> Self {
+        Self::compile_with_shape_mix_tier(spec, crate::code_scheme::ShapeMixTier::Off)
+    }
+
+    /// 按指定 `ShapePrimary` 混输档位编译按键表（`WBX.7`）：
+    /// 启用任意活跃档位时，混输家族保留最多 4 个 30 键扩展编码键。
+    pub fn compile_with_shape_mix_tier(
+        spec: &KeymapSpec,
+        shape_mix_tier: crate::code_scheme::ShapeMixTier,
+    ) -> Self {
         let mut ascii = [KeyAction::Unbound; 128];
         let mut eat_bitmap_lo = 0u64;
         let mut eat_bitmap_hi = 0u64;
@@ -200,12 +210,13 @@ impl CompiledKeymap {
             }
         };
 
-        // L2: 核心编码键最高业务优先级（严格按方案家族隔离，全拼锁定纯 26 字母零符号）。
-        let accepts_extra_code = !matches!(
-            spec.family,
-            crate::code_scheme::ActiveInputFamily::FullPinyin
-                | crate::code_scheme::ActiveInputFamily::MixedPhoneticCode
-        );
+        // L2: 核心编码键最高业务优先级（严格按方案家族隔离，全拼锁定纯 26 字母零符号；
+        // ShapePrimary 混输三档下保留形码 30 键扩展符号）。
+        let accepts_extra_code = match spec.family {
+            crate::code_scheme::ActiveInputFamily::FullPinyin => false,
+            crate::code_scheme::ActiveInputFamily::MixedPhoneticCode => shape_mix_tier.is_active(),
+            _ => true,
+        };
         for c in 'a'..='z' {
             ascii[c as usize] = KeyAction::CodeInput;
             mark_eat(c, &mut eat_bitmap_lo, &mut eat_bitmap_hi);
@@ -359,6 +370,7 @@ impl CompiledKeymap {
             composing_bitmap_lo,
             composing_bitmap_hi,
             family: spec.family,
+            shape_mix_tier,
             punct_policy,
             separator: spec.separator,
             notices,
@@ -408,11 +420,13 @@ impl CompiledKeymap {
                         }
                     };
                 }
-                // 音形混输：非字母扩展键仅在确实命中形码续码时归 L2。
+                // 音形混输：ShapeMixTier::Off 下非字母扩展键仅在确实命中形码续码时归 L2；
+                // 启用 ShapePrimary 时已按 L2 编译进 ascii 表并直接命中 KeyAction::CodeInput。
                 if matches!(
                     self.family,
                     crate::code_scheme::ActiveInputFamily::MixedPhoneticCode
-                ) && c.is_ascii_punctuation()
+                ) && !self.shape_mix_tier.is_active()
+                    && c.is_ascii_punctuation()
                     && ctx.mixed_code_continues
                 {
                     return KeyIntent::EncodeChar(c);
@@ -490,6 +504,11 @@ impl CompiledKeymap {
     #[inline]
     pub fn family(&self) -> crate::code_scheme::ActiveInputFamily {
         self.family
+    }
+
+    #[inline]
+    pub fn shape_mix_tier(&self) -> crate::code_scheme::ShapeMixTier {
+        self.shape_mix_tier
     }
 
     #[inline]
@@ -694,5 +713,46 @@ mod tests {
         });
         assert!(km_upper.eats_ascii('Y'));
         assert!(km_upper.eats_ascii('`'));
+    }
+
+    #[test]
+    fn wbx7_mixed_keymap_preserves_30_key_extras_for_shape_primary_tiers() {
+        let spec = KeymapSpec {
+            scheme_label: "混输30键".to_owned(),
+            family: crate::code_scheme::ActiveInputFamily::MixedPhoneticCode,
+            code_keys: vec![';', ',', '.', '/'],
+            punct_commits: true,
+            punct_policy: PunctCommitPolicy::SmartCommit,
+            ..KeymapSpec::default()
+        };
+        let off = CompiledKeymap::compile(&spec);
+        assert_eq!(off.shape_mix_tier(), crate::code_scheme::ShapeMixTier::Off);
+        assert!(!off.composing_allows(';'));
+        assert!(matches!(
+            off.classify_key(KeyPhase::Composing, ';', KeyClassifyContext::default()),
+            KeyIntent::CommitAndPunct { .. }
+        ));
+
+        for tier in [
+            crate::code_scheme::ShapeMixTier::Wubi,
+            crate::code_scheme::ShapeMixTier::YimaDing,
+            crate::code_scheme::ShapeMixTier::CoEvolving,
+        ] {
+            let km = CompiledKeymap::compile_with_shape_mix_tier(&spec, tier);
+            assert_eq!(km.shape_mix_tier(), tier);
+            for sym in [';', ',', '.', '/'] {
+                assert!(km.composing_allows(sym), "{tier:?} must preserve {sym}");
+                assert_eq!(
+                    km.classify_key(KeyPhase::Composing, sym, KeyClassifyContext::default()),
+                    KeyIntent::EncodeChar(sym),
+                    "{tier:?} must route {sym} to EncodeChar"
+                );
+            }
+            // 未声明的符号仍按 L5 标点顶字处理
+            assert!(matches!(
+                km.classify_key(KeyPhase::Composing, '!', KeyClassifyContext::default()),
+                KeyIntent::CommitAndPunct { .. }
+            ));
+        }
     }
 }
