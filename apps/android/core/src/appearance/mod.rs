@@ -57,13 +57,13 @@ mod tests {
         let themes = themes();
         assert_eq!(themes.len(), Theme::builtins().len());
         assert_eq!(themes[0].id, Theme::light().id());
-        assert!(themes.iter().any(|theme| theme.id == "sakura"));
+        assert!(themes.iter().any(|theme| theme.id == "porcelain"));
     }
 
     #[test]
     fn unknown_theme_falls_back_to_the_default() {
         assert_eq!(theme("nope", false).id(), Theme::light().id());
-        assert_eq!(theme("wechat", true).id(), "wechat");
+        assert_eq!(theme("porcelain", true).id(), "porcelain");
     }
 
     #[test]
@@ -84,7 +84,7 @@ mod tests {
 
     #[test]
     fn locked_light_themes_stay_light_in_dark_mode() {
-        assert!(!palette("sakura", true).dark);
+        assert!(!palette("high-contrast-light", true).dark);
         assert!(palette("yima", true).dark);
     }
 }

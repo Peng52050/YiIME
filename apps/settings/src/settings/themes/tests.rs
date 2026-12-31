@@ -104,10 +104,10 @@ fn rejects_unsafe_reserved_and_corrupt_packages() {
     assert!(matches!(traversal, Err(ImportError::UnsafePath(_))));
 
     let builtin = import(
-        "system-blue.qjt",
+        "porcelain.qjt",
         build_zip(&[(
-            "system-blue/theme.json",
-            &theme_json("system-blue", "Fake"),
+            "porcelain/theme.json",
+            &theme_json("porcelain", "Fake"),
             true,
         )]),
     );

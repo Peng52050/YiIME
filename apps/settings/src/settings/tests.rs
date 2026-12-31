@@ -355,14 +355,15 @@ fn activate_custom_scheme_writes_unified_primary_scheme_id_atomically() {
 #[test]
 fn active_code_mode_badge_shows_only_active_yima_yi_rule() {
     use yiime_core::CodeInputMode;
-    // 奕码拆成两个独立方案后：`yima_yi` 只走 42 顶，三顶定归 `yima_yi_fixed3`。
+    // 徽标改成「模式优先」：顶功 / 定长等规则名按当前输入模式给出；
+    // 方案专属的「形·42顶 / 形·3码定长」在「管理方案」列表里由 list_code_badge 负责。
     assert_eq!(
         crate::view::pages::input::active_code_mode_badge("yima_yi", CodeInputMode::DingSet),
-        "形·42顶"
+        "形·顶功"
     );
     assert_eq!(
         crate::view::pages::input::active_code_mode_badge("yima_yi_fixed3", CodeInputMode::Fixed3),
-        "形·三顶定"
+        "形·3码定长"
     );
     assert_eq!(
         crate::view::pages::input::active_code_mode_badge("wubi86", CodeInputMode::Fixed4),

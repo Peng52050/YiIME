@@ -24,7 +24,7 @@ fn builtin_indicator_themes_keep_vertical_first_candidate_left_aligned() {
     let mut renderer = Renderer::new(FontLibrary::system("zh-CN").unwrap());
     renderer.set_material_support(true);
 
-    for id in ["yima", "glass", "shuishan-glass", "slate", "zhiyi"] {
+    for id in ["yima", "porcelain", "bamboo", "zhiyi"] {
         for dark in [false, true] {
             let theme = Theme::builtin(id, dark).unwrap().with_animations(false);
             let rendered = renderer

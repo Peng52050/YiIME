@@ -83,26 +83,19 @@ fn showcase_themes_inline_bottom_pager_keeps_first_candidate_at_top() {
 }
 
 #[test]
-fn all_15_builtin_themes_pass_accent_surface_and_129_stop_gradient_wcag() {
+fn all_builtin_themes_pass_accent_surface_and_129_stop_gradient_wcag() {
     assert_eq!(GRADIENT_SAMPLE_STEPS, 129);
     let lib = ThemeLibrary::load(None);
     for (id, modes) in [
         ("zhiyi", &[false, true][..]),
         ("yima", &[false, true][..]),
         ("yiime-jade", &[false, true][..]),
-        ("system-blue", &[false, true][..]),
-        ("wechat", &[false, true][..]),
-        ("sujian", &[false, true][..]),
-        ("glass", &[false, true][..]),
-        ("shuishan-glass", &[false, true][..]),
-        ("liquid-highlight", &[false, true][..]),
-        ("slate", &[false, true][..]),
+        ("porcelain", &[false, true][..]),
+        ("bamboo", &[false, true][..]),
+        ("lotus-rhyme", &[false, true][..]),
+        ("lotus-jiangnan", &[false, true][..]),
         ("high-contrast-light", &[false][..]),
         ("high-contrast-dark", &[true][..]),
-        ("bocchi", &[false][..]),
-        ("dafeiyu", &[false][..]),
-        ("miku", &[false][..]),
-        ("sakura", &[false][..]),
     ] {
         for &dark in modes {
             let theme = lib.resolve(id, dark);
@@ -141,12 +134,8 @@ fn all_15_builtin_themes_pass_accent_surface_and_129_stop_gradient_wcag() {
             if !id.starts_with("high-contrast") {
                 let hl_top = theme.variable("hl_bg_top").unwrap();
                 let hl_bottom = theme.variable("hl_bg_bottom").unwrap();
-                // 展示主题使用各自定制的 @text / @gloss / @faint / @fresh / @diff，不引用 yima 的 @hl_* 胶囊色
-                let vars: &[&str] = if matches!(id, "bocchi" | "dafeiyu" | "miku" | "sakura") {
-                    &[]
-                } else {
-                    &["hl_text", "hl_gloss", "hl_faint", "hl_fresh", "hl_diff"]
-                };
+                // 现存内置主题都用 yima 的 @hl_* 胶囊色，逐档核对渐变最差对比度。
+                let vars: &[&str] = &["hl_text", "hl_gloss", "hl_faint", "hl_fresh", "hl_diff"];
                 for var in vars {
                     let fg = theme.variable(var).unwrap();
                     let report = gradient_worst_case_contrast(fg, surface_c, hl_top, hl_bottom);
