@@ -84,6 +84,7 @@ impl ShadowComposer {
     }
 
     #[cfg(test)]
+    #[expect(dead_code)]
     pub(crate) fn raw_tail_bytes(&self) -> [u8; 32] {
         let mut out = [0u8; 32];
         let bytes = self.raw_keys.as_bytes();
