@@ -170,14 +170,9 @@ impl Router {
         self.reconcile_candidates(&frame);
     }
 
-    /// WBK.6 / M-07: 生成方案切换 HUD 文案，误触进入纯形码模式时附加高辨识警示。
+    /// 方案切换 HUD 文案：按用户约定仅显示即将切换的方案名，不附加多余前缀或警示后缀。
     pub(in crate::dispatch) fn format_scheme_switch_hud(&self, display: Option<&str>) -> String {
-        let msg = yiime_platform::scheme_switch_notice(display);
-        if self.engine.uses_shape_only() {
-            format!("⚠ 纯形码模式 · {msg}（再按 Ctrl+Shift+H 切回）")
-        } else {
-            msg
-        }
+        display.unwrap_or("").trim().to_owned()
     }
 
     pub(in crate::dispatch) fn switch_scheme_with_hud(
@@ -189,11 +184,10 @@ impl Router {
         let result = self.switch_scheme_tx(request);
         if result.ok {
             let name = self.current_scheme_display_name();
-            let tag = self.active_scheme_type_tag();
             if language_changed {
-                self.emit_merged_pill_popup(name.clone(), tag.clone());
+                self.emit_merged_pill_popup(name.clone(), None);
             } else if self.config.transient_popup.show_scheme_toast {
-                self.emit_scheme_pill_popup_force(name.clone(), tag.clone());
+                self.emit_scheme_pill_popup_force(name.clone(), None);
             }
             let msg = self.format_scheme_switch_hud((!name.is_empty()).then_some(name.as_str()));
             self.show_scheme_switch_toast(msg);
@@ -257,18 +251,12 @@ impl Router {
             .badge_lookup_key()
             .and_then(|key| self.config.status_bar.badges.get(&key))
             .and_then(|v| yiime_platform::StatusBarConfig::clamp_badge(v));
-        let display = match (label.as_deref(), badge) {
-            (Some(name), Some(b)) if b != name => Some(format!("{b} · {name}")),
-            (Some(name), _) => Some(name.to_owned()),
-            (None, Some(b)) => Some(b),
-            (None, None) => None,
-        };
+        let display = label.clone().or(badge);
         let pill_name = display
             .clone()
             .unwrap_or_else(|| self.current_scheme_display_name());
-        let tag = self.active_scheme_type_tag();
         if self.config.transient_popup.show_scheme_toast {
-            self.emit_scheme_pill_popup_force(pill_name, tag);
+            self.emit_scheme_pill_popup_force(pill_name, None);
         }
         let msg = self.format_scheme_switch_hud(display.as_deref());
         self.show_scheme_switch_toast(msg);

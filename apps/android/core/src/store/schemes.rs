@@ -157,10 +157,20 @@ pub fn find_scheme_table(data_dir: &Path, user_dir: &Path, id: &str) -> Option<P
             data_dir.join("yima_easy.qj"),
             data_dir.join("yima_easy.tsv"),
         ],
+        "yima_easy_fixed3" => vec![
+            data_dir.join("schemes/yima_easy_fixed3/yima_easy_fixed3.qj"),
+            data_dir.join("schemes/yima_easy_fixed3/table.tsv"),
+            data_dir.join("yima_easy_fixed3.tsv"),
+        ],
         "yima_yi" => vec![
             data_dir.join("schemes/yima_yi/yima_yi.qj"),
             data_dir.join("yima_yi.qj"),
             data_dir.join("yima_yi.tsv"),
+        ],
+        "yima_yi_fixed3" => vec![
+            data_dir.join("schemes/yima_yi_fixed3/yima_yi_fixed3.qj"),
+            data_dir.join("schemes/yima_yi_fixed3/table.tsv"),
+            data_dir.join("yima_yi_fixed3.tsv"),
         ],
         _ => Vec::new(),
     };
@@ -223,7 +233,9 @@ pub fn list_schemes(data_dir: &Path, user_dir: &Path) -> Vec<SchemeEntry> {
         ("wubi86", "五笔 86", "fixed_4"),
         ("yima", "逸码 V20", "ding_set"),
         ("yima_easy", "易码 42 顶", "ding_set"),
-        ("yima_yi", "奕码", "ding_set"),
+        ("yima_easy_fixed3", "易码（三定）", "fixed_3"),
+        ("yima_yi", "奕码（42顶）", "ding_set"),
+        ("yima_yi_fixed3", "奕码（三定）", "fixed_3"),
     ];
     let mut entries: Vec<SchemeEntry> = builtins
         .into_iter()

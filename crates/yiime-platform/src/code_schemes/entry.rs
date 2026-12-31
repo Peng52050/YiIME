@@ -43,6 +43,9 @@ pub struct CodeSchemeEntry {
     /// 纯形码满码空码后再敲字母自动清空错码重起。
     pub clear_on_empty: bool,
 
+    /// 原生定长（`Fixed3`/`Fixed4`/`Fixed5`）可选「2 码闭环唯一提前顶字」（缺省 `false`）。
+    pub fixed_closed_loop_top: bool,
+
     /// `scheme.toml` 写了满码长度就是它，没写为 `None`（读码表时按最常见的编码长度算）。
     pub code_length: Option<usize>,
 
@@ -85,6 +88,9 @@ impl CodeSchemeEntry {
         self.mixed_top = rules.mixed_top.unwrap_or(self.mixed_top);
         self.show_code = rules.show_code.unwrap_or(self.show_code);
         self.clear_on_empty = rules.clear_on_empty.unwrap_or(self.clear_on_empty);
+        self.fixed_closed_loop_top = rules
+            .fixed_closed_loop_top
+            .unwrap_or(self.fixed_closed_loop_top);
         if let Some(mode) = rules.input_mode() {
             self.input_mode = mode;
         }
@@ -177,6 +183,7 @@ impl CodeSchemeEntry {
         scheme.mixed_top = self.mixed_top;
         scheme.show_code = self.show_code;
         scheme.clear_on_empty = self.clear_on_empty;
+        scheme.fixed_closed_loop_top = self.fixed_closed_loop_top;
         if let Some(table) = fixed3 {
             scheme.set_fixed3_table(table);
         }

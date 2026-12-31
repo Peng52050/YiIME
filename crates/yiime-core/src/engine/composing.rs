@@ -366,7 +366,9 @@ impl Engine {
             // 翻译框里选着字时开始打拼音：同记事本一样先删掉选中的字，拼音画在原处
             self.remove_panel_selection();
         }
-        self.typing.key(Instant::now());
+        let now = Instant::now();
+        self.typing.key(now);
+        self.l1_debounce.record_key(now);
         // 进缓冲区的字符也更新「上一个字符是不是数字」：直通了 `3` 再接着打拼音，
         // 后面的 `.` 不该仍按小数点保持半角（组句中标点会先把候选上屏，见壳的 apply_printable）
         self.punctuation.note_passthrough(c);
@@ -453,6 +455,11 @@ impl Engine {
         let before = self.nine_key.then(|| self.composition.text().to_owned());
         let removed = self.composition.backspace();
         if removed {
+            if self.wave_bw.trellis_aux_lock && !self.wave_bw.aux_lock.is_empty() {
+                self.wave_bw
+                    .aux_lock
+                    .on_backspace(self.composition.text().len());
+            }
             if let Some(before) = before {
                 self.follow_nine_key_deletion(&before);
             }
@@ -475,6 +482,7 @@ impl Engine {
         self.retract_held_learning();
         self.composition.clear();
         self.held.clear();
+        self.wave_bw.clear_transient();
         self.take_panel();
         self.chain.leave_buffer();
         // 壳给的光标前文只对这段组句有效，下一段第一键再读
@@ -482,6 +490,7 @@ impl Engine {
         self.retype_snapshot = None;
         self.composition_started = None;
         self.typing.restart();
+        self.l1_debounce.clear();
         self.page_turns = 0;
         self.traditional.forget();
         // 组句结束了：「刚删空」属于刚才那段，下一记退格删的是应用里的字（issue #932）

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" fill="none">
+  <!-- 原创荷花韵疏影花瓣与荷茎（单色 currentColor） -->
+  <g stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M186 240 C184 198, 178 168, 166 138" stroke-width="1.5"/>
+    <path d="M166 138 C148 118, 148 94, 166 78 C184 94, 184 118, 166 138 Z" stroke-width="1.4"/>
+    <path d="M166 138 C134 134, 120 112, 126 94 C144 102, 158 118, 166 138 Z" stroke-width="1.2"/>
+    <path d="M166 138 C198 134, 212 112, 206 94 C188 102, 174 118, 166 138 Z" stroke-width="1.2"/>
+    <path d="M214 240 L214 190" stroke-width="1.2"/>
+    <path d="M214 190 C206 176, 208 164, 214 156 C220 164, 222 176, 214 190 Z" stroke-width="1.2"/>
+  </g>
+</svg>

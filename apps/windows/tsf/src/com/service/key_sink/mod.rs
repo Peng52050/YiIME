@@ -1223,6 +1223,8 @@ fn should_preflight_syllable_jump(
         input.toggle_tips,
         input.pick_char,
         input.switch_scheme,
+        input.switch_scheme_prev,
+        input.switch_scheme_back,
         input.toggle_status_bar,
         input.toggle_ding_mode,
         input.toggle_traditional,

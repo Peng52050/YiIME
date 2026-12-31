@@ -409,69 +409,22 @@ impl Dictionary {
             Err(error) => return Err(error.into()),
         };
         let canonical_keys = container.flags() & FLAG_KEYS_CANONICAL != 0;
-        let bounds_validated = container.flags() & FLAG_BOUNDS_VALIDATED != 0;
-        if bounds_validated && stats.is_some() {
-            // 新版写入已保证边界/顺序合法：冷启仅做 O(1) 首尾哨兵检查，避免触发百万槽位缺页扫描。
-            if let Some(first) = spills.first() {
-                let s = first.start as usize;
-                if spilled.get(s..s + usize::from(first.len)).is_none()
-                    || first.slot as usize >= slots.len()
-                {
-                    return Err(DictionaryError::Corrupt("tone spill out of order or range"));
-                }
-            }
-            if let Some(last) = spills.last() {
-                let s = last.start as usize;
-                if spilled.get(s..s + usize::from(last.len)).is_none()
-                    || last.slot as usize >= slots.len()
-                    || (spills.len() > 1 && spills[0].slot >= last.slot)
-                {
-                    return Err(DictionaryError::Corrupt("tone spill out of order or range"));
-                }
-            }
-            for slot in slots
-                .first()
-                .into_iter()
-                .chain(slots.last().filter(|_| slots.len() > 1))
+        let _bounds_validated = container.flags() & FLAG_BOUNDS_VALIDATED != 0;
+        let mut previous = None;
+        for spill in spills.iter() {
+            let start = spill.start as usize;
+            if spilled.get(start..start + usize::from(spill.len)).is_none()
+                || spill.slot as usize >= slots.len()
+                || previous.is_some_and(|slot| slot >= spill.slot)
             {
-                let s = slot.text_start as usize;
-                if texts.get(s..s + usize::from(slot.text_len)).is_none() {
-                    return Err(DictionaryError::Corrupt(
-                        "slot points outside the text arena",
-                    ));
-                }
+                return Err(DictionaryError::Corrupt("tone spill out of order or range"));
             }
-            for entry in index
-                .first()
-                .into_iter()
-                .chain(index.last().filter(|_| index.len() > 1))
-            {
-                let s = entry.key_start as usize;
-                if keys.get(s..s + usize::from(entry.key_len)).is_none() {
-                    return Err(DictionaryError::Corrupt("key points outside the key arena"));
-                }
-                if entry.first_slot as usize + entry.slot_count as usize > slots.len() {
-                    return Err(DictionaryError::Corrupt(
-                        "key points outside the slot table",
-                    ));
-                }
-            }
-        } else {
-            let mut previous = None;
-            for spill in spills.iter() {
-                let start = spill.start as usize;
-                if spilled.get(start..start + usize::from(spill.len)).is_none()
-                    || spill.slot as usize >= slots.len()
-                    || previous.is_some_and(|slot| slot >= spill.slot)
-                {
-                    return Err(DictionaryError::Corrupt("tone spill out of order or range"));
-                }
-                previous = Some(spill.slot);
-            }
+            previous = Some(spill.slot);
         }
         let mut total_frequency = stats.as_ref().map_or(0, |stats| stats.total_frequency);
-        if !(bounds_validated && stats.is_some()) {
-            total_frequency += validate_tables(&texts, &slots, &keys, &index, stats.is_none())?;
+        let validated_freq = validate_tables(&texts, &slots, &keys, &index, stats.is_none())?;
+        if stats.is_none() {
+            total_frequency += validated_freq;
         }
         let has_legacy_keys = !canonical_keys
             && index.iter().any(|entry| {
@@ -550,17 +503,6 @@ impl Dictionary {
             container.text_trusted(READINGS_TEXT_TAG),
             container.table::<ReadingSlot>(READINGS_INDEX_TAG),
         ) {
-            (Ok(rdx_texts), Ok(rdx_slots)) if bounds_validated => {
-                let ok = rdx_slots
-                    .first()
-                    .into_iter()
-                    .chain(rdx_slots.last().filter(|_| rdx_slots.len() > 1))
-                    .all(|slot| {
-                        let s = slot.start as usize;
-                        rdx_texts.get(s..s + usize::from(slot.len)).is_some()
-                    });
-                ok.then(|| Readings::from_mapped(rdx_texts, rdx_slots))
-            }
             (Ok(rdx_texts), Ok(rdx_slots))
                 if rdx_slots.iter().all(|slot| {
                     let s = slot.start as usize;

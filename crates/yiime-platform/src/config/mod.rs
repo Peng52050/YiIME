@@ -439,7 +439,7 @@ layout = "vertical"
 # Esc 第一下先收回单行。缺省 false：横排下 ↑ / ↓ 逐个移动高亮、← / → 移动拼音光标，与以前一样。只有 macOS 用
 horizontal_grid = false
 # 竖排时光标在编码末尾按 → 直接展开多行网格（未展开时 ← 保留修改拼音光标）
-vertical_grid = true
+vertical_grid = false
 # 按 Tab 键展开多行网格（横排、竖排通用）；关闭后 Tab 恢复翻页
 tab_grid = true
 # 整句输入总控（音码与形码双栖）：开启时连续长串自动组句，关闭后仅匹配单个词组或形码即时顶功
@@ -600,7 +600,7 @@ favorite_schemes = []
 log_level = "info"
 # 输入日志：每次上屏记一行到数据目录的 input-log.jsonl（敲的键、看到的候选、选了什么），只写在这台电脑上，不上传；
 # 用来离线评测排序和训练个人模型。false 不记；「高级」页可以清空
-input_log = true
+input_log = false
 # 学习输入习惯：按你的选择调整候选顺序、记新词与敲错纠正。false 不再学，已学的仍参与排序；学习数据在数据目录，删掉文件即清空
 learning = true
 # 把系统设置「键盘 → 文本替换」里的条目当自定义短语：输入码（小写字母）敲全后出现，排在同权重的自定义短语之后；只有 macOS 用
@@ -996,12 +996,8 @@ impl Config {
         let global =
             yiime_core::ShortcodeTable::read_scheme_only(&schemes, yiime_core::SYMBOLS_SHARED_DIR);
         let mut scoped = yiime_core::ShortcodeTable::default();
-        // 混输模式下按「辅作用域(音码) → 主作用域(形码)」依次叠加，防止音码简码在混输切换时丢失。
-        if let Some(ref sec) = scopes.secondary
-            && !sec.eq_ignore_ascii_case(yiime_core::SYMBOLS_SHARED_DIR)
-        {
-            scoped.merge(yiime_core::ShortcodeTable::read_scheme_only(&schemes, sec));
-        }
+        // 混输模式下按「主作用域(形码) → 辅作用域(音码)」依次叠加（ShortcodeTable::merge 保留先入项优先），
+        // 确保主方案简码覆盖辅方案且不丢失辅方案简码。
         if !scopes
             .primary
             .eq_ignore_ascii_case(yiime_core::SYMBOLS_SHARED_DIR)
@@ -1010,6 +1006,11 @@ impl Config {
                 &schemes,
                 &scopes.primary,
             ));
+        }
+        if let Some(ref sec) = scopes.secondary
+            && !sec.eq_ignore_ascii_case(yiime_core::SYMBOLS_SHARED_DIR)
+        {
+            scoped.merge(yiime_core::ShortcodeTable::read_scheme_only(&schemes, sec));
         }
         engine.set_global_shortcodes(global);
         engine.set_shortcodes(scoped);
@@ -1147,6 +1148,11 @@ impl Config {
         // 配置或环境变量里的密钥登记给日志掩码；界面语言跟着同一份有效配置切换。
         if let Some(key) = self.predict.resolve_api_key() {
             crate::logs::secrets::register(&key);
+        }
+        if let Some(dirs) = crate::dirs::user_dirs()
+            && let Some(pw) = crate::config::webdav::load_webdav_password(dirs.root())
+        {
+            crate::logs::secrets::register(&pw);
         }
         bamboo_slip_i18n::set_locale(self.general.ui_locale());
     }

@@ -1,0 +1,64 @@
+{
+  "extends": "yiime-jade",
+  "schema": 1,
+  "meta": {
+    "id": "bamboo",
+    "name": "南竹 · Bamboo",
+    "author": "YiIME",
+    "license": "GPL-3.0-or-later",
+    "description": "原创中国风南竹双态主题（v2.4.0 标准）：竹宣白/夜竹林通透底板（92%/89%）、墨竹青三段渐变高亮与清雅护眼对比度。",
+    "version": "2.4.0",
+    "min_version": "1.6.1",
+    "tags": ["中国风", "南竹", "水墨", "双态", "护眼"]
+  },
+  "variables": {
+    "surface": { "light": "#f4f7f2eb", "dark": "#111d18e3" },
+    "edge": { "light": "#bfd1c0", "dark": "#2e463a" },
+    "divider": { "light": "#2b6b5320", "dark": "#88d4b222" },
+    "accent": { "light": "#2b6b53", "dark": "#88d4b2" },
+    "status_accent": { "light": "#2b6b53", "dark": "#88d4b2" },
+    "hl_bg_top": { "light": "#296951", "dark": "#a2e2c6" },
+    "hl_bg_mid": { "light": "#215743", "dark": "#88d4b2" },
+    "hl_bg_bottom": { "light": "#184233", "dark": "#5fb890" },
+    "hl_border": { "light": "#76c4a490", "dark": "#c5f3ddbf" },
+    "hl_shine": { "light": "#ffffff44", "dark": "#ffffff78" },
+    "hl_inner_glow": { "light": "#76c4a42e", "dark": "#163b2d34" },
+    "hl_glow": { "light": "#2b6b5360", "dark": "#88d4b26c" },
+    "hl_indicator": { "light": "#d7f7e8", "dark": "#123426" },
+    "text": { "light": "#182b23", "dark": "#e6f2ec" },
+    "gloss": { "light": "#395247", "dark": "#bed4c9" },
+    "faint": { "light": "#516b5f", "dark": "#99b4a7" },
+    "fresh": { "light": "#8f4e0c", "dark": "#ffc88e" },
+    "cloud": { "light": "#1c5e78", "dark": "#8ad4eb" },
+    "diff": { "light": "#b0322b", "dark": "#ff9188" },
+    "hl_text": { "light": "#f4fcf8", "dark": "#0b2017" },
+    "hl_text_stroke": { "light": "#10302348", "dark": "#ffffff55" },
+    "hl_text_glow": { "light": "#c5f3dd30", "dark": "#c5f3dd44" },
+    "hl_gloss": { "light": "#f2fbf7", "dark": "#102d21" },
+    "hl_faint": { "light": "#e8f7f0", "dark": "#0d261c" },
+    "hl_fresh": { "light": "#ffebd0", "dark": "#452002" },
+    "hl_cloud": { "light": "#e3f9ff", "dark": "#0b2c3b" },
+    "hl_diff": { "light": "#ffe4dc", "dark": "#520e0b" },
+    "preedit_typed": { "light": "#1e4b3a", "dark": "#c8ebda" }
+  },
+  "components": {
+    "corner-ornament-v": {
+      "type": "frame",
+      "position": "absolute",
+      "inset": [0, 0, 0, "auto"],
+      "width": 156,
+      "height": 156,
+      "opacity": 0.12,
+      "fill": { "image": "images/corner.svg" }
+    },
+    "corner-ornament-h": {
+      "type": "frame",
+      "position": "absolute",
+      "inset": ["auto", 2, 0, "auto"],
+      "width": 120,
+      "height": 48,
+      "opacity": 0.12,
+      "fill": { "image": "images/corner.svg" }
+    }
+  }
+}

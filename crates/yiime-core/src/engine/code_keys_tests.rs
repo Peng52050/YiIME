@@ -352,6 +352,7 @@ fn wbx7_shape_primary_yima_ding_preserves_ding42_no_pattern_and_30_key_extras() 
     let mut scheme = CodeScheme::new("yima_yi", table);
     scheme.ding_42 = true;
     scheme.toggle_ding_mode = true;
+    scheme.supports_hybrid_toggle = true;
     scheme.top = true;
     scheme.input_mode = CodeInputMode::DingSet;
     scheme.ding_rule = crate::BUILTIN_DING_PRESETS
@@ -400,6 +401,53 @@ fn wbx7_shape_primary_yima_ding_preserves_ding42_no_pattern_and_30_key_extras() 
         eng.push(ch);
     }
     assert!(eng.commit_ding_42('n').is_none());
+
+    // 1b. WCH.1: 原生 Fixed3（yima_yi_fixed3 / yima_easy_fixed3）严禁在唯一二码上提前触发 no_conflict_top
+    for id in ["yima_yi_fixed3", "yima_easy_fixed3"] {
+        let preset = crate::BUILTIN_DING_PRESETS
+            .iter()
+            .find(|p| p.id == id)
+            .unwrap_or_else(|| panic!("missing preset {id}"));
+        assert!(!preset.no_conflict_top, "{id} must disable no_conflict_top");
+        assert_eq!(preset.category, crate::DingCategory::ThreeKey);
+        assert_eq!(preset.mode, "fixed_3");
+        let t = CodeTable::parse("乙\tbc\t500\n丙\tbcd\t500\n").unwrap();
+        let mut s = CodeScheme::new(id, t);
+        s.input_mode = CodeInputMode::Fixed3;
+        s.top = true;
+        s.ding_rule = preset.to_rule();
+        s.ding_rule.no_conflict_top = true; // 即使误配也不应在 2 码提前顶字
+        let mut e = Engine::new(yiime_dictionary::Dictionary::parse("").unwrap());
+        e.set_phonetic(false);
+        e.set_code_scheme(Some(s));
+        e.push('b');
+        e.push('c');
+        assert!(
+            !e.code_tops('x'),
+            "{id}: native Fixed3 must not top at 2 keys"
+        );
+        // 显式开启 fixed_closed_loop_top 时：仅在「2 码唯一且无 3 码延伸候选」时放行提前顶字
+        let closed_table = CodeTable::parse("甲\tab\t500\n乙\tbc\t500\n丙\tbcd\t500\n").unwrap();
+        let mut opt_in = CodeScheme::new(id, closed_table);
+        opt_in.input_mode = CodeInputMode::Fixed3;
+        opt_in.code_length = 3;
+        opt_in.fixed_closed_loop_top = true;
+        e.set_code_scheme(Some(opt_in));
+        e.clear();
+        e.push('a');
+        e.push('b');
+        assert!(
+            e.code_tops('x'),
+            "{id}: opt-in fixed_closed_loop_top should top unique closed-loop 2-key code"
+        );
+        e.clear();
+        e.push('b');
+        e.push('c');
+        assert!(
+            !e.code_tops('d'),
+            "{id}: 2-key with 3-key extension must never top"
+        );
+    }
 
     // 2. no_pattern preserved in YimaDing mixed mode for non-pinyin sequences
     let np_table = CodeTable::parse("他\tbcd\t500\n的\tfghj\t500\n").unwrap();

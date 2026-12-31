@@ -124,11 +124,23 @@ fn signature_path(file: &Path) -> PathBuf {
     PathBuf::from(name)
 }
 
-/// 系统随机源：Unix 读 /dev/urandom；Windows 上不生成密钥（密钥在维护者的 Mac 上生成一次）。
+/// 系统随机源：Unix 读 /dev/urandom；Windows 上显式报错提示在 macOS/Linux 生成签名密钥。
 fn fill_random(seed: &mut [u8; 32]) -> Result<(), SignError> {
-    use std::io::Read;
-    std::fs::File::open("/dev/urandom")?.read_exact(seed)?;
-    Ok(())
+    #[cfg(unix)]
+    {
+        use std::io::Read;
+        std::fs::File::open("/dev/urandom")?.read_exact(seed)?;
+        Ok(())
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = seed;
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "keygen is only supported on Unix (/dev/urandom); generate release signing keys on macOS/Linux",
+        )
+        .into())
+    }
 }
 
 fn write_private(path: &Path, text: &str) -> Result<(), SignError> {

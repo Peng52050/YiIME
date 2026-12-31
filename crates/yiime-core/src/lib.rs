@@ -27,6 +27,7 @@ pub mod nine_key;
 pub mod otp;
 pub mod panel;
 pub mod parser;
+pub mod projection;
 pub use parser::{MAX_TOLERANT_ALIAS_LEN, validate_tolerant_spelling_rules};
 pub mod punctuation;
 pub mod ranking;
@@ -107,6 +108,19 @@ pub use engine::{
     symbol_file_issues, symbol_file_snapshot, symbol_files_for_scheme, symbol_guide_status,
     symbol_shortcut_conflicts, to_half_width_mark, user_words_yaml_path,
 };
+pub use engine::{
+    aux_lock::{AuxLockPhase, AuxLockState, LockedSlot},
+    commit::plan::{CommitLedger, CommitPlan, ConfirmOutcome, LearningDelta, RetractOutcome},
+    lexicon_role::{
+        CandidateEvidence, LexiconAssetMeta, LexiconBinding, LexiconRankPolicy, LexiconRegistry,
+        LexiconRole,
+    },
+    query::input_graph::{
+        DynamicRankKey, GraphEdge, GraphEdgeKind, InputGraph, SplitSpanCache, StaticHitKey,
+        dirty_start_boundary,
+    },
+    step_trace::{PipelineStepTrace, StepRecord, StepStage, TraceCollector},
+};
 pub use fuzzy::{CustomRule, FuzzyRules};
 pub use history::{DEFAULT_FRESH_SECONDS, InputHistory};
 pub use japanese::RomajiComposer;
@@ -115,6 +129,11 @@ pub use panel::{
     catalog_sections, common_items,
 };
 pub use parser::{ParseError, Segmentation};
+pub use projection::{
+    CanonicalHit, MapScope, PROJECTION_INDEX_VERSION, ProjectionBudget, ProjectionError,
+    ProjectionIndex, ProjectionOutput, ProjectionRule, ProjectionStage, ProjectionStep,
+    ProjectionTrace, run_projection, validate_stages,
+};
 pub use punctuation::{CustomPair, PRESET_PAIRS, PairEdit, Punctuation};
 pub use shuangpin::{Layout as ShuangpinLayout, Scheme as ShuangpinScheme};
 pub use swipe::{CornerDecoder, ShapeDecoder, SwipeDecoder, SwipeKey, SwipeLexicon, SwipePoint};

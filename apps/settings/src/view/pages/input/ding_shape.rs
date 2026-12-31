@@ -239,9 +239,15 @@ pub(super) fn render(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, R
                 children.push(crate::view::cq::tip_box(
                     ui,
                     page,
-                    "检测到当前顶功模式 top=false，键入字母不会触发顶字！请重新点击上方预设模板恢复。",
+                    "检测到当前顶功模式 top=false，键入字母不会触发顶字！可直接打开下方「顶字上屏」开关恢复。",
                     true,
                 )?);
+            }
+            if matches!(
+                entry.input_mode,
+                CodeInputMode::DingSet | CodeInputMode::DingNoPattern
+            ) {
+                children.push(super::fixed_shape::code_rule(ui, page, "top", entry.top)?);
             }
             children.extend(super::super::ding_preview::rows(ui, page, Some(&entry))?);
             Ok(children)

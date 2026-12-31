@@ -85,11 +85,13 @@ pub(super) fn window_tab(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId
         },
     )?;
 
-    let opacity_pct = general.settings_opacity.clamp(35, 100);
+    let opacity_pct = general.settings_opacity_for(dark).clamp(35, 100);
     let opacity_label = format!("{opacity_pct}%");
+    let is_solid = general.settings_backdrop == SettingsBackdrop::Solid;
     let opacity_ctrl = Slider::new(f32::from(opacity_pct), 35.0, 100.0)
         .step(1.0)
         .label(&opacity_label)
+        .disabled(is_solid)
         .build(ui, theme, "cq-settings-opacity", |v| {
             Message::set("general", "settings_opacity", v.round() as i64)
         })?;

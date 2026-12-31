@@ -368,7 +368,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         write_theme(&dir, "peach", "peach");
         write_theme(&dir, "mismatch", "other");
-        write_theme(&dir, "wechat", "wechat");
+        write_theme(&dir, "zhiyi", "zhiyi");
         write_theme(&dir, "dark", "dark");
         std::fs::create_dir_all(dir.join("broken")).unwrap();
         std::fs::write(dir.join("broken").join(THEME_FILE), "{").unwrap();
@@ -379,7 +379,7 @@ mod tests {
         assert_eq!(ids.len(), builtin + 1);
         assert_eq!(ids[builtin], "peach");
         assert_eq!(library.resolve("peach", true).id(), "peach");
-        assert_eq!(library.resolve("nope", false).id(), "zhiyi");
+        assert_eq!(library.resolve("nope", false).id(), "yiime-jade");
         assert!(!library.refresh());
 
         std::fs::write(dir.join("peach").join("status.json"), r#"{ "radius": 2 }"#).unwrap();

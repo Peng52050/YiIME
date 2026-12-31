@@ -29,7 +29,8 @@ impl super::Router {
         let local_schemes_dir = user_dirs.custom().join("schemes");
         let schemes_dir = user_dirs.schemes_dir(&config.general.schemes_dir);
         let public_rev_dir = local_schemes_dir.join(yiime_core::SYMBOLS_SHARED_DIR);
-        let active_id = config.general.scheme.trim();
+        let scopes = config.resolved_scopes();
+        let active_id = scopes.primary.as_str();
         let active_build_dir =
             (!active_id.is_empty()).then(|| local_schemes_dir.join(active_id).join("build"));
 

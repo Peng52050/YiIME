@@ -492,8 +492,10 @@ pub fn shortcuts(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rende
         Visual::Group,
         &[fixed],
     )?;
-    out.push(group(ui, theme, &[reset])?);
-    out.push(fixed);
+    if show_all || sub_tab == 2 {
+        out.push(group(ui, theme, &[reset])?);
+        out.push(fixed);
+    }
 
     let active_shortcuts = [
         Shortcut::CommitCandidate,
@@ -526,21 +528,28 @@ pub fn shortcuts(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rende
         Shortcut::ToggleDingMode,
         Shortcut::SuperTipsToggle,
     ];
-    let mut seen: std::collections::HashMap<String, Vec<&'static str>> =
-        std::collections::HashMap::new();
-    let mut bound_count = 0usize;
-    for sc in active_shortcuts {
-        let key = sc.current(config).trim().to_ascii_lowercase();
-        if key.is_empty() || key == "未设置" {
-            continue;
-        }
-        bound_count += 1;
-        seen.entry(key).or_default().push(sc.title());
-    }
-    let conflicts: Vec<(String, Vec<&'static str>)> = seen
-        .into_iter()
-        .filter(|(_, names)| names.len() > 1)
-        .collect();
+    let bound_count = active_shortcuts
+        .iter()
+        .filter(|sc| {
+            let k = sc.current(config);
+            !k.trim().is_empty() && k.trim() != "未设置"
+        })
+        .count();
+    // WCE.9: 复用底层权威 validate_key_bindings 引擎（含作用域分桶、修饰键归一化与 scheme overlay）。
+    let overlay = Shortcut::active_scheme_overlay(config);
+    let conflicts: Vec<(String, Vec<&'static str>)> =
+        yiime_platform::validate_key_bindings(config, overlay.as_ref())
+            .into_iter()
+            .map(|c| {
+                (
+                    c.key_label,
+                    vec![
+                        crate::shortcut::binding_title(c.primary),
+                        crate::shortcut::binding_title(c.secondary),
+                    ],
+                )
+            })
+            .collect();
     let display_key = |sc: Shortcut| {
         let k = sc.current(config);
         if k.trim().is_empty() {

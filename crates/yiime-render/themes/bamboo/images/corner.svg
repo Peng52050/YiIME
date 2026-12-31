@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" fill="none">
+  <!-- 原创南竹疏影角标（单色 #2b6b53，支持双态换色） -->
+  <g stroke="#2b6b53" fill="#2b6b53" stroke-linecap="round">
+    <path d="M214 240 L206 182 M205 174 L196 112 M194 104 L184 42" fill="none" stroke-width="2.4"/>
+    <path d="M202 178 h8 M191 108 h8 M180 44 h7" fill="none" stroke-width="2"/>
+    <path d="M196 112 C164 96, 134 94, 108 106 C136 108, 166 110, 196 112 Z" stroke-width="0.6"/>
+    <path d="M196 112 C170 124, 146 138, 128 160 C154 146, 178 130, 196 112 Z" stroke-width="0.6"/>
+    <path d="M184 42 C158 34, 136 40, 118 54 C140 50, 162 46, 184 42 Z" stroke-width="0.6"/>
+    <path d="M184 42 C172 62, 160 76, 142 88 C160 74, 174 58, 184 42 Z" stroke-width="0.6"/>
+    <path d="M206 182 C222 162, 232 146, 238 128 C226 148, 216 164, 206 182 Z" stroke-width="0.6"/>
+  </g>
+</svg>

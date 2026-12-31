@@ -84,10 +84,7 @@ impl Engine {
                 for (dict_idx, dict) in self.lexicon.scheme().iter().enumerate() {
                     for word in dict.lookup_exact(&patterns) {
                         let syllables: Vec<_> = word.syllables().collect();
-                        if self
-                            .blocked
-                            .iter()
-                            .any(|blocked| word.text.contains(blocked.as_str()))
+                        if super::super::wave_bw::is_candidate_blocked(&self.blocked, word.text)
                             || (single && word.text.chars().count() != 1)
                             || (self.charset_filter && !word.text.chars().all(is_common_char))
                         {
@@ -200,8 +197,11 @@ impl Engine {
                 let origin = self
                     .user_word_priority_top
                     .then(|| self.candidate_origin(&candidate));
-                let key = if origin == Some(super::CandidateOrigin::CustomPhrase) {
-                    (RankingBucket::PINNED_TOP, 0u32, 0usize)
+                let key = if let CandidateKind::Custom(n) = candidate.kind
+                    && n > 0
+                {
+                    // 自定义短语（Custom(n > 0)）无论是否开启「自造词置顶」均严格保留 n 升序（权重/位次），不混入 Custom(0) 简码。
+                    (RankingBucket::PINNED_TOP, n as u32, 0usize)
                 } else if origin == Some(super::CandidateOrigin::UserPhrase) {
                     (RankingBucket::USER_PHRASE_TOP, 0u32, 0usize)
                 } else {
@@ -211,11 +211,13 @@ impl Engine {
                             (RankingBucket::PINNED_TOP, n as u32, 0usize)
                         }
                         CandidateKind::Custom(_) => {
-                            let is_global = self.global_shortcodes.contains(scope, &candidate.text);
+                            let restored = self.traditional.restore(&candidate.text);
+                            let sc_text = restored.as_deref().unwrap_or(&candidate.text);
+                            let is_global = self.global_shortcodes.contains(scope, sc_text);
                             let is_scheme_phrase = !is_global
-                                && self.shortcodes.contains(scope, &candidate.text)
+                                && self.shortcodes.contains(scope, sc_text)
                                 && !crate::engine::extras::is_single_or_single_with_symbols(
-                                    &candidate.text,
+                                    sc_text,
                                 );
                             (
                                 RankingPolicy::shortcode_bucket(

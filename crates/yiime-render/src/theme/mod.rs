@@ -21,7 +21,13 @@ mod version_guard;
 pub use version_guard::check_theme_min_version;
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
+
+fn next_theme_rev() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
 
 use bamboo_slip::tiny_skia::Pixmap;
 use bamboo_slip::{Color, FamilyTable, FontSpec, FontWeight, SvgImage};
@@ -40,7 +46,7 @@ pub use keyboard::KeyboardColors;
 pub use library::{ThemeIndex, ThemeLibrary, ThemeMeta};
 pub use overrides::{
     GLASS_ALPHA_MAX, ThemeColorOverrides, WCAG_AA_CONTRAST, format_hex_color, glass_alpha_ok,
-    parse_hex_color, patch_theme_jsonc_variables, worst_case_contrast,
+    parse_hex_color, patch_theme_jsonc_variables, theme_wcag_pairs, worst_case_contrast,
 };
 pub use skin_zhiyi::{
     CaretOverlapMode, ZhiyiExpandedSpec, ZhiyiSkinManifest, is_safe_skin_rel_path,
@@ -54,7 +60,13 @@ use file::{ColorRef, FontRef, LockedAppearance, SCHEMA, ThemeFile};
 /// 内置主题编进程序的图片：主题里写的路径与文件内容。
 type EmbeddedFiles = &'static [(&'static str, &'static [u8])];
 /// 内置主题：id、源文件与图片，按设置界面列出的顺序；第一个是缺省主题。
-const BUILTINS: [(&str, &str, EmbeddedFiles); 16] = [
+const BUILTINS: [(&str, &str, EmbeddedFiles); 9] = [
+    (
+        "yiime-jade",
+        include_str!("../../themes/yiime-jade/theme.json"),
+        &[],
+    ),
+    ("yima", include_str!("../../themes/yima/theme.json"), &[]),
     (
         "zhiyi",
         include_str!("../../themes/zhiyi/theme.json"),
@@ -69,26 +81,37 @@ const BUILTINS: [(&str, &str, EmbeddedFiles); 16] = [
             ),
         ],
     ),
-    ("yima", include_str!("../../themes/yima/theme.json"), &[]),
     (
-        "yiime-jade",
-        include_str!("../../themes/yiime-jade/theme.json"),
-        &[],
+        "porcelain",
+        include_str!("../../themes/porcelain/theme.json"),
+        &[(
+            "images/corner.svg",
+            include_bytes!("../../themes/porcelain/images/corner.svg"),
+        )],
     ),
     (
-        "system-blue",
-        include_str!("../../themes/system-blue/theme.json"),
-        &[],
+        "bamboo",
+        include_str!("../../themes/bamboo/theme.json"),
+        &[(
+            "images/corner.svg",
+            include_bytes!("../../themes/bamboo/images/corner.svg"),
+        )],
     ),
     (
-        "wechat",
-        include_str!("../../themes/wechat/theme.json"),
-        &[],
+        "lotus-rhyme",
+        include_str!("../../themes/lotus-rhyme/theme.json"),
+        &[(
+            "images/corner.svg",
+            include_bytes!("../../themes/lotus-rhyme/images/corner.svg"),
+        )],
     ),
     (
-        "sujian",
-        include_str!("../../themes/sujian/theme.json"),
-        &[],
+        "lotus-jiangnan",
+        include_str!("../../themes/lotus-jiangnan/theme.json"),
+        &[(
+            "images/corner.svg",
+            include_bytes!("../../themes/lotus-jiangnan/images/corner.svg"),
+        )],
     ),
     (
         "high-contrast-light",
@@ -99,230 +122,6 @@ const BUILTINS: [(&str, &str, EmbeddedFiles); 16] = [
         "high-contrast-dark",
         include_str!("../../themes/high-contrast-dark/theme.json"),
         &[],
-    ),
-    ("glass", include_str!("../../themes/glass/theme.json"), &[]),
-    (
-        "shuishan-glass",
-        include_str!("../../themes/shuishan-glass/theme.json"),
-        &[],
-    ),
-    (
-        "liquid-highlight",
-        include_str!("../../themes/liquid-highlight/theme.json"),
-        &[],
-    ),
-    ("slate", include_str!("../../themes/slate/theme.json"), &[]),
-    (
-        "sakura",
-        include_str!("../../themes/sakura/theme.json"),
-        &[
-            (
-                "images/character.png",
-                include_bytes!("../../themes/sakura/images/character.png"),
-            ),
-            (
-                "images/charm.png",
-                include_bytes!("../../themes/sakura/images/charm.png"),
-            ),
-            (
-                "images/cat.png",
-                include_bytes!("../../themes/sakura/images/cat.png"),
-            ),
-            (
-                "images/blossom.png",
-                include_bytes!("../../themes/sakura/images/blossom.png"),
-            ),
-            (
-                "images/bow.svg",
-                include_bytes!("../../themes/sakura/images/bow.svg"),
-            ),
-            (
-                "images/crown.svg",
-                include_bytes!("../../themes/sakura/images/crown.svg"),
-            ),
-            (
-                "images/heart.svg",
-                include_bytes!("../../themes/sakura/images/heart.svg"),
-            ),
-            (
-                "images/sparkle.svg",
-                include_bytes!("../../themes/sakura/images/sparkle.svg"),
-            ),
-            (
-                "images/petal.svg",
-                include_bytes!("../../themes/sakura/images/petal.svg"),
-            ),
-            (
-                "images/settings.svg",
-                include_bytes!("../../themes/sakura/images/settings.svg"),
-            ),
-            (
-                "images/chevron-left.svg",
-                include_bytes!("../../themes/sakura/images/chevron-left.svg"),
-            ),
-            (
-                "images/chevron-right.svg",
-                include_bytes!("../../themes/sakura/images/chevron-right.svg"),
-            ),
-        ],
-    ),
-    (
-        "dafeiyu",
-        include_str!("../../themes/dafeiyu/theme.json"),
-        &[
-            (
-                "images/girl-side.png",
-                include_bytes!("../../themes/dafeiyu/images/girl-side.png"),
-            ),
-            (
-                "images/girl-sleep.png",
-                include_bytes!("../../themes/dafeiyu/images/girl-sleep.png"),
-            ),
-            (
-                "images/girl-top.png",
-                include_bytes!("../../themes/dafeiyu/images/girl-top.png"),
-            ),
-            (
-                "images/bubble.svg",
-                include_bytes!("../../themes/dafeiyu/images/bubble.svg"),
-            ),
-            (
-                "images/chevron-left.svg",
-                include_bytes!("../../themes/dafeiyu/images/chevron-left.svg"),
-            ),
-            (
-                "images/chevron-right.svg",
-                include_bytes!("../../themes/dafeiyu/images/chevron-right.svg"),
-            ),
-            (
-                "images/settings.svg",
-                include_bytes!("../../themes/dafeiyu/images/settings.svg"),
-            ),
-            (
-                "images/speech-bubble.svg",
-                include_bytes!("../../themes/dafeiyu/images/speech-bubble.svg"),
-            ),
-            (
-                "images/waves.svg",
-                include_bytes!("../../themes/dafeiyu/images/waves.svg"),
-            ),
-            (
-                "images/whale.svg",
-                include_bytes!("../../themes/dafeiyu/images/whale.svg"),
-            ),
-        ],
-    ),
-    (
-        "miku",
-        include_str!("../../themes/miku/theme.json"),
-        &[
-            (
-                "images/miku-side.png",
-                include_bytes!("../../themes/miku/images/miku-side.png"),
-            ),
-            (
-                "images/miku-sleep.png",
-                include_bytes!("../../themes/miku/images/miku-sleep.png"),
-            ),
-            (
-                "images/miku-top.png",
-                include_bytes!("../../themes/miku/images/miku-top.png"),
-            ),
-            (
-                "images/chevron-left.svg",
-                include_bytes!("../../themes/miku/images/chevron-left.svg"),
-            ),
-            (
-                "images/chevron-right.svg",
-                include_bytes!("../../themes/miku/images/chevron-right.svg"),
-            ),
-            (
-                "images/corner-accent.svg",
-                include_bytes!("../../themes/miku/images/corner-accent.svg"),
-            ),
-            (
-                "images/equalizer.svg",
-                include_bytes!("../../themes/miku/images/equalizer.svg"),
-            ),
-            (
-                "images/music-note.svg",
-                include_bytes!("../../themes/miku/images/music-note.svg"),
-            ),
-            (
-                "images/panel-horizontal.svg",
-                include_bytes!("../../themes/miku/images/panel-horizontal.svg"),
-            ),
-            (
-                "images/panel-status.svg",
-                include_bytes!("../../themes/miku/images/panel-status.svg"),
-            ),
-            (
-                "images/panel-vertical.svg",
-                include_bytes!("../../themes/miku/images/panel-vertical.svg"),
-            ),
-            (
-                "images/settings.svg",
-                include_bytes!("../../themes/miku/images/settings.svg"),
-            ),
-        ],
-    ),
-    (
-        "bocchi",
-        include_str!("../../themes/bocchi/theme.json"),
-        &[
-            (
-                "images/amp.png",
-                include_bytes!("../../themes/bocchi/images/amp.png"),
-            ),
-            (
-                "images/girl-box.png",
-                include_bytes!("../../themes/bocchi/images/girl-box.png"),
-            ),
-            (
-                "images/girl-side.png",
-                include_bytes!("../../themes/bocchi/images/girl-side.png"),
-            ),
-            (
-                "images/girl-top.png",
-                include_bytes!("../../themes/bocchi/images/girl-top.png"),
-            ),
-            (
-                "images/audio-cable.svg",
-                include_bytes!("../../themes/bocchi/images/audio-cable.svg"),
-            ),
-            (
-                "images/chevron-left.svg",
-                include_bytes!("../../themes/bocchi/images/chevron-left.svg"),
-            ),
-            (
-                "images/chevron-right.svg",
-                include_bytes!("../../themes/bocchi/images/chevron-right.svg"),
-            ),
-            (
-                "images/note-gold.svg",
-                include_bytes!("../../themes/bocchi/images/note-gold.svg"),
-            ),
-            (
-                "images/note.svg",
-                include_bytes!("../../themes/bocchi/images/note.svg"),
-            ),
-            (
-                "images/pick.svg",
-                include_bytes!("../../themes/bocchi/images/pick.svg"),
-            ),
-            (
-                "images/settings.svg",
-                include_bytes!("../../themes/bocchi/images/settings.svg"),
-            ),
-            (
-                "images/star-pink.svg",
-                include_bytes!("../../themes/bocchi/images/star-pink.svg"),
-            ),
-            (
-                "images/star.svg",
-                include_bytes!("../../themes/bocchi/images/star.svg"),
-            ),
-        ],
     ),
 ];
 
@@ -336,6 +135,9 @@ const FALLBACK_FONT: FontSpec = FontSpec::new(16.0, 19.0);
 pub struct Theme {
     /// 解析后的主题文件，同一主题的浅色 / 深色共用。
     file: Arc<ThemeFile>,
+
+    /// `file` 内容修订号（仅加载新主题或应用色彩覆写时递增），供 `cache_fingerprint()` O(1) 哈希。
+    file_rev: u64,
 
     /// 用深色那一套值。
     dark: bool,
@@ -470,6 +272,7 @@ impl Theme {
             corner_radius: None,
             panel_opacity: None,
             file: Arc::new(file),
+            file_rev: next_theme_rev(),
             dark,
             assets: Arc::default(),
             assets_dir: None,
@@ -487,6 +290,7 @@ impl Theme {
     pub fn with_dark(&self, dark: bool) -> Self {
         Self {
             file: Arc::clone(&self.file),
+            file_rev: self.file_rev,
             dark: self.locked_dark().unwrap_or(dark),
             assets: Arc::clone(&self.assets),
             assets_dir: self.assets_dir.clone(),
@@ -913,16 +717,16 @@ mod tests {
         }
         assert_eq!(Theme::builtins().len(), BUILTINS.len());
         let theme = Theme::light();
-        assert_eq!(theme.id(), "zhiyi");
-        assert!(Theme::builtin("wechat", true).is_some());
+        assert_eq!(theme.id(), "yiime-jade");
+        assert!(Theme::builtin("porcelain", true).is_some());
         assert!(Theme::builtin("nope", false).is_none());
         assert_eq!(
             theme.color(&ColorRef::Variable("accent".to_owned())),
-            Color::rgb(0x2d, 0x52, 0xc9)
+            Color::rgb(0x12, 0x67, 0x5f)
         );
         assert_eq!(
             Theme::dark().color(&ColorRef::Variable("accent".to_owned())),
-            Color::rgb(0x41, 0x5f, 0xcd)
+            Color::rgb(0x7c, 0xe4, 0xd1)
         );
     }
 
@@ -944,17 +748,15 @@ mod tests {
             ..single.clone()
         };
         for id in [
+            "yiime-jade",
             "zhiyi",
             "yima",
-            "glass",
-            "shuishan-glass",
-            "system-blue",
-            "wechat",
-            "sujian",
-            "slate",
+            "porcelain",
+            "bamboo",
+            "lotus-rhyme",
+            "lotus-jiangnan",
             "high-contrast-light",
             "high-contrast-dark",
-            "liquid-highlight",
         ] {
             for dark in [false, true] {
                 let theme = Theme::builtin(id, dark).unwrap();
@@ -1029,19 +831,18 @@ mod tests {
     }
 
     #[test]
-    fn user_theme_inherits_builtin_images() {
-        let dir = std::env::temp_dir().join("yima-theme-inherits-sakura");
+    fn user_theme_inherits_builtin_theme() {
+        let dir = std::env::temp_dir().join("yima-theme-inherits-zhiyi");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(
             dir.join("theme.json"),
-            r##"{ "extends": "sakura", "schema": 1, "meta": { "id": "my-sakura", "name": "我的樱花" },
+            r##"{ "extends": "zhiyi", "schema": 1, "meta": { "id": "my-zhiyi", "name": "我的知意" },
                  "variables": { "text": "#000000" } }"##,
         )
         .unwrap();
         let theme = Theme::from_dir(&dir, false).unwrap();
-        assert!(theme.image("images/character.png").is_some());
-        assert!(theme.svg("images/heart.svg").is_some());
+        assert!(theme.svg("images/highlight.svg").is_some());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1152,13 +953,10 @@ mod tests {
             ("yima", &[false, true][..]),
             ("yiime-jade", &[false, true][..]),
             ("zhiyi", &[false, true][..]),
-            ("wechat", &[false, true][..]),
-            ("system-blue", &[false, true][..]),
-            ("sujian", &[false, true][..]),
-            ("slate", &[false, true][..]),
-            ("glass", &[false, true][..]),
-            ("shuishan-glass", &[false, true][..]),
-            ("liquid-highlight", &[false, true][..]),
+            ("porcelain", &[false, true][..]),
+            ("bamboo", &[false, true][..]),
+            ("lotus-rhyme", &[false, true][..]),
+            ("lotus-jiangnan", &[false, true][..]),
             ("high-contrast-light", &[false][..]),
             ("high-contrast-dark", &[true][..]),
         ] {
@@ -1261,7 +1059,15 @@ mod tests {
             next_page: true,
             ..plain.clone()
         };
-        for id in ["yima", "zhiyi", "glass", "shuishan-glass"] {
+        for id in [
+            "yiime-jade",
+            "yima",
+            "zhiyi",
+            "porcelain",
+            "bamboo",
+            "lotus-rhyme",
+            "lotus-jiangnan",
+        ] {
             for dark in [false, true] {
                 let theme = Theme::builtin(id, dark).unwrap();
                 for layout in [Layout::Vertical, Layout::Horizontal] {
@@ -1309,19 +1115,7 @@ mod tests {
     #[test]
     fn builtin_themes_match_zhiyi_baseline_and_compact_mode_shrinks_cleanly() {
         let lib = ThemeLibrary::load(None);
-        for id in [
-            "yima",
-            "zhiyi",
-            "glass",
-            "shuishan-glass",
-            "liquid-highlight",
-            "slate",
-            "sujian",
-            "system-blue",
-            "wechat",
-            "high-contrast-light",
-            "high-contrast-dark",
-        ] {
+        for id in ["yima", "zhiyi", "high-contrast-light", "high-contrast-dark"] {
             let normal = lib.resolve(id, false).with_compact(false);
             let cand = normal.font("candidate");
             let idx = normal.font("index");

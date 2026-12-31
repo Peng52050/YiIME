@@ -103,6 +103,7 @@ impl Engine {
             self.aux_code = None;
             self.chain.clear_code_words();
             self.cancel_rescoring();
+            self.invalidate_choice_snapshot();
         }
         self.shuangpin = layout;
         *self.correction_cache.borrow_mut() = None;
@@ -488,6 +489,22 @@ impl Engine {
                 .into_iter()
                 .map(EngineDecoded::Shuangpin)
                 .collect(),
+            (false, Some(layout), false) if self.wave_bw.input_graph_decoder => {
+                let e = super::query::input_graph::InputGraph::from_shuangpin(
+                    keys,
+                    layout,
+                    &self.fuzzy,
+                )
+                .expand_decoded(keys, 64);
+                if e.is_empty() {
+                    layout.decode_all_fuzzy(keys, &self.fuzzy)
+                } else {
+                    e
+                }
+                .into_iter()
+                .map(EngineDecoded::Shuangpin)
+                .collect()
+            }
             (false, Some(layout), false) => layout
                 .decode_all_fuzzy(keys, &self.fuzzy)
                 .into_iter()

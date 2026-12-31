@@ -371,4 +371,14 @@ impl AuxCodeLookup for AuxCodeTable {
         let code = c as u32;
         code < 128 && !c.is_ascii_alphabetic() && (self.extra_keys & (1u128 << code)) != 0
     }
+
+    fn max_code_len(&self) -> usize {
+        self.entries
+            .iter()
+            .take(4096)
+            .map(|e| e.code_len as usize)
+            .max()
+            .unwrap_or(2)
+            .max(2)
+    }
 }

@@ -237,6 +237,14 @@ impl Settings {
         if cfg!(windows) {
             edits.push((
                 "shortcut",
+                "toggle_status_bar",
+                defaults
+                    .toggle_status_bar
+                    .map_or_else(String::new, |combo| combo.key_string())
+                    .into(),
+            ));
+            edits.push((
+                "shortcut",
                 "delete_user_code_word",
                 defaults
                     .delete_user_code_word

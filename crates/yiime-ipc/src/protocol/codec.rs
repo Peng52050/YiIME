@@ -63,7 +63,7 @@ pub fn read_message<R: Read, T: DeserializeOwned>(reader: &mut R) -> Result<Opti
         return Err(CodecError::TooLarge(len as usize));
     }
     let mut body = vec![0u8; len as usize];
-    reader.read_exact(&mut body)?;
+    read_exact_mid_frame(reader, &mut body)?;
     Ok(Some(serde_json::from_slice(&body)?))
 }
 

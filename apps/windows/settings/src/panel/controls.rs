@@ -62,13 +62,14 @@ pub(super) fn export_logs() {
         ));
         return;
     }
-    let mut sources = vec![format!("'{}\\*'", logs.display())];
+    let ps_quote = |s: &str| format!("'{}'", s.replace('\'', "''"));
+    let mut sources = vec![ps_quote(&format!("{}\\*", logs.display()))];
     if let Some(config) = yiime_platform::dirs::config_path().filter(|path| path.is_file())
         && let Ok(text) = std::fs::read_to_string(&config)
     {
         let redacted_path = staging.join("config.toml");
         if std::fs::write(&redacted_path, redact_secrets(&text)).is_ok() {
-            sources.push(format!("'{}'", redacted_path.display()));
+            sources.push(ps_quote(&redacted_path.display().to_string()));
         }
     }
     let zip_name = format!(
@@ -76,15 +77,16 @@ pub(super) fn export_logs() {
         jiff::ZonedDateTime::now().strftime("%Y-%m-%d")
     );
     let script = format!(
-        "$zip = Join-Path ([Environment]::GetFolderPath('Desktop')) '{zip_name}'\n\
+        "$zip = Join-Path ([Environment]::GetFolderPath('Desktop')) {}\n\
          try {{\n\
              Compress-Archive -Path {} -DestinationPath $zip -Force\n\
              explorer.exe \"/select,`\"$zip`\"\"\n\
          }} finally {{\n\
-             Remove-Item -LiteralPath '{}' -Recurse -Force -ErrorAction SilentlyContinue\n\
+             Remove-Item -LiteralPath {} -Recurse -Force -ErrorAction SilentlyContinue\n\
          }}\n",
+        ps_quote(&zip_name),
         sources.join(","),
-        staging.display()
+        ps_quote(&staging.display().to_string())
     );
     let script_path = staging.join("export-logs.ps1");
     if let Err(error) = std::fs::write(&script_path, script) {
@@ -92,7 +94,16 @@ pub(super) fn export_logs() {
         let _ = std::fs::remove_dir_all(&staging);
         return;
     }
-    let spawned = std::process::Command::new("powershell")
+    let ps_exe = std::env::var_os("SystemRoot")
+        .map(|r| {
+            std::path::PathBuf::from(r)
+                .join("System32")
+                .join("WindowsPowerShell")
+                .join("v1.0")
+                .join("powershell.exe")
+        })
+        .unwrap_or_else(|| std::path::PathBuf::from("powershell.exe"));
+    let spawned = std::process::Command::new(ps_exe)
         .args([
             "-NoProfile",
             "-NonInteractive",

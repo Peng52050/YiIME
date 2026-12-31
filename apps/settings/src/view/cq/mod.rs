@@ -6,6 +6,7 @@
 
 pub(crate) mod icons;
 pub(crate) mod illustrations;
+pub(crate) mod motifs;
 pub(crate) mod routes;
 pub(crate) mod ui;
 

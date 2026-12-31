@@ -3,13 +3,14 @@
 mod alignment;
 mod annotation;
 mod aux_code;
+pub mod aux_lock;
 mod backspace;
 mod candidate_menu;
 mod caret;
 mod charset;
 mod choice;
 mod code_keys;
-mod commit;
+pub(crate) mod commit;
 mod composing;
 mod contacts;
 mod correcting;
@@ -24,6 +25,8 @@ mod held;
 mod input_log;
 mod key_hint;
 mod keymap;
+pub mod lexicon_role;
+pub mod step_trace;
 pub use dictionaries::LexiconSlotSummary;
 pub use keymap::{
     CompiledKeymap, KeyAction, KeyClassifyContext, KeyIntent, KeyLayer, KeyPhase, KeymapSpec,
@@ -39,7 +42,7 @@ mod phrase_aux;
 pub(crate) mod prediction;
 mod privacy;
 pub use privacy::InputPrivacy;
-mod query;
+pub(crate) mod query;
 pub use query::next_words::{NextWordCandidate, filter_next_words, to_half_width_mark};
 pub use query::page_cache::{PAGE_CACHE_SLOTS, PageCacheKey, VersionedPageCache, combine_versions};
 pub use query::paging_pool::{LINEAR_DEDUP_THRESHOLD, PagingKey, PagingPool, QueryScratch};
@@ -135,7 +138,7 @@ pub use user_words_yaml::{
     remove_user_word_yaml, scheme_from_user_words_yaml_name, user_words_yaml_path,
 };
 
-pub use query::Query;
+pub use query::{L1Debounce, Query};
 pub use raw::RawPreedit;
 pub use rescoring::Wake;
 pub use session::EngineSession;
@@ -708,6 +711,10 @@ pub struct Engine {
 
     /// 挂载的反查索引表列表（来自 `user/reverse/*.ymrev` 或方案 `reverse` 引用）。
     reverse_tables: Vec<Arc<ReverseTable>>,
+    /// 引用计数词库资产注册表（同内容底表跨方案零重复拷贝，保护延迟回收）。
+    lexicon_registry: lexicon_role::LexiconRegistry,
+    /// L1 重计算防抖器（快打 25ms 窗口内推迟全量拼写纠错/重排）。
+    l1_debounce: query::L1Debounce,
     wave_bw: wave_bw::WaveBwState,
 }
 
@@ -1058,7 +1065,37 @@ impl Engine {
             tips_enabled: true,
             reverse_cfg: ReverseSettings::default(),
             reverse_tables: Vec::new(),
+            lexicon_registry: lexicon_role::LexiconRegistry::default(),
+            l1_debounce: query::L1Debounce::default(),
             wave_bw: wave_bw::WaveBwState::default(),
+        }
+    }
+
+    /// 当前输入停顿是否已过 L1 防抖窗口（25ms），供服务端按需节流重计算。
+    pub fn is_l1_ready(&self, now: std::time::Instant) -> bool {
+        self.l1_debounce.is_ready(now)
+    }
+
+    /// 只读访问引擎的引用计数词库资产注册表。
+    pub fn lexicon_registry(&self) -> &lexicon_role::LexiconRegistry {
+        &self.lexicon_registry
+    }
+
+    /// 可变访问引擎的引用计数词库资产注册表（停用/热切/延迟回收）。
+    pub fn lexicon_registry_mut(&mut self) -> &mut lexicon_role::LexiconRegistry {
+        &mut self.lexicon_registry
+    }
+
+    /// 供部分上屏路径在消费 `consumed_atoms` 个音节、`consumed_bytes` 原键后平移已锁定辅码字位。
+    pub fn shift_aux_lock_after_partial_commit(
+        &mut self,
+        consumed_atoms: usize,
+        consumed_bytes: usize,
+    ) {
+        if self.wave_bw.trellis_aux_lock && !self.wave_bw.aux_lock.is_empty() {
+            self.wave_bw
+                .aux_lock
+                .shift_after_partial_commit(consumed_atoms, consumed_bytes);
         }
     }
 
@@ -1126,7 +1163,7 @@ impl Engine {
         };
         let insert_at = items
             .iter()
-            .take_while(|c| matches!(c.kind, crate::CandidateKind::Custom(_)))
+            .take_while(|c| matches!(c.kind, crate::CandidateKind::Custom(n) if n > 0))
             .count();
         if pos > insert_at {
             let item = items[pos].clone();

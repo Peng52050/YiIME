@@ -235,6 +235,10 @@
       "children": [
         {
           "type": "use",
+          "component": "corner-ornament-v"
+        },
+        {
+          "type": "use",
           "component": "header_line"
         },
         {
@@ -279,6 +283,10 @@
       "children": [
         {
           "type": "use",
+          "component": "corner-ornament-h"
+        },
+        {
+          "type": "use",
           "component": "header_line"
         },
         {
@@ -319,6 +327,20 @@
     }
   },
   "components": {
+    "corner-ornament-v": {
+      "type": "frame",
+      "position": "absolute",
+      "inset": [0, 0, 0, "auto"],
+      "width": 0,
+      "height": 0
+    },
+    "corner-ornament-h": {
+      "type": "frame",
+      "position": "absolute",
+      "inset": ["auto", 0, 0, "auto"],
+      "width": 0,
+      "height": 0
+    },
     "row": {
       "type": "frame",
       "children": [

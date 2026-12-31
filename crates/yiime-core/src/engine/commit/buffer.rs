@@ -44,14 +44,18 @@ impl Engine {
             translation: None,
             aux_code: None,
         };
+        let is_sensitive_contact =
+            self.is_contact(&candidate.text) || self.mentions_contact(&candidate.text);
         let reading = reading_key(candidate.syllables.iter().map(String::as_str));
-        self.learner.record_choice(&key, &reading, &candidate.text);
         let abbreviation = self.abbreviation_key(&candidate.syllables, &key);
-        if !abbreviation.is_empty() {
-            self.learner
-                .record_choice(&abbreviation, "", &candidate.text);
+        if !is_sensitive_contact {
+            self.learner.record_choice(&key, &reading, &candidate.text);
+            if !abbreviation.is_empty() {
+                self.learner
+                    .record_choice(&abbreviation, "", &candidate.text);
+            }
         }
-        let can_learn_word = self.auto_word_mode == AutoWordMode::Auto;
+        let can_learn_word = self.auto_word_mode == AutoWordMode::Auto && !is_sensitive_contact;
         let created = can_learn_word
             && !self.knows_word(&candidate)
             && self.learner.choice_weight(&key, &candidate.text) >= AUTO_WORD_THRESHOLD_SAME_BUFFER;

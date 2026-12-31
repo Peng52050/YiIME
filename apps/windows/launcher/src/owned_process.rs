@@ -128,18 +128,26 @@ fn owner(process: HANDLE) -> io::Result<ProcessOwner> {
     Ok(ProcessOwner { sid, session })
 }
 
-fn matches_update_target(actual: &Path, expected_paths: &[PathBuf]) -> bool {
-    let Some(actual_name) = actual.file_name().and_then(|n| n.to_str()) else {
-        return false;
-    };
-    let lower_name = actual_name.to_ascii_lowercase();
-    let is_server_image = lower_name == "yiimeserver.exe"
+fn is_server_image_name(name: &str) -> bool {
+    let lower_name = name.to_ascii_lowercase();
+    lower_name == "yiimeserver.exe"
         || lower_name.starts_with("yiimeserver.exe.")
         || (lower_name.starts_with("yiimeserver") && lower_name.ends_with(".exe"))
         || lower_name == "yimaserver.exe"
         || lower_name.starts_with("yimaserver.exe.")
-        || (lower_name.starts_with("yimaserver") && lower_name.ends_with(".exe"));
-    if !is_server_image {
+        || (lower_name.starts_with("yimaserver") && lower_name.ends_with(".exe"))
+}
+
+fn is_server_image_prefix(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.starts_with("yiimeserver") || lower.starts_with("yimaserver")
+}
+
+fn matches_update_target(actual: &Path, expected_paths: &[PathBuf]) -> bool {
+    let Some(actual_name) = actual.file_name().and_then(|n| n.to_str()) else {
+        return false;
+    };
+    if !is_server_image_name(actual_name) {
         return false;
     }
     expected_paths.iter().any(|target| {
@@ -204,8 +212,7 @@ fn owned_for_paths(
             .unwrap_or(entry.szExeFile.len());
         let image = OsString::from_wide(&entry.szExeFile[..end]);
         let name_match = if allow_renamed_in_dir {
-            let lower = image.to_string_lossy().to_ascii_lowercase();
-            lower.starts_with("yimaserver")
+            is_server_image_prefix(&image.to_string_lossy())
         } else {
             canonical.iter().any(|p| {
                 p.file_name()
@@ -284,9 +291,16 @@ pub(super) fn await_ready(child: &mut Child, required: Status) -> io::Result<()>
     loop {
         let ready = state(&id) == required;
         if let Some(exit) = child.try_wait()? {
-            return Err(io::Error::other(format!(
-                "后台服务未就绪便退出（{exit}）；请检查是否已有另一份逸码在运行。"
-            )));
+            let msg = if exit.success() {
+                format!(
+                    "后台服务未就绪便退出（{exit}）；检测到另一份 YiIMEServer.exe 仍在占用单实例锁，请先退出旧版服务或点击「启用并注册输入法」清理重启。"
+                )
+            } else {
+                format!(
+                    "后台服务启动异常退出（{exit}）；请查看 %LOCALAPPDATA%\\Yima\\logs 或便携目录 logs\\ 下的最新日志排查。"
+                )
+            };
+            return Err(io::Error::other(msg));
         }
         if ready {
             return Ok(());
@@ -377,8 +391,18 @@ pub(super) fn stop_for_update(expected: &Path, extra_paths: &[PathBuf]) -> io::R
 
 #[cfg(test)]
 mod tests {
-    use super::matches_update_target;
+    use super::{is_server_image_prefix, matches_update_target};
     use std::path::PathBuf;
+
+    #[test]
+    fn server_image_prefix_matches_both_yiime_and_legacy_yima() {
+        assert!(is_server_image_prefix("YiIMEServer.exe"));
+        assert!(is_server_image_prefix("yiimeserver.exe.old"));
+        assert!(is_server_image_prefix("YiIMEServer-bak.exe"));
+        assert!(is_server_image_prefix("YimaServer.exe"));
+        assert!(!is_server_image_prefix("YiIMEConfig.exe"));
+        assert!(!is_server_image_prefix("YiIME.exe"));
+    }
 
     #[test]
     fn update_target_matches_current_renamed_and_ignores_unrelated_images() {

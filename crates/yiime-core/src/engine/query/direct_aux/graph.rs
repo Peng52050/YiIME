@@ -57,66 +57,68 @@ impl Engine {
             if bytes[i] == b'\'' || Some(bytes[i]) == gather {
                 continue;
             }
-            // 1. 聚拢锁字边：4 键（2 码双拼 + 2 码辅码）紧跟聚拢键
-            if locked_spans.iter().any(|&(s, _)| s == i)
-                && let Some(pinyin) =
-                    layout.pair(bytes[i] as char, bytes[i + 1] as char, &self.fuzzy)
-            {
-                let aux = trimmed[i + 2..i + 4].to_owned();
-                let to = skip_apostrophes(bytes, i + 5);
-                graph[i].push(DirectEdge {
-                    to,
-                    pinyin,
-                    complete: true,
-                    aux: Some(aux),
-                    locked: true,
-                    penalty: 0.0,
-                });
-                continue;
+            // 1. 聚拢锁字边：4 键（2 码双拼 + 2 码辅码）紧跟聚拢键（K01：展开全部合法读音）
+            if locked_spans.iter().any(|&(s, _)| s == i) {
+                let pinyins = layout.pairs(bytes[i] as char, bytes[i + 1] as char, &self.fuzzy);
+                if !pinyins.is_empty() {
+                    let aux = trimmed[i + 2..i + 4].to_owned();
+                    let to = skip_apostrophes(bytes, i + 5);
+                    for pinyin in pinyins {
+                        graph[i].push(DirectEdge {
+                            to,
+                            pinyin,
+                            complete: true,
+                            aux: Some(aux.clone()),
+                            locked: true,
+                            penalty: 0.0,
+                        });
+                    }
+                    continue;
+                }
             }
             if inside_locked(i) {
                 continue;
             }
-            // 2. 常规 2 键双拼音节边
+            // 2. 常规 2 键双拼音节边（K01：展开全部合法读音）
             if i + 2 <= n
                 && !enters_locked(i, i + 2)
                 && bytes[i + 1] != b'\''
                 && Some(bytes[i + 1]) != gather
-                && let Some(pinyin) =
-                    layout.pair(bytes[i] as char, bytes[i + 1] as char, &self.fuzzy)
             {
                 let to = skip_apostrophes(bytes, i + 2);
-                graph[i].push(DirectEdge {
-                    to,
-                    pinyin,
-                    complete: true,
-                    aux: None,
-                    locked: false,
-                    penalty: 0.0,
-                });
+                for pinyin in layout.pairs(bytes[i] as char, bytes[i + 1] as char, &self.fuzzy) {
+                    graph[i].push(DirectEdge {
+                        to,
+                        pinyin,
+                        complete: true,
+                        aux: None,
+                        locked: false,
+                        penalty: 0.0,
+                    });
+                }
             }
-            // 3. 3 键直接辅码边（2 键双拼 + 1 键合法辅码，受 aux_alphabet 约束降歧义，且不侵入聚拢锁字区间）
+            // 3. 3 键直接辅码边（K01：展开全部合法读音，受 aux_alphabet 约束降歧义，且不侵入聚拢锁字区间）
             if i + 3 <= n
                 && !enters_locked(i, i + 3)
                 && bytes[i + 1] != b'\''
                 && Some(bytes[i + 1]) != gather
                 && self.aux_accepts_key(bytes[i + 2] as char)
                 && gather.is_none_or(|g| bytes.get(i + 3).copied() != Some(g))
-                && let Some(pinyin) =
-                    layout.pair(bytes[i] as char, bytes[i + 1] as char, &self.fuzzy)
             {
                 let aux = trimmed[i + 2..i + 3].to_owned();
                 let to = skip_apostrophes(bytes, i + 3);
-                graph[i].push(DirectEdge {
-                    to,
-                    pinyin,
-                    complete: true,
-                    aux: Some(aux),
-                    locked: false,
-                    penalty: DIRECT_AUX_PENALTY,
-                });
+                for pinyin in layout.pairs(bytes[i] as char, bytes[i + 1] as char, &self.fuzzy) {
+                    graph[i].push(DirectEdge {
+                        to,
+                        pinyin,
+                        complete: true,
+                        aux: Some(aux.clone()),
+                        locked: false,
+                        penalty: DIRECT_AUX_PENALTY,
+                    });
+                }
             }
-            // 2+2 未锁定输入只尝试连续段末尾，保留完整双拼的正常读法与优先级。
+            // 2+2 未锁定输入只尝试连续段末尾，保留完整双拼的正常读法与优先级（K01：展开全部合法读音）。
             if i + 4 <= n
                 && (i + 4 == n || bytes[i + 4] == b'\'')
                 && !enters_locked(i, i + 4)
@@ -124,17 +126,19 @@ impl Engine {
                 && Some(bytes[i + 1]) != gather
                 && self.aux_accepts_key(bytes[i + 2] as char)
                 && self.aux_accepts_key(bytes[i + 3] as char)
-                && let Some(pinyin) =
-                    layout.pair(bytes[i] as char, bytes[i + 1] as char, &self.fuzzy)
             {
-                graph[i].push(DirectEdge {
-                    to: skip_apostrophes(bytes, i + 4),
-                    pinyin,
-                    complete: true,
-                    aux: Some(trimmed[i + 2..i + 4].to_owned()),
-                    locked: false,
-                    penalty: 2.0 * DIRECT_AUX_PENALTY,
-                });
+                let aux = trimmed[i + 2..i + 4].to_owned();
+                let to = skip_apostrophes(bytes, i + 4);
+                for pinyin in layout.pairs(bytes[i] as char, bytes[i + 1] as char, &self.fuzzy) {
+                    graph[i].push(DirectEdge {
+                        to,
+                        pinyin,
+                        complete: true,
+                        aux: Some(aux.clone()),
+                        locked: false,
+                        penalty: 2.0 * DIRECT_AUX_PENALTY,
+                    });
+                }
             }
             // 4. 句末或隔音符前的落单 1 键残缺声母边
             if (i + 1 == n || bytes[i + 1] == b'\'')

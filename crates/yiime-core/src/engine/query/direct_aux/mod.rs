@@ -417,6 +417,9 @@ impl Engine {
             let has_whole_word = items
                 .iter()
                 .any(|c| c.kind == CandidateKind::Chinese && c.syllables.len() == lead_edges.len());
+            if self.wave_bw.trellis_aux_lock && !self.wave_bw.aux_lock.is_empty() {
+                items.retain(|c| self.wave_bw.aux_lock.matches_word_edge(0, &c.text));
+            }
             if self.wave_bw.direct_aux_first
                 && (has_gather_lock || direct_edges.iter().flatten().any(|e| e.aux.is_some()))
             {

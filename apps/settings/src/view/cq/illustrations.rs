@@ -122,7 +122,6 @@ pub fn metric_bar_chart(
 }
 
 /// WCAG 对比度实时仪表卡（外观与玻璃态页面联动）。
-#[allow(dead_code)]
 pub fn contrast_meter(
     ui: &mut Ui<Message>,
     page: &Page,

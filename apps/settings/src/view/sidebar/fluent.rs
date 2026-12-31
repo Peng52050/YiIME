@@ -131,6 +131,33 @@ pub fn sidebar(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError>
     let language = language(ui, page)?;
     let mut bottom = vec![line, language];
     bottom.extend(navigation(ui, page, &[PageId::About])?);
+    let seal = crate::view::cq::motifs::jade_seal(ui, page, 32.0)?;
+    let seal_ver = ui.scene().node(
+        Style::default(),
+        Visual::Text {
+            text: format!("v{}", env!("CARGO_PKG_VERSION")),
+            style: page.theme.text(11.0, 500, page.theme.colors.secondary),
+        },
+        &[],
+    )?;
+    let seal_row = ui.scene().node(
+        Style {
+            flex_direction: FlexDirection::Row,
+            align_items: AlignItems::CENTER,
+            gap: page.gap(8.0),
+            padding: Rect {
+                left: LengthPercentage::length(page.px(6.0)),
+                right: LengthPercentage::length(page.px(6.0)),
+                top: LengthPercentage::length(page.px(6.0)),
+                bottom: LengthPercentage::length(0.0),
+            },
+            ..Style::default()
+        },
+        Visual::Group,
+        &[seal, seal_ver],
+    )?;
+    let mut bottom = bottom;
+    bottom.push(seal_row);
     let bottom = ui.scene().node(
         Style {
             flex_direction: FlexDirection::Column,

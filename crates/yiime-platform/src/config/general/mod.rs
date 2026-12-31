@@ -498,7 +498,7 @@ impl Default for GeneralConfig {
             layout: LayoutMode::default(),
             horizontal_grid: false,
             vertical_grid: false,
-            tab_grid: false,
+            tab_grid: true,
             sentence_input: true,
             grid_page_keys: false,
             vertical_reverse_above: false,
@@ -558,7 +558,7 @@ impl Default for GeneralConfig {
             punct_commits: true,
             punct_commit_mode: "smart".to_owned(),
             aux_code_mode: "trigger".to_owned(),
-            phrase_aux_enabled: true,
+            phrase_aux_enabled: false,
             aux_code_key: yiime_core::DEFAULT_AUX_CODE_KEY.to_string(),
             aux_code_gather_key: yiime_core::DEFAULT_AUX_GATHER_KEY.to_string(),
             aux_code_show: false,
@@ -915,7 +915,7 @@ impl GeneralConfig {
 
     /// 辅码触发键；写得不对（不是单个合法字符，或撞上当前翻页键 / 拼音隔音符 `'`）时退回缺省 `;`。
     pub fn aux_code_key(&self) -> char {
-        let mut chars = self.aux_code_key.chars();
+        let mut chars = self.aux_code_key.trim().chars();
         match (chars.next(), chars.next()) {
             (Some(key), None) if yiime_core::is_valid_aux_code_key(key, self.page_keys()) => key,
             _ => yiime_core::DEFAULT_AUX_CODE_KEY,

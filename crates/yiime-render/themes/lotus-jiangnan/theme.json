@@ -1,0 +1,64 @@
+{
+  "extends": "yiime-jade",
+  "schema": 1,
+  "meta": {
+    "id": "lotus-jiangnan",
+    "name": "荷·江南 · Jiangnan",
+    "author": "YiIME",
+    "license": "GPL-3.0-or-later",
+    "description": "原创中国风烟雨江南双态主题（v2.4.0 标准）：雾青宣纸/墨雨底板（92%/89%）、湖黛绿三段渐变高亮与静谧办公质感。",
+    "version": "2.4.0",
+    "min_version": "1.6.1",
+    "tags": ["中国风", "江南", "烟雨", "双态", "办公"]
+  },
+  "variables": {
+    "surface": { "light": "#f1f6f5eb", "dark": "#101b1ee3" },
+    "edge": { "light": "#bacdcf", "dark": "#2c4249" },
+    "divider": { "light": "#1d6f6a20", "dark": "#7fd1c522" },
+    "accent": { "light": "#1d6f6a", "dark": "#7fd1c5" },
+    "status_accent": { "light": "#1d6f6a", "dark": "#7fd1c5" },
+    "hl_bg_top": { "light": "#1d6c67", "dark": "#9be0d6" },
+    "hl_bg_mid": { "light": "#175854", "dark": "#7fd1c5" },
+    "hl_bg_bottom": { "light": "#104441", "dark": "#56b3a6" },
+    "hl_border": { "light": "#6ec2bc94", "dark": "#c2f2ebc0" },
+    "hl_shine": { "light": "#ffffff44", "dark": "#ffffff78" },
+    "hl_inner_glow": { "light": "#6ec2bc2e", "dark": "#123a3d34" },
+    "hl_glow": { "light": "#1d6f6a5c", "dark": "#7fd1c568" },
+    "hl_indicator": { "light": "#d6faf5", "dark": "#0f3335" },
+    "text": { "light": "#18292c", "dark": "#e4f0f1" },
+    "gloss": { "light": "#395054", "dark": "#bed0d3" },
+    "faint": { "light": "#50676c", "dark": "#98aeb3" },
+    "fresh": { "light": "#8e4d14", "dark": "#ffc892" },
+    "cloud": { "light": "#175a8e", "dark": "#8dc8f2" },
+    "diff": { "light": "#b03238", "dark": "#ff9194" },
+    "hl_text": { "light": "#f4fffd", "dark": "#091e20" },
+    "hl_text_stroke": { "light": "#0c333144", "dark": "#ffffff55" },
+    "hl_text_glow": { "light": "#c2f2eb30", "dark": "#c2f2eb44" },
+    "hl_gloss": { "light": "#f0faf9", "dark": "#0d292c" },
+    "hl_faint": { "light": "#e6f7f5", "dark": "#0c2629" },
+    "hl_fresh": { "light": "#ffead2", "dark": "#452002" },
+    "hl_cloud": { "light": "#e3f6ff", "dark": "#0a2a42" },
+    "hl_diff": { "light": "#ffe3e3", "dark": "#520e10" },
+    "preedit_typed": { "light": "#194f4c", "dark": "#c5ebe6" }
+  },
+  "components": {
+    "corner-ornament-v": {
+      "type": "frame",
+      "position": "absolute",
+      "inset": [0, 0, 0, "auto"],
+      "width": 156,
+      "height": 156,
+      "opacity": 0.12,
+      "fill": { "image": "images/corner.svg" }
+    },
+    "corner-ornament-h": {
+      "type": "frame",
+      "position": "absolute",
+      "inset": ["auto", 2, 0, "auto"],
+      "width": 120,
+      "height": 48,
+      "opacity": 0.12,
+      "fill": { "image": "images/corner.svg" }
+    }
+  }
+}

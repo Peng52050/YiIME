@@ -246,13 +246,21 @@ impl Install {
                     .and_then(|mut f| f.read_exact(&mut magic))
                     .is_ok()
                     && magic == *b"PK\x03\x04";
+                let expected = sha256
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .ok_or_else(|| DownloadError::BadChecksum { name: file.clone() })?;
                 let staging = target.with_extension("part.install");
                 if is_zip && *kind == Kind::TrigramModel {
+                    // 外部兜底 ZIP：先解压出内部 .ngram，再对解压后的实际目标内容校验 SHA-256，
+                    // 避免外层 ZIP 哈希与内层 .ngram SHA-256 永不匹配。
                     let file_in = File::open(archive)
                         .map_err(|error| DownloadError::CantOpen(error.to_string()))?;
                     let mut zip = ZipArchive::new(BufReader::new(file_in))
                         .map_err(|error| DownloadError::UnpackFailed(error.to_string()))?;
                     let mut extracted = false;
+                    let mut inner_hash = String::new();
                     for idx in 0..zip.len() {
                         let mut entry = zip
                             .by_index(idx)
@@ -260,21 +268,36 @@ impl Install {
                         if entry.name().is_ok_and(|n| n.ends_with(".ngram")) {
                             let mut out = File::create(&staging)
                                 .map_err(|error| DownloadError::CantWrite(error.to_string()))?;
-                            std::io::copy(&mut entry, &mut out)
-                                .map_err(|error| DownloadError::CantWrite(error.to_string()))?;
+                            let mut hasher = Sha256::new();
+                            let mut buf = vec![0u8; 64 * 1024];
+                            loop {
+                                let n = entry.read(&mut buf).map_err(|error| {
+                                    DownloadError::UnpackFailed(error.to_string())
+                                })?;
+                                if n == 0 {
+                                    break;
+                                }
+                                hasher.update(&buf[..n]);
+                                out.write_all(&buf[..n])
+                                    .map_err(|error| DownloadError::CantWrite(error.to_string()))?;
+                            }
                             let _ = out.sync_all();
+                            inner_hash = crate::fetch::hex(&hasher.finalize());
                             extracted = true;
                             break;
                         }
                     }
                     if !extracted {
+                        let _ = std::fs::remove_file(&staging);
                         return Err(DownloadError::UnpackFailed(
                             "fallback zip missing .ngram entry".to_owned(),
                         ));
                     }
+                    if !inner_hash.eq_ignore_ascii_case(expected) {
+                        let _ = std::fs::remove_file(&staging);
+                        return Err(DownloadError::BadChecksum { name: file.clone() });
+                    }
                 } else {
-                    if let Some(expected) =
-                        sha256.as_deref().map(str::trim).filter(|s| !s.is_empty())
                     {
                         let mut in_file = File::open(archive)
                             .map_err(|error| DownloadError::CantOpen(error.to_string()))?;
@@ -338,11 +361,23 @@ impl Install {
                         let _ = f.sync_all();
                     }
                 }
-                if target.exists() {
-                    let _ = std::fs::remove_file(&target);
+                let backup = target.with_extension("bak.install");
+                let had_target = target.exists();
+                if had_target {
+                    let _ = std::fs::remove_file(&backup);
+                    std::fs::rename(&target, &backup)
+                        .map_err(|error| DownloadError::CantInstall(error.to_string()))?;
                 }
-                std::fs::rename(&staging, &target)
-                    .map_err(|error| DownloadError::CantInstall(error.to_string()))?;
+                if let Err(error) = std::fs::rename(&staging, &target) {
+                    if had_target {
+                        let _ = std::fs::rename(&backup, &target);
+                    }
+                    let _ = std::fs::remove_file(&staging);
+                    return Err(DownloadError::CantInstall(error.to_string()));
+                }
+                if had_target {
+                    let _ = std::fs::remove_file(&backup);
+                }
                 write_version_sidecar(&target, file);
                 if *kind == Kind::TrigramModel {
                     let _ = write_release_meta(

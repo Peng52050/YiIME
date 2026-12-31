@@ -480,12 +480,24 @@ fn direct_file_zip_installs_zhiyi_and_tongbian_models_cleanly() {
         ("zhiyi-feather/config.json", b"{}" as &[u8]),
         ("zhiyi-feather/tokenizer.json", b"{}" as &[u8]),
     ]);
-    std::fs::write(&zhiyi_zip, zhiyi_bytes).unwrap();
-    let zhiyi_install = Install::DirectFile {
+    std::fs::write(&zhiyi_zip, &zhiyi_bytes).unwrap();
+    let zhiyi_sha = crate::fetch::hex(&Sha256::digest(&zhiyi_bytes));
+    let missing_sha = Install::DirectFile {
         dest: "models/zhiyi-feather".to_owned(),
         kind: Kind::Model,
         file: "zhiyi-feather-v1.0.0.zip".to_owned(),
         sha256: None,
+        fallback_urls: Vec::new(),
+    };
+    assert!(matches!(
+        missing_sha.run(&zhiyi_zip, &work.join("w0"), &downloads, "assets-models-v1"),
+        Err(DownloadError::BadChecksum { .. })
+    ));
+    let zhiyi_install = Install::DirectFile {
+        dest: "models/zhiyi-feather".to_owned(),
+        kind: Kind::Model,
+        file: "zhiyi-feather-v1.0.0.zip".to_owned(),
+        sha256: Some(zhiyi_sha),
         fallback_urls: Vec::new(),
     };
     zhiyi_install
@@ -513,12 +525,13 @@ fn direct_file_zip_installs_zhiyi_and_tongbian_models_cleanly() {
     let qjm_bytes = std::fs::read(&qjm_file).unwrap();
     let tb_zip = work.join("hanzhang-tongbian-2026-11-20.zip");
     let tb_bytes = build_zip(&[("hanzhang-tongbian/tongbian.qjm", qjm_bytes.as_slice())]);
-    std::fs::write(&tb_zip, tb_bytes).unwrap();
+    std::fs::write(&tb_zip, &tb_bytes).unwrap();
+    let tb_sha = crate::fetch::hex(&Sha256::digest(&tb_bytes));
     let tb_install = Install::DirectFile {
         dest: "models/hanzhang-tongbian".to_owned(),
         kind: Kind::Model,
         file: "hanzhang-tongbian-2026-11-20.zip".to_owned(),
-        sha256: None,
+        sha256: Some(tb_sha),
         fallback_urls: Vec::new(),
     };
     tb_install

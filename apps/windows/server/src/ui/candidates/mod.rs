@@ -237,8 +237,8 @@ impl CandidateWindow {
     pub(crate) fn show(&self, anchor: RECT) {
         menu::close();
         self.sync_theme(anchor);
-        // 倒着排不改大小，按画出来的大小定位就知道该不该倒；只有换了边才重画
-        let guess = self.reversed.get();
+        // 渲染前预判光标贴底场景：避免 hide() 归零后先按未翻转画一整帧、翻转后再重画第二帧。
+        let guess = self.estimate_reverses_above(anchor);
         let rendered = self.render(guess).and_then(|rendered| {
             let reversed = self.reverses_above(&rendered, anchor);
             self.set_reversed(reversed);
@@ -344,6 +344,24 @@ impl CandidateWindow {
                 !self.burst_typing.get(),
             )
         })
+    }
+
+    /// 渲染前轻量估算是否会放到光标上方（避免光标贴底首次展示双倍整帧渲染）。
+    fn estimate_reverses_above(&self, anchor: RECT) -> bool {
+        if self.reversed.get() {
+            return true;
+        }
+        let enabled = self
+            .painter
+            .borrow()
+            .as_ref()
+            .is_some_and(|painter| painter.reverse_above);
+        if !enabled || self.data.borrow().layout != LayoutMode::Vertical {
+            return false;
+        }
+        let est_height = (180.0 * self.dpi.get() as f32 / 96.0).round() as i32;
+        let (_, y) = place_with_dpi(anchor, (200, est_height), (0, 0), self.dpi.get());
+        y < anchor.top
     }
 
     /// 开着「竖排在光标上方时倒着排」、竖排、窗口要放到光标上方：1 挪到最下面，紧挨输入行。

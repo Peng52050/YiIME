@@ -39,10 +39,44 @@ fn mtime(path: &Path) -> Option<SystemTime> {
 }
 
 fn file_stamp(path: &Path) -> (Option<SystemTime>, u64) {
-    match std::fs::metadata(path) {
-        Ok(meta) => (meta.modified().ok(), meta.len()),
-        Err(_) => (None, 0),
+    std::fs::metadata(path).map_or((None, 0), |m| (m.modified().ok(), m.len()))
+}
+fn symbol_assets_stamp(schemes_dir: &Path, primary: &str, secondary: Option<&str>) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    let dirs = [
+        Some(schemes_dir.to_path_buf()),
+        Some(schemes_dir.join("public")),
+        Some(schemes_dir.join(primary)),
+        Some(schemes_dir.join(primary).join("build")),
+        secondary.map(|s| schemes_dir.join(s)),
+        secondary.map(|s| schemes_dir.join(s).join("build")),
+    ];
+    for dir in dirs.into_iter().flatten() {
+        if let Ok(entries) = std::fs::read_dir(dir) {
+            let mut items: Vec<_> = entries
+                .flatten()
+                .filter_map(|e| {
+                    let p = e.path();
+                    matches!(
+                        p.extension().and_then(|x| x.to_str()).unwrap_or(""),
+                        "yisym" | "ymsym" | "yaml" | "yml" | "txt"
+                    )
+                    .then(|| {
+                        let m = e.metadata().ok();
+                        (
+                            p.file_name().map(|n| n.to_os_string()),
+                            m.as_ref().and_then(|x| x.modified().ok()),
+                            m.map_or(0, |x| x.len()),
+                        )
+                    })
+                })
+                .collect();
+            items.sort();
+            items.hash(&mut h);
+        }
     }
+    h.finish()
 }
 
 /// 按 `[predict]` 接云联想与释义兜底；关着或缺密钥就退回本地实现。启动与热加载共用。
@@ -174,6 +208,7 @@ impl Router {
             pending_scheme_compile_rx: None,
             base_dict_path: None,
             base_dict_stamp: None,
+            last_dict_reload_error: None,
             english_assets: (None, None, Vec::new()),
             english_assets_stamp: Vec::new(),
             applied_static_lm: config.model.normalized_static_lm().to_owned(),
@@ -193,6 +228,8 @@ impl Router {
             scheme_sources: SchemeSources::default(),
             applied_scheme_config: config.clone(),
             tips_stamp,
+            last_symbol_scope_key: String::new(),
+            last_symbol_dir_stamp: 0,
             #[cfg(test)]
             dict_reload_count: 0,
         });
@@ -204,30 +241,15 @@ impl Router {
         let Some(reload) = &mut self.reload else {
             return;
         };
-        if reload.last_check.elapsed() < CONFIG_POLL_INTERVAL {
-            return;
-        }
-        reload.last_check = Instant::now();
         // 组句过程中不做配置重装，避免输入中断卡顿。
         if !self.engine.composition().is_empty() {
             return;
         }
-        // 若组字期间收到了延迟的 `ReloadBinaries` IPC，在空闲瞬间保留强制标志补执行一次（`WBR.3`）。
-        if reload.pending_binary_reload {
-            reload.pending_binary_reload = false;
-            let force = std::mem::take(&mut reload.pending_force_config);
-            let _ = self.reload_all_binaries(force);
-            return;
-        }
-        // 非阻塞接收后台异步预载完成的附加词库（CoW 切换，不阻塞按键热路径）。
-        // 5 槽分层词库物理隔离方案尾部，`general.yi` 由 O(1) `general_masked` 控制。
+        // 非阻塞先排空已完成的后台词库与方案重编接收端，不受 3s config.toml 轮询节流拖慢。
         if let Some(dicts) = reload.poll_loaded_dicts() {
             self.engine.replace_user_and_domain_dictionaries(dicts);
         }
-        // WAY.9 / WAX.8: 非阻塞接收后台单槽重编完成的代际方案词库，严格校验 `(req_gen, scheme_id)` 防旧方案错灌。
-        let compiled_ready = if let Some(reload) = &mut self.reload
-            && let Some(rx) = reload.pending_scheme_compile_rx.as_ref()
-        {
+        let compiled_ready = if let Some(rx) = reload.pending_scheme_compile_rx.as_ref() {
             match rx.try_recv() {
                 Ok(triple) => {
                     reload.pending_scheme_compile_rx = None;
@@ -260,7 +282,6 @@ impl Router {
                 yiime_platform::scheme_dict_cache::rime_tree::resolve_active_lexicon(&build_dir)
             && let Ok(dict) = yiime_dictionary::Dictionary::open_qj(&lex_path)
         {
-            // WBD.7 (S2): 保留独立挂载的预编译附加表，严禁单表回填覆盖掉其他方案表。
             let old_lex_names = |p: &std::path::Path| {
                 p.file_name().and_then(|n| n.to_str()).is_some_and(|name| {
                     name == yiime_platform::scheme_dict_cache::rime_tree::COMPILED_LEXICON_FILE
@@ -283,8 +304,8 @@ impl Router {
                         next_paths.push(extra.clone());
                     }
                     Err(err) => {
-                        tracing::warn!(path = %extra.display(), %err, "后台回填重开附加方案表失败，保留旧代际");
                         all_ok = false;
+                        tracing::warn!(path = %extra.display(), %err, "保留附加词库重开失败，取消覆盖");
                         break;
                     }
                 }
@@ -307,6 +328,17 @@ impl Router {
         let Some(reload) = &mut self.reload else {
             return;
         };
+        if reload.last_check.elapsed() < CONFIG_POLL_INTERVAL {
+            return;
+        }
+        reload.last_check = Instant::now();
+        // 若组字期间收到了延迟的 `ReloadBinaries` IPC，在空闲瞬间保留强制标志补执行一次（`WBR.3`）。
+        if reload.pending_binary_reload {
+            reload.pending_binary_reload = false;
+            let force = std::mem::take(&mut reload.pending_force_config);
+            let _ = self.reload_all_binaries(force);
+            return;
+        }
         if let Some(updates) = &reload.updates {
             updates.poll(&reload.update);
         }
@@ -451,12 +483,17 @@ impl Router {
         if let Some(base_path) = reload.base_dict_path.as_deref()
             && next_base_stamp != reload.base_dict_stamp
         {
-            if let Ok(dict) = yiime_dictionary::Dictionary::open_qj(base_path) {
-                reload.base_dict_stamp = next_base_stamp;
-                self.engine.replace_base_dictionary(dict);
-                tracing::info!(path = %base_path.display(), "基础单字底座已热替换");
-            } else {
-                tracing::warn!(path = %base_path.display(), "基础单字底座热替换失败，保持旧表待重试");
+            match yiime_dictionary::Dictionary::open_qj(base_path) {
+                Ok(dict) => {
+                    reload.base_dict_stamp = next_base_stamp;
+                    reload.last_dict_reload_error = None;
+                    self.engine.replace_base_dictionary(dict);
+                    tracing::info!(path = %base_path.display(), "基础单字底座已热替换");
+                }
+                Err(err) => {
+                    reload.last_dict_reload_error = Some(format!("base dict reload failed: {err}"));
+                    tracing::warn!(path = %base_path.display(), %err, "基础单字底座热替换失败，保持旧表待重试");
+                }
             }
         }
         let eng_stamp: Vec<_> = reload
@@ -471,26 +508,30 @@ impl Router {
             })
             .collect();
         if !eng_stamp.is_empty() && eng_stamp != reload.english_assets_stamp {
-            reload.english_assets_stamp = eng_stamp;
-            let eng = reload
-                .english_assets
-                .0
-                .as_deref()
+            let eng_path = reload.english_assets.0.as_deref();
+            let eng = eng_path
                 .map(yiime_format::upgrade_legacy_auto)
                 .and_then(|p| yiime_dictionary::WordList::from_path(&p).ok());
-            let ipa = reload
-                .english_assets
-                .1
-                .as_deref()
-                .map(yiime_format::upgrade_legacy_auto)
-                .map(|p| yiime_platform::pronunciations::load_english_pronunciations(&p));
-            let emoji = assembly::load_emoji(&reload.english_assets.2);
-            self.engine.set_english_assets(eng, ipa.flatten(), emoji);
-            tracing::info!("英文词表/音标/emoji 资源已热替换");
+            if eng_path.is_some_and(Path::exists) && eng.is_none() {
+                tracing::warn!("英文词表热替换失败，保持旧表待重试");
+            } else {
+                reload.english_assets_stamp = eng_stamp;
+                let ipa = reload
+                    .english_assets
+                    .1
+                    .as_deref()
+                    .map(yiime_format::upgrade_legacy_auto)
+                    .map(|p| yiime_platform::pronunciations::load_english_pronunciations(&p));
+                let emoji = assembly::load_emoji(&reload.english_assets.2);
+                self.engine.set_english_assets(eng, ipa.flatten(), emoji);
+                tracing::info!("英文词表/音标/emoji 资源已热替换");
+            }
         }
         self.scheme_dict_lru.clear();
         self.scheme_dict_stamps.clear();
         self.active_scheme_lexicon_paths.clear();
+        reload.pending_scheme_compile_gen = reload.pending_scheme_compile_gen.wrapping_add(1);
+        reload.pending_scheme_compile_rx = None;
         let glossaries = reload.dirs.glossary_snapshot();
         if glossaries != reload.glossary_files {
             reload.glossary_files = glossaries;
@@ -510,8 +551,10 @@ impl Router {
             && let Some(user) = &reload.dirs.user
         {
             let schemes_dir = user.root().join("schemes");
-            if let Ok(Some(punct)) = reload.punctuation_watcher.refresh(&schemes_dir) {
-                reloaded_punctuation = Some(punct);
+            match reload.punctuation_watcher.refresh(&schemes_dir) {
+                Ok(Some(punct)) => reloaded_punctuation = Some(punct),
+                Ok(None) => {}
+                Err(err) => tracing::warn!(%err, "标点 YAML 热重载失败，保持原规则"),
             }
         }
         if let Some(punct) = reloaded_punctuation {
@@ -523,23 +566,42 @@ impl Router {
             let eff = effective_config.effective_for_active_scheme();
             let scopes = eff.resolved_scopes();
             let schemes_dir = user.root().join("schemes");
-            if let Err(err) = reload
+            let sym_changed = reload
                 .symbol_recompiler
                 .refresh_for_scheme(&schemes_dir, &scopes.primary)
-            {
-                tracing::debug!(%err, scope = %scopes.primary, "符号 YAML 后台重编译跳过");
-            }
+                .unwrap_or_else(|err| {
+                    tracing::debug!(%err, scope = %scopes.primary, "符号 YAML 后台重编译跳过");
+                    false
+                });
             eff.apply_shortcodes(&mut self.engine, &user.custom());
-            self.engine
-                .reload_semicolon_phrases_dir(&schemes_dir, &scopes.primary);
-            self.engine.apply_prepared_symbol_guide(
-                yiime_core::PreparedSymbolGuide::load_for_scopes(
-                    &schemes_dir,
-                    &scopes.primary,
-                    scopes.secondary.as_deref(),
-                ),
+            let scope_key = format!(
+                "{}|{}",
+                scopes.primary,
+                scopes.secondary.as_deref().unwrap_or("")
             );
-            self.engine.reload_tips_dir(&schemes_dir);
+            let sym_stamp =
+                symbol_assets_stamp(&schemes_dir, &scopes.primary, scopes.secondary.as_deref());
+            if sym_changed
+                || scope_key != reload.last_symbol_scope_key
+                || sym_stamp != reload.last_symbol_dir_stamp
+            {
+                reload.last_symbol_scope_key = scope_key;
+                reload.last_symbol_dir_stamp = sym_stamp;
+                self.engine
+                    .reload_semicolon_phrases_dir(&schemes_dir, &scopes.primary);
+                self.engine.apply_prepared_symbol_guide(
+                    yiime_core::PreparedSymbolGuide::load_for_scopes(
+                        &schemes_dir,
+                        &scopes.primary,
+                        scopes.secondary.as_deref(),
+                    ),
+                );
+            }
+            let next_tips_stamp = yiime_core::TipsTable::dir_stamp(&schemes_dir);
+            if next_tips_stamp != reload.tips_stamp {
+                reload.tips_stamp = next_tips_stamp;
+                self.engine.reload_tips_dir(&schemes_dir);
+            }
         }
         // 无论 config.toml 是否同时变更，均强制刷新反查池与 .yirev 热表
         let reload_aux = loaded_config.is_none();
@@ -555,8 +617,13 @@ impl Router {
             self.activate_scheme_pipeline(&eff_config, None, None, reload_aux, true);
         }
         tracing::info!("已按 IPC 指令完成全部二进制资源热重载");
+        let dict_err = self
+            .reload
+            .as_ref()
+            .and_then(|r| r.last_dict_reload_error.clone());
         config_err
             .or(scheme_err)
+            .or(dict_err)
             .map_or(Ok(yiime_platform::protocol::ReloadState::Applied), Err)
     }
 
@@ -870,6 +937,8 @@ impl Router {
             aux_changed || scheme_domain_changed,
             reverse_changed || scheme_domain_changed,
         );
+        // 递增共享内存 settings_seq，确保当前聚焦应用无需切换窗口即可拿到最新 InputSettings / 键位表。
+        self.mark_input_settings_dirty();
         scheme_res
     }
 

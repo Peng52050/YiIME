@@ -240,12 +240,10 @@ impl Shortcut {
             Self::CommitRaw => shortcut.commit_raw.label(),
             Self::SelectSecond => shortcut
                 .select_second
-                .unwrap_or(QuickSelectKeys::SECOND_DEFAULT)
-                .to_string(),
+                .map_or_else(|| tr("shortcuts.unset").to_owned(), |c| c.to_string()),
             Self::SelectThird => shortcut
                 .select_third
-                .unwrap_or(QuickSelectKeys::THIRD_DEFAULT)
-                .to_string(),
+                .map_or_else(|| tr("shortcuts.unset").to_owned(), |c| c.to_string()),
             Self::SingleChars => combo_label(
                 shortcut
                     .single_chars
@@ -444,7 +442,7 @@ impl Shortcut {
         }
     }
 
-    fn active_scheme_overlay(
+    pub(crate) fn active_scheme_overlay(
         candidate: &Config,
     ) -> Option<yiime_platform::scheme_manifest::SchemeOverlay> {
         #[cfg(test)]
@@ -771,7 +769,7 @@ impl Shortcut {
     }
 }
 
-fn binding_title(binding: KeyBinding) -> &'static str {
+pub(crate) fn binding_title(binding: KeyBinding) -> &'static str {
     match binding {
         KeyBinding::Translation => Shortcut::Translation.title(),
         KeyBinding::TranslationSecond => Shortcut::TranslationSecond.title(),

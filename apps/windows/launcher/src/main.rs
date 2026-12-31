@@ -248,15 +248,17 @@ mod app {
                         ExitCode::FAILURE
                     }
                 }
-                "--elevated-launch" => show_panel(true),
-                _ => launch_panel_with_auto_reinstall(),
+                "--elevated-launch" => show_panel(false),
+                "--elevated-register" => show_panel(true),
+                _ => show_panel(false),
             };
         }
-        launch_panel_with_auto_reinstall()
+        // 默认打开控制中心：不主动请求管理员权限、不自动注册 TSF，由用户点击按钮后按需提权操作。
+        show_panel(false)
     }
 
-    /// 直接运行 `YiIME.exe`：自动请求管理员权限，并在控制中心打开后立即执行
-    /// 「清理旧服务（含替换文件热更新）→ 全新注册 TSF → 重建状态栏图标并重启新服务」。
+    /// 供显式需要管理员权限的注册流程调用。
+    #[allow(dead_code)]
     fn launch_panel_with_auto_reinstall() -> ExitCode {
         if !is_elevated() {
             match relaunch_elevated("--elevated-launch") {
@@ -444,7 +446,16 @@ mod app {
             esc(&exe.to_string_lossy()),
             esc(&dir.to_string_lossy()),
         );
-        Command::new("powershell.exe")
+        let ps_exe = std::env::var_os("SystemRoot")
+            .map(|r| {
+                Path::new(&r)
+                    .join("System32")
+                    .join("WindowsPowerShell")
+                    .join("v1.0")
+                    .join("powershell.exe")
+            })
+            .unwrap_or_else(|| PathBuf::from("powershell.exe"));
+        Command::new(&ps_exe)
             .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
             .status()
             .is_ok_and(|s| s.success() && lnk.is_file())
@@ -479,8 +490,17 @@ mod app {
             "-NoProfile -WindowStyle Hidden -Command \"Add-MpPreference -ExclusionPath '{}'\"",
             esc
         );
+        let ps_exe = std::env::var_os("SystemRoot")
+            .map(|r| {
+                Path::new(&r)
+                    .join("System32")
+                    .join("WindowsPowerShell")
+                    .join("v1.0")
+                    .join("powershell.exe")
+            })
+            .unwrap_or_else(|| PathBuf::from("powershell.exe"));
         let ok = if is_elevated() {
-            Command::new("powershell.exe")
+            Command::new(&ps_exe)
                 .args([
                     "-NoProfile",
                     "-WindowStyle",
@@ -647,6 +667,7 @@ mod app {
         }
         match cmd
             .arg("--serve-only")
+            .arg("--restart-wait")
             .args(args)
             .spawn()
             .and_then(|mut child| await_ready(&mut child, required))
@@ -1203,6 +1224,13 @@ mod app {
         }
 
         ensure_tsf_dll_backup_or_restore();
+        if !auto_reinstall && OP_STATUS.lock().ok().and_then(|g| g.clone()).is_none() {
+            set_op_status(if is_tsf_registered() {
+                "操作状态：就绪（未自动重新注册，按需点击按钮）"
+            } else {
+                "操作状态：未自动注册，请点击「启用并注册输入法」"
+            });
+        }
         refresh_status();
 
         if auto_reinstall {
@@ -1247,6 +1275,22 @@ mod app {
                 let id = (wparam.0 & 0xFFFF) as isize;
                 match id {
                     ID_BTN_REGISTER => {
+                        if !is_elevated() {
+                            match relaunch_elevated("--elevated-register") {
+                                Some(true) => {
+                                    unsafe { PostQuitMessage(0) };
+                                    return LRESULT(0);
+                                }
+                                None => {
+                                    set_op_status("操作状态：已取消管理员授权，未开始注册");
+                                    refresh_status();
+                                    return LRESULT(0);
+                                }
+                                Some(false) => {
+                                    set_op_status("操作状态：无法拉起管理员进程，将尝试直接注册");
+                                }
+                            }
+                        }
                         panel_operation(|| {
                             let result = register_and_start();
                             if result == RegisterOutcome::ServiceReady {
@@ -1280,9 +1324,15 @@ mod app {
                     }
                     ID_BTN_RESTART => {
                         panel_operation(|| {
-                            if stop_server() {
-                                let _ = run_server(&[]);
+                            let old_servers = collect_old_server_paths();
+                            if let Some(exe) = server_exe()
+                                && let Err(error) =
+                                    crate::owned_process::stop_for_update(&exe, &old_servers)
+                            {
+                                msg_err(&error.to_string());
+                                return;
                             }
+                            let _ = run_server(&[]);
                         });
                     }
                     ID_BTN_UNREGISTER => {

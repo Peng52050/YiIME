@@ -119,18 +119,19 @@ impl Engine {
         &self,
         positions: &[Vec<yiime_dictionary::SyllablePattern<'_>>],
     ) -> Vec<Match<'_>> {
+        let budget = crate::engine::trace::QueryBudget::for_input(positions.len() * 2, 9, 0);
         let mut hits = self.lexicon.base_chars().lookup_exact_alt(positions);
         let mut exact_inc = 1u32;
         for dictionary in self.all_dictionaries().into_iter().skip(1) {
+            if exact_inc > budget.max_exact_scans {
+                self.trace_scan_truncated.set(true);
+                break;
+            }
             hits.extend(dictionary.lookup_exact_alt(positions));
             exact_inc = exact_inc.saturating_add(1);
         }
         self.trace_exact_scans
             .set(self.trace_exact_scans.get().saturating_add(exact_inc));
-        let budget = crate::engine::trace::QueryBudget::for_input(positions.len() * 2, 9, 0);
-        if self.trace_exact_scans.get() > budget.max_exact_scans {
-            self.trace_scan_truncated.set(true);
-        }
         self.filter_erased_hits(&mut hits);
         hits
     }

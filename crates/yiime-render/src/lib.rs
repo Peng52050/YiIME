@@ -48,5 +48,5 @@ pub use theme::{
     format_hex_color, glass_alpha_ok, gradient_worst_case_contrast, is_safe_skin_rel_path,
     is_standard_color_var, jpeg_exif_orientation, parse_hex_color, patch_jsonc_lossless,
     patch_theme_jsonc_variables, resolve_follow_system_skin, save_user_theme_dir, slugify_theme_id,
-    validate_jsonc_syntax, validate_skin_image_bytes, worst_case_contrast,
+    theme_wcag_pairs, validate_jsonc_syntax, validate_skin_image_bytes, worst_case_contrast,
 };

@@ -44,7 +44,7 @@ fn showcase_themes_inline_bottom_pager_keeps_first_candidate_at_top() {
         next_page: true,
         ..single.clone()
     };
-    for id in ["bocchi", "dafeiyu", "miku", "sakura"] {
+    for id in ["porcelain", "bamboo", "lotus-rhyme", "lotus-jiangnan"] {
         let theme = Theme::builtin(id, false).unwrap();
         for layout in [Layout::Vertical, Layout::Horizontal] {
             for scale in [1.0_f32, 1.25, 1.5, 2.0] {
@@ -229,21 +229,28 @@ fn cache_fingerprint_tracks_live_theme_edits() {
 
 #[test]
 fn wbf3_smart_glass_gate_skips_opaque_surface_and_keeps_translucent_glass() {
-    let lib = ThemeLibrary::load(None);
-    for id in ["glass", "shuishan-glass", "liquid-highlight"] {
-        assert!(
-            lib.resolve(id, false).has_material(),
-            "{id} light should stay translucent glass"
-        );
-        assert!(
-            lib.resolve(id, true).has_material(),
-            "{id} dark should stay translucent glass"
-        );
-    }
+    let translucent_raw = r##"{
+        "extends": "yiime-jade",
+        "schema": 1,
+        "meta": { "id": "translucent-glass", "name": "Glass" },
+        "material": { "kind": "glass" },
+        "variables": { "surface": "#f4f6f9d8" }
+    }"##;
+    let translucent_light = Theme::from_json(translucent_raw, false).unwrap();
+    let translucent_dark = Theme::from_json(translucent_raw, true).unwrap();
+    assert!(
+        translucent_light.has_material(),
+        "alpha=216 (<=236) should stay translucent glass"
+    );
+    assert!(
+        translucent_dark.has_material(),
+        "alpha=216 (<=236) dark should stay translucent glass"
+    );
     let raw = r##"{
-        "extends": "glass",
+        "extends": "yiime-jade",
         "schema": 1,
         "meta": { "id": "opaque-glass", "name": "Opaque" },
+        "material": { "kind": "glass" },
         "variables": { "surface": "#f4f6f9f2" }
     }"##;
     let opaque = Theme::from_json(raw, false).unwrap();

@@ -22,4 +22,7 @@ pub(super) fn apply_wave_bw(engine: &mut Engine, cfg: &WaveBwConfig) {
     engine.set_direct_aux_first(cfg.direct_aux_first);
     engine.set_mispronunciation_tolerance(cfg.mispronunciation_tolerance);
     engine.set_commit_sentence_on_switch(cfg.commit_sentence_on_switch);
+    engine.set_input_graph_decoder_enabled(cfg.input_graph_decoder);
+    engine.set_trellis_aux_lock_enabled(cfg.trellis_aux_lock);
+    engine.set_step_trace_enabled(cfg.step_trace);
 }

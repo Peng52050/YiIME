@@ -20,6 +20,7 @@ mod chain;
 mod consumed;
 mod explicit;
 mod last;
+pub mod plan;
 mod record;
 mod retraction;
 mod sentence_words;

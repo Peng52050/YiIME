@@ -701,18 +701,9 @@ fn transient_popup_card(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>
     let config = &page.settings.config;
     let tp = &config.transient_popup;
 
-    // 1. 悬浮状态条（仅管桌面常驻工具条）
-    let floating_bar = toggle_info(
-        ui,
-        page,
-        tr("language.popup_floating_bar"),
-        Some(tr("language.popup_floating_bar_info")),
-        ("status_bar", "enabled"),
-        config.status_bar.enabled,
-        false,
-    )?;
+    // 注：常驻悬浮状态条总开关统一归属上方 status-bar 卡片，此处不重复绑定 ("status_bar", "enabled")。
 
-    // 2. 中英文图标（0.8s）+ 无副作用预览图标
+    // 1. 中英文图标（0.8s）+ 无副作用预览图标
     let preview_icon_btn = Button::new(tr("language.popup_preview_icon_btn")).build(
         ui,
         theme,
@@ -819,7 +810,6 @@ fn transient_popup_card(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>
     )?;
 
     let mut rows = vec![
-        floating_bar,
         mode_icon_row,
         scheme_toast_row,
         pos_row,

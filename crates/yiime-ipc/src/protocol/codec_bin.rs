@@ -17,6 +17,12 @@ use crate::config::{Appearance, LayoutMode, PreeditMode};
 pub(super) const HOT_MAGIC: u8 = 0xFF;
 pub(super) const TAG_SERVER_KEY_RESULT_FULL: u8 = 0x82;
 
+const MAX_TRANSLATION_SENSES: usize = 16;
+const MAX_CANDIDATES: usize = 4096;
+const MAX_SYLLABLES: usize = 512;
+const MAX_DIFFERS_ROWS: usize = 4096;
+const MAX_DIFFERS_COLS: usize = 1024;
+
 fn invalid(msg: &'static str) -> CodecError {
     CodecError::Io(io::Error::new(io::ErrorKind::InvalidData, msg))
 }
@@ -119,8 +125,9 @@ impl Writer {
             Language::German => 5,
         });
         let senses = tr.senses();
-        self.varint(senses.len());
-        for sense in senses {
+        let cap_senses = senses.len().min(MAX_TRANSLATION_SENSES);
+        self.varint(cap_senses);
+        for sense in &senses[..cap_senses] {
             let pos = match sense.part_of_speech {
                 None => 0,
                 Some(PartOfSpeech::Noun) => 1,
@@ -295,7 +302,7 @@ impl<'a> Reader<'a> {
             _ => return Err(invalid("invalid language tag")),
         };
         let count = self.varint()?;
-        if count > 16 {
+        if count > MAX_TRANSLATION_SENSES {
             return Err(invalid("too many translation senses"));
         }
         let mut senses = Vec::with_capacity(count);
@@ -404,12 +411,14 @@ pub(super) fn encode_key_result_full(
         w.varint(wp.1);
     }
 
-    w.varint(frame.candidates.items.len());
-    for cand in &frame.candidates.items {
+    let items_slice = &frame.candidates.items[..frame.candidates.items.len().min(MAX_CANDIDATES)];
+    w.varint(items_slice.len());
+    for cand in items_slice {
         w.candidate_kind(cand.kind);
         w.str(&cand.text);
-        w.varint(cand.syllables.len());
-        for syl in &cand.syllables {
+        let syl_slice = &cand.syllables[..cand.syllables.len().min(MAX_SYLLABLES)];
+        w.varint(syl_slice.len());
+        for syl in syl_slice {
             w.str(syl);
         }
         w.opt_str(&cand.reading);
@@ -417,10 +426,12 @@ pub(super) fn encode_key_result_full(
         w.opt_str(&cand.aux_code);
     }
 
-    w.varint(frame.differs.len());
-    for row in &frame.differs {
-        w.varint(row.len());
-        for r in row {
+    let differs_slice = &frame.differs[..frame.differs.len().min(MAX_DIFFERS_ROWS)];
+    w.varint(differs_slice.len());
+    for row in differs_slice {
+        let row_slice = &row[..row.len().min(MAX_DIFFERS_COLS)];
+        w.varint(row_slice.len());
+        for r in row_slice {
             w.varint(r.start);
             w.varint(r.end);
         }
@@ -516,7 +527,7 @@ pub(super) fn decode_key_result_full(body: &[u8]) -> Result<ServerMessage, Codec
     };
 
     let cand_count = r.varint()?;
-    if cand_count > 4096 {
+    if cand_count > MAX_CANDIDATES {
         return Err(invalid("too many candidates"));
     }
     let mut items = Vec::with_capacity(cand_count);
@@ -524,7 +535,7 @@ pub(super) fn decode_key_result_full(body: &[u8]) -> Result<ServerMessage, Codec
         let kind = r.candidate_kind()?;
         let text = r.str()?;
         let syl_count = r.varint()?;
-        if syl_count > 512 {
+        if syl_count > MAX_SYLLABLES {
             return Err(invalid("too many syllables"));
         }
         let mut syllables = Vec::with_capacity(syl_count);
@@ -545,13 +556,13 @@ pub(super) fn decode_key_result_full(body: &[u8]) -> Result<ServerMessage, Codec
     }
 
     let differs_rows = r.varint()?;
-    if differs_rows > 4096 {
+    if differs_rows > MAX_DIFFERS_ROWS {
         return Err(invalid("too many differs rows"));
     }
     let mut differs = Vec::with_capacity(differs_rows);
     for _ in 0..differs_rows {
         let cols = r.varint()?;
-        if cols > 1024 {
+        if cols > MAX_DIFFERS_COLS {
             return Err(invalid("too many differs ranges"));
         }
         let mut row = Vec::with_capacity(cols);

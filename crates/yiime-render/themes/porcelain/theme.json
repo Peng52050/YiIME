@@ -1,0 +1,64 @@
+{
+  "extends": "yiime-jade",
+  "schema": 1,
+  "meta": {
+    "id": "porcelain",
+    "name": "青花瓷 · Porcelain",
+    "author": "YiIME",
+    "license": "GPL-3.0-or-later",
+    "description": "原创中国风青花瓷双态主题（v2.4.0 标准）：釉白/霁蓝通透底板（92%/89%）、钴蓝三段渐变高亮与朱印首选点睛、无外框溢光。",
+    "version": "2.4.0",
+    "min_version": "1.6.1",
+    "tags": ["中国风", "青花瓷", "双态", "办公", "书法"]
+  },
+  "variables": {
+    "surface": { "light": "#f7f9fceb", "dark": "#0f1c2ee3" },
+    "edge": { "light": "#bfd0e5", "dark": "#2d4563" },
+    "divider": { "light": "#2c5b9420", "dark": "#8cb8f022" },
+    "accent": { "light": "#2c5b94", "dark": "#8cb8f0" },
+    "status_accent": { "light": "#2c5b94", "dark": "#8cb8f0" },
+    "hl_bg_top": { "light": "#3466a3", "dark": "#a6c8f5" },
+    "hl_bg_mid": { "light": "#275186", "dark": "#8cb8f0" },
+    "hl_bg_bottom": { "light": "#1e3f6b", "dark": "#659ce0" },
+    "hl_border": { "light": "#7eaee099", "dark": "#cfe3ffbf" },
+    "hl_shine": { "light": "#ffffff44", "dark": "#ffffff78" },
+    "hl_inner_glow": { "light": "#7eaee030", "dark": "#15325236" },
+    "hl_glow": { "light": "#2c5b9460", "dark": "#8cb8f06c" },
+    "hl_indicator": { "light": "#c94a3f", "dark": "#e07368" },
+    "text": { "light": "#172638", "dark": "#e7eef6" },
+    "gloss": { "light": "#3a4f69", "dark": "#c2d0e2" },
+    "faint": { "light": "#536982", "dark": "#9eb2c9" },
+    "fresh": { "light": "#9c3e26", "dark": "#ffb998" },
+    "cloud": { "light": "#1f5a9e", "dark": "#97c4ff" },
+    "diff": { "light": "#b83a32", "dark": "#ff9188" },
+    "hl_text": { "light": "#f7fbff", "dark": "#0b1a2e" },
+    "hl_text_stroke": { "light": "#13294648", "dark": "#ffffff55" },
+    "hl_text_glow": { "light": "#cfe3ff30", "dark": "#cfe3ff44" },
+    "hl_gloss": { "light": "#f0f6fd", "dark": "#142c49" },
+    "hl_faint": { "light": "#edf4fc", "dark": "#0f243d" },
+    "hl_fresh": { "light": "#ffe4c4", "dark": "#471905" },
+    "hl_cloud": { "light": "#ffffff", "dark": "#092544" },
+    "hl_diff": { "light": "#ffe4dc", "dark": "#520e0b" },
+    "preedit_typed": { "light": "#1f426e", "dark": "#cfe2f7" }
+  },
+  "components": {
+    "corner-ornament-v": {
+      "type": "frame",
+      "position": "absolute",
+      "inset": [0, 0, 0, "auto"],
+      "width": 156,
+      "height": 156,
+      "opacity": 0.12,
+      "fill": { "image": "images/corner.svg" }
+    },
+    "corner-ornament-h": {
+      "type": "frame",
+      "position": "absolute",
+      "inset": ["auto", 2, 0, "auto"],
+      "width": 120,
+      "height": 48,
+      "opacity": 0.12,
+      "fill": { "image": "images/corner.svg" }
+    }
+  }
+}

@@ -92,7 +92,7 @@ impl AutocorrectFlags {
     }
 }
 
-/// `Engine` 内聚的 `Wave BW` 状态包（单字段挂载，零膨胀）。
+/// `Engine` 内聚的 `Wave BW` 与 `Trellis` 轻量运行时状态包（单字段挂载，零膨胀）。
 #[derive(Debug, Clone)]
 pub(in crate::engine) struct WaveBwState {
     pub sentence_window: SentenceWindowConfig,
@@ -105,6 +105,24 @@ pub(in crate::engine) struct WaveBwState {
     pub page_size: usize,
     /// `WBW.5`：句中单个词原地修改光标（`Some(word_idx)` 表示正标记某词段）。
     pub sentence_word_cursor: Option<usize>,
+    /// `Trellis Stage 3`：直接辅码独立字位锁定表（由 `[wave_bw] trellis_aux_lock` 实验开关控制）。
+    pub aux_lock: super::aux_lock::AuxLockState,
+    /// `Trellis Stage 4`：词库排序策略兼容开关（`L01–L03` 默认全 `false`）。
+    pub lexicon_rank_policy: super::lexicon_role::LexiconRankPolicy,
+    /// `Trellis` 实验开关（默认全 `false`，可一键回退旧版）。
+    pub input_graph_decoder: bool,
+    pub trellis_aux_lock: bool,
+    /// `Trellis StepTrace`：可选 7 站脱敏耗时追踪开关（关闭时零分配）。
+    pub step_trace_enabled: bool,
+    pub last_step_trace: std::cell::RefCell<Option<super::step_trace::PipelineStepTrace>>,
+}
+
+impl WaveBwState {
+    /// 组句清空/重置时同步回收瞬态光标与辅码字位锁（`CA-01`）。
+    pub(in crate::engine) fn clear_transient(&mut self) {
+        self.sentence_word_cursor = None;
+        self.aux_lock.clear();
+    }
 }
 
 impl Default for WaveBwState {
@@ -118,6 +136,12 @@ impl Default for WaveBwState {
             commit_sentence_on_switch: false,
             page_size: 9,
             sentence_word_cursor: None,
+            aux_lock: super::aux_lock::AuxLockState::default(),
+            lexicon_rank_policy: super::lexicon_role::LexiconRankPolicy::default(),
+            input_graph_decoder: false,
+            trellis_aux_lock: false,
+            step_trace_enabled: false,
+            last_step_trace: std::cell::RefCell::new(None),
         }
     }
 }

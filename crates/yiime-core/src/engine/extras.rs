@@ -66,13 +66,22 @@ impl Engine {
         }
         let single_only = self.single_char_lock || self.composition.single_chars();
         let is_blocked = |word: &str| super::wave_bw::is_candidate_blocked(&self.blocked, word);
-        let make_shortcode = |word: &str| Candidate {
-            text: word.to_owned(),
-            kind: CandidateKind::Custom(0),
-            syllables: Vec::new(),
-            reading: None,
-            translation: None,
-            aux_code: None,
+        let make_shortcode = |word: &str, items: &[Candidate]| {
+            if let Some(existing) = items.iter().find(|c| c.text == word) {
+                Candidate {
+                    kind: CandidateKind::Custom(0),
+                    ..existing.clone()
+                }
+            } else {
+                Candidate {
+                    text: word.to_owned(),
+                    kind: CandidateKind::Custom(0),
+                    syllables: Vec::new(),
+                    reading: None,
+                    translation: None,
+                    aux_code: None,
+                }
+            }
         };
         match self.shortcode_priority {
             super::ShortcodePriority::Normal => {
@@ -85,7 +94,7 @@ impl Engine {
                     if items.iter().any(|item| item.text == *word) {
                         continue;
                     }
-                    appended.push(make_shortcode(word));
+                    appended.push(make_shortcode(word, items));
                 }
                 items.extend(appended);
                 return;
@@ -104,7 +113,7 @@ impl Engine {
                     {
                         continue;
                     }
-                    t1_global.push(make_shortcode(word));
+                    t1_global.push(make_shortcode(word, items));
                 }
                 for word in scheme_hits {
                     if is_blocked(word) {
@@ -116,10 +125,10 @@ impl Engine {
                             continue;
                         }
                         if seen_texts.insert(word.as_str()) {
-                            t2_scheme_single.push(make_shortcode(word));
+                            t2_scheme_single.push(make_shortcode(word, items));
                         }
                     } else if !single_only && seen_texts.insert(word.as_str()) {
-                        t4_scheme_phrase.push(make_shortcode(word));
+                        t4_scheme_phrase.push(make_shortcode(word, items));
                     }
                 }
                 if t1_global.is_empty()
@@ -168,15 +177,15 @@ impl Engine {
         let mut t1_global = Vec::with_capacity(global_hits.len());
         let mut t2_scheme_single = Vec::new();
         let mut t4_scheme_phrase = Vec::new();
-        let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+        let mut seen: std::collections::HashSet<&str> = std::collections::HashSet::new();
 
         // T1: 全局简码（单字/词组/带标点短语）
         for word in global_hits {
             if is_blocked(word) || (single_only && word.chars().count() != 1) {
                 continue;
             }
-            if seen.insert(word.clone()) {
-                t1_global.push(make_shortcode(word));
+            if seen.insert(word.as_str()) {
+                t1_global.push(make_shortcode(word, items));
             }
         }
         // T2: 方案简码〔单字＋单字带符号〕；T4: 方案简码〔词组〕
@@ -189,11 +198,11 @@ impl Engine {
                 if single_only && word.chars().count() != 1 {
                     continue;
                 }
-                if seen.insert(word.clone()) {
-                    t2_scheme_single.push(make_shortcode(word));
+                if seen.insert(word.as_str()) {
+                    t2_scheme_single.push(make_shortcode(word, items));
                 }
-            } else if !single_only && seen.insert(word.clone()) {
-                t4_scheme_phrase.push(make_shortcode(word));
+            } else if !single_only && seen.insert(word.as_str()) {
+                t4_scheme_phrase.push(make_shortcode(word, items));
             }
         }
 
@@ -206,8 +215,9 @@ impl Engine {
         let scope_len = scope.len();
         let mut t3_gb2312_single = Vec::new();
         let mut t5_rest = Vec::with_capacity(items.len());
+        let mut item_seen: std::collections::HashSet<String> = std::collections::HashSet::new();
         for candidate in items.drain(..) {
-            if seen.contains(&candidate.text) {
+            if seen.contains(candidate.text.as_str()) || !item_seen.insert(candidate.text.clone()) {
                 continue;
             }
             let same_code = self.is_same_code_gb2312_single(
@@ -216,7 +226,6 @@ impl Engine {
                 scope_has_punct,
                 &exact_codes,
             );
-            seen.insert(candidate.text.clone());
             if same_code {
                 t3_gb2312_single.push(candidate);
             } else {

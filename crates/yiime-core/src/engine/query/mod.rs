@@ -20,6 +20,7 @@ mod direct_aux;
 mod english_mix;
 mod fusing;
 mod generating;
+pub mod input_graph;
 mod lookup;
 mod modes;
 pub mod next_words;
@@ -441,8 +442,7 @@ impl Engine {
             let scope_chars = scope.chars().count();
             let scope_has_punct = scope.bytes().any(|b| b.is_ascii_punctuation());
             let exact_codes = self.exact_code_texts(scope, &query.candidates.items);
-            // WCA.2: 按唯一音节数组记忆化用户词/方案词库/导入词库精确查询，避免 500–600 候选
-            // 对大方案词库（如 84 MB lexicon.yi）重复调用上千次 lookup_exact（原耗时 125–205 ms/键）。
+            // WCA.2 + WCE.1: 按唯一音节数组与当前 scope 记忆化查询，避免重复 lookup_exact / code lookup(scope, 64)。
             type ExactOriginSets = (
                 std::collections::HashSet<String>,
                 std::collections::HashSet<String>,
@@ -450,6 +450,13 @@ impl Engine {
             );
             let mut chinese_origin_cache: std::collections::HashMap<Vec<String>, ExactOriginSets> =
                 std::collections::HashMap::new();
+            let code_origin_set = query
+                .candidates
+                .items
+                .iter()
+                .any(|c| c.kind == CandidateKind::Code)
+                .then(|| self.user_code_word_set(scope))
+                .flatten();
             let mut tagged: Vec<(u8, Candidate)> = std::mem::take(&mut query.candidates.items)
                 .into_iter()
                 .map(|c| {
@@ -486,7 +493,7 @@ impl Engine {
                             }
                         }
                     } else {
-                        self.candidate_origin(&c)
+                        self.candidate_origin_with_code_set(&c, code_origin_set.as_ref())
                     };
                     let tier = match origin {
                         CandidateOrigin::ShortCode
@@ -498,9 +505,11 @@ impl Engine {
                         CandidateOrigin::ShortCode
                             if self.shortcode_priority == super::ShortcodePriority::Boost =>
                         {
-                            if self.global_shortcodes.contains(scope, &c.text) {
+                            let sc_text = self.traditional.restore(&c.text);
+                            let sc_key = sc_text.as_deref().unwrap_or(&c.text);
+                            if self.global_shortcodes.contains(scope, sc_key) {
                                 0
-                            } else if super::extras::is_single_or_single_with_symbols(&c.text) {
+                            } else if super::extras::is_single_or_single_with_symbols(sc_key) {
                                 1
                             } else {
                                 5
@@ -537,9 +546,6 @@ impl Engine {
                     && !c.syllables.is_empty()
                     && self.learner.choice_weight(&c.syllables.concat(), &c.text) > 0)
         });
-        // 屏蔽词过滤、备选整句截断、单字首页保底都会抽走前排中文词，把英文块往前顺移；
-        // 最后再兜底对齐一次 `[general] english_min_position`，避免设定第 7 位却滑到第 6 位。
-        self.place_english(&mut query.candidates.items);
         if self.aux_filter().is_none() && query.syllable_aux.iter().all(Option::is_none) {
             self.restore_phrase_source_order(
                 &mut query.candidates.items,
@@ -547,6 +553,9 @@ impl Engine {
                 query.tail.is_empty(),
             );
         }
+        // 屏蔽词过滤、备选整句截断、单字首页保底与来源重排都会变动前排中文词；
+        // 最后统一对齐 `[general] english_min_position`，避免英文锚点被压到 bucket 6 后面。
+        self.place_english(&mut query.candidates.items);
         if self.aux_filter().is_none() {
             super::wave_bw::boost_classifiers_after_digit(
                 &mut query.candidates.items,
@@ -603,10 +612,7 @@ impl Engine {
                 query.candidates.items.extend(synthesized);
                 if query.candidates.items.is_empty()
                     && let Some(original) = self.original_phrase_aux()
-                    && !self
-                        .blocked
-                        .iter()
-                        .any(|word| original.text.contains(word.as_str()))
+                    && !super::wave_bw::is_candidate_blocked(&self.blocked, &original.text)
                 {
                     query.candidates.items.push(original);
                 }
@@ -722,6 +728,16 @@ impl Engine {
             error: false,
             ..Default::default()
         });
+        self.record_step_trace_if_enabled(
+            qid,
+            self.composition.scope().len(),
+            query.candidates.items.len(),
+            query.segmentations.len(),
+            parse_us,
+            lookup_us,
+            rank_us,
+            post_us,
+        );
         query.reranked = reranked;
         Ok(query)
     }
@@ -909,15 +925,11 @@ mod page_cache_tests {
 }
 
 /// L1 重计算（全量拼写纠错、超级简拼、神经重排）防抖器（`WBU.4`，缺省 25ms）。
-///
-/// 这一版还没接进重计算路径，只随代码一起备着；接线时删掉这两处豁免。
-#[allow(dead_code)]
 #[derive(Debug, Default)]
 pub struct L1Debounce {
     last_key_at: Option<Instant>,
 }
 
-#[allow(dead_code)]
 impl L1Debounce {
     pub const DEBOUNCE_MS: u64 = 25;
 

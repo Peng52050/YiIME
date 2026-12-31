@@ -1,6 +1,7 @@
-//! 「方案启用与常用目录」折叠面板：统一展示内置拼音/双拼/注音、形码与自定义双拼，支持启用/停用与常用/辅助分层。
+//! 「方案切换名单表单化管理」面板：统一表格式管理内置拼音/双拼/注音、形码与自定义方案，
+//! 勾选加入 `enabled_schemes` 即进入快捷键切换名单，`favorite_schemes` 控制常用顺序与轮切排序。
 
-use bamboo_slip::taffy::{FlexDirection, NodeId, Style};
+use bamboo_slip::taffy::{AlignItems, FlexDirection, NodeId, Style};
 use bamboo_slip::{Button, RenderError, SettingRow, Ui, Visual};
 use yiime_platform::Scheme;
 
@@ -8,6 +9,19 @@ use crate::i18n::{tr, tr_args};
 use crate::message::Message;
 use crate::view::Page;
 use crate::view::parts::branch::branch;
+
+fn short_type_badge(id: &str, fallback: &str) -> String {
+    let bare = id.strip_prefix("code:").unwrap_or(id);
+    match bare {
+        "yima_yi" => "形·42顶".to_owned(),
+        "yima_yi_fixed3" => "形·3码定长".to_owned(),
+        "yima" | "yima_v20" => "形·2码顶".to_owned(),
+        "yima_easy" => "形·42顶".to_owned(),
+        "yima_easy_fixed3" => "形·3码定长".to_owned(),
+        "wubi86" | "wubi98" => "形·4码定长".to_owned(),
+        _ => fallback.to_owned(),
+    }
+}
 
 pub(super) fn scheme_favorites_branch(
     ui: &mut Ui<Message>,
@@ -50,7 +64,28 @@ pub(super) fn scheme_favorites_branch(
             all_ids.push((e.stem.clone(), e.name.clone(), kind_custom_aux));
         }
     }
+
+    // 表单排序：已加入切换顺序（favorite_schemes）的优先按顺序排在顶部，其次已启用，最后未启用。
+    all_ids.sort_by_key(|(id, ..)| {
+        if let Some(pos) = general.favorite_schemes.iter().position(|f| f == id) {
+            (0usize, pos)
+        } else if general.is_scheme_enabled(id) {
+            (1usize, usize::MAX)
+        } else {
+            (2usize, usize::MAX)
+        }
+    });
+
     let all_id_keys: Vec<String> = all_ids.iter().map(|(id, ..)| id.clone()).collect();
+    let enabled_order: Vec<String> = if general.favorite_schemes.is_empty() {
+        all_ids
+            .iter()
+            .filter(|(id, ..)| general.is_scheme_enabled(id))
+            .map(|(id, ..)| id.clone())
+            .collect()
+    } else {
+        general.favorite_schemes.clone()
+    };
     let enabled_count = all_ids
         .iter()
         .filter(|(id, ..)| general.is_scheme_enabled(id))
@@ -63,7 +98,22 @@ pub(super) fn scheme_favorites_branch(
     };
     let head = SettingRow::new(&head_title).build(ui, theme)?;
     branch(ui, page, "scheme-favorites", head, |ui| {
-        let mut mgr_rows = Vec::new();
+        let mut mgr_rows = Vec::with_capacity(all_ids.len() + 1);
+        let hdr_right = ui.scene().node(
+            Style::default(),
+            Visual::Text {
+                text: tr("scheme_favorites.col_actions").to_owned(),
+                style: theme.text(theme.small, 600, theme.colors.secondary),
+            },
+            &[],
+        )?;
+        mgr_rows.push(
+            SettingRow::new(tr("scheme_favorites.col_scheme"))
+                .detail(tr("scheme_favorites.table_hint"))
+                .control(hdr_right)
+                .build(ui, theme)?,
+        );
+
         for (id, label, kind) in &all_ids {
             let enabled = general.is_scheme_enabled(id);
             let favorite = general.is_scheme_favorite(id);
@@ -74,7 +124,14 @@ pub(super) fn scheme_favorites_branch(
             } else {
                 tr("scheme_favorites.role_auxiliary")
             };
-            let detail = format!("{kind} · {role}");
+            let badge = short_type_badge(id, kind);
+            let order_pos = enabled_order.iter().position(|x| x == id);
+            let detail = match order_pos {
+                Some(idx) if enabled && favorite => {
+                    format!("#{} · {badge} · {role}", idx + 1)
+                }
+                _ => format!("{badge} · {role}"),
+            };
 
             let mut next_enabled = if general.enabled_schemes.is_empty() {
                 all_id_keys.clone()
@@ -118,19 +175,47 @@ pub(super) fn scheme_favorites_branch(
                 Message::SetList("general", "favorite_schemes", next_fav),
             )?;
 
-            let pair = ui.scene().node(
+            let can_up = enabled && order_pos.is_some_and(|i| i > 0);
+            let can_down = enabled && order_pos.is_some_and(|i| i + 1 < enabled_order.len());
+            let mut up_list = enabled_order.clone();
+            if let Some(i) = order_pos
+                && i > 0
+            {
+                up_list.swap(i, i - 1);
+            }
+            let up_btn = Button::new("↑").disabled(!can_up).build(
+                ui,
+                theme,
+                ("scheme-up", id.clone()),
+                Message::SetList("general", "favorite_schemes", up_list),
+            )?;
+            let mut down_list = enabled_order.clone();
+            if let Some(i) = order_pos
+                && i + 1 < down_list.len()
+            {
+                down_list.swap(i, i + 1);
+            }
+            let down_btn = Button::new("↓").disabled(!can_down).build(
+                ui,
+                theme,
+                ("scheme-down", id.clone()),
+                Message::SetList("general", "favorite_schemes", down_list),
+            )?;
+
+            let controls = ui.scene().node(
                 Style {
                     flex_direction: FlexDirection::Row,
-                    gap: page.gap(8.0),
+                    align_items: AlignItems::CENTER,
+                    gap: page.gap(6.0),
                     ..Style::default()
                 },
                 Visual::Group,
-                &[en_btn, fav_btn],
+                &[en_btn, fav_btn, up_btn, down_btn],
             )?;
             mgr_rows.push(
                 SettingRow::new(label)
                     .detail(&detail)
-                    .control(pair)
+                    .control(controls)
                     .build(ui, theme)?,
             );
         }

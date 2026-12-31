@@ -502,9 +502,9 @@ impl Router {
                 loaded
             };
 
-            // WAX.6: 非破坏性 O(1) 掩码 —— 屏蔽/恢复 general.yi 无需清空个人词库或重读磁盘。
-            self.engine.set_general_masked(independent);
+            // WAX.6: 非破坏性 O(1) 掩码 —— 仅在方案附加词库非空时屏蔽 general.yi，防独立方案加载失败后吞空通用词库。
             if !scheme_dicts.is_empty() {
+                self.engine.set_general_masked(independent);
                 self.stash_active_scheme_lexicon_lru();
                 let cacheable_paths: Vec<PathBuf> = if text_manifest_paths.is_empty()
                     && health_dict_files.len() == scheme_dicts.len()
@@ -520,6 +520,10 @@ impl Router {
             }
         } else {
             self.engine.set_general_masked(false);
+        }
+        if !attached_scheme_dicts {
+            self.engine.set_general_masked(false);
+            self.active_scheme_lexicon_paths.clear();
         }
         if let Some(reload) = &mut self.reload {
             if !attached_scheme_dicts && reload.scheme_dicts_active {

@@ -268,8 +268,13 @@ mod tests {
                 0..=35 => 89,
                 _ => 188,
             };
-            for id in ["glass", "shuishan-glass", "liquid-highlight"] {
-                let base = ThemeLibrary::resolve_one(None, id, false).with_animations(false);
+            for id in ["yiime-jade", "porcelain", "lotus-jiangnan"] {
+                let raw = format!(
+                    r#"{{ "extends": "{id}", "schema": 1, "meta": {{ "id": "{id}-glass", "name": "{id}" }}, "material": {{ "kind": "glass" }} }}"#
+                );
+                let base = crate::Theme::from_json(&raw, false)
+                    .unwrap()
+                    .with_animations(false);
                 for dark in [false, true] {
                     let rendered = renderer
                         .render(&frame, Layout::Vertical, &base.with_dark(dark), 1.0)

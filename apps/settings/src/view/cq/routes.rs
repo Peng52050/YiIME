@@ -444,3 +444,130 @@ pub const CQ_ROUTES: &[CqRoute] = &[
 pub fn routes_for_page(page: PageId) -> impl Iterator<Item = &'static CqRoute> {
     CQ_ROUTES.iter().filter(move |r| r.page == page)
 }
+
+/// 稳定语义功能路由条目（合一自原 `route_registry.rs`，单一真源）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SemanticRoute {
+    pub id: &'static str,
+    pub group: &'static str,
+    pub page: PageId,
+}
+
+pub const SEMANTIC_ROUTES: &[SemanticRoute] = &[
+    SemanticRoute {
+        id: "scheme.switch",
+        group: "core_input",
+        page: PageId::Input,
+    },
+    SemanticRoute {
+        id: "scheme.manage",
+        group: "core_input",
+        page: PageId::Input,
+    },
+    SemanticRoute {
+        id: "scheme.mixed",
+        group: "core_input",
+        page: PageId::Input,
+    },
+    SemanticRoute {
+        id: "scheme.health",
+        group: "core_input",
+        page: PageId::Input,
+    },
+    SemanticRoute {
+        id: "candidates.display",
+        group: "candidates",
+        page: PageId::Candidates,
+    },
+    SemanticRoute {
+        id: "candidates.density",
+        group: "candidates",
+        page: PageId::Appearance,
+    },
+    SemanticRoute {
+        id: "language.punctuation",
+        group: "language",
+        page: PageId::Language,
+    },
+    SemanticRoute {
+        id: "shortcuts.conflicts",
+        group: "shortcuts",
+        page: PageId::Shortcuts,
+    },
+    SemanticRoute {
+        id: "lexicon.center",
+        group: "lexicon",
+        page: PageId::Dictionaries,
+    },
+    SemanticRoute {
+        id: "phrases.symbols",
+        group: "lexicon",
+        page: PageId::Phrases,
+    },
+    SemanticRoute {
+        id: "appearance.window",
+        group: "appearance",
+        page: PageId::Appearance,
+    },
+    SemanticRoute {
+        id: "appearance.themes",
+        group: "appearance",
+        page: PageId::Appearance,
+    },
+    SemanticRoute {
+        id: "appearance.layout",
+        group: "appearance",
+        page: PageId::Appearance,
+    },
+    SemanticRoute {
+        id: "appearance.studio",
+        group: "appearance",
+        page: PageId::Appearance,
+    },
+    SemanticRoute {
+        id: "ai.models",
+        group: "system",
+        page: PageId::Model,
+    },
+    SemanticRoute {
+        id: "ai.cloud",
+        group: "system",
+        page: PageId::Cloud,
+    },
+    SemanticRoute {
+        id: "system.experimental",
+        group: "system",
+        page: PageId::Experimental,
+    },
+    SemanticRoute {
+        id: "system.advanced",
+        group: "system",
+        page: PageId::Advanced,
+    },
+    SemanticRoute {
+        id: "system.about",
+        group: "system",
+        page: PageId::About,
+    },
+];
+
+/// 按稳定语义键查找所属逻辑页面。
+#[allow(dead_code)]
+pub fn resolve_semantic_route(id: &str) -> Option<PageId> {
+    SEMANTIC_ROUTES.iter().find(|r| r.id == id).map(|r| r.page)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn semantic_routes_have_unique_ids_and_resolve_pages() {
+        let mut seen = std::collections::HashSet::new();
+        for route in SEMANTIC_ROUTES {
+            assert!(seen.insert(route.id), "duplicate route id: {}", route.id);
+            assert_eq!(resolve_semantic_route(route.id), Some(route.page));
+        }
+        assert_eq!(resolve_semantic_route("nonexistent.route"), None);
+    }
+}

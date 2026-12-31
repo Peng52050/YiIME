@@ -519,9 +519,13 @@ impl Engine {
         if by_mode {
             return true;
         }
-        let transient_fixed3 =
-            scheme.input_mode == CodeInputMode::Fixed3 && scheme.ding_previous_mode.is_some();
-        if scheme.ding_rule.no_conflict_top && !transient_fixed3 {
+        let native_fixed = matches!(
+            scheme.input_mode,
+            CodeInputMode::Fixed3 | CodeInputMode::Fixed4 | CodeInputMode::Fixed5
+        );
+        let allow_closed_loop_top = (scheme.ding_rule.no_conflict_top && !native_fixed)
+            || (native_fixed && scheme.fixed_closed_loop_top && scope.len() >= 2);
+        if allow_closed_loop_top {
             let hits = self.code_hits(scope, 2);
             if matches!(hits.as_slice(), [only] if only.exact)
                 && self.code_hits(&format!("{scope}{c}"), 1).is_empty()

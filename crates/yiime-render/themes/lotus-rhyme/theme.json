@@ -1,0 +1,64 @@
+{
+  "extends": "yiime-jade",
+  "schema": 1,
+  "meta": {
+    "id": "lotus-rhyme",
+    "name": "荷花韵 · Lotus Rhyme",
+    "author": "YiIME",
+    "license": "GPL-3.0-or-later",
+    "description": "原创中国风荷花韵双态主题（v2.4.0 标准）：藕荷宣纸/夜塘底板（92%/89%）、荷叶翠青渐变高亮配柔荷粉微光点睛。",
+    "version": "2.4.0",
+    "min_version": "1.6.1",
+    "tags": ["中国风", "荷花", "双态", "清雅", "书法"]
+  },
+  "variables": {
+    "surface": { "light": "#f8f4f6eb", "dark": "#151e22e3" },
+    "edge": { "light": "#d8c8d0", "dark": "#38484f" },
+    "divider": { "light": "#24736820", "dark": "#e595a922" },
+    "accent": { "light": "#247368", "dark": "#8ed8cc" },
+    "status_accent": { "light": "#c05d76", "dark": "#f0a4b7" },
+    "hl_bg_top": { "light": "#226f65", "dark": "#a2e5da" },
+    "hl_bg_mid": { "light": "#1b5b53", "dark": "#83d2c5" },
+    "hl_bg_bottom": { "light": "#144740", "dark": "#5db3a6" },
+    "hl_border": { "light": "#e595a999", "dark": "#f0b6c5c2" },
+    "hl_shine": { "light": "#fff0f44a", "dark": "#fff5f878" },
+    "hl_inner_glow": { "light": "#e595a930", "dark": "#153d3834" },
+    "hl_glow": { "light": "#24736858", "dark": "#e595a958" },
+    "hl_indicator": { "light": "#f7b5c5", "dark": "#7a2c40" },
+    "text": { "light": "#24242b", "dark": "#eff0f3" },
+    "gloss": { "light": "#4c4852", "dark": "#cbd0d8" },
+    "faint": { "light": "#635c6a", "dark": "#a6aeb9" },
+    "fresh": { "light": "#9c3e55", "dark": "#ffb0c4" },
+    "cloud": { "light": "#1d5f8a", "dark": "#93cbf2" },
+    "diff": { "light": "#b52f46", "dark": "#ff96a6" },
+    "hl_text": { "light": "#f7fffd", "dark": "#0c2220" },
+    "hl_text_stroke": { "light": "#0f383344", "dark": "#ffffff55" },
+    "hl_text_glow": { "light": "#f7c7d336", "dark": "#d9f7f244" },
+    "hl_gloss": { "light": "#f2fbfa", "dark": "#102e2a" },
+    "hl_faint": { "light": "#e9f8f5", "dark": "#102a26" },
+    "hl_fresh": { "light": "#ffe3eb", "dark": "#4a1322" },
+    "hl_cloud": { "light": "#e8f7ff", "dark": "#0e2e45" },
+    "hl_diff": { "light": "#ffe2e8", "dark": "#520e1b" },
+    "preedit_typed": { "light": "#1c544d", "dark": "#c9ede7" }
+  },
+  "components": {
+    "corner-ornament-v": {
+      "type": "frame",
+      "position": "absolute",
+      "inset": [0, 0, 0, "auto"],
+      "width": 156,
+      "height": 156,
+      "opacity": 0.12,
+      "fill": { "image": "images/corner.svg" }
+    },
+    "corner-ornament-h": {
+      "type": "frame",
+      "position": "absolute",
+      "inset": ["auto", 2, 0, "auto"],
+      "width": 120,
+      "height": 48,
+      "opacity": 0.12,
+      "fill": { "image": "images/corner.svg" }
+    }
+  }
+}

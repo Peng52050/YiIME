@@ -270,27 +270,23 @@ mod tests {
         assert!(luminance(dark.board) < luminance(dark.key));
     }
 
-    /// 手机键盘的圆角只由主题显式写的 `touch_*` 决定：只有墨岩写了方角，其余内置主题保持手机壳缺省。
+    /// 手机键盘圆角：所有精简后的内置中国风主题均保持手机壳缺省圆角。
     #[test]
-    fn only_slate_sets_touch_radii() {
+    fn builtin_themes_keep_default_touch_radii() {
         for theme in Theme::builtins() {
             let colors = KeyboardColors::of(theme);
-            let expected = (theme.id() == "slate").then_some(0.0);
-            assert_eq!(colors.touch_key_radius, expected, "{}", theme.id());
-            assert_eq!(colors.touch_radius, expected, "{}", theme.id());
+            assert_eq!(colors.touch_key_radius, None, "{}", theme.id());
+            assert_eq!(colors.touch_radius, None, "{}", theme.id());
         }
     }
 
     #[test]
-    fn sujian_uses_its_own_board_and_function_keys() {
-        let theme = Theme::builtin("sujian", false).unwrap();
+    fn porcelain_keyboard_colors_are_distinct_light_and_dark() {
+        let theme = Theme::builtin("porcelain", false).unwrap();
         let light = KeyboardColors::of(&theme);
-        assert_eq!(light.board, Color::rgb(0xd3, 0xd6, 0xdc));
-        assert_eq!(light.function_key, Color::rgb(0xad, 0xb2, 0xbc));
-        assert_eq!(light.brand, Color::rgb(0x1f, 0x7a, 0x4a));
         let dark = KeyboardColors::of(&theme.with_dark(true));
         assert!(dark.dark);
-        assert_eq!(dark.board, Color::rgb(0x1c, 0x1c, 0x1e));
+        assert_ne!(light.board, dark.board);
     }
 
     #[test]

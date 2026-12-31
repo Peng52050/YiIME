@@ -20,4 +20,8 @@ pub trait AuxCodeLookup: Send + Sync {
     fn has_extra_key(&self, _c: char) -> bool {
         false
     }
+    /// 码表实际最大辅码长度（未提供时默认 2，供 3/4 码辅码表避免被写死为 2 截断）。
+    fn max_code_len(&self) -> usize {
+        2
+    }
 }

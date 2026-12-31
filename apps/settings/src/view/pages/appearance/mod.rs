@@ -297,7 +297,7 @@ pub fn appearance(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
                 .build(ui, theme)?,
         );
     }
-    if Feature::CompactPanel.here() {
+    if Feature::CompactPanel.here() && (show_all || tab == 2) {
         let density_labels = [
             tr("appearance.density_comfortable"),
             tr("appearance.density_compact"),
@@ -360,7 +360,7 @@ pub fn appearance(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
                 .build(ui, theme)?,
         );
     }
-    if (show_all || tab == 2) && !glass_rows.is_empty() {
+    if (show_all || tab == 2 || tab == 3) && !glass_rows.is_empty() {
         out.push(section_title(ui, theme, tr("appearance.section_glass"))?);
         out.push(group(ui, theme, &glass_rows)?);
     }

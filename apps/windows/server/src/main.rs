@@ -383,15 +383,6 @@ fn main() -> ExitCode {
         router.set_vietnamese_glossary(vietnamese_glossary);
     }
     router.set_bundled_reverse(dispatch::find_bundled_reverse(&root));
-    router.configure_schemes(&eff_config, dispatch::find_bundled_schemes(&root));
-    router.configure_local_model(
-        dispatch::ModelDirs {
-            user_models: user.as_ref().map(|u| u.root().join("models")),
-            downloaded: user.as_ref().map(UserDirs::models),
-            bundled_root: root.clone(),
-        },
-        &eff_config.model,
-    );
     if let Some(path) = config_path() {
         router.watch_config(
             &config,
@@ -411,6 +402,15 @@ fn main() -> ExitCode {
             spec.emoji.clone(),
         );
     }
+    router.configure_schemes(&eff_config, dispatch::find_bundled_schemes(&root));
+    router.configure_local_model(
+        dispatch::ModelDirs {
+            user_models: user.as_ref().map(|u| u.root().join("models")),
+            downloaded: user.as_ref().map(UserDirs::models),
+            bundled_root: root.clone(),
+        },
+        &eff_config.model,
+    );
     router.rebuild_compiled_keymap(&eff_config);
     if let Some(guard) = boot_guard.as_mut() {
         guard.commit();

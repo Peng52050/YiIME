@@ -370,11 +370,8 @@ impl Settings {
                 }
                 self.refresh_symbol_statuses();
                 self.refresh_scheme_dict_plan();
-                if let Ok(raw) = std::fs::read_to_string(&self.path) {
-                    let _ = yiime_core::storage::write_atomic(&self.path, |w| {
-                        std::io::Write::write_all(w, raw.as_bytes())
-                    });
-                }
+                // 直接通过 IPC 通知服务端重载，不再无意义地把相同内容重写回 config.toml 刷 mtime。
+                self.notify_server_reload();
                 self.reload();
                 self.notice = Some(("schemes_reload", tr("notice.schemes_reloaded").to_owned()));
             }

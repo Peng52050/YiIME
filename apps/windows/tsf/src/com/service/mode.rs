@@ -10,7 +10,6 @@ use std::time::Instant;
 use windows::Win32::UI::TextServices::{ITfKeystrokeMgr, ITfLangBarItemMgr};
 use windows::core::Interface;
 
-#[cfg(test)]
 use yiime_ipc::Modifiers;
 use yiime_ipc::protocol::InputSettings;
 use yiime_ipc::{KeyCombo, SwitchKeys};
@@ -134,6 +133,10 @@ impl TextService_Impl {
             ding_mode,
             "切换顶功模式（逸码）",
         );
+        // 在 InputSettings 变更时统一常驻登记 Alt 组句快捷键（避免 0 ↔ 1 组句边界 RPC 风暴，
+        // 触发时由 key_sink 内 composing() 门控）。
+        let alt_combos = collect_alt_composing_combos(&input);
+        self.sync_alt_composing_keys(&alt_combos);
         if input.translate_selection.is_some() {
             self.sync_optional_preserved_key(
                 &self.translate_combo,
@@ -598,7 +601,6 @@ impl TextService_Impl {
     }
 }
 
-#[cfg(test)]
 pub(super) fn collect_alt_composing_combos(input: &InputSettings) -> Vec<KeyCombo> {
     let mut out = Vec::new();
     let mut push_unique = |combo: KeyCombo| {

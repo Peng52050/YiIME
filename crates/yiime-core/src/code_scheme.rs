@@ -309,7 +309,21 @@ pub const BUILTIN_DING_PRESETS: &[DingPreset] = &[
         minor_keys: "aeiou",
         pattern: "AUUB",
         unique_auto_commit_len: 3,
-        no_conflict_top: true,
+        no_conflict_top: false,
+        forbid_minor_start: false,
+        top: true,
+        auto_commit: true,
+    },
+    DingPreset {
+        id: "yima_easy_fixed3",
+        name: "易码（三定）",
+        category: DingCategory::ThreeKey,
+        mode: "fixed_3",
+        major_keys: "bcdfghjklmnpqrstvwxyz",
+        minor_keys: "aeiou",
+        pattern: "AUUB",
+        unique_auto_commit_len: 3,
+        no_conflict_top: false,
         forbid_minor_start: false,
         top: true,
         auto_commit: true,
@@ -795,6 +809,10 @@ pub struct CodeScheme {
     /// 纯形码满码空码（敲错全码、无候选）后再敲字母时自动清空错码重起，缺省关闭（避免打断回车输英文）。
     pub clear_on_empty: bool,
 
+    /// 原生定长（`Fixed3`/`Fixed4`/`Fixed5`）可选「闭环唯一提前顶字」（缺省 `false` 保严格定长）：
+    /// 仅当当前缓冲仅剩唯一精确命中且续敲新键无任何延伸候选时允许提前顶上屏。
+    pub fixed_closed_loop_top: bool,
+
     /// 定长 / 顶功输入模式。
     pub input_mode: CodeInputMode,
 
@@ -830,7 +848,7 @@ impl CodeScheme {
         ) = (
             key == "yima",
             matches!(key.as_str(), "yima_easy" | "yima_yi"),
-            key == "yima_yi",
+            false,
             matches!(key.as_str(), "yima_easy" | "yima_easy_fixed3"),
         );
         Self {
@@ -845,6 +863,7 @@ impl CodeScheme {
             wubi_phrases: false,
             show_code: false,
             clear_on_empty: false,
+            fixed_closed_loop_top: false,
             input_mode: CodeInputMode::Auto,
             toggle_ding_mode: false,
             ding_42: false,

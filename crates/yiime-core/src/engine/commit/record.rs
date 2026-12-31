@@ -95,6 +95,9 @@ impl Engine {
             translation: None,
             aux_code: None,
         };
+        if self.is_contact(&candidate.text) || self.mentions_contact(&candidate.text) {
+            return;
+        }
         if self.knows_word(&candidate) {
             return;
         }

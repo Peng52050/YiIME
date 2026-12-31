@@ -114,7 +114,10 @@ impl ShortcodeTable {
         self.punct_keys.get(idx).is_some_and(|k| k.starts_with(&p))
     }
 
-    /// 合并另一张简码表（保留最大权重，按权重降序与先后顺序稳定去重）。
+    /// 合并另一张简码表。三分支策略（`WCE.12`）：
+    /// 1. 当前编码槽为空：直接迁入对方词条与非零权重；
+    /// 2. 两侧全为无权重且合计超 32 条：走 `HashSet` 快速去重追加，保留既有顺序避免排序开销；
+    /// 3. 否则：有非零权重时按 `(max_weight 降序, seq 升序)` 稳定重排去重，无权重小表按原序去重。
     pub fn merge(&mut self, other: Self) {
         if !other.punct_keys.is_empty() {
             self.punct_keys.extend(other.punct_keys);

@@ -126,6 +126,7 @@ fn shift_arrows_select_a_han_index_without_editing_or_committing_and_freeze_afte
 #[test]
 fn escape_and_tab_keep_normal_composition_and_disabled_shift_left_keeps_the_caret_behavior() {
     let mut r = router(true, 1);
+    r.config.tab_grid = false; // 此用例验证传统 Tab 翻页行为（默认 tab_grid=true 已改为展开网格）
     type_phrase(&mut r);
     key(&mut r, codes::LEFT, None, true);
     assert_eq!(r.engine.phrase_aux_focus(), Some(1));

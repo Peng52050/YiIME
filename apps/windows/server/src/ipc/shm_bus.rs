@@ -127,9 +127,19 @@ impl ShmBusHost {
             key_event,
             reply_event,
         };
-        let layout = host.layout_mut();
-        layout.header.magic = YIBUS_SHM_MAGIC;
-        layout.header.version = YIBUS_SHM_VERSION;
+        // SAFETY: 映射刚由服务端创建且尚未对外发布，仅初始化魔数与版本字段。
+        unsafe {
+            let base = host.view.Value.cast::<YiBusShmLayout>();
+            std::ptr::write_volatile(
+                std::ptr::addr_of_mut!((*base).header.magic),
+                YIBUS_SHM_MAGIC,
+            );
+            std::ptr::write_volatile(
+                std::ptr::addr_of_mut!((*base).header.version),
+                YIBUS_SHM_VERSION,
+            );
+        }
+        let layout = host.layout();
         layout
             .header
             .server_boot_id
@@ -138,19 +148,17 @@ impl ShmBusHost {
         Some(host)
     }
 
-    // SAFETY: 映射覆盖整个 YiBusShmLayout，这里只是把共享视图转成可变引用。
-    #[allow(clippy::mut_from_ref)]
-    fn layout_mut(&self) -> &mut YiBusShmLayout {
-        // SAFETY: Mapping covers full `YiBusShmLayout` and is initialized above.
-        unsafe { &mut *self.view.Value.cast::<YiBusShmLayout>() }
+    fn layout(&self) -> &YiBusShmLayout {
+        // SAFETY: Mapping covers full `YiBusShmLayout` and is initialized above; shared `&self` avoids UB aliasing.
+        unsafe { &*self.view.Value.cast::<YiBusShmLayout>() }
     }
 
     pub fn publish_heartbeat(&self) {
-        self.layout_mut().publish_heartbeat(current_epoch_us());
+        self.layout().publish_heartbeat(current_epoch_us());
     }
 
     pub fn note_applied_key(&self, key_seq: u64) {
-        let layout = self.layout_mut();
+        let layout = self.layout();
         layout
             .header
             .applied_key_seq
@@ -164,7 +172,7 @@ impl ShmBusHost {
     }
 
     pub fn caret_rect(&self) -> Option<[i32; 4]> {
-        let rect = self.layout_mut().context.caret_rect();
+        let rect = self.layout().context.caret_rect();
         (rect[2] > rect[0] || rect[3] > rect[1]).then_some(rect)
     }
 }
@@ -197,14 +205,11 @@ mod tests {
             &format!("Local\\YiIMEBusV4ReplyTest_{tag}"),
         )
         .expect("create shm host");
-        let hb1 = host.layout_mut().heartbeat_qpc();
+        let hb1 = host.layout().heartbeat_qpc();
         assert!(hb1 > 0);
         host.note_applied_key(9);
         assert_eq!(
-            host.layout_mut()
-                .header
-                .applied_key_seq
-                .load(Ordering::Acquire),
+            host.layout().header.applied_key_seq.load(Ordering::Acquire),
             9
         );
     }

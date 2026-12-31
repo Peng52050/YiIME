@@ -538,15 +538,10 @@ impl App for Settings {
                 self.nav_drawer_open = !self.nav_drawer_open;
             }
             Message::ResetSettingsWindow => {
-                let default_opacity =
-                    crate::view::palette::default_opacity_pct(self.effective_dark());
+                // 写回 0 表示自动跟随系统浅/深色出厂预设（76%/84%），不再锁定固定百分比。
                 self.write_many([
                     ("general", "settings_backdrop", "acrylic".into()),
-                    (
-                        "general",
-                        "settings_opacity",
-                        i64::from(default_opacity).into(),
-                    ),
+                    ("general", "settings_opacity", 0i64.into()),
                     ("general", "settings_tint", "jade_glass".into()),
                     ("general", "settings_appearance", "system".into()),
                 ]);
@@ -817,6 +812,43 @@ impl App for Settings {
             "SimSun".to_owned(),
             "Noto Serif CJK SC".to_owned(),
         ]));
+        self.motif_fonts = [
+            // 0: 青花瓷 — 秀丽楷书
+            table.intern(&FamilyList(vec![
+                "STKaiti".to_owned(),
+                "KaiTi".to_owned(),
+                "Kaiti SC".to_owned(),
+                "Noto Serif CJK SC".to_owned(),
+            ])),
+            // 1: 南竹 — 潇洒行楷
+            table.intern(&FamilyList(vec![
+                "STXingkai".to_owned(),
+                "Xingkai SC".to_owned(),
+                "DaYunKaiShu".to_owned(),
+                "KaiTi".to_owned(),
+            ])),
+            // 2: 荷·江南 — 清隽舒体/仿宋
+            table.intern(&FamilyList(vec![
+                "FZShuTi".to_owned(),
+                "STFangsong".to_owned(),
+                "FangSong".to_owned(),
+                "Songti SC".to_owned(),
+            ])),
+            // 3: 荷花韵 — 典雅隶书
+            table.intern(&FamilyList(vec![
+                "LiSu".to_owned(),
+                "STLiti".to_owned(),
+                "STKaiti".to_owned(),
+                "KaiTi".to_owned(),
+            ])),
+            // 4: 澄青及其他 — 大运楷书
+            table.intern(&FamilyList(vec![
+                "DaYunKaiShu".to_owned(),
+                "STKaiti".to_owned(),
+                "KaiTi".to_owned(),
+                "Noto Serif CJK SC".to_owned(),
+            ])),
+        ];
         text.use_families(&Arc::new(table));
     }
 

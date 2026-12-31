@@ -162,36 +162,33 @@ mod tests {
             let id = theme.font(name).family.0;
             theme.families().chains()[id as usize].0.clone()
         };
-        let sakura = Theme::builtin("sakura", false).unwrap();
-        assert_eq!(system(&sakura, "candidate")[0], "Songti SC");
-        let sakura = sakura.with_user_font(true);
+        let jade = Theme::builtin("yiime-jade", false).unwrap();
+        let jade_user = jade.with_user_font(true);
         for name in ["candidate", "annotation", "index", "preedit"] {
-            assert_eq!(system(&sakura, name), ["system"], "{name}");
+            assert_eq!(system(&jade_user, name), ["system"], "{name}");
         }
-        assert_eq!(system(&sakura, "tagline")[0], "Georgia");
-
-        let dafeiyu = Theme::builtin("dafeiyu", false)
+        let porcelain = Theme::builtin("porcelain", false)
             .unwrap()
             .with_user_font(true);
-        assert_eq!(system(&dafeiyu, "candidate"), ["system"]);
-        assert_eq!(system(&dafeiyu, "status"), ["system"]);
+        assert_eq!(system(&porcelain, "candidate"), ["system"]);
+        assert_eq!(system(&porcelain, "status"), ["system"]);
         // 关掉（选回缺省字体）恢复主题的字族
-        assert_eq!(
-            system(&dafeiyu.with_user_font(false), "candidate")[0],
-            "PingFang SC"
+        assert_ne!(
+            system(&porcelain.with_user_font(false), "candidate"),
+            ["system"]
         );
     }
 
     #[test]
     fn wbw7_independent_latin_fonts_prepend_without_losing_cjk_fallback() {
-        let base = Theme::builtin("sakura", false).unwrap();
+        let base = Theme::builtin("yiime-jade", false).unwrap();
         let updated = base
             .with_latin_fonts("JetBrains Mono", "Inter")
             .with_annotation_weight(Some(500));
         let cand_chain =
             &updated.families().chains()[updated.font("candidate").family.0 as usize].0;
         assert_eq!(cand_chain[0], "JetBrains Mono");
-        assert!(cand_chain.iter().any(|f| f == "Songti SC"));
+        assert!(cand_chain.len() > 1);
         let anno_spec = updated.font("annotation");
         let anno_chain = &updated.families().chains()[anno_spec.family.0 as usize].0;
         assert_eq!(anno_chain[0], "Inter");
@@ -203,22 +200,16 @@ mod tests {
         for theme in Theme::builtins() {
             let families = theme.font_families();
             match theme.id() {
-                // 候选宋体（mac / Windows 各一个名字），标语 Georgia 斜体
-                "sakura" => assert_eq!(families, ["Songti SC", "SimSun", "Georgia"]),
-                "dafeiyu" | "bocchi" => assert_eq!(families, ["PingFang SC", "Microsoft YaHei"]),
-                // 「01」用 Avenir Next（mac）/ Segoe UI（Windows）
-                "miku" => assert_eq!(
-                    families,
-                    ["PingFang SC", "Microsoft YaHei", "Avenir Next", "Segoe UI"]
-                ),
-                // 内置澄青使用精简跨平台办公字体栈，缺失字体按回退链落到系统字族
-                "yiime-jade" => assert!(
-                    families.first().map(String::as_str) == Some("LXGW WenKai GB Screen R")
-                        && families.iter().any(|f| f == "KaiTi")
-                        && families.iter().any(|f| f == "Microsoft YaHei UI")
-                        && families.iter().any(|f| f == "Consolas"),
-                    "unexpected yiime-jade font families: {families:?}"
-                ),
+                // 内置中国风系列均继承澄青跨平台字体栈，缺失字体按回退链落到系统字族
+                "yiime-jade" | "porcelain" | "bamboo" | "lotus-rhyme" | "lotus-jiangnan" => {
+                    assert!(
+                        families.first().map(String::as_str) == Some("LXGW WenKai GB Screen R")
+                            && families.iter().any(|f| f == "KaiTi")
+                            && families.iter().any(|f| f == "Microsoft YaHei UI")
+                            && families.iter().any(|f| f == "Consolas"),
+                        "unexpected yiime-jade font families: {families:?}"
+                    )
+                }
                 id => assert!(families.is_empty(), "{id}"),
             }
         }

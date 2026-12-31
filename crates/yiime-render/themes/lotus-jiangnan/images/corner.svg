@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" fill="none">
+  <!-- 原创荷·江南烟雨远山与荷叶角标（单色 #1d6f6a） -->
+  <g stroke="#1d6f6a" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M0 218 C48 192, 92 204, 138 182 C178 164, 210 174, 240 156" stroke-width="1.3"/>
+    <path d="M160 240 L174 176 M202 240 L206 154" stroke-width="1.4"/>
+    <ellipse cx="174" cy="172" rx="34" ry="11" stroke-width="1.3"/>
+    <path d="M174 172 L152 164" stroke-width="1"/>
+    <path d="M206 150 C196 136, 198 122, 206 112 C214 122, 216 136, 206 150 Z" stroke-width="1.3"/>
+    <path d="M206 150 C188 142, 184 128, 192 120 M206 150 C224 142, 228 128, 220 120" stroke-width="1.1"/>
+  </g>
+</svg>

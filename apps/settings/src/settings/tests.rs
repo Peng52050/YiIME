@@ -143,7 +143,7 @@ fn per_theme_font_migrates_legacy_and_remembers_each_theme() {
     settings.update(Message::set("general", "theme", "yima"));
     assert_eq!(settings.config.active_font(), "Maple Mono NF CN");
 
-    settings.update(Message::set("general", "theme", "sakura"));
+    settings.update(Message::set("general", "theme", "porcelain"));
     assert_eq!(settings.config.active_font(), "");
 
     std::fs::remove_dir_all(path.parent().unwrap()).unwrap();

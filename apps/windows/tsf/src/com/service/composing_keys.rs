@@ -47,8 +47,8 @@ impl TextService_Impl {
             && !self.shared.text_box()
             && !self.mode_state.vietnamese();
         let _ = active;
-        let alt_desired: Vec<KeyCombo> = Vec::new();
-        self.sync_alt_composing_keys(&alt_desired);
+        // alt_composing_combos 已改为在 apply_input_settings() 变更时按需常驻登记（key_sink 内以 composing() 门控），
+        // 此处不再清零，避免抹掉已注册的 Alt 组句快捷键且保持 0 ↔ 1 边界零 RPC。
         let desired = ComposingKeysPlan::default();
         let current = ComposingKeysPlan {
             single_chars: self.single_chars_preserved.get(),

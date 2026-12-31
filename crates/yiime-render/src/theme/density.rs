@@ -1,7 +1,6 @@
 //! 渲染密度预设（`Comfortable` / `Compact` / `UltraCompact`）与主题缓存指纹（`WBM.4` / `WBL.3`）。
 
 use std::collections::hash_map::DefaultHasher;
-use std::fmt::{self, Write as _};
 use std::hash::{Hash, Hasher};
 
 use bamboo_slip::FontSpec;
@@ -39,6 +38,24 @@ impl DensityPreset {
         }
     }
 
+    /// 内外留白 / 间距的几何缩放系数（`WCG.11` 统一真源，供布局与候选渲染按需引用）。
+    pub const fn spacing_scale(self) -> f32 {
+        match self {
+            Self::Comfortable => 1.0,
+            Self::Compact => 0.85,
+            Self::UltraCompact => 0.72,
+        }
+    }
+
+    /// 竖排行高的几何缩放系数（搭配安全字号下限防裁切）。
+    pub const fn row_height_scale(self) -> f32 {
+        match self {
+            Self::Comfortable => 1.0,
+            Self::Compact => 0.90,
+            Self::UltraCompact => 0.82,
+        }
+    }
+
     pub const fn is_compact(self) -> bool {
         !matches!(self, Self::Comfortable)
     }
@@ -58,15 +75,6 @@ pub(crate) fn scale_font_for_density(spec: FontSpec, density: DensityPreset) -> 
     FontSpec {
         line_height: scaled.max(floor).min(spec.line_height),
         ..spec
-    }
-}
-
-struct HasherFmt<'a>(&'a mut DefaultHasher);
-
-impl fmt::Write for HasherFmt<'_> {
-    fn write_str(&mut self, s: &str) -> fmt::Result {
-        s.hash(&mut *self.0);
-        Ok(())
     }
 }
 
@@ -96,7 +104,30 @@ impl Theme {
         self.sizes.annotation.map(f32::to_bits).hash(&mut h);
         self.candidate_weight.map(|w| w.0).hash(&mut h);
         self.user_font.hash(&mut h);
-        let _ = write!(HasherFmt(&mut h), "{:?}", *self.file);
+        self.file_rev.hash(&mut h);
         h.finish()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn density_scales_are_monotonic_and_preserve_floor() {
+        assert!(
+            DensityPreset::Comfortable.spacing_scale() > DensityPreset::Compact.spacing_scale()
+        );
+        assert!(
+            DensityPreset::Compact.spacing_scale() > DensityPreset::UltraCompact.spacing_scale()
+        );
+        assert!(
+            DensityPreset::Comfortable.row_height_scale()
+                > DensityPreset::Compact.row_height_scale()
+        );
+        assert!(
+            DensityPreset::Compact.row_height_scale()
+                > DensityPreset::UltraCompact.row_height_scale()
+        );
     }
 }

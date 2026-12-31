@@ -177,6 +177,7 @@ fn word_guide_records_once_on_choice_and_can_be_cancelled() {
 fn tab_and_backtab_page_boundaries_and_current_page_selection() {
     for size in [1, 4, 5, 9] {
         let mut router = router(size);
+        router.config.tab_grid = false; // 此用例验证传统 Tab 翻页行为（默认 tab_grid=true 已改为展开网格）
         let normal = KeyModifiers::default();
         let shift = KeyModifiers {
             shift: true,

@@ -232,7 +232,7 @@ pub fn cq_cols(
     left: NodeId,
     right: NodeId,
 ) -> Result<NodeId, RenderError> {
-    let wide = page.window.0 >= TWO_PANE_MIN_WIDTH;
+    let wide = (page.window.0 / page.scale.max(0.1)) >= TWO_PANE_MIN_WIDTH;
     let wrap = |ui: &mut Ui<Message>, child: NodeId, grow: f32| -> Result<NodeId, RenderError> {
         ui.scene().node(
             Style {

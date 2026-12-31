@@ -66,6 +66,11 @@ pub struct WaveBwConfig {
     pub english_auto_punct: bool,
     #[serde(default = "default_phrase_limit")]
     pub max_phrase_chars: usize,
+
+    // Trellis 实验开关（默认全 false，可随时一键回退旧版）
+    pub input_graph_decoder: bool,
+    pub trellis_aux_lock: bool,
+    pub step_trace: bool,
 }
 
 impl Default for WaveBwConfig {
@@ -90,6 +95,9 @@ impl Default for WaveBwConfig {
             ctrl_quick_select: false,
             english_auto_punct: true,
             max_phrase_chars: 4096,
+            input_graph_decoder: false,
+            trellis_aux_lock: false,
+            step_trace: false,
         }
     }
 }
@@ -115,6 +123,9 @@ impl PartialEq for WaveBwConfig {
             && self.ctrl_quick_select == other.ctrl_quick_select
             && self.english_auto_punct == other.english_auto_punct
             && self.max_phrase_chars == other.max_phrase_chars
+            && self.input_graph_decoder == other.input_graph_decoder
+            && self.trellis_aux_lock == other.trellis_aux_lock
+            && self.step_trace == other.step_trace
     }
 }
 

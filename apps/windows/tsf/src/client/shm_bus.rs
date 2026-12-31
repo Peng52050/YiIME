@@ -28,7 +28,7 @@ pub struct ShmBusClient {
 }
 
 impl ShmBusClient {
-    fn ensure_open(&mut self) -> Option<&mut YiBusShmLayout> {
+    fn ensure_open(&mut self) -> Option<&YiBusShmLayout> {
         if self.view.is_none() {
             let mut session = 0u32;
             let _ = unsafe { ProcessIdToSessionId(GetCurrentProcessId(), &mut session) };
@@ -50,7 +50,7 @@ impl ShmBusClient {
             self.view = Some(view);
         }
         let view = self.view?;
-        let layout = unsafe { &mut *view.Value.cast::<YiBusShmLayout>() };
+        let layout = unsafe { &*view.Value.cast::<YiBusShmLayout>() };
         if layout.header.magic != YIBUS_SHM_MAGIC || layout.header.version != YIBUS_SHM_VERSION {
             return None;
         }

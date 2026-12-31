@@ -3,7 +3,7 @@
 use bamboo_slip::taffy::NodeId;
 use bamboo_slip::{RenderError, SettingRow, Ui, group, section_title};
 use yiime_render::{
-    ThemeColorOverrides, WCAG_AA_CONTRAST, format_hex_color, glass_alpha_ok, worst_case_contrast,
+    ThemeColorOverrides, WCAG_AA_CONTRAST, format_hex_color, glass_alpha_ok, theme_wcag_pairs,
 };
 
 use crate::i18n::{tr, tr_args};
@@ -29,7 +29,8 @@ pub(super) fn render(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, R
 
     let [surface, highlight, accent, text] =
         effective.swatch_colors(page.settings.candidate_dark());
-    let contrast = worst_case_contrast(text, surface);
+    let (contrast, gloss_contrast, hl_contrast) =
+        theme_wcag_pairs(&effective, page.settings.candidate_dark());
     let contrast_label = if contrast >= WCAG_AA_CONTRAST {
         tr_args(
             "appearance.color_tweaks_contrast_ok",
@@ -47,12 +48,13 @@ pub(super) fn render(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, R
         format!("α={} (>236)", surface.a)
     };
     let summary = format!(
-        "surface {} ({glass_note}) · highlight {} · accent {} · text {}",
+        "surface {} ({glass_note}) · highlight {} · accent {} · text {} · WCAG text {contrast:.1}:1 / gloss {gloss_contrast:.1}:1 / hl {hl_contrast:.1}:1",
         format_hex_color(surface),
         format_hex_color(highlight),
         format_hex_color(accent),
         format_hex_color(text),
     );
+    let meter = crate::view::cq::illustrations::contrast_meter(ui, page, contrast)?;
     let row = SettingRow::new(&contrast_label)
         .info(&summary)
         .detail(tr("appearance.color_tweaks_info"))
@@ -60,7 +62,7 @@ pub(super) fn render(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, R
 
     Ok(vec![
         section_title(ui, theme, tr("appearance.color_tweaks_section"))?,
-        group(ui, theme, &[row])?,
+        group(ui, theme, &[meter, row])?,
     ])
 }
 

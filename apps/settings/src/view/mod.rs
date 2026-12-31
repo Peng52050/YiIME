@@ -119,6 +119,11 @@ pub fn view(
     {
         children.push(menu);
     }
+    if look == Look::Fluent
+        && let Some(motif) = cq::motifs::backdrop_motif(ui, &page)?
+    {
+        children.insert(0, motif);
+    }
     let root = ui.scene().node(
         Style {
             size: Size {
@@ -184,6 +189,12 @@ pub fn index(settings: &Settings) -> Vec<Entry> {
             detail: None,
             keywords: cq::routes::routes_for_page(id)
                 .map(|r| r.title.to_owned())
+                .chain(
+                    cq::routes::SEMANTIC_ROUTES
+                        .iter()
+                        .filter(|r| r.page == id)
+                        .map(|r| r.id.to_owned()),
+                )
                 .collect(),
             regions: Vec::new(),
         });

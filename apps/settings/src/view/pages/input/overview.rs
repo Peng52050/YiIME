@@ -21,6 +21,17 @@ use crate::view::parts::menus::scheme_options;
 /// 根据形码方案 ID 与当前输入模式生成「活跃单一规则」展示徽章。
 /// 列表中可展示多模式（如 `形·42顶/三顶定`），此处与切换提示仅突出当前生效的一种。
 pub(crate) fn active_code_mode_badge(code_id: &str, mode: CodeInputMode) -> &'static str {
+    if mode != CodeInputMode::Auto {
+        return match mode {
+            CodeInputMode::Fixed3 => "形·3码定长",
+            CodeInputMode::Fixed4 => "形·4码定长",
+            CodeInputMode::Fixed5 => "形·5码定长",
+            CodeInputMode::DingSet => "形·顶功",
+            CodeInputMode::DingSparse => "形·稀疏顶",
+            CodeInputMode::DingNoPattern => "形·无格顶",
+            CodeInputMode::Auto => "形码",
+        };
+    }
     if code_id == "yima_yi" {
         return "形·42顶";
     }
@@ -39,15 +50,7 @@ pub(crate) fn active_code_mode_badge(code_id: &str, mode: CodeInputMode) -> &'st
     if code_id == "wubi86" || code_id == "wubi98" {
         return "形·4码定长";
     }
-    match mode {
-        CodeInputMode::Fixed3 => "形·3码定长",
-        CodeInputMode::Fixed4 => "形·4码定长",
-        CodeInputMode::Fixed5 => "形·5码定长",
-        CodeInputMode::DingSet => "形·顶功",
-        CodeInputMode::DingSparse => "形·稀疏顶",
-        CodeInputMode::DingNoPattern => "形·无格顶",
-        CodeInputMode::Auto => "形码",
-    }
+    "形码"
 }
 
 pub(super) fn render(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderError> {

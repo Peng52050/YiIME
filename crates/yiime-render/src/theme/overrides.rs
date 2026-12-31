@@ -202,6 +202,49 @@ pub fn worst_case_contrast(fg: Color, bg: Color) -> f32 {
     ratio(fg, on_black).min(ratio(fg, on_white))
 }
 
+/// 实算主题三组关键 WCAG 对比度（`WCE.8`）：`(正文 text/surface, 非高亮辅助 gloss/surface, 高亮 hl_text/hl)`。
+pub fn theme_wcag_pairs(theme: &super::Theme, dark: bool) -> (f32, f32, f32) {
+    let themed = theme.with_dark(dark);
+    let pick = |names: &[&str], fallback: Color| {
+        names
+            .iter()
+            .map(|n| themed.color(&super::file::ColorRef::Variable((*n).to_owned())))
+            .find(|c| c.a > 0)
+            .unwrap_or(fallback)
+    };
+    let [surface, hl_fallback, accent, text] = themed.swatch_colors(dark);
+    let gloss = pick(&["gloss", "secondary", "faint"], text);
+    let text_hl = themed.color(&super::file::ColorRef::Variable("text_hl".to_owned()));
+    let (hl_fg, hl_bg) = if text_hl.a > 0 {
+        (text_hl, surface)
+    } else if matches!(theme.id(), "bocchi" | "dafeiyu" | "miku") {
+        (text, surface)
+    } else {
+        let fg = pick(
+            &["hl_text"],
+            if dark {
+                Color::rgb(16, 20, 24)
+            } else {
+                Color::rgb(255, 255, 255)
+            },
+        );
+        let bg = if theme.id().starts_with("high-contrast") {
+            accent
+        } else {
+            pick(
+                &["hl_bg_mid", "hl_bg_top", "highlight", "accent"],
+                hl_fallback,
+            )
+        };
+        (fg, if bg.a == 0 { accent } else { bg })
+    };
+    (
+        worst_case_contrast(text, surface),
+        worst_case_contrast(gloss, surface),
+        worst_case_contrast(hl_fg, hl_bg),
+    )
+}
+
 /// 无损 JSONC 定点补丁导出：仅替换 `"variables"` 块内已有颜色字面量值，100% 保留注释、字体栈与组件布局。
 pub fn patch_theme_jsonc_variables(raw_jsonc: &str, overrides: &ThemeColorOverrides) -> String {
     if overrides.is_empty() {
@@ -252,6 +295,7 @@ impl Theme {
             }
         }
         cloned.file = std::sync::Arc::new(file);
+        cloned.file_rev = super::next_theme_rev();
         cloned
     }
 }
@@ -362,5 +406,29 @@ mod tests {
         );
 
         let _ = std::fs::remove_dir_all(&user_dir);
+    }
+
+    #[test]
+    fn wce8_all_builtin_themes_expose_readable_wcag_pairs() {
+        for theme in super::super::Theme::builtins() {
+            let modes: &[bool] = match theme.locked_dark() {
+                Some(d) => {
+                    if d {
+                        &[true]
+                    } else {
+                        &[false]
+                    }
+                }
+                None => &[false, true],
+            };
+            for &dark in modes {
+                let (t, g, h) = theme_wcag_pairs(theme, dark);
+                assert!(
+                    t >= 4.5 && g >= 4.0 && h >= 4.5,
+                    "theme {} (dark={dark}) invalid wcag pairs: text={t:.2} gloss={g:.2} hl={h:.2}",
+                    theme.id()
+                );
+            }
+        }
     }
 }

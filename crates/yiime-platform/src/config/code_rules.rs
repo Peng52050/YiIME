@@ -33,6 +33,10 @@ pub struct CodeRules {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clear_on_empty: Option<bool>,
 
+    /// 定长模式可选「2 码闭环唯一提前顶字」（缺省关闭以保持严格定长）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fixed_closed_loop_top: Option<bool>,
+
     /// 编码模式与顶功类型：`auto` / `fixed_3` / `fixed_4` / `fixed_5` / `ding_set` / `ding_sparse` / `no_pattern`。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mode: Option<String>,

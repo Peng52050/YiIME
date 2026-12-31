@@ -80,35 +80,28 @@ impl Search {
             return;
         };
         let has = |text: &str| text.to_lowercase().contains(&query);
-        let rank = |entry: &Entry| {
-            if has(&entry.title) {
-                Some(0)
-            } else if entry.keywords.iter().any(|word| has(word)) {
-                Some(1)
-            } else if entry.detail.as_deref().is_some_and(has) {
-                Some(2)
-            } else {
-                None
-            }
-        };
-        let mut ranked: Vec<(u8, &Entry)> = index
+        let mut ranked: Vec<(u8, bool, bool, &Entry)> = index
             .iter()
-            .filter_map(|entry| rank(entry).map(|rank| (rank, entry)))
+            .filter_map(|entry| {
+                let title_lc = entry.title.to_lowercase();
+                let rank = if title_lc.contains(&query) {
+                    0
+                } else if entry.keywords.iter().any(|word| has(word)) {
+                    1
+                } else if entry.detail.as_deref().is_some_and(has) {
+                    2
+                } else {
+                    return None;
+                };
+                Some((rank, title_lc != query, entry.key.is_none(), entry))
+            })
             .collect();
         // 完全同名优先，否则保留同档页序；同名页标题与设置行优先选能定位的行。
-        ranked.sort_by_cached_key(|(rank, entry)| {
-            (
-                *rank,
-                entry.title.to_lowercase() != query,
-                entry.key.is_none(),
-            )
-        });
-        let mut hits: Vec<Hit> = Vec::new();
-        for (rank, entry) in ranked {
-            let seen = hits
-                .iter()
-                .any(|hit| hit.page == entry.page && hit.title == entry.title);
-            if !seen {
+        ranked.sort_by_key(|(rank, not_exact, no_key, _)| (*rank, *not_exact, *no_key));
+        let mut seen = std::collections::HashSet::with_capacity(LIMIT);
+        let mut hits: Vec<Hit> = Vec::with_capacity(LIMIT);
+        for (rank, _, _, entry) in ranked {
+            if seen.insert((entry.page, entry.title.as_str())) {
                 let snippet = (rank == 2)
                     .then(|| {
                         entry
@@ -296,5 +289,29 @@ mod tests {
         search.step(false);
         search.step(false);
         assert_eq!(search.hot, Some(0));
+    }
+
+    #[test]
+    fn stale_generation_hits_are_discarded_and_clear_bumps_generation() {
+        let mut search = Search::default();
+        let g1 = search.next_generation();
+        let g2 = search.next_generation();
+        let mk = |title: &str| {
+            vec![Hit {
+                page: PageId::Input,
+                key: None,
+                title: title.to_owned(),
+                snippet: None,
+                regions: Vec::new(),
+            }]
+        };
+        assert!(!search.apply_hits_if_current(g1, mk("旧结果")));
+        assert!(search.hits.is_empty());
+        assert!(search.apply_hits_if_current(g2, mk("新结果")));
+        assert_eq!(search.hits.len(), 1);
+        assert_eq!(search.hits[0].title, "新结果");
+        search.clear();
+        assert!(search.generation > g2);
+        assert!(!search.apply_hits_if_current(g2, mk("过期")));
     }
 }

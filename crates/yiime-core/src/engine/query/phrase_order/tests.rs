@@ -538,3 +538,27 @@ fn wbd10_seven_source_ranking_and_explain_trace() {
     let base_trace = engine.explain_candidate_rank(&items[pos("底座词")]);
     assert_eq!(base_trace.tier, "base");
 }
+
+#[test]
+fn custom_phrase_n_ascending_survives_user_word_priority_top_and_preserves_meta() {
+    let base = Dictionary::parse("甲词\tni hao\t50000\n乙词\tni hao\t40000\n").unwrap();
+    let mut engine = Engine::new(base);
+    engine.set_user_word_priority_top(true);
+    engine.set_shortcodes(ShortcodeTable::parse_text("nihao\t甲词\n"));
+    let mut p1 = CustomPhrase::new("nihao", "高权短语");
+    p1.weight = 100;
+    let mut p2 = CustomPhrase::new("nihao", "低权短语");
+    p2.weight = 10;
+    engine.set_custom_phrases(vec![p2, p1]).unwrap();
+    engine.set_input("nihao");
+
+    let items = engine.query().unwrap().candidates.items;
+    let pos = |w: &str| items.iter().position(|c| c.text == w).expect(w);
+    // Custom(1) 高权短语必须稳居 Custom(2) 低权短语之前
+    assert!(pos("高权短语") < pos("低权短语"), "items={items:?}");
+    // 同词命中简码时必须保留原候选音节元数据（不被空壳擦除）
+    assert!(
+        !items[pos("甲词")].syllables.is_empty(),
+        "shortcode must keep syllables"
+    );
+}

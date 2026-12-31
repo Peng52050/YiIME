@@ -82,7 +82,7 @@ struct Palette {
     faint: Option<String>,
 }
 
-/// 读取 `dir/skin.toml` 并翻译成以 `shuishan-glass` 为基座的 JSON `Value`。
+/// 读取 `dir/skin.toml` 并翻译成以 `yiime-jade` 为基座的 JSON `Value`。
 pub(crate) fn read_dir(dir: &Path, id: &str) -> Result<Value, ThemeError> {
     let path = dir.join(SKIN_FILE);
     let raw = std::fs::read_to_string(&path)?;
@@ -173,7 +173,7 @@ pub(crate) fn parse_to_value(raw: &str, id: &str) -> Result<Value, ThemeError> {
 
     let mut root = Map::new();
     root.insert("schema".into(), json!(1));
-    root.insert("extends".into(), json!("shuishan-glass"));
+    root.insert("extends".into(), json!("yiime-jade"));
     root.insert(
         "meta".into(),
         json!({

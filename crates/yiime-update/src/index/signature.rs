@@ -80,4 +80,20 @@ mod tests {
             VerifyingKey::from_bytes(&bytes).unwrap();
         }
     }
+
+    #[test]
+    fn accepts_old_and_new_signatures_during_key_rotation() {
+        let (old_sk, old_pk) = keypair(11);
+        let (new_sk, new_pk) = keypair(22);
+        let (_, rogue_pk) = keypair(33);
+        let old_sig = STANDARD.encode(old_sk.sign(b"releases-v1").to_bytes());
+        let new_sig = STANDARD.encode(new_sk.sign(b"releases-v2").to_bytes());
+        let rotated = [old_pk.as_str(), new_pk.as_str()];
+        assert!(verify_with(&rotated, b"releases-v1", &old_sig).is_ok());
+        assert!(verify_with(&rotated, b"releases-v2", &new_sig).is_ok());
+        assert!(matches!(
+            verify_with(&[rogue_pk.as_str()], b"releases-v2", &new_sig),
+            Err(UpdateError::UntrustedSignature)
+        ));
+    }
 }

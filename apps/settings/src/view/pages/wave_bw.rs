@@ -228,6 +228,33 @@ pub(super) fn render(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, R
             cfg.mcp_enabled,
             false,
         )?,
+        toggle_info(
+            ui,
+            page,
+            tr("wave_bw.input_graph_decoder"),
+            Some(tr("wave_bw.input_graph_decoder_info")),
+            ("wave_bw", "input_graph_decoder"),
+            cfg.input_graph_decoder,
+            false,
+        )?,
+        toggle_info(
+            ui,
+            page,
+            tr("wave_bw.trellis_aux_lock"),
+            Some(tr("wave_bw.trellis_aux_lock_info")),
+            ("wave_bw", "trellis_aux_lock"),
+            cfg.trellis_aux_lock,
+            false,
+        )?,
+        toggle_info(
+            ui,
+            page,
+            tr("wave_bw.step_trace"),
+            Some(tr("wave_bw.step_trace_info")),
+            ("wave_bw", "step_trace"),
+            cfg.step_trace,
+            false,
+        )?,
         SettingRow::new(tr("wave_bw.annotation_font_weight"))
             .control(weight_step)
             .build(ui, theme)?,
@@ -269,9 +296,19 @@ pub(super) fn render(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, R
         Message::UnifiedTableTab,
     )?;
     let total_label = if active_tab == 0 {
-        format!("共 {} 条", page.settings.config.dictionaries.blocked.len())
+        let total = page.settings.config.dictionaries.blocked.len();
+        if total > 20 {
+            format!("20 / {total}")
+        } else {
+            format!("共 {total} 条")
+        }
     } else {
-        format!("共 {} 条", page.settings.config.custom_phrases.len())
+        let total = page.settings.config.custom_phrases.len();
+        if total > 20 {
+            format!("20 / {total}")
+        } else {
+            format!("共 {total} 条")
+        }
     };
     tnodes.push(
         SettingRow::new(&total_label)

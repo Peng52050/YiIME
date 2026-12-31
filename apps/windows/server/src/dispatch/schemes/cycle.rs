@@ -758,6 +758,13 @@ impl Router {
         let prev_key = retained.canonical_key();
         let next_key = target.canonical_key();
         let requested_code = new_cfg.general.code();
+        // WCE.4: 运行期事务切换纳入 SchemeBootGuard（正常或回滚返回前均 commit）。
+        let mut switch_guard = yiime_platform::SchemeBootGuard::begin(
+            &user_dirs.root().join("logs"),
+            &target,
+            self.scheme_epoch.wrapping_add(1),
+            "runtime_switch",
+        );
         if let Some(reload) = &mut self.reload {
             reload.scheme_sources.clear_state();
             reload.applied_scheme_config = new_cfg.clone();
@@ -792,6 +799,7 @@ impl Router {
                 reload.applied_scheme_id = prev_key;
                 reload.last_mtime = std::fs::metadata(cfg_path).and_then(|m| m.modified()).ok();
             }
+            switch_guard.commit();
             return yiime_platform::SwitchResult::err(
                 retained,
                 retained_mode,
@@ -808,6 +816,7 @@ impl Router {
         self.mark_input_settings_dirty();
         self.reconcile_status();
         let active_mode = self.active_scheme_type_tag().unwrap_or_default();
+        switch_guard.commit();
         yiime_platform::SwitchResult::ok(target, active_mode, epoch, self.server_instance)
     }
 }

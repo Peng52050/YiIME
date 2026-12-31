@@ -321,12 +321,25 @@ impl YiBusContextSlot {
     }
 
     pub fn caret_rect(&self) -> [i32; 4] {
-        [
-            self.caret_rect[0].load(Ordering::Acquire) as i32,
-            self.caret_rect[1].load(Ordering::Acquire) as i32,
-            self.caret_rect[2].load(Ordering::Acquire) as i32,
-            self.caret_rect[3].load(Ordering::Acquire) as i32,
-        ]
+        // 标准 seqlock 无锁读循环：保证 4 个坐标来自同一次完整写入，杜绝撕裂矩形。
+        for _ in 0..8 {
+            let s1 = self.seq.load(Ordering::Acquire);
+            if s1 & 1 != 0 {
+                std::hint::spin_loop();
+                continue;
+            }
+            let rect = [
+                self.caret_rect[0].load(Ordering::Relaxed) as i32,
+                self.caret_rect[1].load(Ordering::Relaxed) as i32,
+                self.caret_rect[2].load(Ordering::Relaxed) as i32,
+                self.caret_rect[3].load(Ordering::Relaxed) as i32,
+            ];
+            let s2 = self.seq.load(Ordering::Acquire);
+            if s1 == s2 {
+                return rect;
+            }
+        }
+        [0; 4]
     }
 }
 
@@ -429,13 +442,18 @@ impl YiBusShmLayout {
         unsafe { std::mem::zeroed() }
     }
 
-    pub fn try_push_key(&mut self, entry: YiBusKeyEntry) -> bool {
+    pub fn try_push_key(&self, entry: YiBusKeyEntry) -> bool {
         let tail = self.header.key_tail.load(Ordering::Relaxed);
         let head = self.header.key_head.load(Ordering::Acquire);
         if tail.wrapping_sub(head) >= YIBUS_KEY_RING_CAP as u64 {
             return false;
         }
-        self.keys[(tail as usize) & YIBUS_KEY_MASK] = entry;
+        let slot = (tail as usize) & YIBUS_KEY_MASK;
+        // SAFETY: SPSC 环形槽位仅在 tail 未发布前由单生产者独占写入，配合 Release 发布消除 &mut 别名。
+        unsafe {
+            let ptr = std::ptr::addr_of!(self.keys[slot]) as *mut YiBusKeyEntry;
+            std::ptr::write_volatile(ptr, entry);
+        }
         self.header
             .key_tail
             .store(tail.wrapping_add(1), Ordering::Release);
@@ -455,13 +473,18 @@ impl YiBusShmLayout {
         Some(entry)
     }
 
-    pub fn try_push_commit(&mut self, entry: YiBusCommitEntry) -> bool {
+    pub fn try_push_commit(&self, entry: YiBusCommitEntry) -> bool {
         let tail = self.header.commit_tail.load(Ordering::Relaxed);
         let head = self.header.commit_head.load(Ordering::Acquire);
         if tail.wrapping_sub(head) >= YIBUS_COMMIT_RING_CAP as u64 {
             return false;
         }
-        self.commits[(tail as usize) & YIBUS_COMMIT_MASK] = entry;
+        let slot = (tail as usize) & YIBUS_COMMIT_MASK;
+        // SAFETY: SPSC 环形槽位仅在 tail 未发布前由单生产者独占写入，配合 Release 发布消除 &mut 别名。
+        unsafe {
+            let ptr = std::ptr::addr_of!(self.commits[slot]) as *mut YiBusCommitEntry;
+            std::ptr::write_volatile(ptr, entry);
+        }
         self.header
             .commit_tail
             .store(tail.wrapping_add(1), Ordering::Release);

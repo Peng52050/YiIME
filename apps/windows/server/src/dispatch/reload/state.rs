@@ -121,6 +121,9 @@ pub(crate) struct ConfigReload {
 
     /// `user/schemes/` 下 Super Tips 文件摘要，未变时跳过重解析。
     pub(super) tips_stamp: u64,
+    /// `WCE.2`：符号表/分号词库上次加载时的作用域键与目录元数据指纹，未变时跳过重读解析。
+    pub(super) last_symbol_scope_key: String,
+    pub(super) last_symbol_dir_stamp: u64,
 
     /// 上次看到的 mtime。
     pub(in crate::dispatch) last_mtime: Option<SystemTime>,
@@ -151,6 +154,8 @@ pub(crate) struct ConfigReload {
     /// 基础单字底座与英文/音标/emoji 热重载路径及元数据指纹（`WAX.6`）。
     pub(super) base_dict_path: Option<PathBuf>,
     pub(super) base_dict_stamp: Option<(Option<SystemTime>, u64)>,
+    /// `WCE.5`：运行期基础单字底座或词库热重载最近一次失败原因，供 IPC 返回与 UI 透传。
+    pub(super) last_dict_reload_error: Option<String>,
     pub(super) english_assets: (Option<PathBuf>, Option<PathBuf>, Vec<PathBuf>),
     pub(super) english_assets_stamp: Vec<(PathBuf, Option<SystemTime>, u64)>,
 

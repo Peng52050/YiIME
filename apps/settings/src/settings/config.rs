@@ -107,12 +107,18 @@ impl Settings {
                 .into_iter()
                 .collect();
         combined.extend(edits);
+        for (section, key, val) in &combined {
+            self.draft.set(*section, *key, "", val.to_string());
+        }
         match Config::edit_and_load(&self.path, combined) {
             Ok(config) => {
+                let committed = self.draft.take_all();
+                self.effective.commit_changes(&committed);
                 self.apply_loaded_config(config);
                 true
             }
             Err(error) => {
+                self.draft.discard();
                 // 解析诊断可能附带配置片段；对日志只写失败类型，不回显设置值。
                 tracing::error!("Settings transaction failed");
                 self.config_error = Some(error.to_string());

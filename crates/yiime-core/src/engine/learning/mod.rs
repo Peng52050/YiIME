@@ -33,8 +33,39 @@ pub enum CandidateOrigin {
 }
 
 impl Engine {
+    /// 针对当前 `scope` 一次性收集用户形码词库命中集合（`WCE.1`），避免对多个 `CandidateKind::Code` 重复查表。
+    pub(super) fn user_code_word_set(
+        &self,
+        scope: &str,
+    ) -> Option<std::collections::HashSet<&str>> {
+        if scope.is_empty() {
+            return None;
+        }
+        let scheme = self.code.as_ref()?;
+        let words = self.learner.user_code_words(&scheme.key)?;
+        Some(
+            words
+                .lookup(scope, 64)
+                .into_iter()
+                .map(|hit| hit.text)
+                .collect(),
+        )
+    }
+
     /// 判断候选词条的来源分类（用于 `super_comment` 来源标记与个人词优先排序）。
     pub fn candidate_origin(&self, candidate: &Candidate) -> CandidateOrigin {
+        let code_set = (candidate.kind == CandidateKind::Code)
+            .then(|| self.user_code_word_set(self.composition.scope()))
+            .flatten();
+        self.candidate_origin_with_code_set(candidate, code_set.as_ref())
+    }
+
+    /// 同 [`Self::candidate_origin`]，复用预计算的 `user_code_word_set` 消除逐候选重复 `lookup(scope, 64)`。
+    pub(super) fn candidate_origin_with_code_set(
+        &self,
+        candidate: &Candidate,
+        code_set: Option<&std::collections::HashSet<&str>>,
+    ) -> CandidateOrigin {
         let scope = self.composition.scope();
         let restored = self.traditional.restore(&candidate.text);
         let lookup_text = restored.as_deref().unwrap_or(&candidate.text);
@@ -57,18 +88,7 @@ impl Engine {
                 }
             }
             CandidateKind::Code => {
-                if !scope.is_empty()
-                    && self
-                        .code
-                        .as_ref()
-                        .and_then(|scheme| self.learner.user_code_words(&scheme.key))
-                        .is_some_and(|words| {
-                            words
-                                .lookup(scope, 64)
-                                .iter()
-                                .any(|hit| hit.text == lookup_text)
-                        })
-                {
+                if code_set.is_some_and(|set| set.contains(lookup_text)) {
                     CandidateOrigin::UserPhrase
                 } else {
                     CandidateOrigin::System

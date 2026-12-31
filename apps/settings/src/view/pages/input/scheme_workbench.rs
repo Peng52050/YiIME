@@ -57,6 +57,9 @@ fn effective_cat(auto_cat: SchemeFilterTab, meta: Option<&SchemeUserMeta>) -> Sc
 }
 
 fn list_code_badge(id: &str, mode: CodeInputMode) -> String {
+    if mode != CodeInputMode::Auto {
+        return active_code_mode_badge(id, mode).to_owned();
+    }
     match id {
         "yima_yi" => "形·42顶".to_owned(),
         "yima_yi_fixed3" => "形·3码定长".to_owned(),
@@ -351,8 +354,55 @@ fn render_left_pane(
             Some(theme.colors.secondary),
         )?);
     } else {
+        let all_switch_keys: Vec<String> = page
+            .settings
+            .library
+            .code_schemes
+            .iter()
+            .map(|e| format!("code:{}", e.id))
+            .chain(
+                Scheme::ALL
+                    .into_iter()
+                    .filter(|s| !matches!(s, Scheme::Off | Scheme::Custom))
+                    .map(|s| s.key().to_owned()),
+            )
+            .collect();
         for item in filtered {
             let is_selected = selected_id == Some(item.id.as_str());
+            let switch_key = if item.is_code {
+                format!("code:{}", item.id)
+            } else {
+                item.id.clone()
+            };
+            let in_switch_list = page.settings.config.general.is_scheme_enabled(&switch_key)
+                || page.settings.config.general.is_scheme_enabled(&item.id);
+            let mut next_enabled = if page.settings.config.general.enabled_schemes.is_empty() {
+                all_switch_keys.clone()
+            } else {
+                page.settings.config.general.enabled_schemes.clone()
+            };
+            if in_switch_list {
+                next_enabled.retain(|x| x != &switch_key && x != &item.id);
+            } else {
+                next_enabled.push(switch_key.clone());
+            }
+            let enabled_count = page.settings.config.general.enabled_schemes.len();
+            let toggle_list_btn = Button::new(tr(if in_switch_list {
+                "scheme_favorites.btn_enabled"
+            } else {
+                "scheme_favorites.btn_enable"
+            }))
+            .disabled(
+                in_switch_list
+                    && !page.settings.config.general.enabled_schemes.is_empty()
+                    && enabled_count <= 1,
+            )
+            .build(
+                ui,
+                theme,
+                ("workbench-switch-list", item.id.clone()),
+                Message::SetList("general", "enabled_schemes", next_enabled),
+            )?;
             let mut detail = format!("[{}] · {}", item.list_badge, item.id);
             if !item.tags.is_empty() {
                 detail.push_str(&format!(" · {}", item.tags.join(" / ")));
@@ -425,7 +475,7 @@ fn render_left_pane(
                     ..Style::default()
                 },
                 Visual::Group,
-                &[badge_chip, edit_btn, use_btn],
+                &[badge_chip, toggle_list_btn, edit_btn, use_btn],
             )?;
             let title = if is_selected {
                 format!("▸ {}", item.name)

@@ -7,6 +7,8 @@ pub(crate) mod backup;
 mod clear;
 mod clipboard;
 mod config;
+pub mod draft;
+pub mod effective;
 mod fields;
 mod library;
 mod navigation;
@@ -122,6 +124,8 @@ pub struct Settings {
 
     /// 侧栏品牌字用的宋体字族。
     pub serif: FamilyId,
+    /// 各中国风主题对应的背景书法水印「逸」字体家族（青花瓷/南竹/荷·江南/荷花韵/澄青）。
+    pub motif_fonts: [FamilyId; 5],
 
     /// 开着的下拉菜单。
     pub menu: Option<Popup>,
@@ -157,6 +161,9 @@ pub struct Settings {
     pub semicolon_split_shortcodes: Option<(String, String, usize)>,
     pub scheme_dict_plan: Option<yiime_platform::scheme_dict_cache::rime_tree::SchemeDictPlan>,
     pub dirty_deploy: Vec<String>,
+    /// 待落盘草稿与已确认生效快照（消除热重载失败时的假生效 UI）。
+    pub draft: draft::SettingsDraft,
+    pub effective: effective::EffectiveSnapshot,
 
     pub cloud_test: CloudTest,
 
@@ -420,6 +427,7 @@ impl Settings {
             logo,
             logo_dark,
             serif: FamilyId::default(),
+            motif_fonts: [FamilyId::default(); 5],
             menu: None,
             fonts: None,
             armed: None,
@@ -443,6 +451,8 @@ impl Settings {
             semicolon_split_shortcodes: None,
             scheme_dict_plan: None,
             dirty_deploy,
+            draft: draft::SettingsDraft::default(),
+            effective: effective::EffectiveSnapshot::default(),
             cloud_test: CloudTest::default(),
             ollama,
             octagram_status,

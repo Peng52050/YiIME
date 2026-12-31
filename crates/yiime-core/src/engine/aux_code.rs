@@ -106,30 +106,34 @@ impl Engine {
             return false;
         };
         let mut keys = tail.chars();
-        let Some(pinyin) = keys
-            .next()
-            .zip(keys.next())
-            .and_then(|(a, b)| layout.pair(a, b, &self.fuzzy))
-        else {
+        let Some((a, b)) = keys.next().zip(keys.next()) else {
             return false;
         };
-        let pattern = [yiime_dictionary::SyllablePattern::complete(&pinyin)];
-        let expanded = self.fuzzy.expand(&pattern);
-        let mut target = None;
-        for hit in self.lookup_exact_all(&expanded.positions()) {
-            if hit.text.chars().count() != 1
-                || self
-                    .blocked
-                    .iter()
-                    .any(|word| hit.text.contains(word.as_str()))
-                || self.matching_code(hit.text, keys.as_str()).is_none()
-            {
-                continue;
+        let pinyins = layout.pairs(a, b, &self.fuzzy);
+        if pinyins.is_empty() {
+            return false;
+        }
+        // K01: 检查双拼键对展开的全部合法读音，并去重检查全局命中是否唯一；双字同码拒绝误聚拢。
+        let aux_prefix = keys.as_str();
+        let mut target: Option<&str> = None;
+        for pinyin in &pinyins {
+            let pattern = [yiime_dictionary::SyllablePattern::complete(pinyin)];
+            let expanded = self.fuzzy.expand(&pattern);
+            for hit in self.lookup_exact_all(&expanded.positions()) {
+                if hit.text.chars().count() != 1
+                    || self
+                        .blocked
+                        .iter()
+                        .any(|word| hit.text.contains(word.as_str()))
+                    || self.matching_code(hit.text, aux_prefix).is_none()
+                {
+                    continue;
+                }
+                if target.is_some_and(|previous| previous != hit.text) {
+                    return false;
+                }
+                target = Some(hit.text);
             }
-            if target.is_some_and(|previous| previous != hit.text) {
-                return false;
-            }
-            target = Some(hit.text);
         }
         target.is_some()
     }
@@ -175,6 +179,10 @@ impl Engine {
     }
 
     /// 当前的触发键。
+    pub fn aux_enabled(&self) -> bool {
+        self.aux_enabled
+    }
+
     pub fn aux_code_key(&self) -> char {
         self.aux_code_key
     }
@@ -238,7 +246,17 @@ impl Engine {
             return false;
         }
         // WBI.6: 26 键辅码达默认上限（2 码）后再敲字母自动脱出辅码态回归主缓冲，杜绝无限吞字母黑洞。
-        let max_len = if self.aux_alphabet.is_empty() { 2 } else { 4 };
+        let max_len = if self.aux_alphabet.is_empty() {
+            let inferred = self
+                .aux_codes
+                .iter()
+                .map(|t| t.max_code_len())
+                .max()
+                .unwrap_or(2);
+            inferred.clamp(2, 4)
+        } else {
+            4
+        };
         if self.aux_code.as_deref().is_some_and(|s| s.len() >= max_len) {
             self.clear_aux();
             return false;
@@ -398,5 +416,60 @@ mod tests {
         assert!(!engine.push_aux_code('a'));
         engine.push('a');
         assert_eq!(engine.composition.scope(), "jianma");
+    }
+
+    #[test]
+    fn k01_direct_aux_and_gather_cover_all_shuangpin_readings() {
+        let dict = Dictionary::parse("甲\tben\t300\n乙\tbiang\t100\n").unwrap();
+        let aux = yiime_dictionary::AuxCodeTable::parse("甲\trr\n乙\tqq\n").unwrap();
+        let layout = crate::shuangpin::Scheme::Xiaolang.layout().clone();
+        assert!(layout.syllables('b', 'm').len() >= 2);
+        let mut engine = Engine::new(dict);
+        engine.set_shuangpin_layout(Some(std::sync::Arc::new(layout.clone())));
+        engine.set_aux_enabled(true);
+        engine.set_aux_mode(AuxCodeMode::Direct);
+        engine.set_aux_gather_key(Some('/'), ('-', '='));
+        engine.set_aux_codes(vec![std::sync::Arc::new(aux)]);
+        for ch in "bmrr".chars() {
+            engine.push(ch);
+        }
+        assert!(
+            engine.takes_aux_gather('/'),
+            "primary reading gather must work"
+        );
+        engine.clear();
+        for ch in "bmqq".chars() {
+            engine.push(ch);
+        }
+        assert!(
+            engine.takes_aux_gather('/'),
+            "secondary reading gather must work (K01)"
+        );
+        let res = engine.query().expect("query bmqq");
+        assert!(
+            res.candidates.items.iter().any(|c| c.text == "乙"),
+            "secondary reading direct aux must return 乙 (K01): {:?}",
+            res.candidates
+                .items
+                .iter()
+                .map(|c| &c.text)
+                .collect::<Vec<_>>()
+        );
+        // 双字同码反例：必须拒绝误聚拢
+        let dup_dict = Dictionary::parse("甲\tben\t300\n乙\tbiang\t100\n").unwrap();
+        let dup_aux = yiime_dictionary::AuxCodeTable::parse("甲\tzz\n乙\tzz\n").unwrap();
+        let mut dup_engine = Engine::new(dup_dict);
+        dup_engine.set_shuangpin_layout(Some(std::sync::Arc::new(layout)));
+        dup_engine.set_aux_enabled(true);
+        dup_engine.set_aux_mode(AuxCodeMode::Direct);
+        dup_engine.set_aux_gather_key(Some('/'), ('-', '='));
+        dup_engine.set_aux_codes(vec![std::sync::Arc::new(dup_aux)]);
+        for ch in "bmzz".chars() {
+            dup_engine.push(ch);
+        }
+        assert!(
+            !dup_engine.takes_aux_gather('/'),
+            "ambiguous cross-reading code must not gather"
+        );
     }
 }

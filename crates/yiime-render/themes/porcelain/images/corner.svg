@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" fill="none">
+  <!-- 原创青花瓷圆弧缠枝莲与回纹边角点缀（单色 #2c5b94，支持双态换色） -->
+  <g stroke="#2c5b94" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M240 60 A180 180 0 0 0 60 240" stroke-width="1.6"/>
+    <path d="M240 76 A164 164 0 0 0 76 240" stroke-width="1"/>
+    <path d="M240 94 A146 146 0 0 0 94 240" stroke-width="1.4" stroke-dasharray="6 4"/>
+    <path d="M240 120 A120 120 0 0 0 120 240" stroke-width="1"/>
+    <!-- 简化莲花瓣 -->
+    <path d="M180 132 C164 114, 152 132, 162 150 C172 162, 190 150, 180 132 Z" stroke-width="1.3"/>
+    <path d="M148 164 C130 154, 120 172, 134 186 C148 196, 162 178, 148 164 Z" stroke-width="1.3"/>
+    <path d="M196 168 C210 154, 224 168, 212 184 C202 196, 186 182, 196 168 Z" stroke-width="1.2"/>
+    <path d="M126 210 C156 182, 182 156, 214 134" stroke-width="1.1"/>
+    <circle cx="176" cy="144" r="2.2" fill="#2c5b94"/>
+    <circle cx="142" cy="176" r="2" fill="#2c5b94"/>
+  </g>
+</svg>

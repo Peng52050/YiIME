@@ -580,26 +580,30 @@ impl Router {
         } else {
             yiime_core::PunctCommitPolicy::RawFallback
         };
-        let compiled = yiime_core::CompiledKeymap::compile(&yiime_core::KeymapSpec {
-            scheme_label: self.scheme_name(),
-            family,
-            code_keys,
-            initial_keys,
-            reverse_starts,
-            // WBD.9 (K1): 优先使用方案覆写后的有效辅码触发键，避免编译表与运行时键位分叉。
-            aux_trigger: (config.aux_code.enabled || !self.engine.aux_codes().is_empty())
+        let compiled = yiime_core::CompiledKeymap::compile_with_shape_mix_tier(
+            &yiime_core::KeymapSpec {
+                scheme_label: self.scheme_name(),
+                family,
+                code_keys,
+                initial_keys,
+                reverse_starts,
+                // WBD.9 (K1): 优先使用方案覆写后的有效辅码触发键，避免编译表与运行时键位分叉。
+                aux_trigger: ((config.aux_code.enabled || !self.engine.aux_codes().is_empty())
+                    && self.engine.aux_enabled())
                 .then_some(self.config.aux_code_key),
-            separator: contract.delimiter.chars().next(),
-            symbol_guide: config.general.symbol_guide_key.trim().chars().next(),
-            word_make: config.general.word_making_key(),
-            page_keys: Some(self.config.page_keys),
-            extra_page_keys,
-            select_second: self.config.quick_select.second,
-            select_third: self.config.quick_select.third,
-            pick_char_pair: self.config.pick_char_pair,
-            punct_commits: self.config.punct_commits,
-            punct_policy,
-        });
+                separator: contract.delimiter.chars().next(),
+                symbol_guide: config.general.symbol_guide_key.trim().chars().next(),
+                word_make: config.general.word_making_key(),
+                page_keys: Some(self.config.page_keys),
+                extra_page_keys,
+                select_second: self.config.quick_select.second,
+                select_third: self.config.quick_select.third,
+                pick_char_pair: self.config.pick_char_pair,
+                punct_commits: self.config.punct_commits,
+                punct_policy,
+            },
+            self.engine.shape_mix_tier(),
+        );
         self.compiled_keymap = std::sync::Arc::new(compiled);
         self.publish_visible_state();
     }

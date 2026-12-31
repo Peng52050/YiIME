@@ -5,16 +5,16 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
 use bamboo_slip::FontLibrary;
-use yiime_render::{Frame, Layout, Pixmap, Renderer, Theme, sample};
+use yiime_render::{DensityPreset, Frame, Layout, Pixmap, Renderer, Theme, sample};
 
 /// 最多保留最近渲染过的 64 张候选窗预览位图（同时容纳 16 张卡片原尺寸/缩放帧 + 主预览 + 工坊，消除颠簸）。
 const MAX_PREVIEW_CACHE: usize = 64;
 
-/// 一张预览的参数：主题 id、深色、紧凑面板、排布、窗口内显示拼音行、显示几个候选、倍数、字号（位模式）与纯 Alpha 面板不透明度。
+/// 一张预览的参数：主题 id、深色、完整三档密度预设、排布、窗口内显示拼音行、显示几个候选、倍数、字号（位模式）与纯 Alpha 面板不透明度。
 type PreviewKey = (
     String,
     bool,
-    bool,
+    DensityPreset,
     bool,
     bool,
     usize,
@@ -121,7 +121,7 @@ impl Previews {
         let key = CacheKey::Preview((
             theme.id().to_owned(),
             dark,
-            theme.is_compact(),
+            theme.density(),
             horizontal,
             preedit_in_window,
             rows,
@@ -173,7 +173,7 @@ impl Previews {
         let base_key = CacheKey::Preview((
             theme.id().to_owned(),
             dark,
-            theme.is_compact(),
+            theme.density(),
             horizontal,
             preedit_in_window,
             rows,
@@ -181,7 +181,7 @@ impl Previews {
             sizes.map(f32::to_bits),
             theme.panel_opacity(),
         ));
-        if let Some(full) = self.cache.get(&base_key).map(Arc::clone) {
+        if let Some(full) = self.touch_existing(&base_key) {
             let ratio = (fit.0 / full.width() as f32).min(fit.1 / full.height() as f32);
             if ratio >= 1.0 {
                 return Some(full);
@@ -190,7 +190,7 @@ impl Previews {
             let scaled_key = CacheKey::Preview((
                 theme.id().to_owned(),
                 dark,
-                theme.is_compact(),
+                theme.density(),
                 horizontal,
                 preedit_in_window,
                 rows,
@@ -198,7 +198,7 @@ impl Previews {
                 sizes.map(f32::to_bits),
                 theme.panel_opacity(),
             ));
-            return self.cache.get(&scaled_key).map(Arc::clone);
+            return self.touch_existing(&scaled_key);
         }
         None
     }
