@@ -47,7 +47,17 @@ fn category_label(cat: SchemeFilterTab) -> &'static str {
 }
 
 fn effective_cat(auto_cat: SchemeFilterTab, meta: Option<&SchemeUserMeta>) -> SchemeFilterTab {
-    match meta.map(|m| m.type_override).unwrap_or_default() {
+    let explicit = meta.map(|m| m.type_override).unwrap_or_default();
+    let resolved = if explicit.is_explicit() {
+        explicit
+    } else if let Some(tags) = meta.map(|m| m.personal_tags.as_slice())
+        && let Some(inferred) = SchemeTypeOverride::infer_from_tags(tags)
+    {
+        inferred
+    } else {
+        SchemeTypeOverride::Auto
+    };
+    match resolved {
         SchemeTypeOverride::Auto => auto_cat,
         SchemeTypeOverride::Phonetic => SchemeFilterTab::Phonetic,
         SchemeTypeOverride::Shape => SchemeFilterTab::Shape,
@@ -574,9 +584,22 @@ fn render_right_pane(
             value: SchemeTypeOverride::ALL[idx].key(),
         },
     )?;
+    let type_label = if item.is_custom && !meta.type_override.is_explicit() {
+        format!("{} *（必填）", tr("input.workbench_type_label"))
+    } else {
+        tr("input.workbench_type_label").to_owned()
+    };
+    let type_info = if item.is_custom {
+        format!(
+            "{}｜自定义方案确认前必选 4 类之一；填写标签也可自动预选归类",
+            tr("input.workbench_type_info")
+        )
+    } else {
+        tr("input.workbench_type_info").to_owned()
+    };
     rows.push(
-        SettingRow::new(tr("input.workbench_type_label"))
-            .info(tr("input.workbench_type_info"))
+        SettingRow::new(&type_label)
+            .info(&type_info)
             .control(type_ctrl)
             .build(ui, theme)?,
     );

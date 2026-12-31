@@ -24,21 +24,25 @@ impl ITfTextInputProcessor_Impl for TextService_Impl {
         let keystroke: ITfKeystrokeMgr = thread_mgr.cast()?;
         let sink: ITfKeyEventSink = self.to_interface();
         unsafe { keystroke.AdviseKeyEventSink(tid, &sink, true)? };
-        let (combo, panel_combo) = preserved::load_combos();
-        match preserved::register(
-            &keystroke,
-            tid,
-            &preserved::GUID_TRANSLATE,
-            combo,
-            "翻译选中文字",
-        ) {
-            Ok(()) => {
-                self.translate_combo.set(Some(combo));
-                log(&format!("翻译选中文字快捷键已登记为保留键: {combo}"));
+        let (combo_opt, panel_combo_opt) = preserved::load_combos();
+        if let Some(combo) = combo_opt {
+            match preserved::register(
+                &keystroke,
+                tid,
+                &preserved::GUID_TRANSLATE,
+                combo,
+                "翻译选中文字",
+            ) {
+                Ok(()) => {
+                    self.translate_combo.set(Some(combo));
+                    log(&format!("翻译选中文字快捷键已登记为保留键: {combo}"));
+                }
+                Err(error) => log(&format!("登记翻译快捷键失败: {error}")),
             }
-            Err(error) => log(&format!("登记翻译快捷键失败: {error}")),
         }
-        if panel_combo != combo {
+        if let Some(panel_combo) = panel_combo_opt
+            && Some(panel_combo) != combo_opt
+        {
             match preserved::register(
                 &keystroke,
                 tid,

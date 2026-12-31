@@ -24,7 +24,8 @@ fn query_orders_the_four_sources_and_retains_only_the_highest_duplicate() {
         .iter()
         .map(|item| item.text.as_str())
         .collect::<Vec<_>>();
-    assert_eq!(&items[..5], ["简码", "重复", "自定义", "方案", "基础"]);
+    // 2026-12-31 唯一权威顺序：CustomPhrase ≥ T1 全局简码 ≥ T2 方案单字简码 ≥ TtlPin；重复词仅留最高层。
+    assert_eq!(&items[..5], ["自定义", "重复", "简码", "方案", "基础"]);
     assert_eq!(items.iter().filter(|&&text| text == "重复").count(), 1);
 
     engine.set_shortcode_priority(false);
@@ -210,7 +211,7 @@ fn five_tier_ranking_orders_global_scheme_phrase_scheme_freq_and_base_with_dedup
         .collect();
     assert_eq!(
         &texts[..6],
-        ["全局简", "方案简", "自定义", "方案高", "方案低", "系统高"]
+        ["自定义", "全局简", "方案简", "方案高", "方案低", "系统高"]
     );
     assert_eq!(texts.iter().filter(|&&t| t == "全局简").count(), 1);
     assert_eq!(texts.iter().filter(|&&t| t == "方案高").count(), 1);
@@ -522,8 +523,8 @@ fn wbd10_seven_source_ranking_and_explain_trace() {
     let texts: Vec<&str> = items.iter().map(|c| c.text.as_str()).collect();
     let pos = |w: &str| texts.iter().position(|t| *t == w).expect(w);
 
-    assert!(pos("方案简码") < pos("自定义短语"), "{texts:?}");
-    assert!(pos("自定义短语") < pos("方案词条"), "{texts:?}");
+    assert!(pos("自定义短语") < pos("方案简码"), "{texts:?}");
+    assert!(pos("方案简码") < pos("方案词条"), "{texts:?}");
     assert!(pos("方案词条") < pos("个人库词"), "{texts:?}");
     assert!(pos("个人库词") < pos("底座词"), "{texts:?}");
     assert!(pos("底座词") < pos("通用扩展"), "{texts:?}");
@@ -537,6 +538,31 @@ fn wbd10_seven_source_ranking_and_explain_trace() {
     assert_eq!(sch_trace.tier, "scheme");
     let base_trace = engine.explain_candidate_rank(&items[pos("底座词")]);
     assert_eq!(base_trace.tier, "base");
+}
+
+#[test]
+fn authority_order_custom_phrase_gt_t1_gt_t2_gt_ttl_pin_and_scheme_isolated() {
+    let base = Dictionary::parse("电子\tdz\t50000\n打折\tdz\t40000\n").unwrap();
+    let mut engine = Engine::new(base);
+    engine.set_global_shortcodes(ShortcodeTable::parse_text("dz\t打造\n"));
+    engine.set_shortcodes(ShortcodeTable::parse_text("dz\t打\ndz\t电子\n"));
+    let mut p1 = CustomPhrase::new("dz", "地址一");
+    p1.weight = 100;
+    let mut p2 = CustomPhrase::new("dz", "地址二");
+    p2.weight = 10;
+    engine.set_custom_phrases(vec![p2, p1]).unwrap();
+    engine.record_ttl_pin_at("dz", "打折", Engine::current_unix_secs());
+    engine.set_input("dz");
+    let items = engine.query().unwrap().candidates.items;
+    let texts: Vec<&str> = items.iter().map(|c| c.text.as_str()).collect();
+    assert_eq!(
+        &texts[..5],
+        ["地址一", "地址二", "打造", "打", "打折"],
+        "{texts:?}"
+    );
+    // 切换双拼必须清空 ttl_pins，防跨方案串味
+    engine.set_shuangpin(Some(crate::ShuangpinScheme::Xiaohe));
+    assert!(engine.ttl_pins.is_empty());
 }
 
 #[test]

@@ -23,7 +23,7 @@ pub(super) fn render(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, R
     let user_dir = yiime_platform::dirs::user_dir();
     let overrides = user_dir
         .as_deref()
-        .map(|dir| ThemeColorOverrides::load_for_theme(dir, preview_id))
+        .map(|dir| load_overrides_cached(dir, preview_id))
         .unwrap_or_default();
     let effective = active_theme.with_color_overrides(&overrides);
 
@@ -71,4 +71,31 @@ fn settings_preview_id<'a>(page: &'a Page, active_id: &'a str) -> &'a str {
         .theme_preview_id
         .as_deref()
         .unwrap_or(active_id)
+}
+
+fn load_overrides_cached(user_dir: &std::path::Path, theme_id: &str) -> ThemeColorOverrides {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    use std::time::SystemTime;
+    type CacheKey = (std::path::PathBuf, String);
+    type CacheVal = (Option<(Option<SystemTime>, u64)>, ThemeColorOverrides);
+    thread_local! {
+        static CACHE: RefCell<HashMap<CacheKey, CacheVal>> = RefCell::new(HashMap::new());
+    }
+    let path = ThemeColorOverrides::file_path(user_dir, theme_id);
+    let stamp = std::fs::metadata(&path)
+        .ok()
+        .map(|m| (m.modified().ok(), m.len()));
+    CACHE.with(|cache| {
+        let mut map = cache.borrow_mut();
+        let key = (user_dir.to_path_buf(), theme_id.to_owned());
+        if let Some((old_stamp, val)) = map.get(&key)
+            && *old_stamp == stamp
+        {
+            return val.clone();
+        }
+        let val = ThemeColorOverrides::load_for_theme(user_dir, theme_id);
+        map.insert(key, (stamp, val.clone()));
+        val
+    })
 }

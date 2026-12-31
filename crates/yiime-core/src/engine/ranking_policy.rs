@@ -89,7 +89,8 @@ impl RankingPolicy {
     pub const fn non_scheme_bucket(tier: DictTier) -> u8 {
         match tier {
             DictTier::Personal => RankingBucket::PERSONAL_OR_EXACT_CODE,
-            DictTier::Base | DictTier::Scheme => RankingBucket::BASE_OR_NORMAL_SHORTCODE,
+            DictTier::Scheme => RankingBucket::SCHEME_PHRASE_OR_BOOST_PHRASE_SHORTCODE,
+            DictTier::Base => RankingBucket::BASE_OR_NORMAL_SHORTCODE,
             DictTier::General => RankingBucket::GENERAL,
             DictTier::Domain => RankingBucket::DOMAIN,
         }

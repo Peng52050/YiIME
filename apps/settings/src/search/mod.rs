@@ -79,12 +79,28 @@ impl Search {
             self.hits.clear();
             return;
         };
-        let has = |text: &str| text.to_lowercase().contains(&query);
+        let query_ascii = query.is_ascii();
+        let has = |text: &str| {
+            if query_ascii && text.is_ascii() {
+                let qb = query.as_bytes();
+                text.as_bytes()
+                    .windows(qb.len())
+                    .any(|w| w.eq_ignore_ascii_case(qb))
+            } else {
+                text.to_lowercase().contains(&query)
+            }
+        };
+        let eq_ci = |text: &str| {
+            if query_ascii && text.is_ascii() {
+                text.eq_ignore_ascii_case(&query)
+            } else {
+                text.to_lowercase() == query
+            }
+        };
         let mut ranked: Vec<(u8, bool, bool, &Entry)> = index
             .iter()
             .filter_map(|entry| {
-                let title_lc = entry.title.to_lowercase();
-                let rank = if title_lc.contains(&query) {
+                let rank = if has(&entry.title) {
                     0
                 } else if entry.keywords.iter().any(|word| has(word)) {
                     1
@@ -93,7 +109,7 @@ impl Search {
                 } else {
                     return None;
                 };
-                Some((rank, title_lc != query, entry.key.is_none(), entry))
+                Some((rank, !eq_ci(&entry.title), entry.key.is_none(), entry))
             })
             .collect();
         // 完全同名优先，否则保留同档页序；同名页标题与设置行优先选能定位的行。

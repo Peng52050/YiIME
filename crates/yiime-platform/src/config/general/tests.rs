@@ -46,8 +46,23 @@ fn wbx7_mixed_respects_mixed_enabled_flag() {
     };
     assert!(cfg.has_dual_axes());
     assert!(!cfg.mixed());
+    assert_eq!(
+        cfg.active_code(),
+        None,
+        "FP01: mixed_enabled=false must deactivate code axis"
+    );
     cfg.mixed_enabled = true;
     assert!(cfg.mixed());
+    assert_eq!(cfg.active_code().as_deref(), Some("wubi86"));
+    cfg.scheme = "off".to_owned();
+    cfg.mixed_enabled = false;
+    assert_eq!(
+        cfg.active_code().as_deref(),
+        Some("wubi86"),
+        "pure shape keeps code axis active"
+    );
+    cfg.scheme = "pinyin".to_owned();
+    cfg.mixed_enabled = true;
     cfg.code = "off".to_owned();
     assert!(!cfg.mixed());
     cfg.mixed_code = "yima".to_owned();

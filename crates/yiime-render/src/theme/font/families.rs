@@ -201,7 +201,8 @@ mod tests {
             let families = theme.font_families();
             match theme.id() {
                 // 内置中国风系列均继承澄青跨平台字体栈，缺失字体按回退链落到系统字族
-                "yiime-jade" | "porcelain" | "bamboo" | "lotus-rhyme" | "lotus-jiangnan" => {
+                "yiime-jade" | "porcelain" | "bamboo" | "lotus-rhyme" | "lotus-jiangnan"
+                | "amber" | "cinnabar" | "gilded" | "orchid" | "ink-night" => {
                     assert!(
                         families.first().map(String::as_str) == Some("LXGW WenKai GB Screen R")
                             && families.iter().any(|f| f == "KaiTi")

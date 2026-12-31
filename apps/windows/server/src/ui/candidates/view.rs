@@ -1,10 +1,15 @@
 //! 候选窗口的绘制与测量。布局镜像 macOS 端：竖排 `序号  候选词   读音·词性 译文`，
 //! 横排 `序号 候选词` 左右排、高亮项的译文另起一行；顶部一行拼音，右侧整句补全。
 
+#[path = "view_text.rs"]
+mod view_text;
+use view_text::line_height;
+pub(crate) use view_text::{draw_text, measure};
+
 use windows::Win32::Foundation::{COLORREF, RECT, SIZE};
 use windows::Win32::Graphics::Gdi::{
-    CreateRoundRectRgn, CreateSolidBrush, DeleteObject, FillRect, FillRgn, GetTextExtentPoint32W,
-    HDC, HFONT, SelectObject, SetBkMode, SetTextColor, TRANSPARENT, TextOutW,
+    CreateRoundRectRgn, CreateSolidBrush, DeleteObject, FillRect, FillRgn, HDC, HFONT, SetBkMode,
+    TRANSPARENT,
 };
 use yiime_platform::LayoutMode;
 use yiime_platform::protocol::PreeditKind;
@@ -260,7 +265,7 @@ fn draw_rows(hdc: HDC, data: &RenderData, mut y: i32, width: i32) {
             baseline + small_offset,
             &row.index,
         );
-        draw_word(hdc, theme, row, text_x, baseline, small_offset);
+        draw_word(hdc, theme, row, &row.text, text_x, baseline, small_offset);
         draw_phrase_aux(hdc, data, i, row, text_x, baseline);
         let mut x = annotation_x;
         for (segment, tone) in &row.annotation {
@@ -333,6 +338,7 @@ fn draw_horizontal(hdc: HDC, data: &RenderData, y: i32, width: i32) {
             hdc,
             theme,
             row,
+            &row.text,
             x + index_width + index_gap,
             baseline,
             small_offset,
@@ -454,12 +460,11 @@ fn draw_matrix(hdc: HDC, data: &RenderData, y: i32, width: i32) {
                 &row.index,
             );
         }
-        let mut shown = row.clone();
-        shown.text.clone_from(text);
         draw_word(
             hdc,
             theme,
-            &shown,
+            row,
+            text,
             x + cells.index_width + index_gap,
             baseline,
             small_offset,
@@ -468,7 +473,7 @@ fn draw_matrix(hdc: HDC, data: &RenderData, y: i32, width: i32) {
             hdc,
             data,
             i,
-            &shown,
+            row,
             x + cells.index_width + index_gap,
             baseline,
         );
@@ -592,20 +597,37 @@ fn matrix_cells(hdc: HDC, data: &RenderData) -> MatrixCells {
     }
 }
 
-/// `text` 宽度超过 `max_width` 就从末尾去字、补上「…」直到放得下；返回显示文字与是否截断过。
+/// `text` 宽度超过 `max_width` 就二分查找最长可容纳前缀并补上「…」；返回显示文字与是否截断过（`O(log N)`）。
 fn truncate(hdc: HDC, font: HFONT, text: &str, max_width: f32) -> (String, bool) {
     if text.is_empty() || measure(hdc, font, text).cx as f32 <= max_width {
         return (text.to_owned(), false);
     }
-    let kept: Vec<char> = text.chars().collect();
-    for n in (0..kept.len()).rev() {
-        let mut candidate: String = kept[..n].iter().collect();
+    let ellipsis_w = measure(hdc, font, ELLIPSIS).cx as f32;
+    if ellipsis_w > max_width {
+        return (ELLIPSIS.to_owned(), true);
+    }
+    let offsets: Vec<usize> = text.char_indices().map(|(i, _)| i).collect();
+    let (mut lo, mut hi) = (0usize, offsets.len());
+    let mut best = 0usize;
+    let mut candidate = String::with_capacity(text.len() + ELLIPSIS.len());
+    while lo < hi {
+        let mid = lo + (hi - lo + 1) / 2;
+        candidate.clear();
+        let end = offsets.get(mid).copied().unwrap_or(text.len());
+        candidate.push_str(&text[..end]);
         candidate.push_str(ELLIPSIS);
-        if n == 0 || measure(hdc, font, &candidate).cx as f32 <= max_width {
-            return (candidate, true);
+        if measure(hdc, font, &candidate).cx as f32 <= max_width {
+            best = mid;
+            lo = mid;
+        } else {
+            hi = mid - 1;
         }
     }
-    (ELLIPSIS.to_owned(), true)
+    let end = offsets.get(best).copied().unwrap_or(text.len());
+    let mut out = String::with_capacity(end + ELLIPSIS.len());
+    out.push_str(&text[..end]);
+    out.push_str(ELLIPSIS);
+    (out, true)
 }
 
 /// 按字数估一段文字几个候选字宽（宽字符一个，拉丁字母、数字不到一个），
@@ -688,7 +710,15 @@ fn code_width(hdc: HDC, theme: &Theme, row: &Row) -> i32 {
 }
 
 /// 画候选词本体，云端词前带小云朵、后面紧跟辅码。返回占用宽度。
-fn draw_word(hdc: HDC, theme: &Theme, row: &Row, x: i32, baseline: i32, small_offset: i32) -> i32 {
+fn draw_word(
+    hdc: HDC,
+    theme: &Theme,
+    row: &Row,
+    text: &str,
+    x: i32,
+    baseline: i32,
+    small_offset: i32,
+) -> i32 {
     let prefix = cloud_prefix_width(hdc, theme, row);
     let color = if row.cloud {
         draw_text(
@@ -703,8 +733,7 @@ fn draw_word(hdc: HDC, theme: &Theme, row: &Row, x: i32, baseline: i32, small_of
     } else {
         theme.text_color
     };
-    let mut width =
-        prefix + draw_text(hdc, theme.text_font, color, x + prefix, baseline, &row.text);
+    let mut width = prefix + draw_text(hdc, theme.text_font, color, x + prefix, baseline, text);
     if let Some(code) = &row.code {
         width += draw_text(
             hdc,
@@ -765,33 +794,6 @@ fn concat_before_cursor(preedit: &[(String, PreeditKind)], cursor: usize) -> Str
         .flat_map(|(text, _)| text.chars())
         .take(cursor)
         .collect()
-}
-
-/// 画一段文字，`(x, y)` 是左上角，返回宽度。调用方先 `SetBkMode(TRANSPARENT)`。
-pub(crate) fn draw_text(hdc: HDC, font: HFONT, color: COLORREF, x: i32, y: i32, text: &str) -> i32 {
-    let utf16: Vec<u16> = text.encode_utf16().collect();
-    let mut size = SIZE::default();
-    unsafe {
-        SelectObject(hdc, font.into());
-        SetTextColor(hdc, color);
-        let _ = TextOutW(hdc, x, y, &utf16);
-        let _ = GetTextExtentPoint32W(hdc, &utf16, &mut size);
-    }
-    size.cx
-}
-
-pub(crate) fn measure(hdc: HDC, font: HFONT, text: &str) -> SIZE {
-    let utf16: Vec<u16> = text.encode_utf16().collect();
-    let mut size = SIZE::default();
-    unsafe {
-        SelectObject(hdc, font.into());
-        let _ = GetTextExtentPoint32W(hdc, &utf16, &mut size);
-    }
-    size
-}
-
-fn line_height(hdc: HDC, font: HFONT) -> i32 {
-    measure(hdc, font, "x").cy
 }
 
 /// 细线 / 光标的粗细，随 DPI 放大。

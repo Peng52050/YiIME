@@ -103,7 +103,16 @@ pub fn export_logs() -> Result<PathBuf, String> {
         .filter_map(|entry| entry.ok().map(|entry| entry.path()))
         .filter(|path| path.is_file())
         .collect();
-    files.extend(super::paths::config_file().filter(|path| path.is_file()));
+    let mut redacted_cfg: Option<PathBuf> = None;
+    if let Some(cfg_path) = super::paths::config_file().filter(|path| path.is_file()) {
+        if let Ok(text) = std::fs::read_to_string(&cfg_path) {
+            let tmp = std::env::temp_dir().join(format!("yima-config-{}.toml", std::process::id()));
+            if std::fs::write(&tmp, crate::host::diagnostics::redact_secrets(&text)).is_ok() {
+                files.push(tmp.clone());
+                redacted_cfg = Some(tmp);
+            }
+        }
+    }
     if files.is_empty() {
         return Err("没有可打包的日志".to_owned());
     }
@@ -118,7 +127,11 @@ pub fn export_logs() -> Result<PathBuf, String> {
         .arg(&zip)
         .args(&files)
         .status()
-        .map_err(|error| format!("起不了 zip：{error}"))?;
+        .map_err(|error| format!("起不了 zip：{error}"));
+    if let Some(tmp) = redacted_cfg {
+        let _ = std::fs::remove_file(tmp);
+    }
+    let status = status?;
     if !status.success() {
         return Err(format!("zip 退出码 {status}"));
     }

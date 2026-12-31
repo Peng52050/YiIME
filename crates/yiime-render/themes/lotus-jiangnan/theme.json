@@ -3,7 +3,7 @@
   "schema": 1,
   "meta": {
     "id": "lotus-jiangnan",
-    "name": "荷·江南 · Jiangnan",
+    "name": "青绿 · 千里江山",
     "author": "YiIME",
     "license": "GPL-3.0-or-later",
     "description": "原创中国风烟雨江南双态主题（v2.4.0 标准）：雾青宣纸/墨雨底板（92%/89%）、湖黛绿三段渐变高亮与静谧办公质感。",
@@ -12,11 +12,11 @@
     "tags": ["中国风", "江南", "烟雨", "双态", "办公"]
   },
   "variables": {
-    "surface": { "light": "#f1f6f5eb", "dark": "#101b1ee3" },
-    "edge": { "light": "#bacdcf", "dark": "#2c4249" },
-    "divider": { "light": "#1d6f6a20", "dark": "#7fd1c522" },
-    "accent": { "light": "#1d6f6a", "dark": "#7fd1c5" },
-    "status_accent": { "light": "#1d6f6a", "dark": "#7fd1c5" },
+    "surface": { "light": "#edf1eceb", "dark": "#0f1c1be3" },
+    "edge": { "light": "#b9cecb", "dark": "#294240" },
+    "divider": { "light": "#1a6a6520", "dark": "#6ad0c622" },
+    "accent": { "light": "#1a6a65", "dark": "#6ad0c6" },
+    "status_accent": { "light": "#1a6a65", "dark": "#6ad0c6" },
     "hl_bg_top": { "light": "#1d6c67", "dark": "#9be0d6" },
     "hl_bg_mid": { "light": "#175854", "dark": "#7fd1c5" },
     "hl_bg_bottom": { "light": "#104441", "dark": "#56b3a6" },
@@ -27,7 +27,7 @@
     "hl_indicator": { "light": "#d6faf5", "dark": "#0f3335" },
     "text": { "light": "#18292c", "dark": "#e4f0f1" },
     "gloss": { "light": "#395054", "dark": "#bed0d3" },
-    "faint": { "light": "#50676c", "dark": "#98aeb3" },
+    "faint": { "light": "#465e62", "dark": "#98aeb3" },
     "fresh": { "light": "#8e4d14", "dark": "#ffc892" },
     "cloud": { "light": "#175a8e", "dark": "#8dc8f2" },
     "diff": { "light": "#b03238", "dark": "#ff9194" },
@@ -45,19 +45,19 @@
     "corner-ornament-v": {
       "type": "frame",
       "position": "absolute",
-      "inset": [0, 0, 0, "auto"],
-      "width": 156,
-      "height": 156,
-      "opacity": 0.12,
+      "inset": ["auto", 0, 0, "auto"],
+      "width": 120,
+      "height": 120,
+      "opacity": 0.14,
       "fill": { "image": "images/corner.svg" }
     },
     "corner-ornament-h": {
       "type": "frame",
       "position": "absolute",
       "inset": ["auto", 2, 0, "auto"],
-      "width": 120,
+      "width": 48,
       "height": 48,
-      "opacity": 0.12,
+      "opacity": 0.14,
       "fill": { "image": "images/corner.svg" }
     }
   }

@@ -133,12 +133,12 @@ pub(super) fn reconcile_and_send_key(
     let is_continue = is_composing_code_key(&event, ext);
     let is_interact = is_composing_interaction_key(&event);
     let res = client.set_privacy(shared.privacy()).and_then(|_| {
-        if shared.take_server_stale() {
+        if shared.is_server_stale() {
             let baked = shared.baked_orphan_text();
             let flushed = baked.clone().unwrap_or_else(|| shared.flushed_inline());
             let flushed_utf16 = flushed.encode_utf16().count() as u32;
             let mut ack_keep_buffer = false;
-            let _ = client
+            let reconcile_ok = client
                 .reconcile_terminated_v2(
                     shared.session_key(),
                     shared.comp_gen(),
@@ -157,7 +157,8 @@ pub(super) fn reconcile_and_send_key(
                     if !accepted {
                         shared.reset_preedit_seq();
                     }
-                });
+                })
+                .is_ok();
             // P0-5: 存在 baked_orphan 且用户按了空格/数字/退格/Esc 等组句交互键时，
             // 严禁先调 client.commit() 清空服务端缓冲并丢弃 baked_orphan，确保空格原地替换为中文！
             let keep_buffer = ledger::should_keep_server_buffer(&flushed, is_continue)
@@ -170,6 +171,9 @@ pub(super) fn reconcile_and_send_key(
                     .and_then(|left| ledger::unflushed_suffix(left, &flushed));
                 let _ = shared.take_baked_orphan_text();
                 shared.clear_flushed_inline();
+                shared.clear_server_stale();
+            } else if reconcile_ok {
+                shared.clear_server_stale();
             }
         }
         let prev = client.stream().set_io_timeout_ms(KEY_WAIT_TIMEOUT_MS);

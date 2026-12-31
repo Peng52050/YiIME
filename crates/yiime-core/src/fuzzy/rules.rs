@@ -63,9 +63,13 @@ impl FuzzyRules {
         custom_off: Vec::new(),
     };
 
-    /// 有没有开着的规则（内置的或自定义的）。
+    /// 有没有开着的规则（内置的或自定义的）。零堆分配检查，避免每音节临时构建 `Vec<CustomRule>`。
     pub fn any(&self) -> bool {
-        Self::NAMES.iter().any(|name| self.is_on(name)) || !self.custom_rules().is_empty()
+        Self::NAMES.iter().any(|name| self.is_on(name))
+            || self
+                .custom
+                .iter()
+                .any(|text| !self.custom_off.contains(text) && CustomRule::parse(text).is_some())
     }
 
     /// 开着的自定义规则（认不出的跳过）。

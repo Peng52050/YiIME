@@ -356,10 +356,21 @@ impl CandidateWindow {
             .borrow()
             .as_ref()
             .is_some_and(|painter| painter.reverse_above);
-        if !enabled || self.data.borrow().layout != LayoutMode::Vertical {
+        let data = self.data.borrow();
+        if !enabled || data.layout != LayoutMode::Vertical {
             return false;
         }
-        let est_height = (180.0 * self.dpi.get() as f32 / 96.0).round() as i32;
+        let rows = data.rows.len().max(1) as f32;
+        let has_preedit = !data.preedit.is_empty() || data.sentence.is_some();
+        let extra_rows = if has_preedit { 1.2 } else { 0.0 }
+            + if data.footer.is_some() { 0.8 } else { 0.0 }
+            + if data.notice.is_some() || data.tip.is_some() {
+                0.8
+            } else {
+                0.0
+            };
+        let logical_pt = (rows * 30.0 + extra_rows * 24.0 + 18.0).clamp(64.0, 420.0);
+        let est_height = (logical_pt * self.dpi.get() as f32 / 96.0).round() as i32;
         let (_, y) = place_with_dpi(anchor, (200, est_height), (0, 0), self.dpi.get());
         y < anchor.top
     }

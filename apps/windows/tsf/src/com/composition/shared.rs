@@ -351,6 +351,14 @@ impl Shared {
         });
     }
 
+    pub(crate) fn is_server_stale(&self) -> bool {
+        self.server_stale.get()
+    }
+
+    pub(crate) fn clear_server_stale(&self) {
+        self.server_stale.set(false);
+    }
+
     pub(crate) fn take_server_stale(&self) -> bool {
         self.server_stale.replace(false)
     }

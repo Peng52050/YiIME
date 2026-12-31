@@ -34,10 +34,11 @@ impl MotifKind {
             return None;
         }
         Some(match id.as_str() {
-            "porcelain" => Self::Porcelain,
-            "bamboo" => Self::Bamboo,
-            "lotus-jiangnan" => Self::LotusJiangnan,
-            "lotus-rhyme" => Self::LotusRhyme,
+            "porcelain" | "ink-night" => Self::Porcelain,
+            "bamboo" | "amber" => Self::Bamboo,
+            "lotus-jiangnan" | "gilded" => Self::LotusJiangnan,
+            "lotus-rhyme" | "cinnabar" | "orchid" => Self::LotusRhyme,
+            "yiime-jade" | "yima" | "zhiyi" => Self::JadePlain,
             _ => Self::JadePlain,
         })
     }

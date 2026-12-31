@@ -104,6 +104,7 @@ impl Engine {
             self.chain.clear_code_words();
             self.cancel_rescoring();
             self.invalidate_choice_snapshot();
+            self.ttl_pins.clear();
         }
         self.shuangpin = layout;
         *self.correction_cache.borrow_mut() = None;
@@ -196,6 +197,7 @@ impl Engine {
         if self.zhuyin != on {
             self.clear_phrase_aux_focus();
             self.chain.clear_code_words();
+            self.ttl_pins.clear();
         }
         self.zhuyin = on;
         self.forget_span_cache();
@@ -230,6 +232,7 @@ impl Engine {
         self.reset_transient_submode();
         self.cancel_rescoring();
         self.chain.reset();
+        self.ttl_pins.clear();
         self.code = scheme;
         self.sync_user_words_yaml_target();
         *self.correction_cache.borrow_mut() = None;
@@ -361,6 +364,7 @@ impl Engine {
             self.reset_transient_submode();
             self.cancel_rescoring();
             self.chain.reset();
+            self.ttl_pins.clear();
         }
         self.phonetic = on;
         if changed {
@@ -496,14 +500,12 @@ impl Engine {
                     &self.fuzzy,
                 )
                 .expand_decoded(keys, 64);
-                if e.is_empty() {
+                let out = if e.is_empty() {
                     layout.decode_all_fuzzy(keys, &self.fuzzy)
                 } else {
                     e
-                }
-                .into_iter()
-                .map(EngineDecoded::Shuangpin)
-                .collect()
+                };
+                out.into_iter().map(EngineDecoded::Shuangpin).collect()
             }
             (false, Some(layout), false) => layout
                 .decode_all_fuzzy(keys, &self.fuzzy)

@@ -3,7 +3,7 @@
   "schema": 1,
   "meta": {
     "id": "zhiyi",
-    "name": "知意",
+    "name": "靛蓝 · 群青深蓝",
     "author": "逸码",
     "license": "GPL-3.0-or-later"
   },
@@ -11,7 +11,7 @@
   // 复刻知意输入法默认卡片皮肤：
   // 1) 极简纯净白卡（暗色为深石板灰）+ 1pt 细边框 + 柔和阴影；
   // 2) 拼音行位于顶部，下方配 1pt 浅灰分割线；
-  // 3) 候选高亮为全行深曜石圆角胶囊（#0f172a），云端/AI 候选自动切换蓝紫高亮胶囊；
+  // 3) 候选高亮为全行圆角胶囊（浅色为 images/highlight.svg 蓝紫渐变，深色为 #3856c3 -> #2e4cbf 靛蓝群青渐变）；
   // 4) 翻页器紧凑内嵌于顶部栏右侧，最大化候选词在面板中的显示占比。
   "variables": {
     "text": { "light": "#161a20", "dark": "#f4f7fb" },
@@ -21,7 +21,7 @@
     "fresh": { "light": "#9e3600", "dark": "#fe9a4c" },
     "cloud": { "light": "#3348cf", "dark": "#a1adff" },
     "diff": { "light": "#b50210", "dark": "#fe9592" },
-    "surface": { "light": "#ffffffea", "dark": "#181b22ea" },
+    "surface": { "light": "#eef1f8eb", "dark": "#151923ea" },
     "edge": { "light": "#8b94a0", "dark": "#63666b" },
     "divider": { "light": "#e5e7eb", "dark": "#ffffff1a" },
     "accent": { "light": "#2d52c9", "dark": "#415fcd" },
@@ -315,12 +315,13 @@
           ]
         },
         {
-          "type": "frame",
+          "type": "icon",
+          "icon": "sparkle",
           "when": "highlighted",
-          "width": 13,
+          "size": 11,
           "height": 13,
-          "margin": [2, 0, 0, 2],
-          "fill": { "image": "images/sparkle.svg" }
+          "margin": [1, 0, 0, 2],
+          "color": "@hl_indicator"
         },
         {
           "type": "text",

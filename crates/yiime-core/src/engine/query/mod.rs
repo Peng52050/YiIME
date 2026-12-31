@@ -496,21 +496,21 @@ impl Engine {
                         self.candidate_origin_with_code_set(&c, code_origin_set.as_ref())
                     };
                     let tier = match origin {
+                        CandidateOrigin::CustomPhrase => 0,
                         CandidateOrigin::ShortCode
                             if self.shortcode_priority == super::ShortcodePriority::Top =>
                         {
-                            0
+                            1
                         }
-                        CandidateOrigin::CustomPhrase => 1,
                         CandidateOrigin::ShortCode
                             if self.shortcode_priority == super::ShortcodePriority::Boost =>
                         {
                             let sc_text = self.traditional.restore(&c.text);
                             let sc_key = sc_text.as_deref().unwrap_or(&c.text);
                             if self.global_shortcodes.contains(scope, sc_key) {
-                                0
-                            } else if super::extras::is_single_or_single_with_symbols(sc_key) {
                                 1
+                            } else if super::extras::is_single_or_single_with_symbols(sc_key) {
+                                2
                             } else {
                                 5
                             }
@@ -553,7 +553,20 @@ impl Engine {
                 query.tail.is_empty(),
             );
         }
-        // 屏蔽词过滤、备选整句截断、单字首页保底与来源重排都会变动前排中文词；
+        // Trellis Stage 3 (`D05`): 全局硬过滤已确认的辅码字位锁，确保所有查询路径均严格遵守约束。
+        if self.wave_bw.trellis_aux_lock && !self.wave_bw.aux_lock.is_empty() {
+            query.candidates.items.retain(|c| {
+                c.kind != CandidateKind::Chinese
+                    || self.wave_bw.aux_lock.matches_word_edge(0, &c.text)
+            });
+        }
+        // 用户明确关闭「词库置顶」时保留其正常排序，否则简码（全局 ≥ 方案）在重排之后最高；
+        // 直接辅码（syllable_aux）场景下仍优先保留精确简码命中，仅显式辅码过滤态（aux_filter）让路。
+        // 在 `place_english` 之前执行，确保 `english_min_position` 锚点不被二次分桶击穿（P0-3）。
+        if self.shortcode_priority == super::ShortcodePriority::Top && self.aux_filter().is_none() {
+            self.insert_shortcodes(&mut query.candidates.items);
+        }
+        // 屏蔽词过滤、备选整句截断、单字首页保底、来源重排与 Top 简码插入都会变动前排中文词；
         // 最后统一对齐 `[general] english_min_position`，避免英文锚点被压到 bucket 6 后面。
         self.place_english(&mut query.candidates.items);
         if self.aux_filter().is_none() {
@@ -562,11 +575,6 @@ impl Engine {
                 self.previous_char(),
             );
         } // CA-12
-        // 用户明确关闭「词库置顶」时保留其正常排序，否则简码（全局 ≥ 方案）在重排之后最高；
-        // 直接辅码（syllable_aux）场景下仍优先保留精确简码命中，仅显式辅码过滤态（aux_filter）让路。
-        if self.shortcode_priority == super::ShortcodePriority::Top && self.aux_filter().is_none() {
-            self.insert_shortcodes(&mut query.candidates.items);
-        }
         // TTL 短期锁定在 `Top` 简码插入之后应用，保证手动调频后短期锁定词绝不被同码简码重新顶回首位后面。
         self.apply_ttl_pin(&mut query.candidates.items);
         if self.wave_bw.mispronunciation_tolerance {
@@ -846,83 +854,7 @@ pub(super) fn leading_english(items: &[Candidate]) -> usize {
 }
 
 #[cfg(test)]
-mod page_cache_tests {
-    use yiime_dictionary::Dictionary;
-
-    use crate::Engine;
-
-    #[test]
-    fn engine_query_hits_versioned_page_cache_and_invalidates_on_mutation() {
-        let dict = "你\tni\t5000\n尼\tni\t4000\n𠼞\tni\t3000\n";
-        let mut engine = Engine::new(Dictionary::parse(dict).unwrap());
-        engine.push('n');
-        engine.push('i');
-        let first = engine.query().unwrap();
-        assert!(!engine.last_trace().cache_hit);
-        assert_eq!(engine.page_cache_stats(), (0, 1));
-
-        let second = engine.query().unwrap();
-        assert!(engine.last_trace().cache_hit);
-        assert!(engine.last_trace().fast_path);
-        assert_eq!(engine.page_cache_stats(), (1, 1));
-        assert_eq!(first.candidates.items.len(), second.candidates.items.len());
-
-        // Switching charset filter must miss and produce a fresh query.
-        assert!(engine.toggle_charset_filter());
-        let filtered = engine.query().unwrap();
-        assert!(!engine.last_trace().cache_hit);
-        assert_eq!(engine.page_cache_stats(), (1, 2));
-        assert_eq!(filtered.candidates.items.len(), 2);
-
-        // Blocking a word bumps page_cache_epoch and must invalidate.
-        engine.set_blocked_words(vec!["尼".to_owned()]);
-        let blocked = engine.query().unwrap();
-        assert!(!engine.last_trace().cache_hit);
-        assert_eq!(engine.page_cache_stats(), (1, 3));
-        assert_eq!(blocked.candidates.items.len(), 1);
-    }
-
-    #[test]
-    fn wr2_paging_window_and_wt3_mixed_letter_word_and_wr3_topn() {
-        let dict = "吧\tba\t5000\nB站\tb\t9000\nB站\tbzhan\t9000\n";
-        let mut engine = Engine::new(Dictionary::parse(dict).unwrap());
-
-        // WT.3: 1-key 'b' suppresses mixed letter-word "B站" (non-mode key)
-        engine.push('b');
-        let one_key = engine.query().unwrap();
-        assert!(!one_key.candidates.items.iter().any(|c| c.text == "B站"));
-        assert!(one_key.candidates.items.iter().any(|c| c.text == "吧"));
-
-        // WR.2: paging_window slices lazily with exact quota
-        let pool = engine.paging_window(5).unwrap();
-        assert!(pool.is_exhausted());
-        assert_eq!(pool.slice(0, 5).len(), one_key.candidates.items.len());
-
-        // WT.3: full typed "bzhan" keeps "B站"
-        for ch in ['z', 'h', 'a', 'n'] {
-            engine.push(ch);
-        }
-        let full = engine.query().unwrap();
-        assert!(full.candidates.items.iter().any(|c| c.text == "B站"));
-
-        // WR.3: topn_short_prefix reads embedded TOPN postings when present (or None cleanly)
-        let _ = engine.topn_short_prefix("b");
-    }
-
-    #[test]
-    fn wbu4_l1_debounce_defers_burst_and_fires_after_25ms_pause() {
-        let mut d = super::L1Debounce::default();
-        let t0 = std::time::Instant::now();
-        d.record_key(t0);
-        assert!(!d.is_ready(t0 + std::time::Duration::from_millis(10)));
-        assert!(!d.is_ready(t0 + std::time::Duration::from_millis(24)));
-        assert!(d.is_ready(t0 + std::time::Duration::from_millis(25)));
-        // 连续击键重置防抖窗口
-        d.record_key(t0 + std::time::Duration::from_millis(20));
-        assert!(!d.is_ready(t0 + std::time::Duration::from_millis(35)));
-        assert!(d.is_ready(t0 + std::time::Duration::from_millis(45)));
-    }
-}
+mod page_cache_tests;
 
 /// L1 重计算（全量拼写纠错、超级简拼、神经重排）防抖器（`WBU.4`，缺省 25ms）。
 #[derive(Debug, Default)]

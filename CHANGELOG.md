@@ -13,6 +13,12 @@
 
 `python3 tools/release/releases_json.py --check` 按这些写法检查全部版本。
 
+## 1.6.1-beta.2 · 2026-12-31 · beta
+
+- **四项口径拍板与 `Wave CK` 本机闭环优化**（Windows / 全平台）：确立唯一权威排序 `CustomPhrase(n>0，n 升序) ≥ T1 全局简码 ≥ T2 方案单字简码 ≥ 30 分钟 TtlPin` 且切换方案清空 `ttl_pins`；`input_graph_decoder` 默认 `true` 对齐 7 份语言文件（修复 5 份 TOML 重复前缀）；`yiime-jade` 统一为内置 `"薄荷 · 清凉薄荷"`（`#ecf4f1eb`）；统一纯「飞羽」矢量母版派生 9 份跨端 SVG 与 3 份多尺寸 `.ico`（16–256px）并接入 `ico/yi.ico` 20pt 朱文印章（去侧栏双层嵌套、`MotifKind` 覆盖全部 12 套非高对比中国风主题）
+- **安全、稳定性、快捷键与效率收口**（Windows / 全平台）：修复 `ReloadBinariesV2` 漏重载与 `shortcode_stamp` 守卫（`F-01`/`PERF-08`）；TSF 组句断连 >250ms 退出组句透传（`F-02`）；默认开启 `require_signed_models = true`（`PERF-01`）；远程索引保存 `.sig` 旁路并启动复验（`PERF-02`）；Rime 树空编译清旧 `lexicon.yi` 并改 `sync_all` 原子写入（`F-06`/`F-07`）；热重载先 `apply_config_checked` 成功再提交时间戳（`F-08`）；`reconcile` 成功后清 `server_stale`（`F-09`）；消除 `OnKeyDown` 重复 `note_key_down`（`F-10`）；补 `mixed:` 音码就绪门禁（`F-11`）、`ReconcileTerminatedV2` 严格 `focus_epoch`（`F-12`）、`InputGraph` 末尾 `Partial` 边（`F-13`）、`DictTier::Scheme` 统一桶 `4`（`F-14`）、`shadow.rs` 测试方法收口 `#[cfg(test)]`（`F-15`）；`active_code()` + `SchemeOverlay::over` 双层校验、TSF `parse_translate_combos`（数组/引号内 `#`/显式禁用）与 `set_page_size` 还原（`K-01`–`K-05`/`K-09`/`K-10`）；GDI 二分 `truncate` + `UTF16_SCRATCH` + 零 `Row` 克隆（`PERF-03`）、查询预算早退与 `filter_erased_hits`（`PERF-04`）、简码零分配快路径（`PERF-05`）、符号 `BTreeMap::range`（`PERF-06`）、`DirectFile` 同卷 `rename` 快路径（`PERF-07`）、预览缓存 24 MiB 字节预算（`PERF-09`）、`apply_sentence_window` 零分配短路（`PERF-12`）
+- **界面与对比度修复**（全平台）：修复 Fluent + `System` 双主题浏览器（`UI-01`）；隐藏空转 `trellis_aux_lock`（`UI-02`）；`color_tweaks.rs` 按 `theme-overrides/*.toml` 缓存（`UI-04`）；消除 `compact_box` 双重缩放（`UI-06`）；压暗 `cinnabar`/`orchid` 深色高亮前景色通过 `wcag_and_density` 6/6（`UI-08`）；`layout_tab` 补 `!own` 守卫（`UI-09`）；清理 4 个死主题 ID（`UI-10`）；`empty_action != Keep` 隐藏 `clear_on_empty`（`UI-13`）；切换「外观 → 主题工坊」Tab 4 一步直开（`UI-14`）
+
 ## 1.6.1-beta.1 · 2026-12-31 · beta
 
 - **Trellis 五层正交架构重构核心落地（`Stage 1`–`Stage 5`）**（全平台）：新增 `yiime-core::projection` 编码投影管线（1-bit 字符定格标记 `active/done`、`Replace/Derive/Abbrev/Erase` 四正交动词、五种批量映射作用域、装载期强校验与版本化双向索引）；新增 `engine::query::input_graph` 区间词图求解模型（彻底消除 `K02` 16 条路径上限截断并分离 `StaticHitKey` / `DynamicRankKey` 双层缓存）；新增 `engine::aux_lock` 长句直接辅码字位约束状态机（`LockedSlot` 绑定 `atom_id` 防后续键漂移）；新增 `engine::lexicon_role` 词库资产/逻辑解耦模型（`role: Decode/Pinned/Lookup`、`CandidateEvidence` 与 `L01–L03` 默认兼容策略开关）；新增 `engine::commit::plan` 分期提交与幂等撤销队列（`CommitLedger`）与 `engine::step_trace` 7 站可选零分配脱敏追踪；设置端新增 `settings::draft` 作用域草稿模型与 `cq::route_registry` 语义路由注册表；默认不改动老用户词序与配置

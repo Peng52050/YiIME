@@ -616,14 +616,34 @@ fn a01_apply_config_checked_rejects_bad_scheme_without_publishing_state() {
     bad_cfg.general.scheme = "none".to_owned();
     bad_cfg.general.code = "nonexistent_bad_table".to_owned();
     bad_cfg.general.page_size = 4;
+    bad_cfg.general.page_keys = "-=".to_owned();
+    let prev_page_keys = router.config.page_keys;
+    let prev_code_id = router.config.code_id.clone();
 
     let res = router.apply_config_checked(&bad_cfg);
     assert!(res.is_err(), "expected missing code table to return Err");
     assert_eq!(router.config.page_size, 9, "must preserve active page_size");
     assert_eq!(
+        router.config.page_keys, prev_page_keys,
+        "F01: must not leak failed target page_keys"
+    );
+    assert_eq!(
+        router.config.code_id, prev_code_id,
+        "F01: must not leak failed target code_id"
+    );
+    assert_eq!(
         router.reload.as_ref().unwrap().applied_scheme_id,
         "pinyin",
         "must not publish failed target as applied_scheme_id"
+    );
+    // F02: switching valid scheme via apply_config_checked must bump scheme_epoch.
+    let epoch_before = router.scheme_epoch;
+    let mut next_cfg = good_cfg.clone();
+    next_cfg.general.scheme = "xiaohe".to_owned();
+    assert!(router.apply_config_checked(&next_cfg).is_ok());
+    assert!(
+        router.scheme_epoch > epoch_before,
+        "F02: apply_config_checked must advance scheme_epoch on scheme change"
     );
     drop(router);
     cleanup_temp_dir(&dir);

@@ -4,6 +4,7 @@ mod chevron;
 mod close;
 mod cloud;
 mod gear;
+mod sparkle;
 
 use std::sync::{Arc, LazyLock};
 
@@ -13,6 +14,7 @@ use chevron::Chevron;
 use close::Close;
 use cloud::Cloud;
 use gear::Gear;
+use sparkle::Sparkle;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -31,6 +33,9 @@ pub(crate) enum Icon {
 
     /// 关闭按钮的叉（符号面板右上角）。
     Close,
+
+    /// 高亮候选右上角的四角星点睛（颜色跟随主题）。
+    Sparkle,
 }
 
 static CLOUD: LazyLock<Arc<dyn bamboo_slip::Icon>> = LazyLock::new(|| Arc::new(Cloud));
@@ -45,6 +50,8 @@ static CHEVRON_RIGHT: LazyLock<Arc<dyn bamboo_slip::Icon>> =
 
 static CLOSE: LazyLock<Arc<dyn bamboo_slip::Icon>> = LazyLock::new(|| Arc::new(Close));
 
+static SPARKLE: LazyLock<Arc<dyn bamboo_slip::Icon>> = LazyLock::new(|| Arc::new(Sparkle));
+
 impl Icon {
     /// 交给场景树画的那一个。
     pub(crate) fn painter(self) -> Arc<dyn bamboo_slip::Icon> {
@@ -54,6 +61,7 @@ impl Icon {
             Self::ChevronLeft => Arc::clone(&CHEVRON_LEFT),
             Self::ChevronRight => Arc::clone(&CHEVRON_RIGHT),
             Self::Close => Arc::clone(&CLOSE),
+            Self::Sparkle => Arc::clone(&SPARKLE),
         }
     }
 }

@@ -416,8 +416,8 @@ impl ShortcodeTable {
         } else if auto.is_empty() {
             user
         } else {
-            // 用户层优先：同编码同权重时保留用户条目在前（`WAY.9`）。
-            user.merge(auto);
+            // 用户层优先：手工用户条目稳居自动生成条目之前（`WAY.9` / `D01`）。
+            user.merge_prefer_self(auto);
             user
         }
     }

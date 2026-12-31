@@ -592,7 +592,7 @@ impl Router {
                     && self.engine.aux_enabled())
                 .then_some(self.config.aux_code_key),
                 separator: contract.delimiter.chars().next(),
-                symbol_guide: config.general.symbol_guide_key.trim().chars().next(),
+                symbol_guide: config.general.symbol_guide_key(),
                 word_make: config.general.word_making_key(),
                 page_keys: Some(self.config.page_keys),
                 extra_page_keys,

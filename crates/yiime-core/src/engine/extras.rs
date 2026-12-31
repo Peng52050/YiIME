@@ -1,5 +1,9 @@
 //! 附加候选：日期时间等快捷项、中英混输的英文词与补全、emoji 与颜文字、符号。
 
+#[path = "extras_follow.rs"]
+mod extras_follow;
+use extras_follow::insert_following;
+
 use super::{
     EMOJI_PER_WORD, EMOJI_SCAN, ENGLISH_COMPLETIONS, Engine, INLINE_SHORTCUTS, KAOMOJI_PER_WORD,
     KEYWORD_SCAN, Learner, MIN_COMPLETION_FREQUENCY, MIN_COMPLETION_LETTERS,
@@ -140,9 +144,16 @@ impl Engine {
                 let exact_codes = self.exact_code_texts(scope, items);
                 let scope_has_punct = scope.bytes().any(|b| b.is_ascii_punctuation());
                 let scope_len = scope.len();
+                let mut pinned_custom: Vec<(usize, Candidate)> = Vec::new();
                 let mut t3_gb2312_single = Vec::new();
                 let mut rest = Vec::with_capacity(items.len());
                 for candidate in items.drain(..) {
+                    if let CandidateKind::Custom(n) = candidate.kind
+                        && n > 0
+                    {
+                        pinned_custom.push((n as usize, candidate));
+                        continue;
+                    }
                     if seen_texts.contains(candidate.text.as_str()) {
                         continue;
                     }
@@ -157,13 +168,21 @@ impl Engine {
                         rest.push(candidate);
                     }
                 }
+                pinned_custom.sort_by_key(|(n, _)| *n);
+                let pinned_texts: std::collections::HashSet<&str> =
+                    pinned_custom.iter().map(|(_, c)| c.text.as_str()).collect();
+                t1_global.retain(|c| !pinned_texts.contains(c.text.as_str()));
+                t2_scheme_single.retain(|c| !pinned_texts.contains(c.text.as_str()));
+                t4_scheme_phrase.retain(|c| !pinned_texts.contains(c.text.as_str()));
                 items.reserve(
-                    t1_global.len()
+                    pinned_custom.len()
+                        + t1_global.len()
                         + t2_scheme_single.len()
                         + t3_gb2312_single.len()
                         + t4_scheme_phrase.len()
                         + rest.len(),
                 );
+                items.extend(pinned_custom.into_iter().map(|(_, c)| c));
                 items.extend(t1_global);
                 items.extend(t2_scheme_single);
                 items.extend(t3_gb2312_single);
@@ -174,10 +193,37 @@ impl Engine {
             super::ShortcodePriority::Top => {}
         }
 
+        // 唯一权威顺序（2026-12-31 拍板）：
+        // CustomPhrase（Custom(n>0)，n 升序）≥ T1 全局简码 ≥ T2 方案单字简码 ≥ TtlPin ≥ T3 GB2312 单字 ≥ T4 方案词组简码 ≥ T5 其余。
+        let mut pinned_custom: Vec<(usize, Candidate)> = Vec::new();
+        let mut item_seen: std::collections::HashSet<String> = std::collections::HashSet::new();
         let mut t1_global = Vec::with_capacity(global_hits.len());
         let mut t2_scheme_single = Vec::new();
         let mut t4_scheme_phrase = Vec::new();
+        let mut t3_gb2312_single = Vec::new();
+        let mut t5_rest = Vec::with_capacity(items.len());
         let mut seen: std::collections::HashSet<&str> = std::collections::HashSet::new();
+
+        // 先提取 CustomPhrase 并占位（确保撞码时稳压 T1/T2/T4 且保留原始元数据）
+        let exact_codes = self.exact_code_texts(scope, items);
+        let scope_has_punct = scope.bytes().any(|b| b.is_ascii_punctuation());
+        let scope_len = scope.len();
+        let mut remaining_items = Vec::with_capacity(items.len());
+        for candidate in items.drain(..) {
+            if let CandidateKind::Custom(n) = candidate.kind
+                && n > 0
+            {
+                if item_seen.insert(candidate.text.clone()) {
+                    pinned_custom.push((n as usize, candidate));
+                }
+            } else {
+                remaining_items.push(candidate);
+            }
+        }
+        pinned_custom.sort_by_key(|(n, _)| *n);
+        for (_, c) in &pinned_custom {
+            seen.insert(c.text.as_str());
+        }
 
         // T1: 全局简码（单字/词组/带标点短语）
         for word in global_hits {
@@ -185,7 +231,7 @@ impl Engine {
                 continue;
             }
             if seen.insert(word.as_str()) {
-                t1_global.push(make_shortcode(word, items));
+                t1_global.push(make_shortcode(word, &remaining_items));
             }
         }
         // T2: 方案简码〔单字＋单字带符号〕；T4: 方案简码〔词组〕
@@ -199,24 +245,14 @@ impl Engine {
                     continue;
                 }
                 if seen.insert(word.as_str()) {
-                    t2_scheme_single.push(make_shortcode(word, items));
+                    t2_scheme_single.push(make_shortcode(word, &remaining_items));
                 }
             } else if !single_only && seen.insert(word.as_str()) {
-                t4_scheme_phrase.push(make_shortcode(word, items));
+                t4_scheme_phrase.push(make_shortcode(word, &remaining_items));
             }
         }
 
-        // T3: 同编码候选单字〔GB2312 简体中文〕（系统/导入方案/自定义短语/形码/叹词），维持既有内部顺序。
-        //     - 仅提权完整消费当前编码 `scope` 的单字，避免多音节简拼（如 `bd`）被首字母 `b` 的半截前缀单字误挡；
-        //     - 当输入本身含 ASCII 标点（如 `a'` 精确标点简码）时，不提升被分隔符剥离后误命中的纯拼音单字。
-        // T5: 其余候选（非 GB2312 生僻单字、半截前缀单字、非简码普通词组、补全词、英文、符号等）。
-        let exact_codes = self.exact_code_texts(scope, items);
-        let scope_has_punct = scope.bytes().any(|b| b.is_ascii_punctuation());
-        let scope_len = scope.len();
-        let mut t3_gb2312_single = Vec::new();
-        let mut t5_rest = Vec::with_capacity(items.len());
-        let mut item_seen: std::collections::HashSet<String> = std::collections::HashSet::new();
-        for candidate in items.drain(..) {
+        for candidate in remaining_items {
             if seen.contains(candidate.text.as_str()) || !item_seen.insert(candidate.text.clone()) {
                 continue;
             }
@@ -233,12 +269,14 @@ impl Engine {
             }
         }
 
-        let total = t1_global.len()
+        let total = pinned_custom.len()
+            + t1_global.len()
             + t2_scheme_single.len()
             + t3_gb2312_single.len()
             + t4_scheme_phrase.len()
             + t5_rest.len();
         items.reserve(total);
+        items.extend(pinned_custom.into_iter().map(|(_, c)| c));
         items.extend(t1_global);
         items.extend(t2_scheme_single);
         items.extend(t3_gb2312_single);
@@ -724,76 +762,6 @@ impl Engine {
                 EMOJI_PER_WORD,
                 self.symbol_limit,
             );
-        }
-    }
-}
-
-/// 给前 [`EMOJI_SCAN`] 个词配 `table` 里的条目，插在词（以及紧挨着它的英文词、已经配上的条目）后面。
-/// 词后面紧挨着的英文词候选（中文优先时 `key` → 可以、key）不被挤开，配的条目排在它之后。
-fn insert_following(
-    items: &mut Vec<Candidate>,
-    table: &EmojiTable,
-    kind: CandidateKind,
-    per_word: usize,
-    limit: usize,
-) {
-    let mut inserted = 0;
-    let mut index = 0;
-    let mut scanned = 0;
-    while index < items.len() && scanned < EMOJI_SCAN && inserted < limit {
-        let item = &items[index];
-        index += 1;
-        if !matches!(
-            item.kind,
-            CandidateKind::Chinese
-                | CandidateKind::Code
-                | CandidateKind::Sentence
-                | CandidateKind::English
-        ) {
-            continue;
-        }
-        scanned += 1;
-        // 英文词按小写查英文表（smile → 😀）
-        let key = if item.kind == CandidateKind::English {
-            item.text.to_lowercase()
-        } else {
-            item.text.clone()
-        };
-        let fresh: Vec<String> = table
-            .lookup(&key)
-            .filter(|entry| !items.iter().any(|c| c.text == *entry))
-            .take(per_word)
-            .map(str::to_owned)
-            .collect();
-        if fresh.is_empty() {
-            continue;
-        }
-        let word = items[index - 1].text.clone();
-        let syllables = items[index - 1].syllables.clone();
-        let own_kind = items[index - 1].kind;
-        while items.get(index).is_some_and(|next| {
-            (own_kind != CandidateKind::English && next.kind == CandidateKind::English)
-                || (next.kind.follows_word() && next.reading.as_deref() == Some(word.as_str()))
-        }) {
-            index += 1;
-        }
-        for entry in fresh {
-            if inserted >= limit {
-                break;
-            }
-            items.insert(
-                index,
-                Candidate {
-                    text: entry,
-                    kind,
-                    syllables: syllables.clone(),
-                    reading: Some(word.clone()),
-                    translation: None,
-                    aux_code: None,
-                },
-            );
-            index += 1;
-            inserted += 1;
         }
     }
 }

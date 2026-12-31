@@ -32,6 +32,7 @@ pub use parser::{MAX_TOLERANT_ALIAS_LEN, validate_tolerant_spelling_rules};
 pub mod punctuation;
 pub mod ranking;
 pub mod root_chart;
+pub mod scheme_spec;
 pub mod sentence;
 pub mod shortcut;
 pub mod shuangpin;

@@ -307,13 +307,13 @@ impl SymbolGuide {
             return true;
         }
         let next = format!("{}{}", body.to_ascii_lowercase(), c.to_ascii_lowercase());
-        self.entries.keys().any(|k| {
-            if !allow_semicolon_key && k.starts_with(';') {
-                return false;
-            }
-            let display_key = k.strip_prefix(';').unwrap_or(k);
-            display_key.starts_with(&next)
-        })
+        let has = |pfx: String, strip: bool| {
+            self.entries
+                .range(pfx.clone()..)
+                .take_while(|(k, _)| k.starts_with(&pfx))
+                .any(|(k, _)| !strip || allow_semicolon_key || !k.starts_with(';'))
+        };
+        has(next.clone(), true) || (allow_semicolon_key && has(format!(";{next}"), false))
     }
 
     pub(super) fn lookup_entries(&self, keys: &str) -> Vec<Candidate> {
@@ -349,20 +349,26 @@ impl SymbolGuide {
                     items.push(make_candidate(s, None));
                 }
             }
-            for (k, vals) in self.entries.iter() {
-                if !allow_semicolon_key && k.starts_with(';') {
-                    continue;
-                }
-                let display_key = k.strip_prefix(';').unwrap_or(k);
-                if display_key == body || !display_key.starts_with(&body) {
-                    continue;
-                }
-                if let Some(first) = vals.first() {
-                    items.push(make_candidate(first, Some(format!("{t}{display_key}"))));
-                    if items.len() >= 36 {
+            let mut push_pref = |pfx: &str, strip_semi: bool| {
+                for (k, vals) in self.entries.range(pfx.to_owned()..) {
+                    if !k.starts_with(pfx) || items.len() >= 36 {
                         break;
                     }
+                    let disp = if strip_semi {
+                        k.strip_prefix(';').unwrap_or(k)
+                    } else {
+                        k
+                    };
+                    if disp != body
+                        && let Some(first) = vals.first()
+                    {
+                        items.push(make_candidate(first, Some(format!("{t}{disp}"))));
+                    }
                 }
+            };
+            push_pref(&body, false);
+            if allow_semicolon_key {
+                push_pref(&format!(";{body}"), true);
             }
         }
         items

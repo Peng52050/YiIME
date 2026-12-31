@@ -2,6 +2,7 @@
 
 mod downloads;
 mod imports;
+mod motif_fonts;
 mod system_actions;
 mod wake;
 
@@ -460,6 +461,9 @@ impl App for Settings {
             }
             Message::PageTab(page, idx) => {
                 self.page_tabs.insert(page, idx);
+                if page == crate::page_id::PageId::Appearance && idx == 4 {
+                    self.studio.open = true;
+                }
             }
             Message::SchemeFilter(filter) => {
                 self.scheme_filter = filter;
@@ -486,9 +490,30 @@ impl App for Settings {
                 self.notice = Some(("scheme_meta", tr("input.meta_reset_done").to_owned()));
             }
             Message::ConfirmSchemeMeta(id) => {
-                let section = format!("scheme_meta.{id}");
-                self.write(&section, "needs_confirm", false);
-                self.notice = Some(("scheme_meta", tr("input.meta_confirmed_done").to_owned()));
+                // 方案 1：自定义方案解除「待确认」前必填显式 4 选 1 方案分类（音码/形码/混输/辅码）。
+                let is_custom = self
+                    .library
+                    .code_schemes
+                    .iter()
+                    .any(|e| e.id == id && !e.bundled)
+                    || self.library.shuangpin_schemes.iter().any(|e| e.id == id)
+                    || self.library.aux_schemes.iter().any(|e| e.stem == id);
+                let has_category = self
+                    .config
+                    .scheme_meta
+                    .get(&id)
+                    .is_some_and(|m| m.type_override.is_explicit());
+                if is_custom && !has_category {
+                    self.notice = Some((
+                        "scheme_meta",
+                        "请先在「方案类型」中选定分类（音码 / 形码 / 混输 / 辅码），再确认可用"
+                            .to_owned(),
+                    ));
+                } else {
+                    let section = format!("scheme_meta.{id}");
+                    self.write(&section, "needs_confirm", false);
+                    self.notice = Some(("scheme_meta", tr("input.meta_confirmed_done").to_owned()));
+                }
             }
             Message::SetSchemeMetaType { id, value } => {
                 let section = format!("scheme_meta.{id}");
@@ -812,43 +837,7 @@ impl App for Settings {
             "SimSun".to_owned(),
             "Noto Serif CJK SC".to_owned(),
         ]));
-        self.motif_fonts = [
-            // 0: 青花瓷 — 秀丽楷书
-            table.intern(&FamilyList(vec![
-                "STKaiti".to_owned(),
-                "KaiTi".to_owned(),
-                "Kaiti SC".to_owned(),
-                "Noto Serif CJK SC".to_owned(),
-            ])),
-            // 1: 南竹 — 潇洒行楷
-            table.intern(&FamilyList(vec![
-                "STXingkai".to_owned(),
-                "Xingkai SC".to_owned(),
-                "DaYunKaiShu".to_owned(),
-                "KaiTi".to_owned(),
-            ])),
-            // 2: 荷·江南 — 清隽舒体/仿宋
-            table.intern(&FamilyList(vec![
-                "FZShuTi".to_owned(),
-                "STFangsong".to_owned(),
-                "FangSong".to_owned(),
-                "Songti SC".to_owned(),
-            ])),
-            // 3: 荷花韵 — 典雅隶书
-            table.intern(&FamilyList(vec![
-                "LiSu".to_owned(),
-                "STLiti".to_owned(),
-                "STKaiti".to_owned(),
-                "KaiTi".to_owned(),
-            ])),
-            // 4: 澄青及其他 — 大运楷书
-            table.intern(&FamilyList(vec![
-                "DaYunKaiShu".to_owned(),
-                "STKaiti".to_owned(),
-                "KaiTi".to_owned(),
-                "Noto Serif CJK SC".to_owned(),
-            ])),
-        ];
+        self.motif_fonts = motif_fonts::intern_motif_fonts(&mut table);
         text.use_families(&Arc::new(table));
     }
 

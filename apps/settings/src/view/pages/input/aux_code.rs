@@ -54,8 +54,23 @@ fn aux_code(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErro
     )?;
     let direct = general.aux_code_mode() == yiime_core::AuxCodeMode::Direct;
     let rows = vec![branch(ui, page, "aux", enabled, |ui| {
-        let mut children = vec![
-            aux_mode(ui, page)?,
+        let mut children = vec![aux_mode(ui, page)?];
+        // FP04: 用户选择「直接辅码」但运行时不可用时，显式提示回退原因与实际模式。
+        if aux.enabled && direct {
+            let reason_key = if page.settings.library.aux_options().is_empty() {
+                Some("input.aux_direct_inactive_no_table")
+            } else if !matches!(general.scheme(), Scheme::Shuangpin(_)) {
+                Some("input.aux_direct_inactive_full_pinyin")
+            } else if general.active_code().is_some() {
+                Some("input.aux_direct_inactive_mixed")
+            } else {
+                None
+            };
+            if let Some(key) = reason_key {
+                children.push(paragraph(ui, theme, tr(key), Some(theme.colors.accent))?);
+            }
+        }
+        children.extend([
             toggle_with(
                 ui,
                 page,
@@ -73,7 +88,7 @@ fn aux_code(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErro
                 general.aux_code_weighting,
                 !aux.enabled,
             )?,
-        ];
+        ]);
         children.push(toggle_info(
             ui,
             page,
@@ -151,6 +166,7 @@ fn aux_code(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErro
             let input = TextField::new(edit)
                 .placeholder(tr("input.aux_separator_ph"))
                 .width(120.0)
+                .disabled(!aux.enabled || direct)
                 .build(
                     ui,
                     theme,
@@ -170,6 +186,7 @@ fn aux_code(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErro
             let input = TextField::new(edit)
                 .placeholder(tr("input.aux_alphabet_ph"))
                 .width(180.0)
+                .disabled(!aux.enabled)
                 .build(
                     ui,
                     theme,

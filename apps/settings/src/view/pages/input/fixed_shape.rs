@@ -151,7 +151,9 @@ fn code(ui: &mut Ui<Message>, page: &Page) -> Result<Branch, RenderError> {
                     .control(empty_ctrl)
                     .build(ui, &page.theme)?,
             );
-            children.push(code_rule(ui, page, "clear_on_empty", entry.clear_on_empty)?);
+            if entry.empty_action == EmptyCodeAction::Keep {
+                children.push(code_rule(ui, page, "clear_on_empty", entry.clear_on_empty)?);
+            }
             if matches!(
                 entry.input_mode,
                 CodeInputMode::Fixed3 | CodeInputMode::Fixed4 | CodeInputMode::Fixed5

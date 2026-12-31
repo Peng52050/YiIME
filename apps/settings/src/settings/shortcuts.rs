@@ -237,6 +237,11 @@ impl Settings {
         if cfg!(windows) {
             edits.push((
                 "shortcut",
+                "clipboard",
+                defaults.clipboard.key_string().into(),
+            ));
+            edits.push((
+                "shortcut",
                 "toggle_status_bar",
                 defaults
                     .toggle_status_bar

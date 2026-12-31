@@ -272,9 +272,10 @@ mod tests {
             .into_iter()
             .map(|c| c.text)
             .collect();
-        assert_eq!(&before[..4], ["简码", "自定义", "方案", "基础"]);
+        // 2026-12-31 唯一权威顺序：CustomPhrase ≥ ShortCode ≥ SchemeDict ≥ Base。
+        assert_eq!(&before[..4], ["自定义", "简码", "方案", "基础"]);
 
-        // 对普通候选「方案」连续 Ctrl+J 前移两次，必须越过置顶「自定义」和置顶「简码」成为首位
+        // 对普通候选「方案」连续 Ctrl+J 前移两次，必须越过置顶「简码」和置顶「自定义」成为首位
         let scheme_cand = engine.query().unwrap().candidates.items[2].clone();
         assert!(engine.adjust_sequence(&scheme_cand, SequenceAction::MoveForward));
         assert!(engine.adjust_sequence(&scheme_cand, SequenceAction::MoveForward));
@@ -286,11 +287,11 @@ mod tests {
             .into_iter()
             .map(|c| c.text)
             .collect();
-        assert_eq!(&after_j[..3], ["方案", "简码", "自定义"]);
+        assert_eq!(&after_j[..3], ["方案", "自定义", "简码"]);
 
-        // 对置顶「简码」按 Ctrl+K 后移，也能退到「自定义」后面
-        let shortcode_cand = engine.query().unwrap().candidates.items[1].clone();
-        assert!(engine.adjust_sequence(&shortcode_cand, SequenceAction::MoveBackward));
+        // 对置顶「自定义」按 Ctrl+K 后移，也能退到「简码」后面
+        let custom_cand = engine.query().unwrap().candidates.items[1].clone();
+        assert!(engine.adjust_sequence(&custom_cand, SequenceAction::MoveBackward));
         let after_k: Vec<String> = engine
             .query()
             .unwrap()
@@ -299,6 +300,6 @@ mod tests {
             .into_iter()
             .map(|c| c.text)
             .collect();
-        assert_eq!(&after_k[..3], ["方案", "自定义", "简码"]);
+        assert_eq!(&after_k[..3], ["方案", "简码", "自定义"]);
     }
 }

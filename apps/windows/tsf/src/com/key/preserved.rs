@@ -113,31 +113,68 @@ pub(crate) fn unregister_traditional(keystroke: &ITfKeystrokeMgr, combo: KeyComb
 /// msctf.h 的 `TF_MOD_LWIN`（windows crate 没导出）。
 const TF_MOD_LWIN: u32 = 0x08;
 
-/// 读 `config.toml` 里的 `[shortcut] translate_selection` 与 `translate_panel` 两个组合；
+/// 读 `config.toml` 里的 `[shortcut] translate_selection` 与 `translate_panel` 两个组合，
+/// 并抑制与其他已配置全局快捷键冲突的键位（对齐权威 `validate_key_bindings`）。
 /// 读不到 / 解析失败用缺省（轻量纯标准库扫描，不拖入 `toml` / `yiime-platform`）。
-pub(crate) fn load_combos() -> (KeyCombo, KeyCombo) {
+pub(crate) fn load_combos() -> (Option<KeyCombo>, Option<KeyCombo>) {
     let defaults = (
         KeyCombo::TRANSLATE_DEFAULT,
         KeyCombo::TRANSLATE_PANEL_DEFAULT,
     );
     let Some(path) = yiime_ipc::dirs::config_path() else {
-        return defaults;
+        return (Some(defaults.0), Some(defaults.1));
     };
     match std::fs::read_to_string(&path) {
         Ok(content) => parse_translate_combos(&content, defaults),
         Err(error) => {
             log(&format!("读配置取翻译快捷键失败，用缺省: {error}"));
-            defaults
+            (Some(defaults.0), Some(defaults.1))
         }
     }
 }
 
-fn parse_translate_combos(content: &str, defaults: (KeyCombo, KeyCombo)) -> (KeyCombo, KeyCombo) {
+fn strip_toml_comment(raw: &str) -> &str {
+    let mut quote: Option<char> = None;
+    let mut escaped = false;
+    for (idx, ch) in raw.char_indices() {
+        if let Some(q) = quote {
+            if escaped {
+                escaped = false;
+            } else if ch == '\\' && q == '"' {
+                escaped = true;
+            } else if ch == q {
+                quote = None;
+            }
+        } else if ch == '"' || ch == '\'' {
+            quote = Some(ch);
+        } else if ch == '#' {
+            return &raw[..idx];
+        }
+    }
+    raw
+}
+
+fn first_toml_combo(val: &str) -> Option<&str> {
+    let trimmed = val.trim();
+    if let Some(inner) = trimmed.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
+        return inner
+            .split(',')
+            .map(|item| item.trim().trim_matches('"').trim_matches('\''))
+            .find(|item| !item.is_empty());
+    }
+    Some(trimmed.trim_matches('"').trim_matches('\''))
+}
+
+fn parse_translate_combos(
+    content: &str,
+    defaults: (KeyCombo, KeyCombo),
+) -> (Option<KeyCombo>, Option<KeyCombo>) {
     let mut in_shortcut = false;
-    let mut selection = defaults.0;
-    let mut panel = defaults.1;
+    let mut selection = Some(defaults.0);
+    let mut panel = Some(defaults.1);
+    let mut other_globals: Vec<KeyCombo> = Vec::new();
     for raw in content.lines() {
-        let line = raw.split('#').next().unwrap_or("").trim();
+        let line = strip_toml_comment(raw).trim();
         if line.is_empty() {
             continue;
         }
@@ -151,22 +188,38 @@ fn parse_translate_combos(content: &str, defaults: (KeyCombo, KeyCombo)) -> (Key
         let Some((key, val)) = line.split_once('=') else {
             continue;
         };
-        let value = val.trim().trim_matches('"').trim_matches('\'');
+        let value = first_toml_combo(val).unwrap_or("");
+        let disabled = value.is_empty()
+            || value.eq_ignore_ascii_case("none")
+            || value.eq_ignore_ascii_case("off");
         match key.trim() {
             "translate_selection" => {
-                if let Ok(combo) = value.parse::<KeyCombo>() {
-                    selection = combo;
+                if disabled {
+                    selection = None;
+                } else if let Ok(combo) = value.parse::<KeyCombo>() {
+                    selection = Some(combo);
                 }
             }
             "translate_panel" => {
-                if let Ok(combo) = value.parse::<KeyCombo>() {
-                    panel = combo;
+                if disabled {
+                    panel = None;
+                } else if let Ok(combo) = value.parse::<KeyCombo>() {
+                    panel = Some(combo);
+                }
+            }
+            "switch_mode" | "switch_scheme" | "switch_scheme_prev" | "switch_scheme_back"
+            | "toggle_punctuation" | "toggle_traditional" | "toggle_status_bar"
+            | "toggle_ding_mode" => {
+                if !disabled && let Ok(combo) = value.parse::<KeyCombo>() {
+                    other_globals.push(combo);
                 }
             }
             _ => {}
         }
     }
-    (selection, panel)
+    let sel = selection.filter(|c| !other_globals.contains(c));
+    let pan = panel.filter(|c| !other_globals.contains(c));
+    (sel, pan)
 }
 
 /// Ctrl + Alt + Space 的 `TF_PRESERVEDKEY`。不用 Ctrl + Space：中文 Windows 把它绑成系统的
@@ -346,5 +399,41 @@ mod tests {
         for i in 0..26u8 {
             assert!(seen.insert(syllable_jump_guid(i).to_u128()));
         }
+    }
+
+    #[test]
+    fn load_combos_suppresses_conflicting_global_keys() {
+        let cfg = r#"
+[shortcut]
+translate_selection = "ctrl+alt+t"
+translate_panel = "ctrl+alt+y"
+switch_scheme = "ctrl+alt+t"
+"#;
+        let defaults = (
+            yiime_ipc::KeyCombo::TRANSLATE_DEFAULT,
+            yiime_ipc::KeyCombo::TRANSLATE_PANEL_DEFAULT,
+        );
+        let (sel, pan) = super::parse_translate_combos(cfg, defaults);
+        assert_eq!(
+            sel, None,
+            "conflicting translate_selection must be suppressed"
+        );
+        assert_eq!(pan, Some(defaults.1));
+    }
+
+    #[test]
+    fn load_combos_supports_arrays_comments_and_explicit_disable() {
+        let cfg = r#"
+[shortcut]
+translate_selection = ["ctrl+alt+r", "ctrl+alt+q"] # inline comment
+translate_panel = "off" # disabled explicitly
+"#;
+        let defaults = (
+            yiime_ipc::KeyCombo::TRANSLATE_DEFAULT,
+            yiime_ipc::KeyCombo::TRANSLATE_PANEL_DEFAULT,
+        );
+        let (sel, pan) = super::parse_translate_combos(cfg, defaults);
+        assert_eq!(sel, "ctrl+alt+r".parse().ok());
+        assert_eq!(pan, None);
     }
 }

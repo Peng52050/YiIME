@@ -3,6 +3,7 @@
 
 mod scheme_sources;
 pub(in crate::dispatch) use scheme_sources::{PreparedSources, SchemeSources};
+mod models;
 mod state;
 mod wave_bw;
 
@@ -154,7 +155,8 @@ impl Router {
                 env!("CARGO_PKG_VERSION"),
             )
         });
-        let shortcode_scope = config.shortcode_scope();
+        let shortcode_scopes = config.resolved_scopes();
+        let shortcode_scope = shortcode_scopes.primary.clone();
         let shortcode_stamp = dirs.user.as_ref().and_then(|user| {
             yiime_core::ShortcodeTable::source_stamp(
                 &user.custom().join("schemes"),
@@ -162,6 +164,13 @@ impl Router {
             )
             .ok()
             .flatten()
+        });
+        let shortcode_secondary_stamp = dirs.user.as_ref().and_then(|user| {
+            shortcode_scopes.secondary.as_deref().and_then(|sec| {
+                yiime_core::ShortcodeTable::source_stamp(&user.custom().join("schemes"), sec)
+                    .ok()
+                    .flatten()
+            })
         });
         let tips_stamp = dirs.user.as_ref().map_or(0, |u| {
             yiime_core::TipsTable::dir_stamp(&u.root().join("schemes"))
@@ -191,6 +200,7 @@ impl Router {
             symbol_recompiler: Default::default(),
             shortcode_scope,
             shortcode_stamp,
+            shortcode_secondary_stamp,
             last_mtime,
             applied_predict: config.predict.clone(),
             applied_dictionaries: config.dictionaries.clone(),
@@ -205,6 +215,7 @@ impl Router {
             dict_reload_gen: 0,
             pending_dicts_rx: None,
             pending_scheme_compile_gen: 0,
+            pending_scheme_compile_independent: false,
             pending_scheme_compile_rx: None,
             base_dict_path: None,
             base_dict_stamp: None,
@@ -317,6 +328,13 @@ impl Router {
                     .retain(|paths, _| !paths.iter().any(|p| p == &lex_path));
                 self.engine.replace_scheme_dictionaries(next_dicts);
                 self.active_scheme_lexicon_paths = next_paths;
+                // F-03: 异步冷编译完成回挂时同步恢复 `general_masked` 与 `scheme_dicts_active`。
+                if let Some(reload) = &mut self.reload {
+                    let ind = reload.pending_scheme_compile_independent;
+                    reload.scheme_dicts_active = true;
+                    reload.independent_scheme_dict = ind;
+                    self.engine.set_general_masked(ind);
+                }
                 tracing::info!(
                     scheme = %scheme_id,
                     lexicon = %lex_path.display(),
@@ -405,23 +423,35 @@ impl Router {
         }
         match Config::load(&path) {
             Ok(config) => {
-                // WBD.8 (S3): 仅在配置成功解析应用后才提交 last_mtime，瞬时读失败将在下拍自动重试。
-                if let Some(reload) = &mut self.reload {
-                    reload.last_mtime = observed_mtime;
+                // WBD.8 / F-08: 仅在 apply_config_checked 成功后才提交 last_mtime 与简码/符号戳。
+                if let Err(error) = self.apply_config_checked(&config) {
+                    tracing::error!(%error, "配置热加载应用失败，保持原配置与时间戳待重试");
+                    return;
                 }
                 if let Some(reload) = &mut self.reload {
+                    reload.last_mtime = observed_mtime;
                     let eff = config.effective_for_active_scheme();
                     let scopes = eff.resolved_scopes();
                     let scope = scopes.primary;
-                    let next_stamp = reload.dirs.user.as_ref().and_then(|user| {
-                        yiime_core::ShortcodeTable::source_stamp(
-                            &user.custom().join("schemes"),
-                            &scope,
-                        )
-                        .ok()
-                        .flatten()
-                    });
-                    if reload.shortcode_scope != scope || reload.shortcode_stamp != next_stamp {
+                    let (next_stamp, next_sec_stamp) = match reload.dirs.user.as_ref() {
+                        Some(user) => {
+                            let schemes_dir = user.custom().join("schemes");
+                            let p = yiime_core::ShortcodeTable::source_stamp(&schemes_dir, &scope)
+                                .ok()
+                                .flatten();
+                            let s = scopes.secondary.as_deref().and_then(|sec| {
+                                yiime_core::ShortcodeTable::source_stamp(&schemes_dir, sec)
+                                    .ok()
+                                    .flatten()
+                            });
+                            (p, s)
+                        }
+                        None => (None, None),
+                    };
+                    if reload.shortcode_scope != scope
+                        || reload.shortcode_stamp != next_stamp
+                        || reload.shortcode_secondary_stamp != next_sec_stamp
+                    {
                         if let Some(user) = &reload.dirs.user {
                             let schemes_dir = user.root().join("schemes");
                             eff.apply_shortcodes(&mut self.engine, &user.custom());
@@ -442,8 +472,8 @@ impl Router {
                     }
                     reload.shortcode_scope = scope;
                     reload.shortcode_stamp = next_stamp;
+                    reload.shortcode_secondary_stamp = next_sec_stamp;
                 }
-                self.apply_config(&config);
                 tracing::info!("配置已热加载");
             }
             Err(error) => tracing::error!(%error, "配置热加载解析失败，保持原配置"),
@@ -573,7 +603,27 @@ impl Router {
                     tracing::debug!(%err, scope = %scopes.primary, "符号 YAML 后台重编译跳过");
                     false
                 });
-            eff.apply_shortcodes(&mut self.engine, &user.custom());
+            let (next_sc, next_sec_sc) = {
+                let cdir = user.custom().join("schemes");
+                let p = yiime_core::ShortcodeTable::source_stamp(&cdir, &scopes.primary)
+                    .ok()
+                    .flatten();
+                let s = scopes.secondary.as_deref().and_then(|sec| {
+                    yiime_core::ShortcodeTable::source_stamp(&cdir, sec)
+                        .ok()
+                        .flatten()
+                });
+                (p, s)
+            };
+            if reload.shortcode_scope != scopes.primary
+                || reload.shortcode_stamp != next_sc
+                || reload.shortcode_secondary_stamp != next_sec_sc
+            {
+                eff.apply_shortcodes(&mut self.engine, &user.custom());
+                reload.shortcode_scope = scopes.primary.clone();
+                reload.shortcode_stamp = next_sc;
+                reload.shortcode_secondary_stamp = next_sec_sc;
+            }
             let scope_key = format!(
                 "{}|{}",
                 scopes.primary,
@@ -603,18 +653,18 @@ impl Router {
                 self.engine.reload_tips_dir(&schemes_dir);
             }
         }
-        // 无论 config.toml 是否同时变更，均强制刷新反查池与 .yirev 热表
-        let reload_aux = loaded_config.is_none();
+        // WCK.1 (F-01): 只要配置校验成功就强制 reload_aux=true 刷新 Rime 方案词库与辅码；
+        // 配置解析/应用失败时保留旧辅码与旧方案，不无条件覆写。
         let mut scheme_err = loaded_config
             .as_ref()
             .and_then(|c| self.apply_config_checked(c).err());
         let eff_config = effective_config.effective_for_active_scheme();
-        self.reload_aux_codes(&eff_config);
         if scheme_err.is_none() {
+            self.reload_aux_codes(&eff_config);
             scheme_err = self.reload_schemes_checked(&eff_config).err();
         }
         if scheme_err.is_none() {
-            self.activate_scheme_pipeline(&eff_config, None, None, reload_aux, true);
+            self.activate_scheme_pipeline(&eff_config, None, None, true, true);
         }
         tracing::info!("已按 IPC 指令完成全部二进制资源热重载");
         let dict_err = self
@@ -646,40 +696,6 @@ impl Router {
             reload.english_assets = (english, english_ipa, emoji);
             reload.english_assets_stamp = stamp;
         }
-    }
-
-    /// 按 `user/models > downloads/models > data/generated` 三级目录热重装静态语言模型与 Octagram。
-    fn reload_static_language_models(&mut self, config: &Config) {
-        let Some(reload) = &mut self.reload else {
-            return;
-        };
-        let next_static_lm = if config.general.sentence_input {
-            config.model.normalized_static_lm()
-        } else {
-            "off"
-        };
-        let next_octagram_dir = config.model.octagram_dir.trim();
-        reload.applied_static_lm = next_static_lm.to_owned();
-        reload.applied_octagram_dir = next_octagram_dir.to_owned();
-        let user_models = reload.dirs.user.as_ref().map(|u| u.models());
-        let dl_models = reload.dirs.downloads().map(|d| d.join("models"));
-        let lm_files = user_models
-            .as_deref()
-            .and_then(assembly::LanguageModelFiles::find)
-            .or_else(|| {
-                dl_models
-                    .as_deref()
-                    .and_then(assembly::LanguageModelFiles::find)
-            })
-            .or_else(|| assembly::LanguageModelFiles::find(&reload.root.join("data/generated")));
-        let oct_dir = assembly::resolve_octagram_dir(next_octagram_dir, user_models.as_deref());
-        assembly::install_language_models(
-            &mut self.engine,
-            lm_files.as_ref(),
-            next_static_lm,
-            oct_dir.as_deref(),
-            user_models.as_deref(),
-        );
     }
 
     /// 下载的释义表变了：英→中表重装；学习语言按当前配置重新换一次表（之前缺表没换成的这次能换上）。
@@ -784,24 +800,28 @@ pub fn apply_engine_settings(engine: &mut Engine, config: &Config) {
     engine.set_pair_rules(pair_disabled, pair_custom);
     engine.set_context_memory(config.model.context_memory_seconds);
     engine.set_scene_global_fallback(config.model.scene_global_fallback);
+    // FP02: 将用户配置的 shape_mix_tier 真实同步到内核（Auto 沿用兼容守卫 Off）。
+    engine.set_shape_mix_tier(
+        config
+            .general
+            .shape_mix_tier
+            .to_core()
+            .unwrap_or(yiime_core::ShapeMixTier::Off),
+    );
     wave_bw::apply_wave_bw(engine, &config.wave_bw);
 }
 
 impl Router {
-    /// 应用新配置。学习语言变了换释义表（词汇等级表启动时已全装，不用换）。
-    pub(super) fn apply_config(&mut self, raw_config: &Config) {
-        let _ = self.apply_config_checked(raw_config);
-    }
-
     pub(super) fn apply_config_checked(&mut self, raw_config: &Config) -> Result<(), String> {
         let eff_config = raw_config.effective_for_active_scheme();
         let config = &eff_config;
         crate::clipboard_process::sync(config.clipboard.enabled);
         let scheme_res = self.reload_schemes_checked(config);
-        let scheme_ok = scheme_res.is_ok();
         if let Err(ref error) = scheme_res {
             tracing::warn!(%error, "热加载方案失败，保留原活跃方案与身份");
+            return scheme_res;
         }
+        let prev_active_pair = (self.config.scheme, self.config.code_id.clone());
         apply_engine_settings(&mut self.engine, config);
         if let Some(reload) = &mut self.reload
             && let Some(user) = &reload.dirs.user
@@ -814,11 +834,8 @@ impl Router {
             }
         }
         let previous = self.config.render_settings();
-        let mut next = RouterConfig::from(config);
-        if !scheme_ok {
-            next.scheme = self.config.scheme;
-            next.page_size = self.config.page_size;
-        }
+        let next = RouterConfig::from(config);
+        let active_pair_changed = (next.scheme, next.code_id.clone()) != prev_active_pair;
         if next.log_level != self.config.log_level {
             crate::logging::set_level(next.log_level);
         }
@@ -826,9 +843,7 @@ impl Router {
         let themes_stamp = self.config.themes_stamp;
         self.config = next;
         self.config.themes_stamp = themes_stamp;
-        if scheme_ok {
-            self.reapply_active_scheme_overlay(config);
-        }
+        self.reapply_active_scheme_overlay(config);
         // 两个展开开关都不生效了（排布切走 / 开关关掉）：展开着的矩阵收回去，等下一帧照单行画
         if !self.config.grid_keys() && !self.config.page_keys_expand() {
             self.collapse_grid();
@@ -840,6 +855,9 @@ impl Router {
         self.reconcile_status();
         self.apply_model_config(&config.model);
 
+        if active_pair_changed {
+            self.bump_scheme_epoch();
+        }
         let Some(reload) = &mut self.reload else {
             return scheme_res;
         };
@@ -864,20 +882,20 @@ impl Router {
         {
             reload.applied_language = language;
         }
-        // WBX.1: 使用 PrimarySchemeId 规范主键（如 code:wubi86 / code:yima / code:yima_yi），
-        // 彻底消除纯形码横向切换身份键碰撞。
         let next_primary_key = yiime_platform::PrimarySchemeId::from_axes(
             &config.general.scheme,
-            &config.general.code,
+            config.general.active_code().as_deref().unwrap_or("off"),
         )
         .canonical_key();
         let next_schemes_dir = config.general.schemes_dir.trim();
-        let scheme_domain_changed = scheme_ok
-            && (next_primary_key != reload.applied_scheme_id
-                || next_schemes_dir != reload.applied_schemes_dir);
+        let id_changed = next_primary_key != reload.applied_scheme_id;
+        let scheme_domain_changed = id_changed || next_schemes_dir != reload.applied_schemes_dir;
         if scheme_domain_changed {
             reload.applied_scheme_id = next_primary_key;
             reload.applied_schemes_dir = next_schemes_dir.to_owned();
+            if id_changed && !active_pair_changed {
+                self.scheme_epoch = self.scheme_epoch.saturating_add(1).max(1);
+            }
         }
         // 仅当词库域实际变化，或方案域变化且之前挂载了方案级附加词库时才触发异步重载；
         // 绝不再因为仅修改 `[code.<id>]` 顶功参数而在同步按键热路径重读大词库！

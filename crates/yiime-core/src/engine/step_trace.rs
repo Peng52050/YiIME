@@ -226,8 +226,10 @@ mod tests {
             engine.lexicon_rank_policy(),
             crate::engine::lexicon_role::LexiconRankPolicy::default()
         );
-        assert!(!engine.input_graph_decoder_enabled());
+        assert!(engine.input_graph_decoder_enabled());
         assert!(!engine.trellis_aux_lock_enabled());
+        engine.set_input_graph_decoder_enabled(false);
+        assert!(!engine.input_graph_decoder_enabled());
         engine.set_input_graph_decoder_enabled(true);
         assert!(engine.input_graph_decoder_enabled());
         engine.set_trellis_aux_lock_enabled(true);

@@ -67,7 +67,7 @@ pub struct WaveBwConfig {
     #[serde(default = "default_phrase_limit")]
     pub max_phrase_chars: usize,
 
-    // Trellis 实验开关（默认全 false，可随时一键回退旧版）
+    // Trellis 实验开关（input_graph_decoder 默认 true，其余默认 false，可随时回退旧版）
     pub input_graph_decoder: bool,
     pub trellis_aux_lock: bool,
     pub step_trace: bool,
@@ -95,7 +95,7 @@ impl Default for WaveBwConfig {
             ctrl_quick_select: false,
             english_auto_punct: true,
             max_phrase_chars: 4096,
-            input_graph_decoder: false,
+            input_graph_decoder: true,
             trellis_aux_lock: false,
             step_trace: false,
         }

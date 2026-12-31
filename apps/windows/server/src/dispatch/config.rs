@@ -564,7 +564,7 @@ impl From<&Config> for RouterConfig {
             status_pos: config.status_bar.x.zip(config.status_bar.y),
             status_size: config.status_bar.size.clamp(60, 150),
             scheme: config.general.scheme(),
-            code_id: config.general.code(),
+            code_id: config.general.active_code(),
             scheme_meta: config.scheme_meta.clone(),
             transient_popup: config.transient_popup.clone(),
             traditional: config.general.traditional() != TraditionalVariant::Off,

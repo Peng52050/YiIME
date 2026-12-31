@@ -583,10 +583,12 @@ impl Host {
             paths::bundled_schemes_dir().as_deref(),
             self.engine.code_scheme().is_some(),
         );
-        if let Err(error) = self
-            .scheme_slot
-            .apply_prepared_atomic(&mut self.engine, prepared)
-        {
+        let requested_code = config.general.active_code();
+        if let Err(error) = self.scheme_slot.apply_prepared_atomic_for(
+            &mut self.engine,
+            requested_code.as_deref(),
+            prepared,
+        ) {
             tracing::error!(%error, "方案切换失败，已原子回滚保持原方案");
             self.osd.show("方案规则无效，已保持原方案");
         }

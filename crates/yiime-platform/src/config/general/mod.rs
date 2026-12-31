@@ -637,20 +637,12 @@ impl GeneralConfig {
 
     /// 符号引导键（`[general] symbol_guide_key`）：单个 ASCII 标点时生效，空串或非法字符返回 `None`。
     pub fn symbol_guide_key(&self) -> Option<char> {
-        let mut chars = self.symbol_guide_key.trim().chars();
-        match (chars.next(), chars.next()) {
-            (Some(c), None) if c.is_ascii_punctuation() => Some(c),
-            _ => None,
-        }
+        single_ascii_punct(&self.symbol_guide_key)
     }
 
-    /// 造词引导键（`[general] word_making_key`）：单个 ASCII 标点时返回单字（供单键冲突检查用）；双符号如 ``"``"`` 返回 `None`。
+    /// 造词引导键（`[general] word_making_key`）：单个 ASCII 标点时返回单字；双符号如 ``"``"`` 返回 `None`。
     pub fn word_making_key(&self) -> Option<char> {
-        let mut chars = self.word_making_key.trim().chars();
-        match (chars.next(), chars.next()) {
-            (Some(c), None) if c.is_ascii_punctuation() => Some(c),
-            _ => None,
-        }
+        single_ascii_punct(&self.word_making_key)
     }
 
     /// 造词引导前缀（`[general] word_making_key`）：1–2 位 ASCII 标点（如 ``"`"`` 或 ``"``"``），空串或非法字符返回 `None`。
@@ -888,6 +880,16 @@ impl GeneralConfig {
         (!matches!(key, "off" | "none")).then(|| key.to_owned())
     }
 
+    /// 当前真正参与输入的形码轴 ID（`FP01`）：
+    /// 仅在纯形码（音码轴关闭）或显式开启 `mixed_enabled` 时返回 `Some(id)`；
+    /// 音码已开启且 `mixed_enabled == false` 时，保留的 `code` 仅作登记/反查，不参与候选。
+    pub fn active_code(&self) -> Option<String> {
+        if self.scheme().is_on() && !self.mixed_enabled {
+            return None;
+        }
+        self.code()
+    }
+
     /// 拼音与形码是否同时存在（不考虑 `mixed_enabled` 开关，用于兼容检测旧双轴配置）。
     pub fn has_dual_axes(&self) -> bool {
         self.scheme().is_on() && self.code().is_some()
@@ -1017,25 +1019,30 @@ impl GeneralConfig {
     pub fn page_keys(&self) -> (char, char) {
         let mut chars = self.page_keys.chars();
         match (chars.next(), chars.next(), chars.next()) {
-            (Some(previous), Some(next), None)
-                if previous != next
-                    && previous.is_ascii_graphic()
-                    && next.is_ascii_graphic()
-                    && !previous.is_ascii_alphanumeric()
-                    && !next.is_ascii_alphanumeric() =>
+            (Some(p), Some(n), None)
+                if p != n
+                    && p.is_ascii_graphic()
+                    && n.is_ascii_graphic()
+                    && !p.is_ascii_alphanumeric()
+                    && !n.is_ascii_alphanumeric() =>
             {
-                (previous, next)
+                (p, n)
             }
             _ => DEFAULT_PAGE_KEYS,
         }
     }
 }
-
-/// 繁体输出的字符串写法；不认识的只让这一项回简体。
+fn single_ascii_punct(raw: &str) -> Option<char> {
+    let mut c = raw.trim().chars();
+    match (c.next(), c.next()) {
+        (Some(ch), None) if ch.is_ascii_punctuation() => Some(ch),
+        _ => None,
+    }
+}
 fn traditional_from_key(key: &str) -> TraditionalVariant {
     TraditionalVariant::ALL
         .into_iter()
-        .find(|variant| variant.key() == key)
+        .find(|v| v.key() == key)
         .unwrap_or_else(|| {
             tracing::warn!(key, "不认识的繁体输出写法，按简体");
             TraditionalVariant::Off

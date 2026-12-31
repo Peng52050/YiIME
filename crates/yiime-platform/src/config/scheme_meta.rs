@@ -109,6 +109,61 @@ impl SchemeTypeOverride {
             _ => Self::Auto,
         }
     }
+
+    /// 是否已显式选定 4 类目录之一（非 `Auto`）。
+    pub const fn is_explicit(self) -> bool {
+        !matches!(self, Self::Auto)
+    }
+
+    /// 根据方案标签智能推断既有 4 类逻辑目录（优先级：`混输 > 辅码 > 形码 > 音码`）。
+    /// 仅作为自动建议/逻辑归类依据，绝不移动磁盘目录，也不覆盖用户手动选定的分类。
+    pub fn infer_from_tags(tags: &[String]) -> Option<Self> {
+        let has_any = |kws: &[&str]| {
+            tags.iter().any(|t| {
+                let norm = t.trim().to_ascii_lowercase();
+                !norm.is_empty() && kws.iter().any(|kw| norm.contains(kw))
+            })
+        };
+        if has_any(&["混输", "音形", "mixed", "hybrid"]) {
+            Some(Self::Mixed)
+        } else if has_any(&["辅码", "辅助码", "直辅", "aux", "reverse", "反查"]) {
+            Some(Self::Aux)
+        } else if has_any(&[
+            "形码",
+            "五笔",
+            "逸码",
+            "奕码",
+            "仓颉",
+            "郑码",
+            "虎码",
+            "顶功",
+            "定长",
+            "三定",
+            "四二顶",
+            "shape",
+            "wubi",
+            "yima",
+            "fixed3",
+            "ding",
+        ]) {
+            Some(Self::Shape)
+        } else if has_any(&[
+            "音码",
+            "拼音",
+            "全拼",
+            "双拼",
+            "注音",
+            "简拼",
+            "phonetic",
+            "pinyin",
+            "shuangpin",
+            "zhuyin",
+        ]) {
+            Some(Self::Phonetic)
+        } else {
+            None
+        }
+    }
 }
 
 /// 用户对单个方案的展示与准入元数据（`[scheme_meta.<id>]`）。
@@ -176,5 +231,27 @@ mod tests {
         let s = toml::to_string(&meta).unwrap();
         let parsed: SchemeUserMeta = toml::from_str(&s).unwrap();
         assert_eq!(parsed, meta);
+
+        // 方案 1：标签智能推断既有 4 类逻辑目录（混输 > 辅码 > 形码 > 音码；纯自由标签返回 None）
+        assert_eq!(
+            SchemeTypeOverride::infer_from_tags(&["音形混输".into()]),
+            Some(SchemeTypeOverride::Mixed)
+        );
+        assert_eq!(
+            SchemeTypeOverride::infer_from_tags(&["辅助码".into(), "办公".into()]),
+            Some(SchemeTypeOverride::Aux)
+        );
+        assert_eq!(
+            SchemeTypeOverride::infer_from_tags(&["五笔".into(), "主力".into()]),
+            Some(SchemeTypeOverride::Shape)
+        );
+        assert_eq!(
+            SchemeTypeOverride::infer_from_tags(&["双拼".into()]),
+            Some(SchemeTypeOverride::Phonetic)
+        );
+        assert_eq!(
+            SchemeTypeOverride::infer_from_tags(&["办公".into(), "自用".into()]),
+            None
+        );
     }
 }

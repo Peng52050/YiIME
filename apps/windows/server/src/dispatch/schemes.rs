@@ -127,7 +127,7 @@ impl Router {
             self.bundled_schemes.as_deref(),
             self.engine.code_scheme().is_some(),
         );
-        let requested_code = config.general.code();
+        let requested_code = config.general.active_code();
         let res = self.apply_prepared_scheme(
             config,
             custom.as_deref(),
@@ -343,8 +343,20 @@ impl Router {
                     .canonical_key();
                     let (tx, rx) = std::sync::mpsc::channel();
                     let req_gen = if let Some(reload) = &mut self.reload {
+                        if let Some(prev_rx) = reload.pending_scheme_compile_rx.take()
+                            && matches!(
+                                prev_rx.try_recv(),
+                                Err(std::sync::mpsc::TryRecvError::Empty)
+                            )
+                        {
+                            tracing::debug!(
+                                prev_gen = reload.pending_scheme_compile_gen,
+                                "取消了上一次未完成的后台方案编译"
+                            );
+                        }
                         reload.pending_scheme_compile_gen =
                             reload.pending_scheme_compile_gen.wrapping_add(1);
+                        reload.pending_scheme_compile_independent = independent;
                         reload.pending_scheme_compile_rx = Some(rx);
                         reload.pending_scheme_compile_gen
                     } else {
@@ -524,11 +536,10 @@ impl Router {
         if !attached_scheme_dicts {
             self.engine.set_general_masked(false);
             self.active_scheme_lexicon_paths.clear();
+            // F-10: 无论是否存在 reload 句柄，切换至空方案包时均无条件清空旧 scheme 槽。
+            self.engine.replace_scheme_extra_dictionaries(Vec::new());
         }
         if let Some(reload) = &mut self.reload {
-            if !attached_scheme_dicts && reload.scheme_dicts_active {
-                self.engine.replace_scheme_extra_dictionaries(Vec::new());
-            }
             reload.scheme_dicts_active = attached_scheme_dicts;
             reload.independent_scheme_dict = attached_scheme_dicts && independent_scheme;
         }
@@ -538,7 +549,7 @@ impl Router {
         {
             self.apply_scheme_overlay(config, overlay);
         }
-        if let Some(code_id) = config.general.code()
+        if let Some(code_id) = config.general.active_code()
             && let Some(overlay) = manifest.overlay_for(&code_id)
         {
             self.apply_scheme_overlay(config, overlay);
@@ -648,7 +659,7 @@ impl Router {
         {
             self.apply_scheme_overlay(config, overlay);
         }
-        if let Some(code_id) = config.general.code()
+        if let Some(code_id) = config.general.active_code()
             && let Some(overlay) = manifest.overlay_for(&code_id)
         {
             self.apply_scheme_overlay(config, overlay);

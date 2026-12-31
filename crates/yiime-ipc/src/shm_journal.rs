@@ -311,17 +311,19 @@ pub struct YiBusContextSlot {
 impl YiBusContextSlot {
     pub fn write_caret(&self, left: i32, top: i32, right: i32, bottom: i32, privacy: u32) {
         let odd = self.seq.load(Ordering::Relaxed) | 1;
-        self.seq.store(odd, Ordering::Release);
-        self.privacy.store(privacy, Ordering::Release);
+        self.seq.store(odd, Ordering::Relaxed);
+        std::sync::atomic::fence(Ordering::Release);
+        self.privacy.store(privacy, Ordering::Relaxed);
         self.caret_rect[0].store(left as u32, Ordering::Relaxed);
         self.caret_rect[1].store(top as u32, Ordering::Relaxed);
         self.caret_rect[2].store(right as u32, Ordering::Relaxed);
         self.caret_rect[3].store(bottom as u32, Ordering::Relaxed);
-        self.seq.store(odd.wrapping_add(1), Ordering::Release);
+        std::sync::atomic::fence(Ordering::Release);
+        self.seq.store(odd.wrapping_add(1), Ordering::Relaxed);
     }
 
     pub fn caret_rect(&self) -> [i32; 4] {
-        // 标准 seqlock 无锁读循环：保证 4 个坐标来自同一次完整写入，杜绝撕裂矩形。
+        // 标准 seqlock 无锁读循环：配对 Acquire/Release 内存屏障，保证 4 个坐标来自同一次完整写入。
         for _ in 0..8 {
             let s1 = self.seq.load(Ordering::Acquire);
             if s1 & 1 != 0 {
@@ -334,7 +336,8 @@ impl YiBusContextSlot {
                 self.caret_rect[2].load(Ordering::Relaxed) as i32,
                 self.caret_rect[3].load(Ordering::Relaxed) as i32,
             ];
-            let s2 = self.seq.load(Ordering::Acquire);
+            std::sync::atomic::fence(Ordering::Acquire);
+            let s2 = self.seq.load(Ordering::Relaxed);
             if s1 == s2 {
                 return rect;
             }
@@ -431,14 +434,17 @@ pub struct YiBusFrameSlot {
 pub struct YiBusShmLayout {
     pub header: YiBusServerHeader,
     pub context: YiBusContextSlot,
-    pub keys: [YiBusKeyEntry; YIBUS_KEY_RING_CAP],
-    pub commits: [YiBusCommitEntry; YIBUS_COMMIT_RING_CAP],
+    pub keys: [std::cell::UnsafeCell<YiBusKeyEntry>; YIBUS_KEY_RING_CAP],
+    pub commits: [std::cell::UnsafeCell<YiBusCommitEntry>; YIBUS_COMMIT_RING_CAP],
     pub frame: YiBusFrameSlot,
 }
 
+// SAFETY: `keys` and `commits` are SPSC ring slots synchronized via atomic Acquire/Release head/tail indices.
+unsafe impl Sync for YiBusShmLayout {}
+
 impl YiBusShmLayout {
     pub fn zeroed() -> Self {
-        // SAFETY: All fields are plain integer/atomic arrays where all-zero bits are valid.
+        // SAFETY: All fields are plain integer/atomic/UnsafeCell arrays where all-zero bits are valid.
         unsafe { std::mem::zeroed() }
     }
 
@@ -449,10 +455,9 @@ impl YiBusShmLayout {
             return false;
         }
         let slot = (tail as usize) & YIBUS_KEY_MASK;
-        // SAFETY: SPSC 环形槽位仅在 tail 未发布前由单生产者独占写入，配合 Release 发布消除 &mut 别名。
+        // SAFETY: SPSC 环形槽位在 tail 未发布前由单生产者独占写入，配合 UnsafeCell 与 Release 发布无 UB。
         unsafe {
-            let ptr = std::ptr::addr_of!(self.keys[slot]) as *mut YiBusKeyEntry;
-            std::ptr::write_volatile(ptr, entry);
+            std::ptr::write_volatile(self.keys[slot].get(), entry);
         }
         self.header
             .key_tail
@@ -466,7 +471,9 @@ impl YiBusShmLayout {
         if head == tail {
             return None;
         }
-        let entry = self.keys[(head as usize) & YIBUS_KEY_MASK];
+        let slot = (head as usize) & YIBUS_KEY_MASK;
+        // SAFETY: `head != tail` with Acquire ensures producer finished writing this slot.
+        let entry = unsafe { std::ptr::read_volatile(self.keys[slot].get()) };
         self.header
             .key_head
             .store(head.wrapping_add(1), Ordering::Release);
@@ -480,10 +487,9 @@ impl YiBusShmLayout {
             return false;
         }
         let slot = (tail as usize) & YIBUS_COMMIT_MASK;
-        // SAFETY: SPSC 环形槽位仅在 tail 未发布前由单生产者独占写入，配合 Release 发布消除 &mut 别名。
+        // SAFETY: SPSC 环形槽位在 tail 未发布前由单生产者独占写入，配合 UnsafeCell 与 Release 发布无 UB。
         unsafe {
-            let ptr = std::ptr::addr_of!(self.commits[slot]) as *mut YiBusCommitEntry;
-            std::ptr::write_volatile(ptr, entry);
+            std::ptr::write_volatile(self.commits[slot].get(), entry);
         }
         self.header
             .commit_tail
@@ -497,7 +503,9 @@ impl YiBusShmLayout {
         if head == tail {
             return None;
         }
-        let entry = self.commits[(head as usize) & YIBUS_COMMIT_MASK];
+        let slot = (head as usize) & YIBUS_COMMIT_MASK;
+        // SAFETY: `head != tail` with Acquire ensures producer finished writing this slot.
+        let entry = unsafe { std::ptr::read_volatile(self.commits[slot].get()) };
         self.header
             .commit_head
             .store(head.wrapping_add(1), Ordering::Release);
@@ -635,6 +643,8 @@ pub struct TripleBufferFrameBus {
     ready: AtomicU32,
     writer_idx: std::sync::atomic::AtomicUsize,
     reader_idx: std::sync::atomic::AtomicUsize,
+    writer_busy: std::sync::atomic::AtomicBool,
+    reader_busy: std::sync::atomic::AtomicBool,
     last_read_seq: AtomicU64,
     slots: [Box<FrameSlot>; 3],
 }
@@ -642,6 +652,13 @@ pub struct TripleBufferFrameBus {
 impl Default for TripleBufferFrameBus {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+struct BusyGuard<'a>(&'a std::sync::atomic::AtomicBool);
+impl Drop for BusyGuard<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
     }
 }
 
@@ -658,16 +675,27 @@ impl TripleBufferFrameBus {
             ready: AtomicU32::new(1), // slot 1 starts as ready (empty)
             writer_idx: std::sync::atomic::AtomicUsize::new(0),
             reader_idx: std::sync::atomic::AtomicUsize::new(2),
+            writer_busy: std::sync::atomic::AtomicBool::new(false),
+            reader_busy: std::sync::atomic::AtomicBool::new(false),
             last_read_seq: AtomicU64::new(0),
             slots: [mk(), mk(), mk()],
         }
     }
 
     /// 写端无阻塞发布最新一帧（超长安全截断至 `YIBUS_FRAME_PAYLOAD_CAP`）。
+    /// 并发双写端通过 `writer_busy` 串行化防护，消除 `Sync` 共享引用数据竞争 UB。
     pub fn publish(&self, seq: u64, payload: &[u8]) {
+        if self
+            .writer_busy
+            .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
+            .is_err()
+        {
+            return;
+        }
+        let _guard = BusyGuard(&self.writer_busy);
         let w = self.writer_idx.load(Ordering::Relaxed);
         let len = payload.len().min(YIBUS_FRAME_PAYLOAD_CAP);
-        // SAFETY: Only producer writes to `writer_idx`, never equal to `ready` or `reader_idx`.
+        // SAFETY: `writer_busy` guarantees exclusive access to `writer_idx`, never equal to `ready` or `reader_idx`.
         unsafe {
             let dst = &mut *self.slots[w].bytes.get();
             dst[..len].copy_from_slice(&payload[..len]);
@@ -680,12 +708,20 @@ impl TripleBufferFrameBus {
             .store((prev & 0b11) as usize, Ordering::Relaxed);
     }
 
-    /// 读端无阻塞读取最新未消费完整帧；无新帧返回 `None`。
+    /// 读端无阻塞读取最新未消费完整帧；无新帧或并发读占用时返回 `None`，避免竞争 UB。
     pub fn try_read_latest(&self) -> Option<(u64, Vec<u8>)> {
         let cur = self.ready.load(Ordering::Acquire);
         if (cur & (1 << 8)) == 0 {
             return None;
         }
+        if self
+            .reader_busy
+            .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
+            .is_err()
+        {
+            return None;
+        }
+        let _guard = BusyGuard(&self.reader_busy);
         let r = self.reader_idx.load(Ordering::Relaxed);
         let prev = self.ready.swap(r as u32, Ordering::AcqRel);
         if (prev & (1 << 8)) == 0 {
@@ -700,7 +736,7 @@ impl TripleBufferFrameBus {
         self.last_read_seq.store(seq, Ordering::Release);
         let len =
             (self.slots[new_r].len.load(Ordering::Acquire) as usize).min(YIBUS_FRAME_PAYLOAD_CAP);
-        // SAFETY: After swapping into `reader_idx`, producer cannot write to this slot until next swap.
+        // SAFETY: `reader_busy` guarantees exclusive read ownership of `reader_idx` until `_guard` drops.
         let mut out = vec![0u8; len];
         unsafe {
             let src = &*self.slots[new_r].bytes.get();

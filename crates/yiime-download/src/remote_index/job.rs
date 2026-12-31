@@ -31,6 +31,7 @@ impl<T: Listing> RemoteIndex<T> {
         let cache = cache_dir.as_deref().map(|dir| dir.join(T::CACHE_FILE));
         if let Some(path) = cache
             && let Ok(bytes) = std::fs::read(&path)
+            && cache_sig_ok(&path, &bytes)
             && let Ok(items) = T::parse(&bytes)
             && T::prefer_cache(&items, &state.items)
         {
@@ -94,7 +95,7 @@ impl<T: Listing> RemoteIndex<T> {
             let result = crate::fetch::fetch_verified_index(&urls, &config, T::parse);
             if let Ok(mut slot) = state.lock() {
                 match result {
-                    Ok((items, bytes)) => {
+                    Ok((items, bytes, sig)) => {
                         if !T::prefer_cache(&items, &slot.items) {
                             tracing::warn!(
                                 what = T::WHAT,
@@ -107,7 +108,7 @@ impl<T: Listing> RemoteIndex<T> {
                         } else {
                             tracing::info!(what = T::WHAT, count = items.len(), "index fetched");
                             if let Some(path) = &cache {
-                                save_cache::<T>(path, &bytes);
+                                save_cache::<T>(path, &bytes, &sig);
                             }
                             slot.items = items;
                             slot.fetched_at = Some(SystemTime::now());
@@ -133,16 +134,37 @@ impl<T: Listing> RemoteIndex<T> {
     }
 }
 
-/// 写临时文件再改名，半截的缓存不会留下；缓存目录还没有时先建（安卓的下载目录要等第一次下载才有）。
-fn save_cache<T: Listing>(path: &Path, bytes: &[u8]) {
+fn cache_sig_path(path: &Path) -> PathBuf {
+    let mut name = path.as_os_str().to_os_string();
+    name.push(".sig");
+    PathBuf::from(name)
+}
+
+/// 若缓存旁存在 `.sig` 签名文件则启动时复验；验签失败视为不可信缓存并回退。
+fn cache_sig_ok(path: &Path, bytes: &[u8]) -> bool {
+    let sig_path = cache_sig_path(path);
+    match std::fs::read(&sig_path) {
+        Ok(sig) => crate::release_auth::verify_catalog_signature(bytes, &sig).is_ok(),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => true,
+        Err(_) => false,
+    }
+}
+
+/// 写临时文件并同步后再改名，半截的缓存不会留下；同步保存 `.sig` 旁路签名供下次启动复验。
+fn save_cache<T: Listing>(path: &Path, bytes: &[u8], sig: &[u8]) {
     let part = path.with_extension("json.part");
+    let sig_path = cache_sig_path(path);
+    let sig_part = path.with_extension("json.sig.part");
     let saved = path
         .parent()
         .map_or(Ok(()), std::fs::create_dir_all)
+        .and_then(|()| std::fs::write(&sig_part, sig))
+        .and_then(|()| std::fs::rename(&sig_part, &sig_path))
         .and_then(|()| std::fs::write(&part, bytes))
         .and_then(|()| std::fs::rename(&part, path));
     if let Err(error) = saved {
         tracing::warn!(what = T::WHAT, path = %path.display(), %error, "index cache not saved");
         let _ = std::fs::remove_file(&part);
+        let _ = std::fs::remove_file(&sig_part);
     }
 }

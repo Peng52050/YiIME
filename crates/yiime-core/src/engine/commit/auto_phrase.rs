@@ -4,7 +4,7 @@ use crate::{Engine, Learner};
 
 impl Engine {
     pub(super) fn learn_code_phrase(&mut self, text: &str) {
-        if !self.auto_phrase || self.is_contact(text) || self.code.is_none() {
+        if self.private || !self.auto_phrase || self.is_contact(text) || self.code.is_none() {
             self.chain.clear_code_words();
             return;
         }

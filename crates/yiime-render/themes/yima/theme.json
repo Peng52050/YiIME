@@ -1,22 +1,22 @@
 {
   "schema": 1,
-  "meta": { "id": "yima", "name": "逸码青", "author": "逸码", "license": "GPL-3.0-or-later" },
+  "meta": { "id": "yima", "name": "松花 · 橄榄新绿", "author": "逸码", "license": "GPL-3.0-or-later" },
 
   "variables": {
     "text": { "light": "#121814", "dark": "#eff5f0" },
     "gloss": { "light": "#364539", "dark": "#c8d6ca" },
     "faint": { "light": "#4c5c4f", "dark": "#a3b5a6" },
-    "fresh": { "light": "#b55d00", "dark": "#ff9230" },
-    "cloud": { "light": "#00818a", "dark": "#00d2e0" },
-    "status_accent": { "light": "#00818a", "dark": "#00d2e0" },
+    "fresh": { "light": "#964c00", "dark": "#ff9230" },
+    "cloud": { "light": "#006b73", "dark": "#00d2e0" },
+    "status_accent": { "light": "#006b73", "dark": "#00d2e0" },
     "diff": { "light": "#b3262e", "dark": "#ff8585" },
-    "surface": { "light": "#ffffffeb", "dark": "#181c19e3" },
-    "edge": { "light": "#cbd8c8", "dark": "#303b32" },
+    "surface": { "light": "#ffffffeb", "dark": "#14180fe3" },
+    "edge": { "light": "#cbd8c8", "dark": "#2c3424" },
     "accent": { "light": "#6a9e38", "dark": "#417643" },
-    "hl_bg_top": { "light": "#e4f4d5", "dark": "#264f2a" },
-    "hl_bg_mid": { "light": "#dcefcb", "dark": "#214725" },
-    "hl_bg_bottom": { "light": "#d5ebc1", "dark": "#1d3f21" },
-    "hl_border": { "light": "#528a26", "dark": "#52b858cc" },
+    "hl_bg_top": { "light": "#e4f4d5", "dark": "#2c5e31" },
+    "hl_bg_mid": { "light": "#dcefcb", "dark": "#26532b" },
+    "hl_bg_bottom": { "light": "#d5ebc1", "dark": "#214826" },
+    "hl_border": { "light": "#528a26", "dark": "#65cc6bcc" },
     "hl_shine": { "light": "#ffffffd0", "dark": "#a6f59e30" },
     "hl_glow": { "light": "#528a2630", "dark": "#5ec46244" },
     "hl_indicator": { "light": "#2d6f15", "dark": "#96f08e" },
@@ -144,6 +144,8 @@
           { "type": "text", "bind": "text", "when": "!highlighted", "font": "candidate",
             "color": "@text", "diff": "@diff" }
         ] },
+        { "type": "icon", "icon": "sparkle", "when": "highlighted", "size": 11, "height": 13,
+          "margin": [1, 0, 0, 2], "color": "@hl_indicator" },
         { "type": "text", "bind": "code", "when": "code", "font": "annotation",
           "color": { "if": "highlighted", "then": "@hl_gloss", "else": "@gloss" }, "margin": [2, 2, 0, 2] }
       ]

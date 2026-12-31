@@ -217,8 +217,6 @@ pub fn theme_wcag_pairs(theme: &super::Theme, dark: bool) -> (f32, f32, f32) {
     let text_hl = themed.color(&super::file::ColorRef::Variable("text_hl".to_owned()));
     let (hl_fg, hl_bg) = if text_hl.a > 0 {
         (text_hl, surface)
-    } else if matches!(theme.id(), "bocchi" | "dafeiyu" | "miku") {
-        (text, surface)
     } else {
         let fg = pick(
             &["hl_text"],

@@ -95,37 +95,73 @@ impl InputGraph {
     }
 
     /// 从共享区间词图展开读音路径（最高 `max_paths`，突破旧版 16 条路径上限）。
+    /// 按首边（`edges_by_start[0]`）轮询采样，防止 `bm × 7..10` 等长歧义串因 DFS 偏向吞掉全部次读首音（`D05`）。
     pub fn expand_decoded(&self, raw: &str, max_paths: usize) -> Vec<crate::shuangpin::Decoded> {
         let target = self.boundary_count.saturating_sub(1);
         if target == 0 || max_paths == 0 {
             return Vec::new();
         }
+        let seeds: Vec<&GraphEdge> = self.edges_by_start[0]
+            .iter()
+            .filter(|e| e.kind == GraphEdgeKind::Phonetic && e.to <= target)
+            .collect();
+        if seeds.is_empty() {
+            return Vec::new();
+        }
         let mut results: Vec<crate::shuangpin::Decoded> = Vec::new();
-        let mut stack: Vec<(usize, Vec<crate::shuangpin::Unit>, usize)> = vec![(0, Vec::new(), 0)];
-        while let Some((pos, units, steps)) = stack.pop() {
-            if results.len() >= max_paths {
-                break;
-            }
-            if pos >= target {
-                if !units.is_empty() {
-                    results.push(crate::shuangpin::Decoded::new(units, String::new()));
-                }
-                continue;
-            }
-            if steps > target {
-                continue;
-            }
-            for edge in self.edges_by_start[pos].iter().rev() {
-                if edge.kind == GraphEdgeKind::Phonetic && edge.to <= target {
-                    let mut next = units.clone();
-                    let end_key = (edge.from + 2).min(raw.len());
-                    next.push(crate::shuangpin::Unit {
+        let mut queues: Vec<Vec<(usize, Vec<crate::shuangpin::Unit>, usize)>> = seeds
+            .into_iter()
+            .map(|edge| {
+                let end_key = (edge.from + 2).min(raw.len());
+                vec![(
+                    edge.to,
+                    vec![crate::shuangpin::Unit {
                         keys: raw[edge.from..end_key].to_owned(),
                         pinyin: edge.reading.clone(),
                         complete: edge.complete,
-                    });
-                    stack.push((edge.to, next, steps + 1));
+                    }],
+                    1,
+                )]
+            })
+            .collect();
+        while results.len() < max_paths {
+            let mut progressed = false;
+            for stack in &mut queues {
+                if results.len() >= max_paths {
+                    break;
                 }
+                while let Some((pos, units, steps)) = stack.pop() {
+                    if pos >= target {
+                        if !units.is_empty() {
+                            results.push(crate::shuangpin::Decoded::new(units, String::new()));
+                            progressed = true;
+                            break;
+                        }
+                        continue;
+                    }
+                    if steps > target {
+                        continue;
+                    }
+                    for edge in self.edges_by_start[pos].iter().rev() {
+                        let is_tail_partial =
+                            edge.kind == GraphEdgeKind::Partial && edge.to >= target;
+                        if (edge.kind == GraphEdgeKind::Phonetic || is_tail_partial)
+                            && edge.to <= target
+                        {
+                            let mut next = units.clone();
+                            let end_key = (edge.from + 2).min(raw.len());
+                            next.push(crate::shuangpin::Unit {
+                                keys: raw[edge.from..end_key].to_owned(),
+                                pinyin: edge.reading.clone(),
+                                complete: edge.complete,
+                            });
+                            stack.push((edge.to, next, steps + 1));
+                        }
+                    }
+                }
+            }
+            if !progressed {
+                break;
             }
         }
         results
@@ -255,6 +291,20 @@ mod tests {
         // 实证 expand_decoded 突破旧版 16 条上限
         let expanded = g8.expand_decoded("bmbmbmbmbmbmbmbm", 64);
         assert_eq!(expanded.len(), 64);
+
+        // D05 回归：10 个 bm 键对（1,024 种路径）在 cap=64 下首音必须同时保留 `ben` 与 `biang`
+        let bm10 = "bmbmbmbmbmbmbmbmbmbm";
+        let g10 = InputGraph::from_shuangpin(bm10, layout, &fuzzy);
+        let exp10 = g10.expand_decoded(bm10, 64);
+        assert_eq!(exp10.len(), 64);
+        let first_readings: std::collections::HashSet<&str> = exp10
+            .iter()
+            .filter_map(|d| d.units().first().map(|u| u.pinyin.as_str()))
+            .collect();
+        assert!(
+            first_readings.contains("ben") && first_readings.contains("biang"),
+            "expected both ben and biang in bm x 10 leading readings, got {first_readings:?}"
+        );
     }
 
     #[test]

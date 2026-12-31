@@ -39,8 +39,20 @@ fn bad(message: &str) -> DownloadError {
     DownloadError::BadManifest(message.to_owned())
 }
 
-fn version(text: &str) -> Option<[u32; 3]> {
-    let mut pieces = text.split('.');
+#[derive(Debug, Eq, PartialEq)]
+struct SemVer {
+    core: [u32; 3],
+    pre: Option<String>,
+}
+
+fn version(text: &str) -> Option<SemVer> {
+    let base = text.split('+').next()?;
+    let (core_str, pre) = match base.split_once('-') {
+        Some((c, p)) if !p.is_empty() => (c, Some(p.to_owned())),
+        Some(_) => return None,
+        None => (base, None),
+    };
+    let mut pieces = core_str.split('.');
     let number = |s: &str| {
         if !s.is_empty() && s.bytes().all(|ch| ch.is_ascii_digit()) {
             s.parse().ok()
@@ -48,12 +60,36 @@ fn version(text: &str) -> Option<[u32; 3]> {
             None
         }
     };
-    let parsed = [
+    let core = [
         number(pieces.next()?)?,
         number(pieces.next()?)?,
         number(pieces.next()?)?,
     ];
-    pieces.next().is_none().then_some(parsed)
+    pieces.next().is_none().then_some(SemVer { core, pre })
+}
+
+fn cmp_prerelease(a: &str, b: &str) -> std::cmp::Ordering {
+    for (pa, pb) in a.split('.').zip(b.split('.')) {
+        let ord = match (pa.parse::<u64>(), pb.parse::<u64>()) {
+            (Ok(na), Ok(nb)) => na.cmp(&nb),
+            (Ok(_), Err(_)) => std::cmp::Ordering::Less,
+            (Err(_), Ok(_)) => std::cmp::Ordering::Greater,
+            (Err(_), Err(_)) => pa.cmp(pb),
+        };
+        if ord != std::cmp::Ordering::Equal {
+            return ord;
+        }
+    }
+    a.split('.').count().cmp(&b.split('.').count())
+}
+
+fn cmp_version(a: &SemVer, b: &SemVer) -> std::cmp::Ordering {
+    a.core.cmp(&b.core).then_with(|| match (&a.pre, &b.pre) {
+        (None, None) => std::cmp::Ordering::Equal,
+        (None, Some(_)) => std::cmp::Ordering::Greater,
+        (Some(_), None) => std::cmp::Ordering::Less,
+        (Some(pa), Some(pb)) => cmp_prerelease(pa, pb),
+    })
 }
 
 pub(crate) fn is_digest(text: &str) -> bool {
@@ -95,7 +131,11 @@ impl Proof {
             .and_then(|bytes| Signature::from_slice(&bytes).ok())
             .ok_or_else(|| bad("malformed model signature"))?;
         let key = VerifyingKey::from_bytes(&key).map_err(|_| bad("invalid model public key"))?;
-        key.verify_strict(self.payload.as_bytes(), &signature)
+        let mut signed_msg = Vec::with_capacity(DOMAIN.len() + 1 + self.payload.len());
+        signed_msg.extend_from_slice(DOMAIN.as_bytes());
+        signed_msg.push(0);
+        signed_msg.extend_from_slice(self.payload.as_bytes());
+        key.verify_strict(&signed_msg, &signature)
             .map_err(|_| bad("untrusted model signature"))?;
         let meta: ModelRelease = serde_json::from_str(&self.payload)
             .map_err(|_| bad("signed model metadata malformed"))?;
@@ -149,7 +189,7 @@ impl ModelRelease {
         let current = version(engine).ok_or_else(|| bad("engine version cannot be checked"))?;
         let minimum = version(&self.min_engine)
             .ok_or_else(|| bad("model minimum engine version is invalid"))?;
-        if current < minimum {
+        if cmp_version(&current, &minimum) == std::cmp::Ordering::Less {
             return Err(bad("model requires a newer engine"));
         }
         if installed.is_some_and(|old| {
@@ -245,15 +285,33 @@ mod tests {
             "issued_at": 20, "expires_at": 30, "sequence": 2
         })
         .to_string();
-        let signature = STANDARD.encode(signer.sign(payload.as_bytes()).to_bytes());
+        let mut signed_msg = Vec::with_capacity(DOMAIN.len() + 1 + payload.len());
+        signed_msg.extend_from_slice(DOMAIN.as_bytes());
+        signed_msg.push(0);
+        signed_msg.extend_from_slice(payload.as_bytes());
+        let signature = STANDARD.encode(signer.sign(&signed_msg).to_bytes());
         let signed = Proof::parse(payload.as_bytes(), signature.as_bytes()).unwrap();
         let verified = signed.verify_with(&public).unwrap();
+        // Bare payload signature without DOMAIN separator must be rejected.
+        let bare_sig = STANDARD.encode(signer.sign(payload.as_bytes()).to_bytes());
+        let bare_proof = Proof::parse(payload.as_bytes(), bare_sig.as_bytes()).unwrap();
+        assert!(bare_proof.verify_with(&public).is_err());
         assert!(verified.binds(manifest, &"a".repeat(64)));
         assert!(!verified.binds(b"another manifest", &"a".repeat(64)));
         assert!(
             verified
                 .check_at("test", "test-v2", "0.2.1", 21, None)
                 .is_ok()
+        );
+        assert!(
+            verified
+                .check_at("test", "test-v2", "1.6.1-beta.1", 21, None)
+                .is_ok()
+        );
+        assert!(
+            verified
+                .check_at("test", "test-v2", "0.2.1-beta.1", 21, None)
+                .is_err()
         );
         assert!(
             verified

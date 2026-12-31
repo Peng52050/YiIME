@@ -33,9 +33,14 @@ impl Router {
     pub(super) fn apply_prepared_schemes(&mut self, prepared: PreparedScheme) {
         let previous = self.scheme_slot.clone();
         let pinyin = prepared.pinyin();
-        if let Err(err) = self
-            .scheme_slot
-            .apply_prepared_atomic(&mut self.engine, prepared)
+        let requested_code = prepared
+            .slot
+            .code
+            .as_ref()
+            .map(|(entry, _)| entry.id.as_str());
+        if let Err(err) =
+            self.scheme_slot
+                .apply_prepared_atomic_for(&mut self.engine, requested_code, prepared)
         {
             tracing::warn!(%err, "scheme switch rolled back to previous active snapshot");
             return;

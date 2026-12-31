@@ -132,6 +132,7 @@ pub fn appearance(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
         Ok(vec![cards])
     })?;
     let mut top_branches = vec![Branch::leaf(appearance), Branch::leaf(adaptive_backdrop)];
+    let mut system_pair_rows = Vec::new();
     if general.appearance() == Appearance::System {
         let mut theme_ids: Vec<String> = vec![String::new()];
         let mut theme_labels: Vec<String> = vec![tr("common.follow_theme").to_owned()];
@@ -153,12 +154,15 @@ pub fn appearance(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
             false,
             move |index| Message::set("general", "theme_light", light_ids[index].clone()),
         )?;
-        top_branches.push(Branch::leaf(
-            SettingRow::new(tr("appearance.theme_light"))
-                .info(tr("appearance.theme_pair_info"))
-                .control(light_pick)
-                .build(ui, theme)?,
-        ));
+        let light_row = SettingRow::new(tr("appearance.theme_light"))
+            .info(tr("appearance.theme_pair_info"))
+            .control(light_pick)
+            .build(ui, theme)?;
+        if show_all || tab != 1 {
+            top_branches.push(Branch::leaf(light_row));
+        } else {
+            system_pair_rows.push(light_row);
+        }
         let dark_idx = theme_ids
             .iter()
             .position(|id| id == general.theme_dark.trim())
@@ -172,18 +176,24 @@ pub fn appearance(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
             false,
             move |index| Message::set("general", "theme_dark", dark_ids[index].clone()),
         )?;
-        top_branches.push(Branch::leaf(
-            SettingRow::new(tr("appearance.theme_dark"))
-                .info(tr("appearance.theme_pair_info"))
-                .control(dark_pick)
-                .build(ui, theme)?,
-        ));
+        let dark_row = SettingRow::new(tr("appearance.theme_dark"))
+            .info(tr("appearance.theme_pair_info"))
+            .control(dark_pick)
+            .build(ui, theme)?;
+        if show_all || tab != 1 {
+            top_branches.push(Branch::leaf(dark_row));
+        } else {
+            system_pair_rows.push(dark_row);
+        }
     }
     top_branches.push(Branch::leaf(reset_theme_defaults));
     top_branches.push(themes_branch);
     if !show_all && tab == 1 {
         let cards = themes::cards(ui, page)?;
         out.extend(cq_views::themes_tab(ui, page, cards)?);
+        if !system_pair_rows.is_empty() {
+            out.push(group(ui, theme, &system_pair_rows)?);
+        }
         out.extend(color_tweaks::render(ui, page)?);
         return Ok(out);
     }
@@ -236,7 +246,11 @@ pub fn appearance(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Rend
         .build(ui, theme)?;
     if show_all || tab == 2 {
         if !show_all {
-            out.extend(cq_views::layout_tab(ui, page)?);
+            out.extend(cq_views::layout_tab(
+                ui,
+                page,
+                general.renderer == CandidateRenderer::Yima,
+            )?);
             return Ok(out);
         }
         out.push(section_title(ui, theme, tr("appearance.layout"))?);

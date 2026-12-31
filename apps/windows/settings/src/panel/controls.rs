@@ -40,7 +40,9 @@ pub(super) fn log_dir() -> Option<PathBuf> {
 
 /// 把整个日志目录加脱敏后的 `config.toml` 打成 `yima-logs-<日期>.zip` 放到桌面，再在资源管理器里选中它——
 /// 用户反馈问题时一个附件搞定。压缩交给 PowerShell 的 Compress-Archive，不为此拉一个压缩库；
-/// 桌面路径也让 PowerShell 取（OneDrive 会把桌面挪到别处）。临时目录用唯一名字并在打包后清理。
+/// 桌面路径也让 PowerShell 取（OneDrive 会把桌面挪到别处）。
+/// 通过环境变量传参给静态 `-Command`（零临时 `.ps1`、零 `-ExecutionPolicy Bypass`、`-LiteralPath` 防路径注入），
+/// 并在子进程退出后由 Rust 无条件清理临时目录。
 pub(super) fn export_logs() {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -62,38 +64,21 @@ pub(super) fn export_logs() {
         ));
         return;
     }
-    let ps_quote = |s: &str| format!("'{}'", s.replace('\'', "''"));
-    let mut sources = vec![ps_quote(&format!("{}\\*", logs.display()))];
-    if let Some(config) = yiime_platform::dirs::config_path().filter(|path| path.is_file())
+    let redacted_path = if let Some(config) =
+        yiime_platform::dirs::config_path().filter(|path| path.is_file())
         && let Ok(text) = std::fs::read_to_string(&config)
     {
-        let redacted_path = staging.join("config.toml");
-        if std::fs::write(&redacted_path, redact_secrets(&text)).is_ok() {
-            sources.push(ps_quote(&redacted_path.display().to_string()));
-        }
-    }
+        let path = staging.join("config.toml");
+        std::fs::write(&path, redact_secrets(&text))
+            .ok()
+            .map(|_| path)
+    } else {
+        None
+    };
     let zip_name = format!(
         "yima-logs-{}.zip",
         jiff::ZonedDateTime::now().strftime("%Y-%m-%d")
     );
-    let script = format!(
-        "$zip = Join-Path ([Environment]::GetFolderPath('Desktop')) {}\n\
-         try {{\n\
-             Compress-Archive -Path {} -DestinationPath $zip -Force\n\
-             explorer.exe \"/select,`\"$zip`\"\"\n\
-         }} finally {{\n\
-             Remove-Item -LiteralPath {} -Recurse -Force -ErrorAction SilentlyContinue\n\
-         }}\n",
-        ps_quote(&zip_name),
-        sources.join(","),
-        ps_quote(&staging.display().to_string())
-    );
-    let script_path = staging.join("export-logs.ps1");
-    if let Err(error) = std::fs::write(&script_path, script) {
-        log::warn(format!("failed to write log export script: {error}"));
-        let _ = std::fs::remove_dir_all(&staging);
-        return;
-    }
     let ps_exe = std::env::var_os("SystemRoot")
         .map(|r| {
             std::path::PathBuf::from(r)
@@ -103,20 +88,38 @@ pub(super) fn export_logs() {
                 .join("powershell.exe")
         })
         .unwrap_or_else(|| std::path::PathBuf::from("powershell.exe"));
-    let spawned = std::process::Command::new(ps_exe)
-        .args([
-            "-NoProfile",
-            "-NonInteractive",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-File",
-        ])
-        .arg(&script_path)
-        .creation_flags(CREATE_NO_WINDOW)
-        .spawn();
-    if let Err(error) = spawned {
-        log::warn(format!("failed to launch log export script: {error}"));
-        let _ = std::fs::remove_dir_all(&staging);
+    const EXPORT_CMD: &str = concat!(
+        "$src = @($env:YIMA_LOG_DIR); ",
+        "if ($env:YIMA_CFG_SRC) { $src += $env:YIMA_CFG_SRC }; ",
+        "$zip = Join-Path ([Environment]::GetFolderPath('Desktop')) $env:YIMA_ZIP_NAME; ",
+        "Compress-Archive -LiteralPath $src -DestinationPath $zip -Force; ",
+        "explorer.exe ('/select,\"' + $zip + '\"')",
+    );
+    let mut cmd = std::process::Command::new(ps_exe);
+    cmd.args(["-NoProfile", "-NonInteractive", "-Command", EXPORT_CMD])
+        .env("YIMA_LOG_DIR", &logs)
+        .env("YIMA_ZIP_NAME", &zip_name)
+        .env(
+            "YIMA_CFG_SRC",
+            redacted_path
+                .as_ref()
+                .map(|p| p.as_os_str())
+                .unwrap_or_default(),
+        )
+        .creation_flags(CREATE_NO_WINDOW);
+    match cmd.spawn() {
+        Ok(mut child) => {
+            let _ = std::thread::Builder::new()
+                .name("yima-export-cleanup".to_owned())
+                .spawn(move || {
+                    let _ = child.wait();
+                    let _ = std::fs::remove_dir_all(&staging);
+                });
+        }
+        Err(error) => {
+            log::warn(format!("failed to launch log export command: {error}"));
+            let _ = std::fs::remove_dir_all(&staging);
+        }
     }
 }
 

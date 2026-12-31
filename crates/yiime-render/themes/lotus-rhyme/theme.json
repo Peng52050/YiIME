@@ -3,20 +3,20 @@
   "schema": 1,
   "meta": {
     "id": "lotus-rhyme",
-    "name": "荷花韵 · Lotus Rhyme",
+    "name": "海棠 · 粉颊红晕",
     "author": "YiIME",
     "license": "GPL-3.0-or-later",
-    "description": "原创中国风荷花韵双态主题（v2.4.0 标准）：藕荷宣纸/夜塘底板（92%/89%）、荷叶翠青渐变高亮配柔荷粉微光点睛。",
+    "description": "原创中国风海棠粉颊红晕双态主题（v2.4.0）：浅色海棠粉宣（#F8EEF1）/ 深色夜塘底板 + 荷叶翠青与柔海棠粉微光。",
     "version": "2.4.0",
     "min_version": "1.6.1",
     "tags": ["中国风", "荷花", "双态", "清雅", "书法"]
   },
   "variables": {
-    "surface": { "light": "#f8f4f6eb", "dark": "#151e22e3" },
-    "edge": { "light": "#d8c8d0", "dark": "#38484f" },
-    "divider": { "light": "#24736820", "dark": "#e595a922" },
-    "accent": { "light": "#247368", "dark": "#8ed8cc" },
-    "status_accent": { "light": "#c05d76", "dark": "#f0a4b7" },
+    "surface": { "light": "#f8eef1eb", "dark": "#1d1519e3" },
+    "edge": { "light": "#dec4cd", "dark": "#42333b" },
+    "divider": { "light": "#9c37571f", "dark": "#ea99b122" },
+    "accent": { "light": "#9c3757", "dark": "#ea99b1" },
+    "status_accent": { "light": "#9c3757", "dark": "#ea99b1" },
     "hl_bg_top": { "light": "#226f65", "dark": "#a2e5da" },
     "hl_bg_mid": { "light": "#1b5b53", "dark": "#83d2c5" },
     "hl_bg_bottom": { "light": "#144740", "dark": "#5db3a6" },
@@ -30,7 +30,7 @@
     "faint": { "light": "#635c6a", "dark": "#a6aeb9" },
     "fresh": { "light": "#9c3e55", "dark": "#ffb0c4" },
     "cloud": { "light": "#1d5f8a", "dark": "#93cbf2" },
-    "diff": { "light": "#b52f46", "dark": "#ff96a6" },
+    "diff": { "light": "#a3263d", "dark": "#ff96a6" },
     "hl_text": { "light": "#f7fffd", "dark": "#0c2220" },
     "hl_text_stroke": { "light": "#0f383344", "dark": "#ffffff55" },
     "hl_text_glow": { "light": "#f7c7d336", "dark": "#d9f7f244" },
@@ -45,19 +45,19 @@
     "corner-ornament-v": {
       "type": "frame",
       "position": "absolute",
-      "inset": [0, 0, 0, "auto"],
-      "width": 156,
-      "height": 156,
-      "opacity": 0.12,
+      "inset": ["auto", 0, 0, "auto"],
+      "width": 120,
+      "height": 120,
+      "opacity": 0.14,
       "fill": { "image": "images/corner.svg" }
     },
     "corner-ornament-h": {
       "type": "frame",
       "position": "absolute",
       "inset": ["auto", 2, 0, "auto"],
-      "width": 120,
+      "width": 48,
       "height": 48,
-      "opacity": 0.12,
+      "opacity": 0.14,
       "fill": { "image": "images/corner.svg" }
     }
   }

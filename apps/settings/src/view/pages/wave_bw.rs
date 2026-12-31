@@ -237,15 +237,7 @@ pub(super) fn render(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, R
             cfg.input_graph_decoder,
             false,
         )?,
-        toggle_info(
-            ui,
-            page,
-            tr("wave_bw.trellis_aux_lock"),
-            Some(tr("wave_bw.trellis_aux_lock_info")),
-            ("wave_bw", "trellis_aux_lock"),
-            cfg.trellis_aux_lock,
-            false,
-        )?,
+        // WCK.7 (UI-02): trellis_aux_lock 生产写入链路尚未接入，暂不在 UI 暴露空转开关（保留配置兼容）。
         toggle_info(
             ui,
             page,

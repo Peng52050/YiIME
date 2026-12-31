@@ -37,12 +37,13 @@ impl Router {
     }
 
     /// 基于 `commit_id` 幂等确认：首次确认返回 `true`，重复确认返回 `false`（`WBK.2`）。
+    /// 先判重再推进 `acked_seq`，避免重复 `commit_id` 携更高序号误删其他待确认记录。
     pub(in crate::dispatch) fn ack_commit_id(&mut self, commit_id: u128, acked_seq: u64) -> bool {
-        if acked_seq > 0 {
-            self.ack_commit_seq(acked_seq);
-        }
         if commit_id != 0 && self.acked_commit_ids.contains(&commit_id) {
             return false;
+        }
+        if acked_seq > 0 {
+            self.ack_commit_seq(acked_seq);
         }
         if commit_id != 0 {
             if self.acked_commit_ids.len() >= 64 {

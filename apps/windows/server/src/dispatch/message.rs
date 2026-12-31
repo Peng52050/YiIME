@@ -264,7 +264,6 @@ impl Router {
                         expected.client_pid == key.client_pid
                             && expected.context_id == key.context_id
                             && (expected.focus_epoch == 0
-                                || key.focus_epoch == 0
                                 || expected.focus_epoch == key.focus_epoch)
                     }
                     None => true,

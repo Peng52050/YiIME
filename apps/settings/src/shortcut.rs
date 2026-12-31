@@ -460,11 +460,7 @@ impl Shortcut {
                     &schemes,
                     Some(&local_schemes),
                 );
-            if let Some(code_id) = candidate.general.code()
-                && let Some(overlay) = manifest.overlay_for(&code_id)
-            {
-                return Some(overlay.clone());
-            }
+            let mut merged: Option<yiime_platform::scheme_manifest::SchemeOverlay> = None;
             if candidate.general.scheme().is_on() {
                 let trimmed = candidate.general.scheme.trim();
                 let id = if trimmed.is_empty() {
@@ -472,11 +468,17 @@ impl Shortcut {
                 } else {
                     trimmed
                 };
-                if let Some(overlay) = manifest.overlay_for(id) {
-                    return Some(overlay.clone());
-                }
+                merged = manifest.overlay_for(id).cloned();
             }
-            None
+            if let Some(code_id) = candidate.general.active_code()
+                && let Some(overlay) = manifest.overlay_for(&code_id)
+            {
+                merged = match merged {
+                    Some(base) => Some(overlay.clone().over(base)),
+                    None => Some(overlay.clone()),
+                };
+            }
+            merged
         }
     }
 
@@ -602,7 +604,6 @@ impl Shortcut {
                     _ => return Err(tr("shortcut.need_commit_key").to_owned()),
                 };
                 let mut candidate = config.clone();
-                candidate.aux_code.enabled = true;
                 if self == Self::CommitCandidate {
                     candidate.shortcut.commit_candidate = key;
                 } else {

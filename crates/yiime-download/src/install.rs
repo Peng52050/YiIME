@@ -270,12 +270,21 @@ impl Install {
                                 .map_err(|error| DownloadError::CantWrite(error.to_string()))?;
                             let mut hasher = Sha256::new();
                             let mut buf = vec![0u8; 64 * 1024];
+                            let mut written: u64 = 0;
                             loop {
                                 let n = entry.read(&mut buf).map_err(|error| {
                                     DownloadError::UnpackFailed(error.to_string())
                                 })?;
                                 if n == 0 {
                                     break;
+                                }
+                                written = written.saturating_add(n as u64);
+                                if written > MAX_OFFLINE_UNPACK_BYTES {
+                                    drop(out);
+                                    let _ = std::fs::remove_file(&staging);
+                                    return Err(DownloadError::UnpackFailed(
+                                        "fallback zip exceeds maximum unpacked size".to_owned(),
+                                    ));
                                 }
                                 hasher.update(&buf[..n]);
                                 out.write_all(&buf[..n])
@@ -355,10 +364,12 @@ impl Install {
                         }
                         return Ok(());
                     }
-                    std::fs::copy(archive, &staging)
-                        .map_err(|error| DownloadError::CantWrite(error.to_string()))?;
-                    if let Ok(f) = std::fs::OpenOptions::new().write(true).open(&staging) {
-                        let _ = f.sync_all();
+                    if std::fs::rename(archive, &staging).is_err() {
+                        std::fs::copy(archive, &staging)
+                            .map_err(|error| DownloadError::CantWrite(error.to_string()))?;
+                        if let Ok(f) = std::fs::OpenOptions::new().write(true).open(&staging) {
+                            let _ = f.sync_all();
+                        }
                     }
                 }
                 let backup = target.with_extension("bak.install");

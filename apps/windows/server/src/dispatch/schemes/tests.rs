@@ -158,7 +158,7 @@ scheme = "stroke"
     // WBD.6 (S1) 回归：只改无关设置（animations），不得冲掉当前方案的页长/二三选/辅码键！
     let mut flipped = after_aux.clone();
     flipped.general.animations = !flipped.general.animations;
-    router.apply_config(&flipped);
+    let _ = router.apply_config_checked(&flipped);
     assert_eq!(router.config.page_size, 5);
     assert_eq!(router.config.quick_select.second, None);
     assert_eq!(router.config.quick_select.third, Some('/'));
@@ -255,7 +255,7 @@ top = true
     let cfg_path = dir.join("config.toml");
     std::fs::write(
         &cfg_path,
-        "[general]\nscheme = \"aliased_aux\"\ncode = \"custom_code\"\n\n[reverse_lookup]\nenabled = false\n",
+        "[general]\nscheme = \"aliased_aux\"\ncode = \"custom_code\"\nmixed_enabled = true\n\n[reverse_lookup]\nenabled = false\n",
     )
     .unwrap();
     let cfg = Config::load(&cfg_path).unwrap();

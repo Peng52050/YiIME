@@ -115,6 +115,7 @@ pub(crate) struct ConfigReload {
     pub(super) shortcode_scope: String,
 
     pub(super) shortcode_stamp: Option<yiime_core::ShortcodeStamp>,
+    pub(super) shortcode_secondary_stamp: Option<yiime_core::ShortcodeStamp>,
 
     pub(in crate::dispatch) scheme_sources: super::SchemeSources,
     pub(in crate::dispatch) applied_scheme_config: yiime_platform::Config,
@@ -148,6 +149,7 @@ pub(crate) struct ConfigReload {
 
     /// 异步单槽 Rime 方案重编代际序号与接收端（校验 `(gen, scheme_id)` 防旧方案词库错灌，`WAY.9`）。
     pub(in crate::dispatch) pending_scheme_compile_gen: u64,
+    pub(in crate::dispatch) pending_scheme_compile_independent: bool,
     pub(in crate::dispatch) pending_scheme_compile_rx:
         Option<mpsc::Receiver<(u64, String, PathBuf)>>,
 
@@ -278,13 +280,20 @@ impl ConfigReload {
         if !force_config && current_mtime == self.last_mtime {
             return (None, None);
         }
-        self.last_mtime = current_mtime;
         if !path.exists() {
             return (None, None);
         }
         match yiime_platform::Config::load(&path) {
-            Ok(cfg) => (Some(cfg), None),
+            Ok(cfg) => {
+                self.last_mtime = current_mtime;
+                (Some(cfg), None)
+            }
             Err(err) => {
+                // F-05: 主动推送（force_config=true）失败时不推进 last_mtime 以便自动重试；
+                // 后台词库重载（force_config=false）沿用 mtime 去重，不反复重试已损坏配置。
+                if !force_config {
+                    self.last_mtime = current_mtime;
+                }
                 tracing::error!(%err, "IPC 重载配置解析失败，保持原配置并继续重载二进制资源");
                 (None, Some(format!("config reload failed: {err}")))
             }

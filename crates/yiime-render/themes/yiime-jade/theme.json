@@ -3,7 +3,7 @@
   "schema": 1,
   "meta": {
     "id": "yiime-jade",
-    "name": "澄青 · Jade Glass",
+    "name": "薄荷 · 清凉薄荷",
     "author": "YiIME 设计提案",
     "license": "GPL-3.0-or-later",
     "description": "YiIME 澄青双态主题（v2.4.0 标准）：浅色 92% / 深色 89% 通透磨砂底板、三段式 135° 翡翠渐变高亮与四周柔光光晕、无外框溢光、书法字体栈与底部翻页布局。",
@@ -18,8 +18,8 @@
   },
   "variables": {
     "surface": {
-      "light": "#f3f6f9eb",
-      "dark": "#0e1b2be3"
+      "light": "#ecf4f1eb",
+      "dark": "#0e1b1be3"
     },
     "accent": {
       "light": "#12675f",
@@ -818,6 +818,15 @@
               "diff": "@diff"
             }
           ]
+        },
+        {
+          "type": "icon",
+          "icon": "sparkle",
+          "when": "highlighted",
+          "size": 11,
+          "height": 13,
+          "margin": [1, 0, 0, 2],
+          "color": "@hl_indicator"
         },
         {
           "type": "text",

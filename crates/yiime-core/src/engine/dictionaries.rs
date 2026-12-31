@@ -206,9 +206,48 @@ impl Engine {
         self.lexicon.base_chars()
     }
 
+    /// 同步 `LexiconRegistry` 绑定状态（`WCI.5`）：确保挂载/卸载真实驱动资产引用计数。
+    fn sync_slot_registry(&mut self, slot_name: &str, count: usize, tier: u8, enabled: bool) {
+        let prefix = format!("{slot_name}:");
+        for idx in 0..count {
+            let source_id = format!("{prefix}{idx}");
+            let asset_sha256 = format!("{slot_name}-slot-{idx}");
+            self.lexicon_registry
+                .register_asset(super::lexicon_role::LexiconAssetMeta {
+                    sha256: asset_sha256.clone(),
+                    format_ver: 2,
+                    norm_ver: 1,
+                    byte_size: 0,
+                    rel_path: source_id.clone(),
+                    verified: true,
+                });
+            self.lexicon_registry
+                .bind(super::lexicon_role::LexiconBinding {
+                    source_id,
+                    asset_sha256,
+                    role: super::lexicon_role::LexiconRole::Decode,
+                    scope: "*".to_owned(),
+                    tier,
+                    enabled,
+                    bias: 0,
+                    pending_reclaim: false,
+                });
+        }
+        // 清理该槽位多余的旧索引绑定
+        let mut idx = count;
+        while self
+            .lexicon_registry
+            .unbind(&format!("{prefix}{idx}"), false)
+            .is_some()
+        {
+            idx += 1;
+        }
+    }
+
     /// 运行期热替换主单字读音底座（`dict-chars.yi` / `dict.yi`），补装或升级免重启（`WAX.6`）。
     pub fn replace_base_dictionary(&mut self, dictionary: Dictionary) {
         self.lexicon.replace_base_chars(dictionary);
+        self.sync_slot_registry("base_chars", 1, 6, true);
         self.forget_span_cache();
         self.invalidate_choice_snapshot();
     }
@@ -270,6 +309,7 @@ impl Engine {
     pub fn take_scheme_dictionaries(&mut self) -> Vec<Dictionary> {
         let taken = self.lexicon.take_scheme();
         if !taken.is_empty() {
+            self.sync_slot_registry("scheme", 0, 4, false);
             self.forget_span_cache();
             self.invalidate_choice_snapshot();
         }
@@ -356,6 +396,10 @@ impl Engine {
     ) {
         self.lexicon
             .set_all_with_scheme_tail(dictionaries, scheme_count);
+        let non_scheme_len = self.lexicon.non_scheme().len();
+        let scheme_len = self.lexicon.scheme().len();
+        self.sync_slot_registry("non_scheme", non_scheme_len, 7, true);
+        self.sync_slot_registry("scheme", scheme_len, 4, true);
         self.forget_span_cache();
         self.invalidate_choice_snapshot();
     }
@@ -363,6 +407,8 @@ impl Engine {
     /// 重读通用附加词库，保留仍在使用的方案词库。
     pub fn replace_base_extra_dictionaries(&mut self, dictionaries: Vec<Dictionary>) {
         self.lexicon.set_non_scheme(dictionaries);
+        let non_scheme_len = self.lexicon.non_scheme().len();
+        self.sync_slot_registry("non_scheme", non_scheme_len, 7, true);
         self.forget_span_cache();
         self.invalidate_choice_snapshot();
     }
@@ -370,6 +416,8 @@ impl Engine {
     /// 只替换方案词库尾部，保留后台构建期间可能已经更新的通用词库。
     pub fn replace_scheme_extra_dictionaries(&mut self, dictionaries: Vec<Dictionary>) {
         self.lexicon.set_scheme(dictionaries);
+        let scheme_len = self.lexicon.scheme().len();
+        self.sync_slot_registry("scheme", scheme_len, 4, true);
         self.forget_span_cache();
         self.invalidate_choice_snapshot();
     }

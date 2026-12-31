@@ -11,7 +11,6 @@ use bamboo_slip::taffy::{
 
 use super::layout_style;
 use super::{Builder, Context};
-use crate::theme::DensityPreset;
 use crate::theme::Theme;
 use crate::theme::file::ColorSpec;
 use crate::theme::file::node::{
@@ -119,11 +118,8 @@ impl Builder<'_> {
                     normal_height.max(min_height)
                 } else if self.theme.is_compact() {
                     let min_height = self.theme.font("candidate").line_height;
-                    let factor = if self.theme.density() == DensityPreset::UltraCompact {
-                        0.76
-                    } else {
-                        0.85
-                    };
+                    // C-1 / UI-03: 统一引用 `DensityPreset::row_height_scale()` 单一真源，杜绝硬编码双份系数漂移。
+                    let factor = self.theme.density().row_height_scale();
                     // 外部主题已高度紧凑时取 min(normal_height)，防止紧凑模式反而变高。
                     (normal_height * factor).max(min_height).min(normal_height)
                 } else {
@@ -192,16 +188,18 @@ impl Builder<'_> {
             bottom: scale_len(edges.bottom, v_factor, floor),
             left: scale_len(edges.left, h_factor, floor),
         };
+        // C-1 / UI-03 / UI-06: 直接以 `DensityPreset::spacing_scale()` 为唯一真源（消除双重相乘压至 0.40x）。
+        let s = density.spacing_scale();
         let (h_pad, v_pad, floor) = match (is_root, ultra) {
-            (true, true) => (0.38, 0.30, 0.5),
-            (true, false) => (0.5, 0.4, 1.0),
-            (false, true) => (0.45, 0.35, 0.0),
-            (false, false) => (0.6, 0.5, 0.5),
+            (true, true) => (s, s * 0.90, 2.0),
+            (true, false) => (s, s * 0.92, 2.5),
+            (false, true) => (s, s * 0.90, 1.5),
+            (false, false) => (s, s * 0.92, 2.0),
         };
         let (m_h, m_v, m_floor, gap_factor, min_w_factor) = if ultra {
-            (0.40, 0.30, 0.0, 0.35, 0.55)
+            (s, s * 0.88, 1.0, s * 0.88, 0.85)
         } else {
-            (0.55, 0.45, 0.5, 0.5, 0.65)
+            (s, s * 0.92, 1.5, s * 0.92, 0.90)
         };
         BoxSpec {
             margin: spec
@@ -378,10 +376,10 @@ fn slice_repeat(repeat: RepeatSpec) -> SliceRepeat {
     }
 }
 
-/// 将玻璃不透明度百分比换算为通透且可读的 alpha（`35%..=96%` -> `89..=245`，`WBA.2`）。
+/// 将玻璃不透明度百分比换算为通透且可读的 alpha（`35%..=92%` -> `89..=236`，对齐 `GLASS_ALPHA_MAX`）。
 pub(in crate::renderer) fn glass_tint_alpha(opacity_pct: u8) -> u8 {
-    let pct = u16::from(opacity_pct.clamp(35, 96));
-    ((pct * 255 + 50) / 100) as u8
+    let pct = u16::from(opacity_pct.clamp(35, 92));
+    (((pct * 255 + 50) / 100) as u8).min(crate::theme::GLASS_ALPHA_MAX)
 }
 
 /// 将纯 Alpha 面板不透明度百分比换算为 alpha（`40%..=100%` -> `102..=255`）。

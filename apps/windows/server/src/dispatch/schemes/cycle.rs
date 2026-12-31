@@ -1,5 +1,7 @@
 //! 方案覆写、基线恢复、轮切与词库 LRU 缓存（自 `schemes.rs` 拆分，`WBG.2`）。
 
+#[path = "cycle_lru.rs"]
+mod cycle_lru;
 use super::*;
 
 impl Router {
@@ -9,7 +11,9 @@ impl Router {
         overlay: &yiime_platform::scheme_manifest::SchemeOverlay,
     ) {
         if let Some(size) = overlay.page_size {
-            self.config.page_size = size.clamp(2, yiime_platform::MAX_PAGE_SIZE);
+            let clamped = size.clamp(2, yiime_platform::MAX_PAGE_SIZE);
+            self.config.page_size = clamped;
+            self.engine.set_page_size(clamped);
         }
         if let Some(raw) = &overlay.page_keys {
             let mut chars = raw.trim().chars();
@@ -57,11 +61,15 @@ impl Router {
             self.engine.set_sentence_input(si);
         }
         if let Some(raw) = &overlay.pick_char_pair {
-            let mut chars = raw.trim().chars();
-            match (chars.next(), chars.next(), chars.next()) {
-                (Some(a), Some(b), None) => self.config.pick_char_pair = Some((a, b)),
+            let mut cs = raw.trim().chars();
+            match (cs.next(), cs.next(), cs.next()) {
+                (Some(a), Some(b), None)
+                    if a.is_ascii_punctuation() && b.is_ascii_punctuation() && a != b =>
+                {
+                    self.config.pick_char_pair = Some((a, b));
+                }
                 (None, None, None) => self.config.pick_char_pair = None,
-                _ => {}
+                _ => tracing::warn!(raw, "Ignored invalid scheme pick_char_pair"),
             }
         }
         // WBR.4 / S05: 使用已叠加方案覆写后的生效翻页键 `self.config.page_keys`，而非旧全局翻页键校验辅码键。
@@ -105,10 +113,26 @@ impl Router {
             self.engine.set_aux_alphabet(alpha);
         }
         if let Some(sec) = &overlay.select_second {
-            self.config.quick_select.second = sec.trim().chars().next();
+            let mut cs = sec.trim().chars();
+            self.config.quick_select.second = match (cs.next(), cs.next()) {
+                (Some(c), None) if c.is_ascii_punctuation() => Some(c),
+                (None, None) => None,
+                _ => {
+                    tracing::warn!(sec, "Ignored invalid scheme select_second");
+                    self.config.quick_select.second
+                }
+            };
         }
         if let Some(thd) = &overlay.select_third {
-            self.config.quick_select.third = thd.trim().chars().next();
+            let mut cs = thd.trim().chars();
+            self.config.quick_select.third = match (cs.next(), cs.next()) {
+                (Some(c), None) if c.is_ascii_punctuation() => Some(c),
+                (None, None) => None,
+                _ => {
+                    tracing::warn!(thd, "Ignored invalid scheme select_third");
+                    self.config.quick_select.third
+                }
+            };
         }
         if (overlay.auto_commit.is_some() || overlay.top.is_some())
             && let Some(code) = self.engine.code_scheme()
@@ -127,6 +151,7 @@ impl Router {
         let themes_stamp = self.config.themes_stamp;
         self.config = crate::dispatch::RouterConfig::from(config);
         self.config.themes_stamp = themes_stamp;
+        self.engine.set_page_size(self.config.page_size);
 
         self.engine.set_base_words(config.dictionaries.base);
         // WBR.2 / S02: 轮切回基线时全量还原调频 / 学习 / 构词 / 整句 4 项状态，根除跨方案串味。
@@ -179,48 +204,6 @@ impl Router {
             reload.independent_scheme_dict = false;
         }
         self.rebuild_compiled_keymap(config);
-    }
-
-    /// 零拷贝将当前方案多词库整包移入 LRU-2 热缓存（`WAZ.12` + `WBD.13` 字节预算上限 128 MiB）。
-    pub(super) fn stash_active_scheme_lexicon_lru(&mut self) {
-        self.stash_active_scheme_lexicon_lru_with_budget(SCHEME_LRU_MAX_BYTES, scheme_bundle_bytes);
-    }
-
-    pub(super) fn stash_active_scheme_lexicon_lru_with_budget(
-        &mut self,
-        max_bytes: u64,
-        size_of: impl Fn(&[PathBuf]) -> u64,
-    ) {
-        let prev_paths = std::mem::take(&mut self.active_scheme_lexicon_paths);
-        if prev_paths.is_empty() {
-            return;
-        }
-        let taken = self.engine.take_scheme_dictionaries();
-        if taken.len() == prev_paths.len() && !taken.is_empty() {
-            let new_bytes = size_of(&prev_paths);
-            if new_bytes > max_bytes {
-                tracing::debug!(
-                    new_bytes,
-                    max_bytes,
-                    "方案词库包超出 LRU 字节预算，跳过热缓存"
-                );
-                return;
-            }
-            self.scheme_dict_lru.retain(|(p, _)| p != &prev_paths);
-            let mut total_bytes: u64 = self.scheme_dict_lru.iter().map(|(p, _)| size_of(p)).sum();
-            while self.scheme_dict_lru.len() >= 2
-                || (total_bytes.saturating_add(new_bytes) > max_bytes
-                    && !self.scheme_dict_lru.is_empty())
-            {
-                if let Some((evicted_paths, _)) = self.scheme_dict_lru.pop_front() {
-                    self.scheme_dict_stamps.remove(&evicted_paths);
-                    total_bytes = total_bytes.saturating_sub(size_of(&evicted_paths));
-                }
-            }
-            let stamp = scheme_bundle_content_stamps(&prev_paths);
-            self.scheme_dict_stamps.insert(prev_paths.clone(), stamp);
-            self.scheme_dict_lru.push_back((prev_paths, taken));
-        }
     }
 
     /// 快捷键一键轮切方案，共用设置页的可用形码列表，并保留可见的清单配置。
@@ -492,6 +475,7 @@ impl Router {
                     );
                     let ready = if entry.is_code {
                         prepared.has_usable_code()
+                            && (entry.mixed_phonetic.is_none() || prepared.pinyin().is_on())
                     } else if prepared.pinyin() == yiime_platform::Scheme::Custom
                         && !prepared.has_custom_shuangpin()
                     {
@@ -551,7 +535,7 @@ impl Router {
         self.reset_composition();
         let eff_cfg = new_cfg.effective_for_active_scheme();
         self.restore_scheme_baseline(&eff_cfg, user_dirs);
-        let requested_code = eff_cfg.general.code();
+        let requested_code = eff_cfg.general.active_code();
         if let Err(error) =
             self.apply_prepared_scheme(&eff_cfg, Some(&custom), requested_code.as_deref(), prepared)
         {
@@ -757,7 +741,7 @@ impl Router {
         // 复用单次 prepare 产物完成原子提交，不再调用 apply_config -> reload_schemes 双倍解析。
         let prev_key = retained.canonical_key();
         let next_key = target.canonical_key();
-        let requested_code = new_cfg.general.code();
+        let requested_code = new_cfg.general.active_code();
         // WCE.4: 运行期事务切换纳入 SchemeBootGuard（正常或回滚返回前均 commit）。
         let mut switch_guard = yiime_platform::SchemeBootGuard::begin(
             &user_dirs.root().join("logs"),

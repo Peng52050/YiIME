@@ -1,5 +1,5 @@
 //! 候选窗预览：用 yiime-render 按主题、外观、排布画样例帧，并与主界面共享唯一 `Arc<FontLibrary>`；
-//! 缓存上限 16 帧 LRU，防止逐个预览多套皮肤时位图无限增长。
+//! 缓存上限 64 帧 / 24 MiB LRU，防止逐个预览多套皮肤时位图无限增长。
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
@@ -7,8 +7,9 @@ use std::sync::Arc;
 use bamboo_slip::FontLibrary;
 use yiime_render::{DensityPreset, Frame, Layout, Pixmap, Renderer, Theme, sample};
 
-/// 最多保留最近渲染过的 64 张候选窗预览位图（同时容纳 16 张卡片原尺寸/缩放帧 + 主预览 + 工坊，消除颠簸）。
+/// 最多保留最近渲染过的 64 张候选窗预览位图（同时受 24 MiB 字节预算约束）。
 const MAX_PREVIEW_CACHE: usize = 64;
+const MAX_PREVIEW_BYTES: usize = 24 * 1024 * 1024;
 
 /// 一张预览的参数：主题 id、深色、完整三档密度预设、排布、窗口内显示拼音行、显示几个候选、倍数、字号（位模式）与纯 Alpha 面板不透明度。
 type PreviewKey = (
@@ -26,7 +27,7 @@ type PreviewKey = (
 /// 「主题自定义」实时预览缓存键：以主题内容指纹区分未改名但已调色/改几何的实时帧。
 type StudioKey = (String, u64, u8, usize, usize, u32);
 
-/// 共享 36 帧 LRU 缓存键（外观页缩略图与 Theme Studio 实时预览复用同一容量上限）。
+/// 共享 64 帧 / 24 MiB LRU 缓存键（外观页缩略图与 Theme Studio 实时预览复用同一容量上限）。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 enum CacheKey {
     Preview(PreviewKey),
@@ -46,6 +47,7 @@ pub struct Previews {
     renderer: Option<Renderer>,
     cache: HashMap<CacheKey, Arc<Pixmap>>,
     order: VecDeque<CacheKey>,
+    bytes: usize,
 }
 
 impl Previews {
@@ -55,6 +57,7 @@ impl Previews {
             renderer: None,
             cache: HashMap::new(),
             order: VecDeque::new(),
+            bytes: 0,
         }
     }
 
@@ -80,7 +83,15 @@ impl Previews {
 
     /// 清掉某个主题的缩略图缓存（重新导入同名用户主题后立刻重画）。
     pub fn clear_theme(&mut self, id: &str) {
-        self.cache.retain(|key, _| key.theme_id() != id);
+        let mut freed = 0usize;
+        self.cache.retain(|key, px| {
+            let keep = key.theme_id() != id;
+            if !keep {
+                freed = freed.saturating_add(px.data().len());
+            }
+            keep
+        });
+        self.bytes = self.bytes.saturating_sub(freed);
         self.order.retain(|key| key.theme_id() != id);
     }
 
@@ -97,11 +108,19 @@ impl Previews {
         if let Some(pos) = self.order.iter().position(|k| k == &key) {
             self.order.remove(pos);
         }
+        if let Some(prev) = self.cache.remove(&key) {
+            self.bytes = self.bytes.saturating_sub(prev.data().len());
+        }
+        self.bytes = self.bytes.saturating_add(pixmap.data().len());
         self.order.push_back(key.clone());
         self.cache.insert(key, pixmap);
-        while self.order.len() > MAX_PREVIEW_CACHE {
-            if let Some(oldest) = self.order.pop_front() {
-                self.cache.remove(&oldest);
+        while self.order.len() > MAX_PREVIEW_CACHE
+            || (self.bytes > MAX_PREVIEW_BYTES && self.order.len() > 1)
+        {
+            if let Some(oldest) = self.order.pop_front()
+                && let Some(evicted) = self.cache.remove(&oldest)
+            {
+                self.bytes = self.bytes.saturating_sub(evicted.data().len());
             }
         }
     }

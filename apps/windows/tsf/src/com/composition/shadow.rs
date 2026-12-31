@@ -75,9 +75,7 @@ impl ShadowComposer {
         }
     }
 
-    /// 返回当前仍属于 `session_key` 的待重放票据快照（用于断管重连后零丢键补发）。
-    /// 回放用的待处理票据查询：这一版还没接进重放路径（只在测试里用），接线时删掉豁免。
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub(crate) fn pending_for_replay(&self, session_key: SessionKey) -> Vec<KeyTicket> {
         if self.session_key != session_key {
             return Vec::new();
@@ -85,7 +83,7 @@ impl ShadowComposer {
         self.pending_unacked.iter().cloned().collect()
     }
 
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub(crate) fn raw_tail_bytes(&self) -> [u8; 32] {
         let mut out = [0u8; 32];
         let bytes = self.raw_keys.as_bytes();
@@ -95,7 +93,7 @@ impl ShadowComposer {
         out
     }
 
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub(crate) fn raw_keys(&self) -> &str {
         &self.raw_keys
     }

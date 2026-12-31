@@ -92,7 +92,11 @@ impl ShortcodeTable {
 
     /// 精确查询编码 `code` 对应的简码词条（按导入顺序）。
     pub fn lookup(&self, code: &str) -> &[String] {
-        let key = code.trim().to_ascii_lowercase();
+        let trimmed = code.trim();
+        if trimmed.bytes().all(|b| !b.is_ascii_uppercase()) {
+            return self.entries.get(trimmed).map(Vec::as_slice).unwrap_or(&[]);
+        }
+        let key = trimmed.to_ascii_lowercase();
         self.entries.get(&key).map(Vec::as_slice).unwrap_or(&[])
     }
 
@@ -106,19 +110,36 @@ impl ShortcodeTable {
         if self.punct_keys.is_empty() {
             return false;
         }
-        let p = prefix.trim().to_ascii_lowercase();
-        if p.is_empty() {
+        let trimmed = prefix.trim();
+        if trimmed.is_empty() {
             return false;
         }
-        let idx = self.punct_keys.partition_point(|k| k.as_str() < p.as_str());
-        self.punct_keys.get(idx).is_some_and(|k| k.starts_with(&p))
+        let owned;
+        let p = if trimmed.bytes().all(|b| !b.is_ascii_uppercase()) {
+            trimmed
+        } else {
+            owned = trimmed.to_ascii_lowercase();
+            &owned
+        };
+        let idx = self.punct_keys.partition_point(|k| k.as_str() < p);
+        self.punct_keys.get(idx).is_some_and(|k| k.starts_with(p))
     }
 
     /// 合并另一张简码表。三分支策略（`WCE.12`）：
     /// 1. 当前编码槽为空：直接迁入对方词条与非零权重；
     /// 2. 两侧全为无权重且合计超 32 条：走 `HashSet` 快速去重追加，保留既有顺序避免排序开销；
+    /// 同 `merge`，但强制保留 `self`（手工用户层）条目稳居 `other`（自动生成层）之前，
+    /// 不被 `other` 的更高权重反超（`D01`）。
+    pub fn merge_prefer_self(&mut self, other: Self) {
+        self.merge_inner(other, true);
+    }
+
     /// 3. 否则：有非零权重时按 `(max_weight 降序, seq 升序)` 稳定重排去重，无权重小表按原序去重。
     pub fn merge(&mut self, other: Self) {
+        self.merge_inner(other, false);
+    }
+
+    fn merge_inner(&mut self, other: Self, prefer_self: bool) {
         if !other.punct_keys.is_empty() {
             self.punct_keys.extend(other.punct_keys);
             self.punct_keys.sort_unstable();
@@ -154,16 +175,16 @@ impl ShortcodeTable {
                 continue;
             }
             if any_nonzero {
-                let mut items: Vec<(u32, usize, String)> = slot
+                let mut items: Vec<(u8, u32, usize, String)> = slot
                     .drain(..)
                     .zip(old_ws)
                     .enumerate()
-                    .map(|(seq, (word, w))| (w, seq, word))
+                    .map(|(seq, (word, w))| (0u8, w, seq, word))
                     .collect();
                 let mut index: HashMap<String, usize> = items
                     .iter()
                     .enumerate()
-                    .map(|(i, (_, _, w))| (w.clone(), i))
+                    .map(|(i, (_, _, _, w))| (w.clone(), i))
                     .collect();
                 let mut next_seq = items.len();
                 for (i, word) in words.into_iter().enumerate() {
@@ -173,17 +194,17 @@ impl ShortcodeTable {
                         .copied()
                         .unwrap_or(0);
                     if let Some(&pos) = index.get(&word) {
-                        items[pos].0 = items[pos].0.max(w);
+                        items[pos].1 = items[pos].1.max(w);
                     } else {
                         index.insert(word.clone(), items.len());
-                        items.push((w, next_seq, word));
+                        items.push((u8::from(prefer_self), w, next_seq, word));
                         next_seq += 1;
                     }
                 }
-                items.sort_by_key(|(w, s, _)| (std::cmp::Reverse(*w), *s));
+                items.sort_by_key(|(origin, w, s, _)| (*origin, std::cmp::Reverse(*w), *s));
                 let mut sorted_words = Vec::with_capacity(items.len());
                 let mut sorted_ws = Vec::with_capacity(items.len());
-                for (w, _, word) in items {
+                for (_, w, _, word) in items {
                     sorted_words.push(word);
                     sorted_ws.push(w);
                 }
@@ -513,5 +534,13 @@ mod tests {
         assert_ne!(stamp_auto1.2, stamp_auto2.2);
 
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn d01_merge_prefer_self_keeps_manual_low_weight_over_auto_high_weight() {
+        let mut manual = ShortcodeTable::parse_text("ab\t手工低权\t10\n");
+        let auto = ShortcodeTable::parse_text("ab\t自动高权\t99\n");
+        manual.merge_prefer_self(auto);
+        assert_eq!(manual.lookup("ab"), &["手工低权", "自动高权"]);
     }
 }

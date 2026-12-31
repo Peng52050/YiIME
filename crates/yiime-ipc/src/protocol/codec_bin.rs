@@ -22,6 +22,8 @@ const MAX_CANDIDATES: usize = 4096;
 const MAX_SYLLABLES: usize = 512;
 const MAX_DIFFERS_ROWS: usize = 4096;
 const MAX_DIFFERS_COLS: usize = 1024;
+const MAX_COLUMN_EMS: usize = 1024;
+const MAX_MARKERS: usize = 256;
 
 fn invalid(msg: &'static str) -> CodecError {
     CodecError::Io(io::Error::new(io::ErrorKind::InvalidData, msg))
@@ -191,6 +193,24 @@ impl<'a> Reader<'a> {
             .ok_or_else(|| invalid("truncated binary key result frame"))?;
         self.pos = end;
         Ok(slice)
+    }
+
+    /// P1-3: 对称校验长度上限并按每项最小字节数拒绝畸形短帧的大容量预分配。
+    fn read_count(
+        &mut self,
+        max: usize,
+        min_bytes: usize,
+        msg: &'static str,
+    ) -> Result<usize, CodecError> {
+        let count = self.varint()?;
+        if count > max {
+            return Err(invalid(msg));
+        }
+        let rem = self.data.len().saturating_sub(self.pos);
+        if count.saturating_mul(min_bytes) > rem {
+            return Err(invalid("truncated binary key result frame"));
+        }
+        Ok(count)
     }
 
     fn u8(&mut self) -> Result<u8, CodecError> {
@@ -366,7 +386,8 @@ pub(super) fn encode_key_result_full(
     english: Option<bool>,
     caret: Option<CaretEdit>,
 ) -> Vec<u8> {
-    let mut w = Writer::with_capacity(128 + frame.candidates.items.len() * 32);
+    let items_len = frame.candidates.items.len().min(MAX_CANDIDATES);
+    let mut w = Writer::with_capacity(128 + items_len * 32);
     w.u8(HOT_MAGIC);
     w.u8(TAG_SERVER_KEY_RESULT_FULL);
     w.u64(session.0);
@@ -448,15 +469,17 @@ pub(super) fn encode_key_result_full(
     w.varint(frame.page);
     w.varint(frame.page_count);
     w.varint(frame.columns);
-    w.varint(frame.column_ems.len());
-    for em in &frame.column_ems {
+    let col_ems = &frame.column_ems[..frame.column_ems.len().min(MAX_COLUMN_EMS)];
+    w.varint(col_ems.len());
+    for em in col_ems {
         w.f32(*em);
     }
     w.opt_str(&frame.sentence);
     w.opt_str(&frame.notice);
     w.u32(frame.syllable_jump_mask);
-    w.varint(frame.markers.len());
-    for m in &frame.markers {
+    let markers = &frame.markers[..frame.markers.len().min(MAX_MARKERS)];
+    w.varint(markers.len());
+    for m in markers {
         w.str(m);
     }
     w.str(&frame.marker_position);
@@ -526,18 +549,12 @@ pub(super) fn decode_key_result_full(body: &[u8]) -> Result<ServerMessage, Codec
         None
     };
 
-    let cand_count = r.varint()?;
-    if cand_count > MAX_CANDIDATES {
-        return Err(invalid("too many candidates"));
-    }
+    let cand_count = r.read_count(MAX_CANDIDATES, 6, "too many candidates")?;
     let mut items = Vec::with_capacity(cand_count);
     for _ in 0..cand_count {
         let kind = r.candidate_kind()?;
         let text = r.str()?;
-        let syl_count = r.varint()?;
-        if syl_count > MAX_SYLLABLES {
-            return Err(invalid("too many syllables"));
-        }
+        let syl_count = r.read_count(MAX_SYLLABLES, 1, "too many syllables")?;
         let mut syllables = Vec::with_capacity(syl_count);
         for _ in 0..syl_count {
             syllables.push(r.str()?);
@@ -555,16 +572,10 @@ pub(super) fn decode_key_result_full(body: &[u8]) -> Result<ServerMessage, Codec
         });
     }
 
-    let differs_rows = r.varint()?;
-    if differs_rows > MAX_DIFFERS_ROWS {
-        return Err(invalid("too many differs rows"));
-    }
+    let differs_rows = r.read_count(MAX_DIFFERS_ROWS, 1, "too many differs rows")?;
     let mut differs = Vec::with_capacity(differs_rows);
     for _ in 0..differs_rows {
-        let cols = r.varint()?;
-        if cols > MAX_DIFFERS_COLS {
-            return Err(invalid("too many differs ranges"));
-        }
+        let cols = r.read_count(MAX_DIFFERS_COLS, 2, "too many differs ranges")?;
         let mut row = Vec::with_capacity(cols);
         for _ in 0..cols {
             let start = r.varint()?;
@@ -583,10 +594,7 @@ pub(super) fn decode_key_result_full(body: &[u8]) -> Result<ServerMessage, Codec
     let page = r.varint()?;
     let page_count = r.varint()?;
     let columns = r.varint()?;
-    let col_em_count = r.varint()?;
-    if col_em_count > 1024 {
-        return Err(invalid("too many column_ems"));
-    }
+    let col_em_count = r.read_count(MAX_COLUMN_EMS, 4, "too many column_ems")?;
     let mut column_ems = Vec::with_capacity(col_em_count);
     for _ in 0..col_em_count {
         column_ems.push(r.f32()?);
@@ -594,10 +602,7 @@ pub(super) fn decode_key_result_full(body: &[u8]) -> Result<ServerMessage, Codec
     let sentence = r.opt_str()?;
     let notice = r.opt_str()?;
     let syllable_jump_mask = r.u32()?;
-    let marker_count = r.varint()?;
-    if marker_count > 256 {
-        return Err(invalid("too many markers"));
-    }
+    let marker_count = r.read_count(MAX_MARKERS, 1, "too many markers")?;
     let mut markers = Vec::with_capacity(marker_count);
     for _ in 0..marker_count {
         markers.push(r.str()?);

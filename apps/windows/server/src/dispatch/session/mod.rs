@@ -512,10 +512,16 @@ mod tests {
                 router.reset_composition();
             }
         }
-        // Idempotent CommitAckV2 dedup
-        let cid = router.record_commit_id(s, 1);
-        assert!(router.ack_commit_id(cid, 1));
-        assert!(!router.ack_commit_id(cid, 1));
+        // Idempotent CommitAckV2 dedup (including duplicate ID with higher seq must not drop other entries)
+        let j1 = router.record_commit_journal("甲");
+        let j2 = router.record_commit_journal("乙");
+        let cid = router.record_commit_id(s, 789);
+        assert!(router.ack_commit_id(cid, j1));
+        assert_eq!(router.commit_journal.len(), 1);
+        assert_eq!(router.commit_journal[0].0, j2);
+        assert!(!router.ack_commit_id(cid, j2));
+        assert_eq!(router.commit_journal.len(), 1);
+        assert_eq!(router.commit_journal[0].0, j2);
     }
 
     #[test]

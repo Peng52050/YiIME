@@ -139,8 +139,24 @@ impl TipsTable {
         if let Some(parent) = dst.parent() {
             std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
-        let tmp = dst.with_extension("yitip.tmp");
-        std::fs::write(&tmp, &buf).map_err(|e| e.to_string())?;
+        // P2-9: 唯一临时文件 + sync_all()，防并发写坏与掉电截断。
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let tmp = dst.with_extension(format!("yitip.{}.{nonce}.tmp", std::process::id()));
+        {
+            use std::io::Write;
+            let mut f = std::fs::File::create(&tmp).map_err(|e| e.to_string())?;
+            f.write_all(&buf).map_err(|e| {
+                let _ = std::fs::remove_file(&tmp);
+                e.to_string()
+            })?;
+            f.sync_all().map_err(|e| {
+                let _ = std::fs::remove_file(&tmp);
+                e.to_string()
+            })?;
+        }
         std::fs::rename(&tmp, dst).map_err(|e| {
             let _ = std::fs::remove_file(&tmp);
             e.to_string()

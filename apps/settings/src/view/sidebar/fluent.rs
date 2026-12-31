@@ -2,10 +2,10 @@
 //! 底部分隔线下是界面语言与「关于」。搜索框与标题栏在 [`super::super::titlebar`]。
 
 use bamboo_slip::taffy::{
-    AlignItems, Dimension, FlexDirection, JustifyContent, LengthPercentage, LengthPercentageAuto,
-    NodeId, Rect, Size, Style,
+    AlignItems, Dimension, FlexDirection, LengthPercentage, LengthPercentageAuto, NodeId, Rect,
+    Size, Style,
 };
-use bamboo_slip::{BoxPaint, Color, Fill, RenderError, Ui, Visual};
+use bamboo_slip::{RenderError, Ui, Visual};
 
 use super::{language, logo, navigation};
 use crate::message::Message;
@@ -18,35 +18,10 @@ pub const WIDTH: f32 = 226.0;
 /// 导航左右的内边距（点）：照 Win11 设置，选中块离窗口左边 16 点，右边留 4 点，再加内容区的边距到正文卡片约 28 点。
 const SIDE: (f32, f32) = (16.0, 4.0);
 
-/// 澄青侧栏顶部品牌区：34×34 翡翠渐变圆角徽标 + `YiIME` 主标与副标。
+/// 澄青侧栏顶部品牌区：纯「飞羽」品牌标（去除双层嵌套硬编码方块）+ `YiIME` 主标与副标。
 fn brand_header(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError> {
     let accent = page.theme.colors.accent;
-    let icon = logo(ui, page, 24.0, 24.0)?;
-    let badge = ui.scene().node(
-        Style {
-            size: Size {
-                width: Dimension::length(page.px(34.0)),
-                height: Dimension::length(page.px(34.0)),
-            },
-            flex_shrink: 0.0,
-            justify_content: JustifyContent::CENTER,
-            align_items: AlignItems::CENTER,
-            ..Style::default()
-        },
-        Visual::Box(BoxPaint {
-            fill: Some(Fill::Linear {
-                angle: 140.0,
-                stops: vec![
-                    (Color::rgb(0x2F, 0xA8, 0x97), 0.0),
-                    (accent, 0.52),
-                    (Color::rgb(0x0B, 0x4A, 0x44), 1.0),
-                ],
-            }),
-            border: None,
-            radius: page.px(11.0),
-        }),
-        &[icon],
-    )?;
+    let badge = logo(ui, page, 32.0, 34.0)?;
     let title = ui.scene().node(
         Style::default(),
         Visual::Text {
@@ -131,7 +106,7 @@ pub fn sidebar(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError>
     let language = language(ui, page)?;
     let mut bottom = vec![line, language];
     bottom.extend(navigation(ui, page, &[PageId::About])?);
-    let seal = crate::view::cq::motifs::jade_seal(ui, page, 32.0)?;
+    let seal = crate::view::cq::motifs::jade_seal(ui, page, 20.0)?;
     let seal_ver = ui.scene().node(
         Style::default(),
         Visual::Text {

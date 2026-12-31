@@ -156,8 +156,21 @@ impl Vocabulary {
     }
 
     /// 按筛选、搜索、排序排好的全部词；搜索不分大小写，译词、中文、例句里有就算。
+    /// B-2: 零分配 ASCII 大小写不敏感匹配，避免每键对全量词条重复 `to_lowercase()`。
     pub fn matching(&self, query: &str) -> Vec<(&str, &VocabularyEntry)> {
         let query = query.trim().to_lowercase();
+        let query_ascii = query.is_ascii();
+        let contains_ci = |haystack: &str| -> bool {
+            if query_ascii && haystack.is_ascii() {
+                let qb = query.as_bytes();
+                haystack
+                    .as_bytes()
+                    .windows(qb.len())
+                    .any(|w| w.eq_ignore_ascii_case(qb))
+            } else {
+                haystack.to_lowercase().contains(&query)
+            }
+        };
         let recent_from = recent_start(self.today);
         let mut words: Vec<_> = self
             .book
@@ -165,9 +178,9 @@ impl Vocabulary {
             .filter(|(_, entry)| self.filter.keeps(entry, recent_from))
             .filter(|(word, entry)| {
                 query.is_empty()
-                    || word.to_lowercase().contains(&query)
+                    || contains_ci(word)
+                    || contains_ci(&entry.example)
                     || self.source(word, entry).contains(&query)
-                    || entry.example.to_lowercase().contains(&query)
             })
             .collect();
         words.sort_by(|a, b| self.sort.compare(*a, *b));

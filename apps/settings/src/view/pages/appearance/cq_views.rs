@@ -459,7 +459,11 @@ fn grid_sample_cell(
 }
 
 /// `34-layout` 布局与展开：左卡「候选面板布局」 + 右卡「展开与翻页」3 行多列网格示意图。
-pub(super) fn layout_tab(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderError> {
+pub(super) fn layout_tab(
+    ui: &mut Ui<Message>,
+    page: &Page,
+    own: bool,
+) -> Result<Vec<NodeId>, RenderError> {
     let theme = &page.theme;
     let general = &page.settings.config.general;
     let colors = &theme.colors;
@@ -492,46 +496,47 @@ pub(super) fn layout_tab(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId
         PanelDensity::Compact => 1,
         PanelDensity::UltraCompact => 2,
     };
-    let density_ctrl = Segmented::new(&density_labels, density_idx).build(
-        ui,
-        theme,
-        "cq-panel-density",
-        |idx| {
+    let density_ctrl = Segmented::new(&density_labels, density_idx)
+        .disabled(!own)
+        .build(ui, theme, "cq-panel-density", |idx| {
             let key = match idx {
                 0 => "comfortable",
                 2 => "ultra_compact",
                 _ => "compact",
             };
             Message::set("general", "panel_density", key.to_owned())
-        },
-    )?;
-    let h_first = labeled_switch(
+        })?;
+    let is_vertical = general.layout == LayoutMode::Vertical;
+    let h_first = crate::view::cq::labeled_switch_disabled(
         ui,
         page,
         "cq-h-first",
         general.horizontal_candidate_first,
+        !own || is_vertical,
         Message::set(
             "general",
             "horizontal_candidate_first",
             !general.horizontal_candidate_first,
         ),
     )?;
-    let v_rev = labeled_switch(
+    let v_rev = crate::view::cq::labeled_switch_disabled(
         ui,
         page,
         "cq-v-rev",
         general.vertical_reverse_above,
+        !is_vertical,
         Message::set(
             "general",
             "vertical_reverse_above",
             !general.vertical_reverse_above,
         ),
     )?;
-    let v_grid = labeled_switch(
+    let v_grid = crate::view::cq::labeled_switch_disabled(
         ui,
         page,
         "cq-v-grid",
         general.vertical_grid,
+        !is_vertical,
         Message::set("general", "vertical_grid", !general.vertical_grid),
     )?;
 
@@ -633,11 +638,12 @@ pub(super) fn layout_tab(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId
     )?;
     let well = cq_well(ui, page, &[r1, r2, r3, meta])?;
 
-    let h_grid = labeled_switch(
+    let h_grid = crate::view::cq::labeled_switch_disabled(
         ui,
         page,
         "cq-h-grid",
         general.horizontal_grid,
+        is_vertical,
         Message::set("general", "horizontal_grid", !general.horizontal_grid),
     )?;
     let tab_grid = labeled_switch(
@@ -662,6 +668,7 @@ pub(super) fn layout_tab(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId
     };
     let radius_ctrl = Stepper::new(&r_label)
         .limits(radius > 0, radius < 32)
+        .disabled(!own)
         .build(
             ui,
             theme,

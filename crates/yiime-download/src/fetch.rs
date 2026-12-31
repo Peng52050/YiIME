@@ -113,7 +113,7 @@ pub(crate) fn fetch_verified_index<T>(
     urls: &[String],
     config: &DownloadConfig,
     parse: impl Fn(&[u8]) -> Result<T, DownloadError>,
-) -> Result<(T, Vec<u8>), DownloadError> {
+) -> Result<(T, Vec<u8>, Vec<u8>), DownloadError> {
     let client = client_with(config)?;
     let rt = runtime()?;
     rt.block_on(async {
@@ -139,7 +139,7 @@ pub(crate) fn fetch_verified_index<T>(
                 continue;
             }
             match parse(&bytes) {
-                Ok(items) => return Ok((items, bytes)),
+                Ok(items) => return Ok((items, bytes, sig)),
                 Err(err) => last_err = Some(err),
             }
         }
@@ -442,7 +442,7 @@ async fn download_direct_file(
         .map(str::to_ascii_lowercase);
     let partial_path = work.join(format!("{file_name}.part"));
     let final_path = work.join("direct.download");
-    let max_attempts = config.effective_max_retries().max(3).saturating_add(1);
+    let max_attempts = config.effective_max_retries().saturating_add(1);
     let mut last_error = DownloadError::Unreachable;
     let mut buf = vec![0u8; IO_BUF_BYTES];
 

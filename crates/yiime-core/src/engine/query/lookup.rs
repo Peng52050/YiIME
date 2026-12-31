@@ -68,20 +68,29 @@ impl Engine {
         &self,
         positions: &[Vec<yiime_dictionary::SyllablePattern<'_>>],
     ) -> Vec<Match<'_>> {
+        let budget = crate::engine::trace::QueryBudget::for_input(positions.len() * 2, 9, 0);
         let mut hits = self.lexicon.base_chars().lookup_pattern_alt(positions);
         let mut prefix_inc = 1u32;
         let mut exact_inc = 0u32;
         let mut user_inc = 0u32;
         for dictionary in self.all_dictionaries().into_iter().skip(1) {
-            if dictionary.is_user() {
-                user_inc = user_inc.saturating_add(1);
-            }
             if dictionary.is_secondary() {
+                if exact_inc > budget.max_exact_scans {
+                    self.trace_scan_truncated.set(true);
+                    break;
+                }
                 hits.extend(dictionary.lookup_exact_alt(positions));
                 exact_inc = exact_inc.saturating_add(1);
             } else {
+                if prefix_inc > budget.max_prefix_scans {
+                    self.trace_scan_truncated.set(true);
+                    break;
+                }
                 hits.extend(dictionary.lookup_pattern_alt(positions));
                 prefix_inc = prefix_inc.saturating_add(1);
+            }
+            if dictionary.is_user() {
+                user_inc = user_inc.saturating_add(1);
             }
         }
         self.trace_prefix_scans
@@ -90,10 +99,6 @@ impl Engine {
             .set(self.trace_exact_scans.get().saturating_add(exact_inc));
         self.trace_user_scans
             .set(self.trace_user_scans.get().saturating_add(user_inc));
-        let budget = crate::engine::trace::QueryBudget::for_input(positions.len() * 2, 9, 0);
-        if self.trace_prefix_scans.get() > budget.max_prefix_scans {
-            self.trace_scan_truncated.set(true);
-        }
         self.filter_erased_hits(&mut hits);
         hits
     }
@@ -150,9 +155,14 @@ impl Engine {
         &self,
         positions: &[Vec<yiime_dictionary::SyllablePattern<'_>>],
     ) -> (Vec<Match<'_>>, bool) {
+        let budget = crate::engine::trace::QueryBudget::for_input(positions.len() * 2, 9, 0);
         let (mut hits, mut has_longer) = self.lexicon.base_chars().lookup_exact_alt_step(positions);
         let mut exact_inc = 1u32;
         for dictionary in self.all_dictionaries().into_iter().skip(1) {
+            if exact_inc > budget.max_exact_scans {
+                self.trace_scan_truncated.set(true);
+                break;
+            }
             let (more, longer) = dictionary.lookup_exact_alt_step(positions);
             has_longer |= longer;
             hits.extend(more);
@@ -160,10 +170,7 @@ impl Engine {
         }
         self.trace_exact_scans
             .set(self.trace_exact_scans.get().saturating_add(exact_inc));
-        let budget = crate::engine::trace::QueryBudget::for_input(positions.len() * 2, 9, 0);
-        if self.trace_exact_scans.get() > budget.max_exact_scans {
-            self.trace_scan_truncated.set(true);
-        }
+        self.filter_erased_hits(&mut hits);
         (hits, has_longer)
     }
 }

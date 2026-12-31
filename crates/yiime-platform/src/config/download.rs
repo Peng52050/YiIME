@@ -107,7 +107,7 @@ impl Default for DownloadConfig {
             custom_mirror_url: String::new(),
             proxy: DEFAULT_DOWNLOAD_PROXY.to_owned(),
             resume_enabled: true,
-            require_signed_models: false,
+            require_signed_models: true,
             max_retries: DEFAULT_DOWNLOAD_MAX_RETRIES,
             connect_timeout_sec: DEFAULT_DOWNLOAD_CONNECT_TIMEOUT_SEC,
             read_timeout_sec: DEFAULT_DOWNLOAD_READ_TIMEOUT_SEC,

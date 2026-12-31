@@ -5,8 +5,8 @@
 
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
-use std::time::Instant;
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -98,11 +98,13 @@ pub fn read_bounded_line(
     }
 }
 
-/// 多进程插件 `stdin/stdout` 会话（析构或空闲超阈值时自动终止子进程）。
+const RPC_READ_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// 多进程插件 `stdin/stdout` 会话（析构、超时或空闲超阈值时自动终止子进程）。
 pub struct StdioPluginClient {
     child: Child,
     stdin: ChildStdin,
-    stdout: BufReader<ChildStdout>,
+    rx: std::sync::mpsc::Receiver<Result<Vec<u8>, PluginError>>,
     next_id: u64,
     last_used: Instant,
 }
@@ -135,16 +137,37 @@ impl StdioPluginClient {
             .stdout
             .take()
             .ok_or_else(|| PluginError::InvalidManifest("missing child stdout".into()))?;
+        let (tx, rx) = std::sync::mpsc::sync_channel(1);
+        let _ = std::thread::Builder::new()
+            .name("yiime-plugin-rpc-reader".to_owned())
+            .spawn(move || {
+                let mut reader = BufReader::new(stdout);
+                loop {
+                    let mut buf = Vec::with_capacity(256);
+                    match read_bounded_line(&mut reader, &mut buf) {
+                        Ok(0) => break,
+                        Ok(_) => {
+                            if tx.send(Ok(buf)).is_err() {
+                                break;
+                            }
+                        }
+                        Err(err) => {
+                            let _ = tx.send(Err(err));
+                            break;
+                        }
+                    }
+                }
+            });
         Ok(Self {
             child,
             stdin,
-            stdout: BufReader::new(stdout),
+            rx,
             next_id: 1,
             last_used: Instant::now(),
         })
     }
 
-    /// 发送一条 JSON-RPC 2.0 请求并读取受限单行响应。
+    /// 发送一条 JSON-RPC 2.0 请求并在受限超时内读取单行响应（`P1-8` 超时熔断并终止挂死子进程）。
     pub fn call(&mut self, method: &str, params: Value) -> Result<RpcResponse, PluginError> {
         let id = self.next_id;
         self.next_id = self.next_id.saturating_add(1);
@@ -152,11 +175,17 @@ impl StdioPluginClient {
         let payload = req.encode_line()?;
         self.stdin.write_all(&payload)?;
         self.stdin.flush()?;
-        let mut buf = Vec::with_capacity(256);
-        let n = read_bounded_line(&mut self.stdout, &mut buf)?;
-        if n == 0 {
-            return Err(PluginError::InvalidManifest("plugin closed stdout".into()));
-        }
+        let buf = match self.rx.recv_timeout(RPC_READ_TIMEOUT) {
+            Ok(Ok(line)) if !line.is_empty() => line,
+            Ok(Ok(_)) | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                return Err(PluginError::InvalidManifest("plugin closed stdout".into()));
+            }
+            Ok(Err(err)) => return Err(err),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                let _ = self.child.kill();
+                return Err(PluginError::InvalidManifest("plugin rpc timed out".into()));
+            }
+        };
         self.last_used = Instant::now();
         let resp = RpcResponse::decode_line(&buf)?;
         if resp.id != id {

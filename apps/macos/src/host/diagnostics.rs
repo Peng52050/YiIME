@@ -118,7 +118,7 @@ impl Host {
 }
 
 /// 配置原文里的密钥行抹掉值（`api_key = "…"`；`api_key_env` 是变量名，不抹）。
-pub(super) fn redact_secrets(text: &str) -> String {
+pub(crate) fn redact_secrets(text: &str) -> String {
     text.lines()
         .map(|line| {
             let trimmed = line.trim_start();

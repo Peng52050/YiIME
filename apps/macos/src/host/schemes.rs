@@ -246,7 +246,11 @@ impl Host {
             } else {
                 entry.id.clone()
             };
-            current_cfg.general.is_scheme_enabled(&key)
+            let meta_blocked = current_cfg
+                .scheme_meta
+                .get(&key)
+                .is_some_and(|m| m.needs_confirm);
+            !meta_blocked && current_cfg.general.is_scheme_enabled(&key)
         });
         if !current_cfg.general.favorite_schemes.is_empty() {
             let mut fav_ring = Vec::new();

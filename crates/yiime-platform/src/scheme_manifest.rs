@@ -136,7 +136,7 @@ impl From<SharedTuning> for SchemeOverlay {
 }
 
 impl SchemeOverlay {
-    fn over(self, base: Self) -> Self {
+    pub fn over(self, base: Self) -> Self {
         Self {
             page_size: self.page_size.or(base.page_size),
             page_keys: self.page_keys.or(base.page_keys),

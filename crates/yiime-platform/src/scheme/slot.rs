@@ -117,7 +117,7 @@ impl SchemeSlot {
             }
             _ => None,
         };
-        let entry = config.general.code().and_then(|id| {
+        let entry = config.general.active_code().and_then(|id| {
             let found = code_schemes::find_in(&id, user_dir, schemes_override.as_deref(), bundled);
             if found.is_none() {
                 tracing::warn!(id, "code scheme unavailable, falling back to pinyin");

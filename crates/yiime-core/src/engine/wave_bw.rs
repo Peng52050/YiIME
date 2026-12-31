@@ -138,7 +138,7 @@ impl Default for WaveBwState {
             sentence_word_cursor: None,
             aux_lock: super::aux_lock::AuxLockState::default(),
             lexicon_rank_policy: super::lexicon_role::LexiconRankPolicy::default(),
-            input_graph_decoder: false,
+            input_graph_decoder: true,
             trellis_aux_lock: false,
             step_trace_enabled: false,
             last_step_trace: std::cell::RefCell::new(None),
@@ -166,6 +166,14 @@ pub fn apply_sentence_window(
     } else {
         return;
     };
+    let sent_count = items
+        .iter()
+        .take(page_size)
+        .filter(|c| matches!(c.kind, CandidateKind::Sentence | CandidateKind::Generated))
+        .count();
+    if sent_count <= page_limit {
+        return;
+    }
     let mut kept_sentences = 0usize;
     let mut page1 = Vec::with_capacity(items.len());
     let mut overflow = Vec::new();

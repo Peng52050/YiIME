@@ -76,6 +76,13 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
             }
         }
         let event = self.key_event(vk, is_repeat(lparam));
+        if self.engine.borrow().is_none()
+            && reconcile::disconnect_circuit_open(self.last_connect_failure.get())
+        {
+            self.shared.end_composing();
+            self.pending_preflight.borrow_mut().take();
+            return Ok(FALSE);
+        }
         if reconcile::should_passthrough_disconnected(
             self.shared.composing(),
             self.engine.borrow().is_some(),
@@ -112,7 +119,6 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
 
     fn OnKeyDown(&self, pic: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
         let vk = wparam.0 as u32;
-        self.note_key_down(vk, lparam);
         if self.keyboard_disabled(&pic) {
             return Ok(FALSE);
         }
@@ -899,7 +905,7 @@ impl TextService_Impl {
                     ));
                 }
                 let merged_commit = match (stale_unflushed, response.commit) {
-                    (Some(prefix), Some(rest)) => Some(prefix + &rest),
+                    (Some(prefix), Some(rest)) => Some(prefix + rest.as_str()),
                     (Some(prefix), None) => Some(prefix),
                     (None, rest) => rest,
                 };
@@ -1018,20 +1024,6 @@ impl TextService_Impl {
 fn should_insert_on_abort(character: Option<char>, has_command_key: bool) -> Option<char> {
     let c = character.filter(|c| !c.is_control())?;
     (!has_command_key && !passthrough_digit_to_app(c, None)).then_some(c)
-}
-
-#[cfg(test)]
-mod abort_fallback_tests {
-    use super::should_insert_on_abort;
-
-    #[test]
-    fn abort_fallback_emits_printable_letters_and_skips_command_keys() {
-        assert_eq!(should_insert_on_abort(Some('a'), false), Some('a'));
-        assert_eq!(should_insert_on_abort(Some('j'), false), Some('j'));
-        assert_eq!(should_insert_on_abort(Some('a'), true), None);
-        assert_eq!(should_insert_on_abort(Some('\x08'), false), None);
-        assert_eq!(should_insert_on_abort(None, false), None);
-    }
 }
 
 fn is_word_guide_key(event: &KeyEvent, configured: Option<char>) -> bool {
@@ -1335,6 +1327,9 @@ fn is_desktop_shell_window_class(name: &str) -> bool {
     matches!(name, "Progman" | "WorkerW")
 }
 
+#[cfg(test)]
+#[path = "inline_tests.rs"]
+mod abort_fallback_tests;
 mod reconcile;
 #[cfg(test)]
 mod tests;

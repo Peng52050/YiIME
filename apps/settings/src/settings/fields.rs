@@ -179,6 +179,31 @@ impl Settings {
                         .collect();
                     let section = format!("scheme_meta.{id}");
                     self.write_list(&section, "personal_tags", &tags);
+                    // 方案 1：仅当尚未手动指定分类（Auto）时，按标签关键词自动预选既有 4 类目录（不覆盖手动选择）。
+                    let is_auto = self
+                        .config
+                        .scheme_meta
+                        .get(&id)
+                        .is_none_or(|m| !m.type_override.is_explicit());
+                    if is_auto
+                        && let Some(inferred) =
+                            yiime_platform::SchemeTypeOverride::infer_from_tags(&tags)
+                    {
+                        self.write(&section, "type_override", inferred.key());
+                        let label = match inferred {
+                            yiime_platform::SchemeTypeOverride::Phonetic => "音码",
+                            yiime_platform::SchemeTypeOverride::Shape => "形码",
+                            yiime_platform::SchemeTypeOverride::Mixed => "混输",
+                            yiime_platform::SchemeTypeOverride::Aux => "辅码",
+                            yiime_platform::SchemeTypeOverride::Auto => "自动",
+                        };
+                        self.notice = Some((
+                            "scheme_meta",
+                            format!(
+                                "已根据方案标签自动归类为「{label}」（可在方案类型中随时改选）"
+                            ),
+                        ));
+                    }
                 }
             }
             FieldId::WaveBwCandidateLatinFont | FieldId::WaveBwAnnotationLatinFont => {
