@@ -156,7 +156,6 @@ pub fn sidebar(ui: &mut Ui<Message>, page: &Page) -> Result<NodeId, RenderError>
         Visual::Group,
         &[seal, seal_ver],
     )?;
-    let mut bottom = bottom;
     bottom.push(seal_row);
     let bottom = ui.scene().node(
         Style {

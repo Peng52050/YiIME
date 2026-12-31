@@ -125,7 +125,7 @@ pub fn jade_seal(ui: &mut Ui<Message>, page: &Page, size_pt: f32) -> Result<Node
 /// 渲染窗口右下角零交互国风纹样与淡墨书法水印底层节点；高对比度模式返回 `None`。
 pub fn backdrop_motif(ui: &mut Ui<Message>, page: &Page) -> Result<Option<NodeId>, RenderError> {
     let theme_id = page.settings.config.general.theme_id();
-    let Some(kind) = MotifKind::for_theme_id(&theme_id) else {
+    let Some(kind) = MotifKind::for_theme_id(theme_id) else {
         return Ok(None);
     };
     let dark = page.settings.effective_dark();
