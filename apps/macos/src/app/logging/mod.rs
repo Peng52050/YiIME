@@ -104,13 +104,13 @@ pub fn export_logs() -> Result<PathBuf, String> {
         .filter(|path| path.is_file())
         .collect();
     let mut redacted_cfg: Option<PathBuf> = None;
-    if let Some(cfg_path) = super::paths::config_file().filter(|path| path.is_file()) {
-        if let Ok(text) = std::fs::read_to_string(&cfg_path) {
-            let tmp = std::env::temp_dir().join(format!("yima-config-{}.toml", std::process::id()));
-            if std::fs::write(&tmp, crate::host::diagnostics::redact_secrets(&text)).is_ok() {
-                files.push(tmp.clone());
-                redacted_cfg = Some(tmp);
-            }
+    if let Some(cfg_path) = super::paths::config_file().filter(|path| path.is_file())
+        && let Ok(text) = std::fs::read_to_string(&cfg_path)
+    {
+        let tmp = std::env::temp_dir().join(format!("yima-config-{}.toml", std::process::id()));
+        if std::fs::write(&tmp, crate::host::diagnostics::redact_secrets(&text)).is_ok() {
+            files.push(tmp.clone());
+            redacted_cfg = Some(tmp);
         }
     }
     if files.is_empty() {

@@ -969,7 +969,7 @@ mod tests {
         );
         assert_eq!(
             Shortcut::CommitCandidate.accept(&press(";", Held::default()), &config),
-            Err("「;」已经是辅码触发键".to_owned())
+            Err("跟「单字优先间隔符」重复了".to_owned())
         );
         assert_eq!(
             Shortcut::CommitCandidate.accept(&press("/", Held::default()), &config),
