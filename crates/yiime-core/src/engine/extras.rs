@@ -151,7 +151,7 @@ impl Engine {
                     if let CandidateKind::Custom(n) = candidate.kind
                         && n > 0
                     {
-                        pinned_custom.push((n as usize, candidate));
+                        pinned_custom.push((n, candidate));
                         continue;
                     }
                     if seen_texts.contains(candidate.text.as_str()) {
@@ -214,7 +214,7 @@ impl Engine {
                 && n > 0
             {
                 if item_seen.insert(candidate.text.clone()) {
-                    pinned_custom.push((n as usize, candidate));
+                    pinned_custom.push((n, candidate));
                 }
             } else {
                 remaining_items.push(candidate);

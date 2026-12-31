@@ -125,15 +125,15 @@ impl ShortcodeTable {
         self.punct_keys.get(idx).is_some_and(|k| k.starts_with(p))
     }
 
-    /// 合并另一张简码表。三分支策略（`WCE.12`）：
-    /// 1. 当前编码槽为空：直接迁入对方词条与非零权重；
-    /// 2. 两侧全为无权重且合计超 32 条：走 `HashSet` 快速去重追加，保留既有顺序避免排序开销；
     /// 同 `merge`，但强制保留 `self`（手工用户层）条目稳居 `other`（自动生成层）之前，
     /// 不被 `other` 的更高权重反超（`D01`）。
     pub fn merge_prefer_self(&mut self, other: Self) {
         self.merge_inner(other, true);
     }
 
+    /// 合并另一张简码表。三分支策略（`WCE.12`）：
+    /// 1. 当前编码槽为空：直接迁入对方词条与非零权重；
+    /// 2. 两侧全为无权重且合计超 32 条：走 `HashSet` 快速去重追加，保留既有顺序避免排序开销；
     /// 3. 否则：有非零权重时按 `(max_weight 降序, seq 升序)` 稳定重排去重，无权重小表按原序去重。
     pub fn merge(&mut self, other: Self) {
         self.merge_inner(other, false);

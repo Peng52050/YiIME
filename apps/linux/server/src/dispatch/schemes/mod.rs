@@ -14,7 +14,8 @@ impl Router {
             Some(&root.join("data/generated/schemes")),
             self.engine.code_scheme().is_some(),
         );
-        self.apply_prepared_schemes(prepared);
+        let requested_code = config.general.active_code();
+        self.apply_prepared_schemes(prepared, requested_code.as_deref());
         let schemes_dir = if config.general.schemes_dir.trim().is_empty() {
             user_dir.join("schemes")
         } else {
@@ -30,14 +31,13 @@ impl Router {
         );
     }
 
-    pub(super) fn apply_prepared_schemes(&mut self, prepared: PreparedScheme) {
+    pub(super) fn apply_prepared_schemes(
+        &mut self,
+        prepared: PreparedScheme,
+        requested_code: Option<&str>,
+    ) {
         let previous = self.scheme_slot.clone();
         let pinyin = prepared.pinyin();
-        let requested_code = prepared
-            .slot
-            .code
-            .as_ref()
-            .map(|(entry, _)| entry.id.as_str());
         if let Err(err) =
             self.scheme_slot
                 .apply_prepared_atomic_for(&mut self.engine, requested_code, prepared)

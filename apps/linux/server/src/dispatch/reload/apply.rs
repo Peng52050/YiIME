@@ -15,7 +15,11 @@ impl Router {
             tracing::info!("configuration reloaded");
         }
         if let Some(schemes) = prepared.schemes {
-            self.apply_prepared_schemes(schemes);
+            let requested_code = prepared
+                .config
+                .as_ref()
+                .and_then(|config| config.general.active_code());
+            self.apply_prepared_schemes(schemes, requested_code.as_deref());
         }
         if let Some(dictionaries) = prepared.dictionaries {
             self.engine.set_extra_dictionaries(dictionaries);
