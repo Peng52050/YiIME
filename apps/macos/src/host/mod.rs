@@ -10,7 +10,7 @@ mod clipboard_process;
 mod clipboard_source;
 mod cloud;
 mod config;
-mod diagnostics;
+pub(crate) mod diagnostics;
 mod dictionaries;
 mod init;
 mod mode;

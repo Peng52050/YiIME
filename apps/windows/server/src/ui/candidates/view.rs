@@ -611,7 +611,7 @@ fn truncate(hdc: HDC, font: HFONT, text: &str, max_width: f32) -> (String, bool)
     let mut best = 0usize;
     let mut candidate = String::with_capacity(text.len() + ELLIPSIS.len());
     while lo < hi {
-        let mid = lo + (hi - lo + 1) / 2;
+        let mid = lo + (hi - lo).div_ceil(2);
         candidate.clear();
         let end = offsets.get(mid).copied().unwrap_or(text.len());
         candidate.push_str(&text[..end]);

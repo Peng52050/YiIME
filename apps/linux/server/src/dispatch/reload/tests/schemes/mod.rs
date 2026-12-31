@@ -126,7 +126,7 @@ fn code_rules_and_mixed_input_apply_without_restart() {
     assert!(router.engine.code_scheme().unwrap().auto_commit);
     write_config(
         &dir.join("config.toml"),
-        "[general]\ncode = \"wubi86\"\n[code.wubi86]\nauto_commit = false\ntop = false\n",
+        "[general]\nscheme = \"none\"\ncode = \"wubi86\"\n[code.wubi86]\nauto_commit = false\ntop = false\n",
         200,
     );
     poll(&mut router);
