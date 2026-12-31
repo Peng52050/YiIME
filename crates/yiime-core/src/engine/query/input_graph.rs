@@ -112,7 +112,7 @@ impl InputGraph {
                 }
                 continue;
             }
-            if steps >= target + 1 {
+            if steps > target {
                 continue;
             }
             for edge in self.edges_by_start[pos].iter().rev() {

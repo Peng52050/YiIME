@@ -412,7 +412,7 @@ mod tests {
             let key = CacheKey::Preview((
                 format!("theme-{i}"),
                 false,
-                false,
+                DensityPreset::Comfortable,
                 true,
                 true,
                 5,
