@@ -39,7 +39,7 @@ pub(in crate::engine) use direct_aux::DirectAuxSnapshot;
 pub(in crate::engine) use nine_key::KeypadWordIndex;
 
 pub(crate) use english_mix::{EnglishHead, EnglishTail};
-pub use result::Query;
+pub use result::{Query, ShuangpinDisplayMode};
 pub(super) use result::{join_marked, join_spelled};
 pub(super) use snapshot::QuerySnapshot;
 
@@ -117,6 +117,7 @@ impl Engine {
             | (u64::from(self.shuangpin_full_pinyin) << 8)
             | (u64::from(self.shuangpin_raw_preedit) << 9)
             | (u64::from(self.shuangpin_raw_window) << 10)
+            | ((self.shuangpin_display_mode() as u64 & 0x3) << 60)
             | (u64::from(self.zhuyin) << 11)
             | (u64::from(self.aux_weighting) << 12)
             | (u64::from(self.chinese_first) << 13)
@@ -162,10 +163,8 @@ impl Engine {
         }
         fnv_feed(&mut h, &[0xff]);
         fnv_feed(&mut h, self.scheme_scope.as_bytes());
-        let version = page_cache::combine_versions(&[
-            self.page_cache_epoch.get(),
-            flags,
-            self.composition.cursor() as u64,
+        let order_bits = u64::from(super::ranking_policy::TopRankLayer::pack_order(self.top_rank_order()));
+        let version = page_cache::combine_versions(&[self.page_cache_epoch.get(), flags, order_bits, self.composition.cursor() as u64,
             self.next_marks_per_page as u64,
             self.blocked.len() as u64,
             self.custom_phrases.len() as u64,
@@ -307,6 +306,7 @@ impl Engine {
                         self.shuangpin.is_some() || self.zhuyin,
                         self.shuangpin.is_some() && self.shuangpin_raw_preedit,
                         self.shuangpin.is_some() && self.shuangpin_raw_window,
+                        if self.shuangpin.is_some() { self.shuangpin_display_mode() } else { ShuangpinDisplayMode::Expanded },
                         self.composition.scope(),
                         self.marked_rest(self.composition.rest()),
                     )
@@ -803,7 +803,7 @@ impl Engine {
         if self.modes().is_question(keys, self.zhuyin) {
             return Ok(self.query_question(keys, rest, start));
         }
-        if is_raw(
+        if self.wubi_temp_pinyin(keys).is_none() && is_raw(
             keys,
             self.modes(),
             self.shuangpin.as_deref(),

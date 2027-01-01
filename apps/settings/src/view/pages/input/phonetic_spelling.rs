@@ -373,19 +373,41 @@ pub(super) fn render(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, R
     Ok(out)
 }
 
-/// 双拼的三个细项：输入框、候选窗显示按键，同时用全拼。
+/// 双拼的三个细项：三选一行内/候选区显示（`bian` / `bm` / `bm(bian)`）、候选窗覆盖与同时用全拼。
 pub(super) fn shuangpin(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderError> {
+    let theme = &page.theme;
     let general = &page.settings.config.general;
-    let mut rows = vec![toggle_info(
+    let mode = general.effective_shuangpin_display_mode();
+    let mode_labels = [
+        tr("input.display_mode_expanded"),
+        tr("input.display_mode_raw"),
+        tr("input.display_mode_both"),
+    ];
+    let selected = yiime_core::ShuangpinDisplayMode::ALL
+        .iter()
+        .position(|m| *m == mode)
+        .unwrap_or(0);
+    let control = bamboo_slip::Segmented::new(&mode_labels, selected).build(
         ui,
-        page,
-        tr("input.raw_preedit"),
-        Some(tr("input.raw_preedit_info")),
-        ("general", "shuangpin_raw_preedit"),
-        general.shuangpin_raw_preedit,
-        false,
-    )?];
-    if Feature::ShuangpinRawWindow.here() {
+        theme,
+        "shuangpin-display-mode",
+        |idx| {
+            let next = yiime_core::ShuangpinDisplayMode::ALL
+                .get(idx)
+                .copied()
+                .unwrap_or_default();
+            Message::Set("general", "shuangpin_display_mode", next.key().into())
+        },
+    )?;
+    let mut rows = vec![
+        SettingRow::new(tr("input.display_mode"))
+            .info(tr("input.display_mode_info"))
+            .control(control)
+            .build(ui, theme)?,
+    ];
+    if Feature::ShuangpinRawWindow.here()
+        && mode == yiime_core::ShuangpinDisplayMode::Expanded
+    {
         rows.push(toggle_info(
             ui,
             page,

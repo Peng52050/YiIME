@@ -72,7 +72,10 @@ pub use correction::{
 pub use email::{EmailCompletion, email_completions};
 pub use emoji::{EmojiTable, skin_tone_variants};
 pub use engine::CodeWordUndo;
-pub use engine::ranking_policy::{DOMAIN_EXTRA_PENALTY, RankingLayerId, RankingPolicy};
+pub use engine::query::ShuangpinDisplayMode;
+pub use engine::ranking_policy::{
+    DEFAULT_TOP_RANK_ORDER, DOMAIN_EXTRA_PENALTY, RankingLayerId, RankingPolicy, TopRankLayer,
+};
 pub use engine::wave_bw::{
     AutocorrectFlags, BLOCKED_WORDS_TSV, ContextRecommendConfig, SentenceWindowConfig,
     format_blocked_words_tsv, is_candidate_blocked, parse_blocked_words_tsv,

@@ -85,12 +85,12 @@ impl Default for ReverseLookupConfig {
             master_prefix: default_master_prefix(),
             chaizi_enabled: true,
             chaizi_prefix: "`".to_owned(),
-            stroke_enabled: true,
-            stroke_prefix: "`b".to_owned(),
-            shape_enabled: true,
-            shape_prefix: "`x".to_owned(),
-            standalone_pinyin_enabled: true,
-            standalone_pinyin_prefix: default_standalone_pinyin_prefix(),
+            stroke_enabled: false,
+            stroke_prefix: String::new(),
+            shape_enabled: false,
+            shape_prefix: String::new(),
+            standalone_pinyin_enabled: false,
+            standalone_pinyin_prefix: String::new(),
             pinyin_enabled: true,
             pinyin_prefix: "z".to_owned(),
             pinyin_scheme: default_pinyin_scheme(),
@@ -113,19 +113,20 @@ impl ReverseLookupConfig {
             return Err("invalid");
         }
         let base_str = base.to_string();
-        let swap_head = |cur: &str, fallback_tail: &str| -> String {
-            let tail = cur
-                .chars()
-                .nth(1)
-                .map(|c| c.to_string())
-                .unwrap_or_else(|| fallback_tail.to_owned());
-            format!("{base_str}{tail}")
+        let swap_head = |cur: &str| -> String {
+            if cur.trim().is_empty() {
+                return String::new();
+            }
+            match cur.trim().chars().nth(1) {
+                Some(tail) => format!("{base_str}{tail}"),
+                None => base_str.clone(),
+            }
         };
         self.master_prefix = base_str.clone();
         self.chaizi_prefix = base_str.clone();
-        self.stroke_prefix = swap_head(&self.stroke_prefix, "b");
-        self.shape_prefix = swap_head(&self.shape_prefix, "x");
-        self.standalone_pinyin_prefix = swap_head(&self.standalone_pinyin_prefix, "y");
+        self.stroke_prefix = swap_head(&self.stroke_prefix);
+        self.shape_prefix = swap_head(&self.shape_prefix);
+        self.standalone_pinyin_prefix = swap_head(&self.standalone_pinyin_prefix);
         Ok(base_str)
     }
 
@@ -185,18 +186,18 @@ mod tests {
         let core = cfg.to_core_settings();
         assert!(core.enabled);
         assert_eq!(core.chaizi_prefix, "`");
-        assert_eq!(core.stroke_prefix, "`b");
-        assert_eq!(core.shape_prefix, "`x");
-        assert_eq!(core.standalone_pinyin_prefix, "`y");
+        assert!(core.stroke_prefix.is_empty());
+        assert!(core.shape_prefix.is_empty());
+        assert!(core.standalone_pinyin_prefix.is_empty());
         assert_eq!(core.pinyin_prefix, "z");
         assert!(core.show_main_code && core.show_toned_pinyin);
 
         let mut moved = ReverseLookupConfig::default();
         assert_eq!(moved.apply_master_prefix(r"\"), Ok(r"\".to_owned()));
         assert_eq!(moved.chaizi_prefix, r"\");
-        assert_eq!(moved.stroke_prefix, r"\b");
-        assert_eq!(moved.shape_prefix, r"\x");
-        assert_eq!(moved.standalone_pinyin_prefix, r"\y");
+        assert!(moved.stroke_prefix.is_empty());
+        assert!(moved.shape_prefix.is_empty());
+        assert!(moved.standalone_pinyin_prefix.is_empty());
         assert!(moved.apply_master_prefix("ab").is_err());
         assert!(moved.apply_master_prefix(" ").is_err());
 
@@ -213,6 +214,10 @@ mod tests {
             chaizi_enabled: false,
             shape_enabled: false,
             pinyin_enabled: false,
+            stroke_enabled: true,
+            stroke_prefix: "`b".to_owned(),
+            standalone_pinyin_enabled: true,
+            standalone_pinyin_prefix: "`y".to_owned(),
             ..cfg
         };
         let core_off = toggled_off.to_core_settings();

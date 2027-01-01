@@ -514,9 +514,12 @@ impl Router {
                 loaded
             };
 
-            // WAX.6: 非破坏性 O(1) 掩码 —— 仅在方案附加词库非空时屏蔽 general.yi，防独立方案加载失败后吞空通用词库。
+            // WAX.6 + WCL.3: 音形混输下默认保留内置音码词库，仅纯形码独立方案屏蔽 general.yi。
             if !scheme_dicts.is_empty() {
-                self.engine.set_general_masked(independent);
+                self.engine.set_general_masked(
+                    independent
+                        && self.engine.scheme_profile() != yiime_core::SchemeProfile::Mixed,
+                );
                 self.stash_active_scheme_lexicon_lru();
                 let cacheable_paths: Vec<PathBuf> = if text_manifest_paths.is_empty()
                     && health_dict_files.len() == scheme_dicts.len()
@@ -564,6 +567,7 @@ impl Router {
         if !health_primary.is_none() {
             if let Some(code) = self.engine.code_scheme() {
                 health_warnings.extend(code.diagnose_ding_config());
+                if health_active_lexicon.is_none() { health_active_lexicon = Some(format!("code:{}", code.key)); }
             }
             let now_secs = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)

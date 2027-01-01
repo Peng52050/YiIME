@@ -197,18 +197,22 @@ impl Engine {
                 let origin = self
                     .user_word_priority_top
                     .then(|| self.candidate_origin(&candidate));
+                let order = self.top_rank_order();
+                let pos_of = |l: crate::engine::ranking_policy::TopRankLayer| {
+                    order.iter().position(|&x| x == l).unwrap_or(3)
+                };
                 let key = if let CandidateKind::Custom(n) = candidate.kind
                     && n > 0
                 {
-                    // 自定义短语（Custom(n > 0)）无论是否开启「自造词置顶」均严格保留 n 升序（权重/位次），不混入 Custom(0) 简码。
-                    (RankingBucket::PINNED_TOP, n as u32, 0usize)
+                    let custom_pos = pos_of(crate::engine::ranking_policy::TopRankLayer::CustomPhrase);
+                    (RankingBucket::PINNED_TOP, (custom_pos as u32) * 1_000_000 + n as u32, 0usize)
                 } else if origin == Some(super::CandidateOrigin::UserPhrase)
                     && (scope_len <= 1 || self.consumed_by(&candidate).0 >= scope_len)
                 {
                     (RankingBucket::USER_PHRASE_TOP, 0u32, 0usize)
                 } else {
                     match candidate.kind {
-                        // 第 3 级：自定义短语（Top 档硬置顶；Boost 档仅赋予有界权重，不抢占用户自造词与 TtlPin）
+                        // 第 3 级：自定义短语/简码（与 top_rank_order 同源）
                         CandidateKind::Custom(_) => {
                             let restored = self.traditional.restore(&candidate.text);
                             let sc_text = restored.as_deref().unwrap_or(&candidate.text);
@@ -223,9 +227,8 @@ impl Engine {
                                 is_global,
                                 is_scheme_phrase,
                             );
-                            // 保证 CustomPhrase (PINNED_TOP, n) 稳压 T1 全局简码 (PINNED_TOP, u32::MAX)
                             let sub = if is_global && bucket == RankingBucket::PINNED_TOP {
-                                u32::MAX
+                                (pos_of(crate::engine::ranking_policy::TopRankLayer::T1Global) as u32) * 1_000_000
                             } else {
                                 0u32
                             };

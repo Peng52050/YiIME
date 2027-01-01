@@ -809,7 +809,7 @@ impl Engine {
     /// 英文直输段：缓冲区里有拼音以外的字符（`no-way`），整段原样上屏、不解析拼音。
     /// 表达式模式与问字模式优先于它。
     pub fn raw_mode(&self) -> bool {
-        is_raw(
+        self.wubi_temp_pinyin(self.composition.text()).is_none() && is_raw(
             self.composition.text(),
             self.modes(),
             self.shuangpin.as_deref(),

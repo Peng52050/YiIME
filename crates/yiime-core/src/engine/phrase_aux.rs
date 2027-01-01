@@ -411,5 +411,7 @@ mod tests {
         engine.set_aux_mode(crate::AuxCodeMode::Direct);
         assert!(engine.direct_aux_active());
         assert!(engine.phrase_aux_available());
+        // WCL.2: 直接辅码生效态下，只要键盘方案不占用 `;`，仍允许 `;` 进入引导键辅码态
+        assert!(engine.aux_trigger(';'));
     }
 }

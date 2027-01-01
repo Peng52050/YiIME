@@ -115,6 +115,13 @@ impl Engine {
         start: Instant,
     ) -> Query {
         let scheme = self.code.as_ref().expect("只在形码方案下调用");
+        let lower_owned;
+        let pinyin = if pinyin.bytes().any(|b| b.is_ascii_uppercase()) {
+            lower_owned = pinyin.to_ascii_lowercase();
+            lower_owned.as_str()
+        } else {
+            pinyin
+        };
         let decoded_buf;
         let query_input = if !self.reverse_cfg.pinyin_scheme.is_empty()
             && self.reverse_cfg.pinyin_scheme != "pinyin"
@@ -388,6 +395,7 @@ impl Engine {
             decoded_keys: false,
             shuangpin_raw_preedit: false,
             shuangpin_raw_window: false,
+            shuangpin_display_mode: crate::ShuangpinDisplayMode::Expanded,
             typed_display,
             typed_case: None,
             pinyin_choices: Vec::new(),

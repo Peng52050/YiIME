@@ -107,10 +107,12 @@ pub fn dictionaries(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Re
         tr("dictionaries.priority_hint"),
         Some(theme.colors.secondary),
     )?);
-    let preview_layers = yiime_core::RankingPolicy::preview_layers(
+    let top_order = yiime_core::TopRankLayer::normalize_order(&config.top_rank_order);
+    let preview_layers = yiime_core::RankingPolicy::preview_layers_with_order(
         page.settings.config.shortcode_priority_mode().to_core(),
         page.settings.config.super_comment.priority_top(),
         config.independent_main_dict,
+        top_order,
     );
     let preview_text = format!(
         "{}{}",
@@ -205,6 +207,7 @@ pub fn dictionaries(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Re
     }
     if show_all || sub_tab == 0 {
         out.push(group(ui, theme, &core_rows)?);
+        out.push(rank_order::render_card(ui, page, config)?);
     }
     let has_base_phrases = page.settings.has_base_phrases;
     let has_char_base = crate::system::paths::bundled("data/generated/dict-chars.yi").is_some()
@@ -388,10 +391,11 @@ pub fn dictionaries(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, Re
         .count();
     let total_user_dicts = library.dictionaries.len() + library.code_words.len();
     let blocked_count = config.blocked.len();
-    let order_summary = yiime_core::RankingPolicy::preview_layers(
+    let order_summary = yiime_core::RankingPolicy::preview_layers_with_order(
         page.settings.config.shortcode_priority_mode().to_core(),
         page.settings.config.super_comment.priority_top(),
         config.independent_main_dict,
+        top_order,
     )
     .into_iter()
     .map(|layer| tr(layer.locale_key()))
@@ -774,6 +778,7 @@ fn dictionary_management(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId
     Ok(out)
 }
 
+mod rank_order;
 mod shelves;
 pub use shelves::downloads;
 pub(crate) use shelves::downloads_for_shelf;

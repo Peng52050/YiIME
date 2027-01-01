@@ -85,6 +85,29 @@ pub(super) fn render(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, R
                     .control(mode_ctrl)
                     .build(ui, theme)?,
             ];
+            if let Some((pair, is_42)) = yiime_platform::scheme_family::family_pair_for(&entry.id) {
+                let fam_labels = [tr("single_codes.grand_42"), tr("single_codes.grand_fixed3")];
+                let fam_sel = if is_42 { 0 } else { 1 };
+                let fam_ctrl = bamboo_slip::Segmented::new(&fam_labels, fam_sel).build(
+                    ui,
+                    theme,
+                    "ding-family-switch",
+                    move |idx| {
+                        let target = if idx == 0 {
+                            pair.ding_42_id
+                        } else {
+                            pair.fixed_3_id
+                        };
+                        Message::set("general", "code", target.to_owned())
+                    },
+                )?;
+                children.push(
+                    SettingRow::new(tr("input.code_mode_title"))
+                        .info(&format!("{} <-> {}", pair.ding_42_id, pair.fixed_3_id))
+                        .control(fam_ctrl)
+                        .build(ui, theme)?,
+                );
+            }
             let current_ding = &entry.ding_rule;
             if entry.input_mode != CodeInputMode::DingSparse {
                 let cat_labels: Vec<&str> = yiime_core::DingCategory::ALL

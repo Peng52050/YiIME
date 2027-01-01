@@ -21,7 +21,7 @@ use crate::page_id::PageId;
 use crate::view::Page;
 use crate::view::cq::icons::CqIcon;
 use crate::view::cq::ui::{
-    cq_badge, cq_card_icon, cq_cols, cq_row, cq_swatch_strip, cq_tip_banner, cq_well,
+    cq_badge, cq_card_icon, cq_row, cq_swatch_strip, cq_tip_banner, cq_well, sticky_split_pane,
 };
 use crate::view::cq::{action_link, labeled_switch};
 use crate::view::parts::controls::choice;
@@ -244,13 +244,7 @@ pub(super) fn window_tab(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId
     let right_card = cq_card_icon(ui, page, right_title, mode_icon(page), &right_rows)?;
 
     Ok(vec![
-        cq_cols(ui, page, left_card, right_card)?,
-        cq_tip_banner(
-            ui,
-            page,
-            "更换配色后保留未保存的编辑、滚动位置和键盘焦点。",
-            false,
-        )?,
+        sticky_split_pane(ui, page, "cq-window", left_card, right_card)?,
     ])
 }
 
@@ -399,7 +393,7 @@ pub(super) fn themes_tab(
     )?;
 
     Ok(vec![
-        cq_cols(ui, page, left_card, right_card)?,
+        sticky_split_pane(ui, page, "cq-themes", left_card, right_card)?,
         cards_grid,
         cq_tip_banner(
             ui,
@@ -699,12 +693,6 @@ pub(super) fn layout_tab(
     let right_card = cq_card_icon(ui, page, "展开与翻页", mode_icon(page), &right_rows)?;
 
     Ok(vec![
-        cq_cols(ui, page, left_card, right_card)?,
-        cq_tip_banner(
-            ui,
-            page,
-            "候选面板密度、方向与展开设置实时生效；鼠标点击区域与绘制区域严格一致。",
-            false,
-        )?,
+        sticky_split_pane(ui, page, "cq-layout", left_card, right_card)?,
     ])
 }

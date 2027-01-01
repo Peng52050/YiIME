@@ -130,10 +130,11 @@ impl Engine {
     /// 反查引导态占位候选文本（当仅输入反查前缀尚未敲正文时展示，防止误上屏原始引导符）。
     pub(in crate::engine) fn reverse_guide_hint(category: ReverseCategory) -> &'static str {
         match category {
-            ReverseCategory::Chaizi => "拆字反查：请输入部件拼音或希腊名…",
+            ReverseCategory::Chaizi => "反查：字母查全拼/部件/笔画，数字查四角号码…",
             ReverseCategory::Stroke => "笔画反查：请输入 h/p/s/n/z 笔画…",
             ReverseCategory::ShapeCode => "形码反查：请输入形码编码…",
-            ReverseCategory::StandalonePinyin => "拼音反查：请输入拼音（含组字部件）…",
+            ReverseCategory::StandalonePinyin => "反查：字母查全拼/部件/笔画…",
+            ReverseCategory::FourCorner => "四角号码反查：请输入 0–9 数字编码…",
         }
     }
 }
@@ -161,18 +162,19 @@ mod tests {
     #[test]
     fn active_prefixes_respects_master_and_sub_toggles() {
         let cfg = ReverseSettings::default();
-        assert_eq!(cfg.active_prefixes().len(), 5);
+        // WCL.4: 默认仅留统一总入口 ` 与临时音码 z。
+        assert_eq!(cfg.active_prefixes(), vec!["`", "z"]);
         let off = ReverseSettings {
             enabled: false,
             ..cfg.clone()
         };
         assert!(off.active_prefixes().is_empty());
-        let partial = ReverseSettings {
-            stroke_prefix: String::new(),
-            shape_prefix: String::new(),
+        let custom = ReverseSettings {
+            stroke_prefix: "`b".to_owned(),
+            standalone_pinyin_prefix: "`y".to_owned(),
             ..cfg
         };
-        assert_eq!(partial.active_prefixes(), vec!["`", "`y", "z"]);
+        assert_eq!(custom.active_prefixes(), vec!["`", "`b", "`y", "z"]);
     }
 
     #[test]
@@ -206,7 +208,12 @@ mod tests {
     #[test]
     fn thirty_key_backtick_lookahead_switches_to_reverse_on_y() {
         let mut engine = engine_with_code("一\t`\t100\n中\t`a\t100\n");
-        engine.set_reverse_settings(ReverseSettings::default());
+        engine.set_reverse_settings(ReverseSettings {
+            stroke_prefix: "`b".to_owned(),
+            shape_prefix: "`x".to_owned(),
+            standalone_pinyin_prefix: "`y".to_owned(),
+            ..ReverseSettings::default()
+        });
         engine.push('`');
         assert!(engine.reverse_lookahead_switches('y'));
         assert!(engine.reverse_lookahead_switches('b'));

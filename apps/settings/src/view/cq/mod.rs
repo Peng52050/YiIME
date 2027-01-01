@@ -5,7 +5,10 @@
 //! 配置来源徽章与进度条（`.meter`）。
 
 mod card;
+mod reorder;
 pub use card::action_link;
+#[allow(unused_imports)]
+pub use reorder::reorder_list;
 
 pub(crate) mod icons;
 pub(crate) mod illustrations;

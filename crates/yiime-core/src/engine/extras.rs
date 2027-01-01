@@ -103,98 +103,14 @@ impl Engine {
                 items.extend(appended);
                 return;
             }
-            super::ShortcodePriority::Boost => {
-                // 加权档：同样严格遵守「全局简码 > 方案简码〔单字+单字带符号〕 > 同编码 GB2312 简体单字 > 方案简码〔词组〕」，
-                // 避免导入方案简码后词组压过同编码 GB2312 单字。
-                let mut t1_global = Vec::with_capacity(global_hits.len());
-                let mut t2_scheme_single = Vec::new();
-                let mut t4_scheme_phrase = Vec::new();
-                let mut seen_texts = std::collections::HashSet::new();
-                for word in global_hits {
-                    if is_blocked(word)
-                        || (single_only && word.chars().count() != 1)
-                        || !seen_texts.insert(word.as_str())
-                    {
-                        continue;
-                    }
-                    t1_global.push(make_shortcode(word, items));
-                }
-                for word in scheme_hits {
-                    if is_blocked(word) {
-                        continue;
-                    }
-                    let is_single_tier = is_single_or_single_with_symbols(word);
-                    if is_single_tier {
-                        if single_only && word.chars().count() != 1 {
-                            continue;
-                        }
-                        if seen_texts.insert(word.as_str()) {
-                            t2_scheme_single.push(make_shortcode(word, items));
-                        }
-                    } else if !single_only && seen_texts.insert(word.as_str()) {
-                        t4_scheme_phrase.push(make_shortcode(word, items));
-                    }
-                }
-                if t1_global.is_empty()
-                    && t2_scheme_single.is_empty()
-                    && t4_scheme_phrase.is_empty()
-                {
-                    return;
-                }
-                let exact_codes = self.exact_code_texts(scope, items);
-                let scope_has_punct = scope.bytes().any(|b| b.is_ascii_punctuation());
-                let scope_len = scope.len();
-                let mut pinned_custom: Vec<(usize, Candidate)> = Vec::new();
-                let mut t3_gb2312_single = Vec::new();
-                let mut rest = Vec::with_capacity(items.len());
-                for candidate in items.drain(..) {
-                    if let CandidateKind::Custom(n) = candidate.kind
-                        && n > 0
-                    {
-                        pinned_custom.push((n, candidate));
-                        continue;
-                    }
-                    if seen_texts.contains(candidate.text.as_str()) {
-                        continue;
-                    }
-                    if self.is_same_code_gb2312_single(
-                        &candidate,
-                        scope_len,
-                        scope_has_punct,
-                        &exact_codes,
-                    ) {
-                        t3_gb2312_single.push(candidate);
-                    } else {
-                        rest.push(candidate);
-                    }
-                }
-                pinned_custom.sort_by_key(|(n, _)| *n);
-                let pinned_texts: std::collections::HashSet<&str> =
-                    pinned_custom.iter().map(|(_, c)| c.text.as_str()).collect();
-                t1_global.retain(|c| !pinned_texts.contains(c.text.as_str()));
-                t2_scheme_single.retain(|c| !pinned_texts.contains(c.text.as_str()));
-                t4_scheme_phrase.retain(|c| !pinned_texts.contains(c.text.as_str()));
-                items.reserve(
-                    pinned_custom.len()
-                        + t1_global.len()
-                        + t2_scheme_single.len()
-                        + t3_gb2312_single.len()
-                        + t4_scheme_phrase.len()
-                        + rest.len(),
-                );
-                items.extend(pinned_custom.into_iter().map(|(_, c)| c));
-                items.extend(t1_global);
-                items.extend(t2_scheme_single);
-                items.extend(t3_gb2312_single);
-                items.extend(t4_scheme_phrase);
-                items.extend(rest);
-                return;
-            }
-            super::ShortcodePriority::Top => {}
+            super::ShortcodePriority::Boost | super::ShortcodePriority::Top => {}
         }
 
-        // 唯一权威顺序（2026-12-31 拍板）：
-        // CustomPhrase（Custom(n>0)，n 升序）≥ T1 全局简码 ≥ T2 方案单字简码 ≥ TtlPin ≥ T3 GB2312 单字 ≥ T4 方案词组简码 ≥ T5 其余。
+        // WCL.1：按可调 4 槽权威顺序（默认 T1 ≥ T2 ≥ CustomPhrase ≥ TtlPin）统一去重与输出。
+        let order = self.top_rank_order();
+        let rank_of = |layer: super::ranking_policy::TopRankLayer| {
+            order.iter().position(|&l| l == layer).unwrap_or(3)
+        };
         let mut pinned_custom: Vec<(usize, Candidate)> = Vec::new();
         let mut item_seen: std::collections::HashSet<String> = std::collections::HashSet::new();
         let mut t1_global = Vec::with_capacity(global_hits.len());
@@ -204,7 +120,6 @@ impl Engine {
         let mut t5_rest = Vec::with_capacity(items.len());
         let mut seen: std::collections::HashSet<&str> = std::collections::HashSet::new();
 
-        // 先提取 CustomPhrase 并占位（确保撞码时稳压 T1/T2/T4 且保留原始元数据）
         let exact_codes = self.exact_code_texts(scope, items);
         let scope_has_punct = scope.bytes().any(|b| b.is_ascii_punctuation());
         let scope_len = scope.len();
@@ -221,34 +136,57 @@ impl Engine {
             }
         }
         pinned_custom.sort_by_key(|(n, _)| *n);
-        for (_, c) in &pinned_custom {
-            seen.insert(c.text.as_str());
-        }
 
-        // T1: 全局简码（单字/词组/带标点短语）
-        for word in global_hits {
-            if is_blocked(word) || (single_only && word.chars().count() != 1) {
-                continue;
-            }
-            if seen.insert(word.as_str()) {
-                t1_global.push(make_shortcode(word, &remaining_items));
+        // 先按权威顺序对 CustomPhrase / T1 / T2 占位，保证撞码时严格保留最高优先级层
+        let mut top_slots = [
+            (rank_of(super::ranking_policy::TopRankLayer::T1Global), super::ranking_policy::TopRankLayer::T1Global),
+            (rank_of(super::ranking_policy::TopRankLayer::T2SchemeSingle), super::ranking_policy::TopRankLayer::T2SchemeSingle),
+            (rank_of(super::ranking_policy::TopRankLayer::CustomPhrase), super::ranking_policy::TopRankLayer::CustomPhrase),
+        ];
+        top_slots.sort_by_key(|(r, _)| *r);
+        let mut custom_out = Vec::with_capacity(pinned_custom.len());
+        for (_, slot) in top_slots {
+            match slot {
+                super::ranking_policy::TopRankLayer::T1Global => {
+                    for word in global_hits {
+                        if !is_blocked(word)
+                            && (!single_only || word.chars().count() == 1)
+                            && seen.insert(word.as_str())
+                        {
+                            t1_global.push(make_shortcode(word, &remaining_items));
+                        }
+                    }
+                }
+                super::ranking_policy::TopRankLayer::T2SchemeSingle => {
+                    for word in scheme_hits {
+                        if !is_blocked(word)
+                            && is_single_or_single_with_symbols(word)
+                            && (!single_only || word.chars().count() == 1)
+                            && seen.insert(word.as_str())
+                        {
+                            t2_scheme_single.push(make_shortcode(word, &remaining_items));
+                        }
+                    }
+                }
+                super::ranking_policy::TopRankLayer::CustomPhrase => {
+                    for (_, c) in &pinned_custom {
+                        if seen.insert(c.text.as_str()) {
+                            custom_out.push(c.clone());
+                        }
+                    }
+                }
+                super::ranking_policy::TopRankLayer::TtlPin => {}
             }
         }
-        // T2: 方案简码〔单字＋单字带符号〕；T4: 方案简码〔词组〕
-        for word in scheme_hits {
-            if is_blocked(word) {
-                continue;
-            }
-            let is_single_tier = is_single_or_single_with_symbols(word);
-            if is_single_tier {
-                if single_only && word.chars().count() != 1 {
-                    continue;
+        // T4: 方案简码〔词组〕
+        if !single_only {
+            for word in scheme_hits {
+                if !is_blocked(word)
+                    && !is_single_or_single_with_symbols(word)
+                    && seen.insert(word.as_str())
+                {
+                    t4_scheme_phrase.push(make_shortcode(word, &remaining_items));
                 }
-                if seen.insert(word.as_str()) {
-                    t2_scheme_single.push(make_shortcode(word, &remaining_items));
-                }
-            } else if !single_only && seen.insert(word.as_str()) {
-                t4_scheme_phrase.push(make_shortcode(word, &remaining_items));
             }
         }
 
@@ -269,16 +207,27 @@ impl Engine {
             }
         }
 
-        let total = pinned_custom.len()
+        let total = custom_out.len()
             + t1_global.len()
             + t2_scheme_single.len()
             + t3_gb2312_single.len()
             + t4_scheme_phrase.len()
             + t5_rest.len();
         items.reserve(total);
-        items.extend(pinned_custom.into_iter().map(|(_, c)| c));
-        items.extend(t1_global);
-        items.extend(t2_scheme_single);
+        for (_, slot) in top_slots {
+            match slot {
+                super::ranking_policy::TopRankLayer::T1Global => {
+                    items.extend(std::mem::take(&mut t1_global));
+                }
+                super::ranking_policy::TopRankLayer::T2SchemeSingle => {
+                    items.extend(std::mem::take(&mut t2_scheme_single));
+                }
+                super::ranking_policy::TopRankLayer::CustomPhrase => {
+                    items.extend(std::mem::take(&mut custom_out));
+                }
+                super::ranking_policy::TopRankLayer::TtlPin => {}
+            }
+        }
         items.extend(t3_gb2312_single);
         items.extend(t4_scheme_phrase);
         items.extend(t5_rest);

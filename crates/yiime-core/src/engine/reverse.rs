@@ -28,8 +28,10 @@ pub enum ReverseCategory {
     Stroke = 1,
     /// 通用形码反查段（如 `AEIOUV` / 五笔 / 四角，默认 ``"`x"`` 引导）。
     ShapeCode = 2,
-    /// 独立拼音反查（默认 ``"`y"`` 引导，同时支持全拼与构字部件反查；仅运行时路由，不落盘进 `.ymrev`）。
+    /// 独立拼音反查（默认由 ``"`"`` 统一引导：全拼 + 构字部件 + 五笔画联合去重）。
     StandalonePinyin = 3,
+    /// 四角号码反查（``"`"`` 后跟纯数字 `0–9` 自动直入，与字母零冲突）。
+    FourCorner = 4,
 }
 
 impl ReverseCategory {
@@ -39,6 +41,7 @@ impl ReverseCategory {
             0 => Some(Self::Chaizi),
             1 => Some(Self::Stroke),
             2 => Some(Self::ShapeCode),
+            4 => Some(Self::FourCorner),
             _ => None,
         }
     }
@@ -64,9 +67,9 @@ impl Default for ReverseSettings {
         Self {
             enabled: true,
             chaizi_prefix: "`".to_owned(),
-            stroke_prefix: "`b".to_owned(),
-            shape_prefix: "`x".to_owned(),
-            standalone_pinyin_prefix: "`y".to_owned(),
+            stroke_prefix: String::new(),
+            shape_prefix: String::new(),
+            standalone_pinyin_prefix: String::new(),
             pinyin_prefix: "z".to_owned(),
             pinyin_scheme: "pinyin".to_owned(),
             show_main_code: true,
@@ -524,8 +527,19 @@ fn parse_dict_lines(content: &str, out: &mut Vec<(ReverseCategory, u8, String, S
     let text = content.strip_prefix('\u{feff}').unwrap_or(content);
     let mut seen_header_start = false;
     let mut header_closed = false;
+    let mut forced_cat: Option<ReverseCategory> = None;
     for raw in text.lines() {
         let trim = raw.trim();
+        if let Some(rest) = trim.strip_prefix("#@category:") {
+            forced_cat = match rest.trim().to_ascii_lowercase().as_str() {
+                "stroke" => Some(ReverseCategory::Stroke),
+                "four_corner" | "fourcorner" | "fc" => Some(ReverseCategory::FourCorner),
+                "shape" | "shapecode" => Some(ReverseCategory::ShapeCode),
+                "chaizi" => Some(ReverseCategory::Chaizi),
+                _ => None,
+            };
+            continue;
+        }
         if trim.is_empty() || trim.starts_with('#') {
             continue;
         }
@@ -549,7 +563,15 @@ fn parse_dict_lines(content: &str, out: &mut Vec<(ReverseCategory, u8, String, S
         let Some(code) = cols.next().map(str::trim).filter(|s| !s.is_empty()) else {
             continue;
         };
-        classify_and_push(word, code, out);
+        if let Some(cat) = forced_cat {
+            let rank = if is_common_bmp_cjk(word) { 5 } else { 20 };
+            let normalized = normalize_query(cat, code);
+            if !normalized.is_empty() {
+                out.push((cat, rank, normalized, word.to_owned()));
+            }
+        } else {
+            classify_and_push(word, code, out);
+        }
     }
 }
 
@@ -621,7 +643,8 @@ fn normalize_query(cat: ReverseCategory, raw: &str) -> String {
             .collect(),
         ReverseCategory::Stroke
         | ReverseCategory::ShapeCode
-        | ReverseCategory::StandalonePinyin => raw
+        | ReverseCategory::StandalonePinyin
+        | ReverseCategory::FourCorner => raw
             .trim()
             .chars()
             .filter(|c| c.is_ascii_alphanumeric())
@@ -699,6 +722,13 @@ impl super::Engine {
                 continue;
             }
             if let Some(body) = keys.strip_prefix(pfx) {
+                // WCL.4: 统一 ` 总入口：纯数字直入四角号码，字母直入全拼+部件+五笔画联合反查。
+                if cat == ReverseCategory::Chaizi && !body.is_empty() {
+                    if body.bytes().all(|b| b.is_ascii_digit()) {
+                        return Some((ReverseCategory::FourCorner, body));
+                    }
+                    return Some((ReverseCategory::StandalonePinyin, body));
+                }
                 return Some((cat, body));
             }
         }
@@ -734,9 +764,9 @@ impl super::Engine {
             && (self.custom_reverse_route(text).is_some() || self.bare_reverse_symbol().is_some())
     }
 
-    /// 处于反查前缀中时，下一键 `c` 是否应留在反查模式内继续检索。
+    /// 处于反查前缀中时，下一键 `c` 是否应留在反查模式内继续检索（兼容纯数字四角号码）。
     pub fn accepts_reverse_char(&self, c: char) -> bool {
-        if c.is_ascii_alphabetic() {
+        if c.is_ascii_alphabetic() || c.is_ascii_digit() {
             return true;
         }
         if c != '\'' {
@@ -843,52 +873,90 @@ impl super::Engine {
             ReverseCategory::StandalonePinyin => {
                 let mut merged = Vec::new();
                 if !body.is_empty() {
-                    let mut decoded_buf = String::new();
-                    let query_body = self.decode_reverse_pinyin(body, &mut decoded_buf);
-                    if let Ok(q) = self.query_phonetic_plain(query_body, rest.clone(), start) {
-                        for cand in q.candidates.items {
-                            if matches!(
-                                cand.kind,
-                                crate::CandidateKind::Chinese | crate::CandidateKind::Sentence
-                            ) && !merged
-                                .iter()
-                                .any(|e: &crate::Candidate| e.text == cand.text)
-                            {
-                                merged.push(cand);
-                                if merged.len() >= REVERSE_LIMIT {
+                    let push_phonetic = |dst: &mut Vec<crate::Candidate>| {
+                        let lower = body.to_ascii_lowercase();
+                        let mut decoded_buf = String::new();
+                        let query_body = self.decode_reverse_pinyin(&lower, &mut decoded_buf);
+                        if let Ok(q) = self.query_phonetic_plain(query_body, rest.clone(), start) {
+                            for cand in q.candidates.items {
+                                if matches!(
+                                    cand.kind,
+                                    crate::CandidateKind::Chinese | crate::CandidateKind::Sentence
+                                ) && !dst.iter().any(|e| e.text == cand.text)
+                                {
+                                    dst.push(cand);
+                                    if dst.len() >= REVERSE_LIMIT {
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    };
+                    let push_comp = |dst: &mut Vec<crate::Candidate>| {
+                        let mut comp = self.external_reverse_candidates(
+                            ReverseCategory::Chaizi,
+                            body,
+                            REVERSE_LIMIT,
+                        );
+                        if comp.is_empty() {
+                            for hit in crate::chaizi::lookup(body, REVERSE_LIMIT) {
+                                let text = hit.ch.to_string();
+                                comp.push(crate::Candidate {
+                                    text,
+                                    kind: crate::CandidateKind::Chinese,
+                                    syllables: Vec::new(),
+                                    reading: crate::chaizi::reading_of(hit.ch),
+                                    translation: None,
+                                    aux_code: None,
+                                });
+                            }
+                        }
+                        for cand in comp {
+                            if !dst.iter().any(|e| e.text == cand.text) {
+                                dst.push(cand);
+                                if dst.len() >= REVERSE_LIMIT * 2 {
                                     break;
                                 }
                             }
                         }
+                    };
+                    if body.contains('\'') {
+                        push_comp(&mut merged);
+                        push_phonetic(&mut merged);
+                    } else {
+                        push_phonetic(&mut merged);
+                        push_comp(&mut merged);
                     }
-                    let mut comp = self.external_reverse_candidates(
-                        ReverseCategory::Chaizi,
-                        body,
-                        REVERSE_LIMIT,
-                    );
-                    if comp.is_empty() {
-                        for hit in crate::chaizi::lookup(body, REVERSE_LIMIT) {
-                            let text = hit.ch.to_string();
-                            comp.push(crate::Candidate {
-                                text,
-                                kind: crate::CandidateKind::Chinese,
-                                syllables: Vec::new(),
-                                reading: crate::chaizi::reading_of(hit.ch),
-                                translation: None,
-                                aux_code: None,
-                            });
-                        }
-                    }
-                    for cand in comp {
-                        if !merged.iter().any(|e| e.text == cand.text) {
-                            merged.push(cand);
-                            if merged.len() >= REVERSE_LIMIT * 2 {
-                                break;
+                    // WCL.4: 纯 [hpsnz] 串并入五笔画命中，撞高频简拼时通过翻页直达。
+                    let norm_stroke = normalize_query(ReverseCategory::Stroke, body);
+                    if !norm_stroke.is_empty()
+                        && norm_stroke
+                            .bytes()
+                            .all(|b| matches!(b, b'h' | b'p' | b's' | b'n' | b'z'))
+                    {
+                        for cand in self.external_reverse_candidates(
+                            ReverseCategory::Stroke,
+                            &norm_stroke,
+                            REVERSE_LIMIT,
+                        ) {
+                            if !merged.iter().any(|e| e.text == cand.text) {
+                                merged.push(cand);
                             }
                         }
                     }
                 }
                 merged
+            }
+            ReverseCategory::FourCorner => {
+                let mut hits = self.external_reverse_candidates(category, body, REVERSE_LIMIT);
+                if hits.is_empty() {
+                    hits = self.external_reverse_candidates(
+                        ReverseCategory::ShapeCode,
+                        body,
+                        REVERSE_LIMIT,
+                    );
+                }
+                hits
             }
             ReverseCategory::Chaizi => {
                 let mut hits = self.external_reverse_candidates(category, body, REVERSE_LIMIT);
@@ -960,6 +1028,7 @@ impl super::Engine {
             decoded_keys: false,
             shuangpin_raw_preedit: false,
             shuangpin_raw_window: false,
+            shuangpin_display_mode: crate::ShuangpinDisplayMode::Expanded,
             typed_display: None,
             typed_case: None,
             pinyin_choices: Vec::new(),
@@ -978,198 +1047,5 @@ impl super::Engine {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parses_ym_reverse_four_sections_and_runs_standalone_after_source_delete() {
-        let sample = "\
-# Rime dictionary
----
-name: ym_reverse
-version: \"LTS\"
-sort: original
-...
-α\talpha
-是\tyue'pi'0
-是\tri'zou'0
-𲛊\tnü'chong'~
-𲛍\tnü'xiao'you'~
-你\tren'er'9
-她\tnu'ye'7
-是\tSZHHHSHPN
-的\tIIUUV
-";
-        let dir = std::env::temp_dir().join(format!("yima_rev_test_{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let src = dir.join("ym_reverse.dict.yaml");
-        let bin = dir.join("reverse").join("ym_reverse.yirev");
-        std::fs::write(&src, sample).unwrap();
-
-        let count = compile_reverse_to_bin(&src, &bin).unwrap();
-        assert_eq!(count, 9);
-
-        // 删除源文件后，.ymrev 仍可独立加载使用
-        std::fs::remove_file(&src).unwrap();
-        let table = load_or_compile_reverse(Some(&src), &bin).unwrap();
-        assert_eq!(table.lookup(ReverseCategory::Chaizi, "alpha", 5), ["α"]);
-        assert_eq!(table.lookup(ReverseCategory::Chaizi, "ri'zou", 5), ["是"]);
-        assert_eq!(table.lookup(ReverseCategory::Chaizi, "rizou", 5), ["是"]);
-        assert_eq!(table.lookup(ReverseCategory::Chaizi, "nvchong", 5), ["𲛊"]);
-        assert_eq!(table.lookup(ReverseCategory::Chaizi, "nuye", 5), ["她"]);
-        assert_eq!(table.lookup(ReverseCategory::Stroke, "szhhh", 5), ["是"]);
-        assert_eq!(table.lookup(ReverseCategory::ShapeCode, "iiuuv", 5), ["的"]);
-
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn engine_routes_multi_reverse_lookup_and_echoes_code_and_pinyin() {
-        use std::sync::Arc;
-        use yiime_dictionary::Dictionary;
-
-        let dict = Dictionary::parse("是\tshi\t100\n的\tde\t100\n").unwrap();
-        let mut engine = crate::Engine::new(dict);
-        let rev = ReverseTable::parse_text("是\tri'zou'0\n是\tSZHHHSHPN\n的\tIIUUV\n");
-        engine.set_reverse_tables(vec![Arc::new(rev)]);
-
-        // 1. 笔画反查（默认 `b 前缀）+ 带调拼音回显
-        engine.set_input("`bszhhh");
-        let q_stroke = engine.query().unwrap();
-        assert_eq!(q_stroke.candidates.items[0].text, "是");
-        assert_eq!(q_stroke.candidates.items[0].reading.as_deref(), Some("shì"));
-
-        // 2. 形码反查（默认 `x 前缀）
-        engine.set_input("`xiiuuv");
-        let q_shape = engine.query().unwrap();
-        assert_eq!(q_shape.candidates.items[0].text, "的");
-        assert_eq!(q_shape.candidates.items[0].reading.as_deref(), Some("de"));
-
-        // 3. u 拆字合并外挂反查 + 带调拼音回显
-        engine.set_input("urizou");
-        let q_chaizi = engine.query().unwrap();
-        assert!(q_chaizi.candidates.items.iter().any(|c| c.text == "是"));
-        let shi = q_chaizi
-            .candidates
-            .items
-            .iter()
-            .find(|c| c.text == "是")
-            .unwrap();
-        assert_eq!(shi.reading.as_deref(), Some("shì"));
-    }
-
-    #[test]
-    fn real_ym_reverse_compiles_into_portable_pool_if_present() {
-        let manifest_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-        let root = manifest_dir
-            .parent()
-            .and_then(|p| p.parent())
-            .and_then(|p| p.parent())
-            .unwrap_or(manifest_dir);
-        let src = root.join("yima-portable/user/schemes/pinyin_simp/dicts/ym_reverse.dict.yaml");
-        if !src.is_file() {
-            return;
-        }
-        let dst = root.join("yima-portable/user/reverse/ym_reverse.yirev");
-        let count = compile_reverse_to_bin(&src, &dst).unwrap();
-        assert!(count > 350_000, "unexpected count: {count}");
-        let bytes = std::fs::metadata(&dst).unwrap().len();
-        assert!(bytes < 25 * 1024 * 1024, "unexpected size: {bytes}");
-        let table = ReverseTable::load_bin(&dst).unwrap();
-        assert!(
-            table
-                .lookup(ReverseCategory::Chaizi, "alpha", 5)
-                .contains(&"α".to_owned())
-        );
-        assert!(
-            table
-                .lookup(ReverseCategory::Chaizi, "ri'zou", 5)
-                .contains(&"是".to_owned())
-        );
-        assert!(
-            table
-                .lookup(ReverseCategory::Stroke, "szhhhshpn", 5)
-                .contains(&"是".to_owned())
-        );
-        assert!(
-            table
-                .lookup(ReverseCategory::ShapeCode, "oooui", 15)
-                .contains(&"玆".to_owned())
-        );
-    }
-
-    #[test]
-    fn bundled_component_ymrev_and_six_route_reverse_work_across_modes() {
-        let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
-        let root = manifest_dir
-            .parent()
-            .and_then(|p| p.parent())
-            .expect("yima root");
-        let comp = root.join("data/reverse/component.yirev");
-        // 部件反查库是生成的数据（`data/` 不进仓库），干净检出与 CI 里没有就跳过。
-        if !comp.is_file() {
-            return;
-        }
-        let table = ReverseTable::load_bin(&comp).expect("component.ymrev must load");
-        assert!(table.len() > 200_000);
-        let hits = table.lookup(ReverseCategory::Chaizi, "ri'zou", 10);
-        assert!(hits.contains(&"是".to_owned()), "hits={hits:?}");
-        for text in &hits {
-            assert!(
-                text.chars()
-                    .all(|c| !(('\u{E000}'..='\u{F8FF}').contains(&c)
-                        || ('\u{F0000}'..='\u{10FFFF}').contains(&c))),
-                "PUA leaked: {text:?}"
-            );
-        }
-
-        let dict = yiime_dictionary::Dictionary::parse("好\thao\t500\n").unwrap();
-        let mut engine = crate::Engine::new(dict);
-        engine.set_reverse_tables(vec![Arc::new(table)]);
-        engine.set_reverse_settings(ReverseSettings::default());
-        assert!(engine.reverse_accepts_start('`'));
-
-        engine.set_input("`rizou");
-        assert!(
-            engine
-                .query()
-                .unwrap()
-                .candidates
-                .items
-                .iter()
-                .any(|c| c.text == "是")
-        );
-
-        engine.set_input("`yhao");
-        let y_items: Vec<String> = engine
-            .query()
-            .unwrap()
-            .candidates
-            .items
-            .into_iter()
-            .map(|c| c.text)
-            .collect();
-        assert!(y_items.contains(&"好".to_owned()), "y_items={y_items:?}");
-
-        engine.set_input("`yrizou");
-        let y_comp: Vec<String> = engine
-            .query()
-            .unwrap()
-            .candidates
-            .items
-            .into_iter()
-            .map(|c| c.text)
-            .collect();
-        assert!(y_comp.contains(&"是".to_owned()), "y_comp={y_comp:?}");
-
-        engine.set_reverse_settings(ReverseSettings {
-            stroke_prefix: String::new(),
-            ..ReverseSettings::default()
-        });
-        assert_eq!(
-            engine.custom_reverse_route("`bh"),
-            Some((ReverseCategory::Chaizi, "bh"))
-        );
-    }
-}
+#[path = "reverse_tests.rs"]
+mod tests;

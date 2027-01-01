@@ -730,7 +730,7 @@ impl Engine {
             && !body.is_empty()
             && body
                 .bytes()
-                .all(|b| b.is_ascii_lowercase() || b == b'\'' || (allow_semi && b == b';')))
+                .all(|b| b.is_ascii_alphabetic() || b == b'\'' || (allow_semi && b == b';')))
         .then_some(body)
     }
 

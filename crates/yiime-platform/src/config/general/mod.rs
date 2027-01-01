@@ -315,21 +315,17 @@ pub struct GeneralConfig {
     /// 关则删空即回纯拼音态。
     pub aux_code_keep_empty: bool,
 
-    /// 拼音侧方案：`pinyin`（全拼，缺省）/ `xiaohe` / `ziranma` / `microsoft` / `sogou` / `abc` / `xiaolang` / `shoudao`
-    /// / `jiajia` / `ziguang` / `zhuyin`
-    /// / `none`（关，只用形码），见 [`Scheme`]。用不认识的写法时按全拼并警告。
-    /// 缺省是空串：文件里没写这一项时要去看旧键，见 [`Self::scheme`]。
+    /// 拼音侧方案：`pinyin`（全拼）/ 双拼 / `zhuyin` / `none`（纯形码），见 [`Scheme`]；空串读取旧键 [`Self::scheme`]。
     pub scheme: String,
 
-    /// 双拼方案下 preedit 显示原始按键字母（如 `ljse`）还是展开成全拼音节（`lan'se`）。
-    /// 缺省关（展开成全拼音节）；常在双拼中打英文词或需要核对按键的人可打开。
-    pub shuangpin_raw_preedit: bool,
+    /// 双拼方案下 preedit 显示原始按键字母（如 `ljse`）还是展开成全拼音节（`lan'se`）。缺省关。
+    /// 双拼显示模式：`expanded`（`bian`）/ `raw`（`bm`）/ `both`（`bm(bian)`）；为空时回退兼容 `shuangpin_raw_preedit`。
+    #[serde(default)] pub shuangpin_display_mode: String, pub shuangpin_raw_preedit: bool,
 
     /// 双拼方案下候选窗口的拼音行显示原始按键还是全拼，与 `shuangpin_raw_preedit` 各管各的，两项组合出四种显示。缺省关（全拼）。
     pub shuangpin_raw_window: bool,
 
-    /// 双拼方案下同时接受全拼（同一段输入里两种打法也能混用）。缺省关：只用选定的双拼方案。
-    /// 开着时家里有人打双拼、有人打全拼可以共用一份设置。
+    /// 双拼方案下同时接受全拼（同一段输入里两种打法也能混用）。缺省关。
     pub shuangpin_full_pinyin: bool,
 
     /// 一段拼音分几次选完时，先选的词留在输入框里、整段选完才一起上屏，退格先撤回选择。缺省开；关掉是选了就上屏。
@@ -565,7 +561,7 @@ impl Default for GeneralConfig {
             aux_code_weighting: false,
             aux_code_keep_empty: true,
             scheme: String::new(),
-            shuangpin_raw_preedit: false,
+            shuangpin_display_mode: String::new(), shuangpin_raw_preedit: false,
             shuangpin_raw_window: false,
             shuangpin_full_pinyin: false,
             hold_selections: true,
@@ -719,6 +715,8 @@ impl GeneralConfig {
     }
 
     /// 拼音侧方案。`scheme` 没写时用旧键（`shuangpin` / `zhuyin`）推，都没有就是全拼。
+    /// 解析当前生效的双拼三选一显示模式（兼容旧开关 `shuangpin_raw_preedit`，`WCL.9`）。
+    pub fn effective_shuangpin_display_mode(&self) -> yiime_core::ShuangpinDisplayMode { yiime_core::ShuangpinDisplayMode::parse_key(&self.shuangpin_display_mode).unwrap_or(if self.shuangpin_raw_preedit { yiime_core::ShuangpinDisplayMode::Raw } else { yiime_core::ShuangpinDisplayMode::Expanded }) }
     pub fn scheme(&self) -> Scheme {
         let key = self.scheme.trim();
         if !key.is_empty() {

@@ -35,6 +35,24 @@ pub struct DictionariesConfig {
     /// 关掉的释义表（文件名主干，如 `glossary-de`、`glossary-ja`）。
     #[serde(default)]
     pub disabled_glossaries: Vec<String>,
+
+    /// `WCL.1`：4 槽可调权威排序（默认 `["t1_global", "t2_scheme_single", "custom_phrase", "ttl_pin"]`）。
+    #[serde(default = "default_top_rank_order")]
+    pub top_rank_order: Vec<String>,
+}
+
+pub const DEFAULT_TOP_RANK_ORDER_KEYS: [&str; 4] = [
+    "t1_global",
+    "t2_scheme_single",
+    "custom_phrase",
+    "ttl_pin",
+];
+
+fn default_top_rank_order() -> Vec<String> {
+    DEFAULT_TOP_RANK_ORDER_KEYS
+        .iter()
+        .map(|s| (*s).to_owned())
+        .collect()
 }
 
 fn default_true() -> bool {
@@ -54,11 +72,28 @@ impl Default for DictionariesConfig {
             independent_main_dict: false,
             component_reverse: true,
             disabled_glossaries: Vec::new(),
+            top_rank_order: default_top_rank_order(),
         }
     }
 }
 
 impl DictionariesConfig {
+    /// 归一化 4 槽权威排序键（去重并补齐缺失项）。
+    pub fn normalized_top_rank_order(&self) -> Vec<String> {
+        let mut out = Vec::with_capacity(4);
+        for item in &self.top_rank_order {
+            let key = item.trim().to_ascii_lowercase();
+            if DEFAULT_TOP_RANK_ORDER_KEYS.contains(&key.as_str()) && !out.contains(&key) {
+                out.push(key);
+            }
+        }
+        for def in DEFAULT_TOP_RANK_ORDER_KEYS {
+            if !out.iter().any(|k| k == def) {
+                out.push(def.to_owned());
+            }
+        }
+        out
+    }
     /// 用户目录里的词库是否启用。
     pub fn is_enabled(&self, stem: &str) -> bool {
         !self.disabled.iter().any(|d| d == stem)

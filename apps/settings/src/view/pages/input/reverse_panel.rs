@@ -145,7 +145,7 @@ pub(super) fn render(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, R
         false,
     )?);
 
-    // 5 路反查前缀与开关 + 实时状态徽章（纯音码下置灰形码单键快查）
+    // WCL.4: 极简双入口 — ` 一体化总开关（全拼+部件+五笔画+纯数字四角）与 z 纯形码临时音码。
     let routes = [
         (
             FieldId::ReverseChaiziPrefix,
@@ -155,36 +155,6 @@ pub(super) fn render(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, R
             tr("input.reverse_chaizi_prefix"),
             tr("input.reverse_chaizi_prefix_info"),
             "`",
-            false,
-        ),
-        (
-            FieldId::ReverseStrokePrefix,
-            "stroke_enabled",
-            rev.stroke_enabled,
-            rev.stroke_prefix.as_str(),
-            tr("input.reverse_stroke_prefix"),
-            tr("input.reverse_stroke_prefix_info"),
-            "`b",
-            false,
-        ),
-        (
-            FieldId::ReverseShapePrefix,
-            "shape_enabled",
-            rev.shape_enabled,
-            rev.shape_prefix.as_str(),
-            tr("input.reverse_shape_prefix"),
-            tr("input.reverse_shape_prefix_info"),
-            "`x",
-            false,
-        ),
-        (
-            FieldId::ReverseStandalonePinyinPrefix,
-            "standalone_pinyin_enabled",
-            rev.standalone_pinyin_enabled,
-            rev.standalone_pinyin_prefix.as_str(),
-            tr("input.reverse_standalone_pinyin_prefix"),
-            tr("input.reverse_standalone_pinyin_prefix_info"),
-            "`y",
             false,
         ),
         (
@@ -198,6 +168,11 @@ pub(super) fn render(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, R
             true,
         ),
     ];
+    rows.push(
+        SettingRow::new("` / z")
+            .info("`zhong / `ri'yue / `hspz / `1022 / znihao (A-Z = a-z)")
+            .build(ui, theme)?,
+    );
 
     for (id, toggle_key, route_on, raw_pfx, title, info, placeholder, code_only_route) in routes {
         let disabled_by_mode = code_only_route && is_pure_phonetic;

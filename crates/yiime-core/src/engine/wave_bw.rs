@@ -114,6 +114,9 @@ pub(in crate::engine) struct WaveBwState {
     pub trellis_aux_lock: bool,
     /// `Trellis StepTrace`：可选 7 站脱敏耗时追踪开关（关闭时零分配）。
     pub step_trace_enabled: bool,
+    /// `WCL.1`：4 槽可调权威排序（默认 `T1 ≥ T2 ≥ CustomPhrase ≥ TtlPin`）。
+    pub top_rank_order: [super::ranking_policy::TopRankLayer; 4],
+    pub shuangpin_display_mode: super::query::ShuangpinDisplayMode,
     pub last_step_trace: std::cell::RefCell<Option<super::step_trace::PipelineStepTrace>>,
 }
 
@@ -141,6 +144,8 @@ impl Default for WaveBwState {
             input_graph_decoder: true,
             trellis_aux_lock: false,
             step_trace_enabled: false,
+            top_rank_order: super::ranking_policy::DEFAULT_TOP_RANK_ORDER,
+            shuangpin_display_mode: super::query::ShuangpinDisplayMode::Expanded,
             last_step_trace: std::cell::RefCell::new(None),
         }
     }
@@ -581,18 +586,16 @@ impl Engine {
         self.invalidate_choice_snapshot();
     }
 
-    pub fn set_mispronunciation_tolerance(&mut self, enabled: bool) {
-        self.wave_bw.mispronunciation_tolerance = enabled;
-        self.invalidate_choice_snapshot();
-    }
+    pub fn set_mispronunciation_tolerance(&mut self, enabled: bool) { self.wave_bw.mispronunciation_tolerance = enabled; self.invalidate_choice_snapshot(); }
+    pub fn set_commit_sentence_on_switch(&mut self, enabled: bool) { self.wave_bw.commit_sentence_on_switch = enabled; }
 
-    pub fn set_commit_sentence_on_switch(&mut self, enabled: bool) {
-        self.wave_bw.commit_sentence_on_switch = enabled;
+    pub fn set_top_rank_order(&mut self, order: [super::ranking_policy::TopRankLayer; 4]) {
+        if self.wave_bw.top_rank_order != order { self.wave_bw.top_rank_order = order; self.invalidate_choice_snapshot(); }
     }
-
-    pub fn commit_sentence_on_switch(&self) -> bool {
-        self.wave_bw.commit_sentence_on_switch
-    }
+    pub fn top_rank_order(&self) -> [super::ranking_policy::TopRankLayer; 4] { self.wave_bw.top_rank_order }
+    pub fn set_shuangpin_display_mode(&mut self, mode: super::query::ShuangpinDisplayMode) { if self.wave_bw.shuangpin_display_mode != mode { self.wave_bw.shuangpin_display_mode = mode; self.invalidate_choice_snapshot(); } }
+    pub fn shuangpin_display_mode(&self) -> super::query::ShuangpinDisplayMode { self.wave_bw.shuangpin_display_mode }
+    pub fn commit_sentence_on_switch(&self) -> bool { self.wave_bw.commit_sentence_on_switch }
 
     /// `WBW.5`：句中单个词原地修改光标控制（`↑` 标词 → `←`/`→` 定位 → `↓` 展开更换）。
     pub fn enter_sentence_word_edit(&mut self, word_count: usize) -> Option<usize> {

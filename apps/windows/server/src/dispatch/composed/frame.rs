@@ -533,11 +533,20 @@ fn window_parts(
     candidate: Option<&Candidate>,
     preedit: &[PreeditSegment],
 ) -> Option<Box<(Vec<PreeditSegment>, usize)>> {
-    let (segments, cursor) = if query.shuangpin_raw_window {
-        query.window_segments(None)
-    } else {
-        let toned = engine.toned_syllables(candidate?)?;
-        query.window_segments(Some(&toned))
+    let (segments, cursor) = match query.shuangpin_display_mode {
+        yiime_core::ShuangpinDisplayMode::Raw => query.window_segments(None),
+        yiime_core::ShuangpinDisplayMode::Both => {
+            let toned = candidate.and_then(|c| engine.toned_syllables(c));
+            query.window_segments(toned.as_deref())
+        }
+        yiime_core::ShuangpinDisplayMode::Expanded => {
+            if query.shuangpin_raw_window {
+                query.window_segments(None)
+            } else {
+                let toned = engine.toned_syllables(candidate?)?;
+                query.window_segments(Some(&toned))
+            }
+        }
     };
     let segments: Vec<PreeditSegment> = segments.iter().map(Into::into).collect();
     (segments != preedit).then(|| Box::new((segments, cursor)))

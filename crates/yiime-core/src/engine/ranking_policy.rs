@@ -34,6 +34,67 @@ impl RankingBucket {
     pub const DOMAIN: u8 = 8;
 }
 
+/// 4 槽可调权威排序层（`WCL.1`，默认 `T1 ≥ T2 ≥ CustomPhrase ≥ TtlPin`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum TopRankLayer {
+    T1Global = 0,
+    T2SchemeSingle = 1,
+    CustomPhrase = 2,
+    TtlPin = 3,
+}
+
+pub const DEFAULT_TOP_RANK_ORDER: [TopRankLayer; 4] = [
+    TopRankLayer::T1Global,
+    TopRankLayer::T2SchemeSingle,
+    TopRankLayer::CustomPhrase,
+    TopRankLayer::TtlPin,
+];
+
+impl TopRankLayer {
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::T1Global => "t1_global",
+            Self::T2SchemeSingle => "t2_scheme_single",
+            Self::CustomPhrase => "custom_phrase",
+            Self::TtlPin => "ttl_pin",
+        }
+    }
+
+    pub fn parse_key(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "t1_global" | "t1" => Some(Self::T1Global),
+            "t2_scheme_single" | "t2" => Some(Self::T2SchemeSingle),
+            "custom_phrase" | "custom" => Some(Self::CustomPhrase),
+            "ttl_pin" | "ttl" => Some(Self::TtlPin),
+            _ => None,
+        }
+    }
+
+    /// 归一化为合法 4 槽排列（去重并按默认顺序补齐缺失项）。
+    pub fn normalize_order(raw: &[String]) -> [Self; 4] {
+        let mut out = Vec::with_capacity(4);
+        for item in raw {
+            if let Some(layer) = Self::parse_key(item)
+                && !out.contains(&layer)
+            {
+                out.push(layer);
+            }
+        }
+        for def in DEFAULT_TOP_RANK_ORDER {
+            if !out.contains(&def) {
+                out.push(def);
+            }
+        }
+        [out[0], out[1], out[2], out[3]]
+    }
+
+    /// 将 4 槽排列压缩为 8 位指纹（供页缓存键使用）。
+    pub const fn pack_order(order: [Self; 4]) -> u8 {
+        (order[0] as u8) | ((order[1] as u8) << 2) | ((order[2] as u8) << 4) | ((order[3] as u8) << 6)
+    }
+}
+
 /// 排序层级标识（供设置页只读预览与诊断解释共用）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RankingLayerId {
@@ -151,12 +212,36 @@ impl RankingPolicy {
         user_word_priority_top: bool,
         independent_main_dict: bool,
     ) -> Vec<RankingLayerId> {
+        Self::preview_layers_with_order(
+            shortcode_mode,
+            user_word_priority_top,
+            independent_main_dict,
+            DEFAULT_TOP_RANK_ORDER,
+        )
+    }
+
+    /// 输出指定 4 槽权威排序下的优先级层级顺序（高 → 低，`WCL.1`）。
+    pub fn preview_layers_with_order(
+        shortcode_mode: ShortcodePriority,
+        user_word_priority_top: bool,
+        independent_main_dict: bool,
+        top_rank_order: [TopRankLayer; 4],
+    ) -> Vec<RankingLayerId> {
         let mut layers = Vec::with_capacity(12);
-        layers.push(RankingLayerId::CustomPhraseTop);
+        for slot in top_rank_order {
+            match slot {
+                TopRankLayer::T1Global if shortcode_mode != ShortcodePriority::Normal => {
+                    layers.push(RankingLayerId::GlobalShortcode);
+                }
+                TopRankLayer::T2SchemeSingle if shortcode_mode == ShortcodePriority::Top => {
+                    layers.push(RankingLayerId::SchemeSingleShortcode);
+                }
+                TopRankLayer::CustomPhrase => layers.push(RankingLayerId::CustomPhraseTop),
+                _ => {}
+            }
+        }
         match shortcode_mode {
             ShortcodePriority::Top => {
-                layers.push(RankingLayerId::GlobalShortcode);
-                layers.push(RankingLayerId::SchemeSingleShortcode);
                 if user_word_priority_top {
                     layers.push(RankingLayerId::UserPhraseTop);
                 }
@@ -167,7 +252,6 @@ impl RankingPolicy {
                 layers.push(RankingLayerId::BaseSystemDict);
             }
             ShortcodePriority::Boost => {
-                layers.push(RankingLayerId::GlobalShortcode);
                 if user_word_priority_top {
                     layers.push(RankingLayerId::UserPhraseTop);
                 }
@@ -354,5 +438,57 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn preview_layers_with_order_follows_custom_rank_order() {
+        let custom = [
+            TopRankLayer::CustomPhrase,
+            TopRankLayer::T1Global,
+            TopRankLayer::T2SchemeSingle,
+            TopRankLayer::TtlPin,
+        ];
+        let def = RankingPolicy::preview_layers(ShortcodePriority::Top, false, false);
+        assert_eq!(def[0], RankingLayerId::GlobalShortcode);
+        assert_eq!(def[1], RankingLayerId::SchemeSingleShortcode);
+        assert_eq!(def[2], RankingLayerId::CustomPhraseTop);
+
+        let reordered =
+            RankingPolicy::preview_layers_with_order(ShortcodePriority::Top, false, false, custom);
+        assert_eq!(reordered[0], RankingLayerId::CustomPhraseTop);
+        assert_eq!(reordered[1], RankingLayerId::GlobalShortcode);
+        assert_eq!(reordered[2], RankingLayerId::SchemeSingleShortcode);
+    }
+
+    #[test]
+    fn mixed_mode_keeps_phonetic_and_shape_candidates_together() {
+        let base = Dictionary::parse("你好\tni hao\t90000\n中\tzhong\t80000\n").unwrap();
+        let mut engine = Engine::new(base);
+        let scheme = CodeScheme::new("wubi86", CodeTable::parse("中\tkh\t100\n").unwrap());
+        engine.set_code_scheme(Some(scheme));
+        engine.set_phonetic(true);
+        assert!(!engine.general_masked());
+
+        engine.set_input("nihao");
+        let py: Vec<String> = engine
+            .query()
+            .unwrap()
+            .candidates
+            .items
+            .into_iter()
+            .map(|c| c.text)
+            .collect();
+        assert!(py.contains(&"你好".to_owned()), "py={py:?}");
+
+        engine.set_input("kh");
+        let code: Vec<String> = engine
+            .query()
+            .unwrap()
+            .candidates
+            .items
+            .into_iter()
+            .map(|c| c.text)
+            .collect();
+        assert!(code.contains(&"中".to_owned()), "code={code:?}");
     }
 }

@@ -13,6 +13,13 @@
 
 `python3 tools/release/releases_json.py --check` 按这些写法检查全部版本。
 
+## 1.6.1-beta.3 · 2027-01-01 · beta
+
+- **默认权威排序与词库中心 4 槽调节**（Windows / 全平台）：默认顺序确立为 T1 全局简码 ≥ T2 方案单字简码 ≥ CustomPhrase 自定义短语 ≥ 30 分钟 TtlPin，支持 top_rank_order 4 槽配置与词库中心拖拽 / ↑↓ 调节及一键 Reset
+- **直接辅码双通道与音形混输加固**（Windows / 全平台）：直接辅码下仍放开 ; 进引导键辅码态（除非键盘方案占用 ;）并新增实时诊断条；音形混输态保留内置 general.yi 不误屏蔽；InputGraph 确立为双拼唯一解码主干；双拼支持三选一行内显示（expanded bian / raw bm / both bm(bian)）且候选区旁注规则一致
+- **极简双入口反查与方案族管理**（全平台）：默认仅保留统一 ` 总入口（空+空格还原 `；纯数字直走四角号码；字母合并全拼+构字部件+五笔画）与 z 临时音码，全部输入字母不区分大小写（修 zHAO 误判英文直输、apply_master_prefix 不复活空子前缀）；导入支持 #@category:；appearance 三页签接 sticky_split_pane；新增 scheme_family 与 42顶 ↹ 3定 切换、key_hint_import 校验及 InputTab::Manage 键位提示集中入口
+- **修**（Windows / 全平台）：补 mixed: 缺音码门禁跳过告警（F-11）、纯形码健康报告补 code:<key>（F-16），核实 F-15/UI-14/PreserveKey 告警闭环；全仓单测 1,292 passed / 0 failed、4 项静态门禁 0 警告
+
 ## 1.6.1-beta.2 · 2026-12-31 · beta
 
 - **四项口径拍板与 `Wave CK` 本机闭环优化**（Windows / 全平台）：确立唯一权威排序 `CustomPhrase(n>0，n 升序) ≥ T1 全局简码 ≥ T2 方案单字简码 ≥ 30 分钟 TtlPin` 且切换方案清空 `ttl_pins`；`input_graph_decoder` 默认 `true` 对齐 7 份语言文件（修复 5 份 TOML 重复前缀）；`yiime-jade` 统一为内置 `"薄荷 · 清凉薄荷"`（`#ecf4f1eb`）；统一纯「飞羽」矢量母版派生 9 份跨端 SVG 与 3 份多尺寸 `.ico`（16–256px）并接入 `ico/yi.ico` 20pt 朱文印章（去侧栏双层嵌套、`MotifKind` 覆盖全部 12 套非高对比中国风主题）

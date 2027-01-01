@@ -680,6 +680,15 @@ fn render_right_pane(
         );
     }
 
+    // WCL.6: 键位提示统一集中入口（含大小、透明度展开项与自定义键位图格式规范提示）
+    let kh = super::fixed_shape::key_hint(ui, page)?;
+    rows.push(crate::view::parts::branch::nested(ui, page, vec![kh])?);
+    rows.push(
+        SettingRow::new("key_hint.json / .toml / .svg / .png / .webp")
+            .info("JSON/TOML <= 512KB (key SVG <= 16KB), PNG/WebP <= 2MB; no <script>/external URL")
+            .build(ui, theme)?,
+    );
+
     rows.push(crate::view::cq::ui::cq_tip_banner(
         ui,
         page,

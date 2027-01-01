@@ -393,24 +393,15 @@ impl Router {
                 ring = fav_ring;
             }
         }
-        // WAX.1: 显式「开启音形混输」复合轮切槽位 `mixed:<phonetic>+<code_id>`。
+        // WAX.1 + F-11: 显式「开启音形混输」复合轮切槽位 `mixed:<phonetic>+<code_id>`（音码缺失时告警跳过防半残）。
         if let Some((ph, cd)) = current_cfg.general.explicit_mixed_pair() {
-            let ph_label = ring
-                .iter()
-                .find(|e| e.mixed_phonetic.is_none() && !e.is_code && e.id == ph)
-                .map(|e| e.label.clone())
-                .unwrap_or_else(|| ph.to_owned());
-            let cd_label = ring
-                .iter()
-                .find(|e| e.mixed_phonetic.is_none() && e.is_code && e.id == cd)
-                .map(|e| e.label.clone())
-                .unwrap_or_else(|| cd.to_owned());
-            ring.push(RingEntry {
-                id: cd.to_owned(),
-                label: format!("{ph_label}+{cd_label} (音+形)"),
-                is_code: true,
-                mixed_phonetic: Some(ph.to_owned()),
-            });
+            if let Some(ph_entry) = ring.iter().find(|e| e.mixed_phonetic.is_none() && !e.is_code && e.id == ph) {
+                let ph_label = ph_entry.label.clone();
+                let cd_label = ring.iter().find(|e| e.mixed_phonetic.is_none() && e.is_code && e.id == cd).map(|e| e.label.clone()).unwrap_or_else(|| cd.to_owned());
+                ring.push(RingEntry { id: cd.to_owned(), label: format!("{ph_label}+{cd_label} (音+形)"), is_code: true, mixed_phonetic: Some(ph.to_owned()) });
+            } else {
+                tracing::warn!(phonetic = ph, code = cd, "Skipped mixed scheme slot: phonetic scheme unavailable");
+            }
         }
         if ring.len() <= 1 {
             return None;

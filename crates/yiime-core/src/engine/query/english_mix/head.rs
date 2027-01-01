@@ -277,6 +277,7 @@ impl Engine {
             decoded_keys: self.shuangpin.is_some() || self.zhuyin,
             shuangpin_raw_preedit: self.shuangpin.is_some() && self.shuangpin_raw_preedit,
             shuangpin_raw_window: self.shuangpin.is_some() && self.shuangpin_raw_window,
+            shuangpin_display_mode: if self.shuangpin.is_some() { self.shuangpin_display_mode() } else { crate::ShuangpinDisplayMode::Expanded },
             typed_display,
             typed_case: None,
             pinyin_choices: Vec::new(),

@@ -211,7 +211,7 @@ fn five_tier_ranking_orders_global_scheme_phrase_scheme_freq_and_base_with_dedup
         .collect();
     assert_eq!(
         &texts[..6],
-        ["自定义", "全局简", "方案简", "方案高", "方案低", "系统高"]
+        ["全局简", "自定义", "方案简", "方案高", "方案低", "系统高"]
     );
     assert_eq!(texts.iter().filter(|&&t| t == "全局简").count(), 1);
     assert_eq!(texts.iter().filter(|&&t| t == "方案高").count(), 1);
@@ -557,8 +557,28 @@ fn authority_order_custom_phrase_gt_t1_gt_t2_gt_ttl_pin_and_scheme_isolated() {
     let texts: Vec<&str> = items.iter().map(|c| c.text.as_str()).collect();
     assert_eq!(
         &texts[..5],
-        ["地址一", "地址二", "打造", "打", "打折"],
+        ["打造", "打", "地址一", "地址二", "打折"],
         "{texts:?}"
+    );
+    // 自定义 4 槽拖拽顺序：[CustomPhrase, TtlPin, T1, T2]
+    engine.set_top_rank_order([
+        crate::TopRankLayer::CustomPhrase,
+        crate::TopRankLayer::TtlPin,
+        crate::TopRankLayer::T1Global,
+        crate::TopRankLayer::T2SchemeSingle,
+    ]);
+    let reordered: Vec<String> = engine
+        .query()
+        .unwrap()
+        .candidates
+        .items
+        .into_iter()
+        .map(|c| c.text)
+        .collect();
+    assert_eq!(
+        &reordered[..5],
+        ["地址一", "地址二", "打折", "打造", "打"],
+        "{reordered:?}"
     );
     // 切换双拼必须清空 ttl_pins，防跨方案串味
     engine.set_shuangpin(Some(crate::ShuangpinScheme::Xiaohe));

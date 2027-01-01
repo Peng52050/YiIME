@@ -493,7 +493,8 @@ impl Engine {
                 .into_iter()
                 .map(EngineDecoded::Shuangpin)
                 .collect(),
-            (false, Some(layout), false) if self.wave_bw.input_graph_decoder => {
+            (false, Some(layout), false) => {
+                // WCL.8: Trellis InputGraph 作为双拼唯一解码主干（保留 config 字段兼容）。
                 let e = super::query::input_graph::InputGraph::from_shuangpin(
                     keys,
                     layout,
@@ -507,11 +508,6 @@ impl Engine {
                 };
                 out.into_iter().map(EngineDecoded::Shuangpin).collect()
             }
-            (false, Some(layout), false) => layout
-                .decode_all_fuzzy(keys, &self.fuzzy)
-                .into_iter()
-                .map(EngineDecoded::Shuangpin)
-                .collect(),
             _ => self.decode(keys).into_iter().collect(),
         }
     }

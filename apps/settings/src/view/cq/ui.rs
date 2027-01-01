@@ -224,6 +224,71 @@ pub fn cq_primary_btn(
     Ok(btn)
 }
 
+/// 响应式双栏固定预览骨架（`WCL.5`）：宽屏下左栏独立滚动（`Interact::scrolls`）、右栏固定预览；窄屏自动堆叠。
+#[allow(dead_code)]
+pub fn sticky_split_pane(
+    ui: &mut Ui<Message>,
+    page: &Page,
+    scroll_key: &'static str,
+    left: NodeId,
+    right: NodeId,
+) -> Result<NodeId, RenderError> {
+    let wide = (page.window.0 / page.scale.max(0.1)) >= TWO_PANE_MIN_WIDTH;
+    if !wide {
+        return cq_cols(ui, page, left, right);
+    }
+    let left_viewport = ui.scene().node(
+        Style {
+            flex_direction: FlexDirection::Column,
+            flex_grow: 1.06,
+            flex_shrink: 1.0,
+            flex_basis: Dimension::length(0.0),
+            min_size: Size {
+                width: LengthPercentageAuto::length(0.0),
+                height: LengthPercentageAuto::length(0.0),
+            },
+            overflow: bamboo_slip::taffy::Point {
+                x: bamboo_slip::taffy::Overflow::Clip,
+                y: bamboo_slip::taffy::Overflow::Scroll,
+            },
+            ..Style::default()
+        },
+        Visual::Group,
+        &[left],
+    )?;
+    let vkey = ui.key(("sticky-split", scroll_key));
+    ui.interact(left_viewport, vkey, Interact::new().scrolls(left));
+    let right_pane = ui.scene().node(
+        Style {
+            flex_direction: FlexDirection::Column,
+            flex_grow: 1.0,
+            flex_shrink: 1.0,
+            flex_basis: Dimension::length(0.0),
+            min_size: Size {
+                width: LengthPercentageAuto::length(0.0),
+                height: LengthPercentageAuto::auto(),
+            },
+            ..Style::default()
+        },
+        Visual::Group,
+        &[right],
+    )?;
+    ui.scene().node(
+        Style {
+            flex_direction: FlexDirection::Row,
+            align_items: AlignItems::FLEX_START,
+            gap: page.gap(21.0),
+            size: Size {
+                width: Dimension::percent(1.0),
+                height: Dimension::auto(),
+            },
+            ..Style::default()
+        },
+        Visual::Group,
+        &[left_viewport, right_pane],
+    )
+}
+
 /// 响应式 `.cols` 双栏容器：`1.06fr : 1fr`（`gap 21pt`），窗口 `< 1151pt` 自动堆叠。
 #[allow(dead_code)]
 pub fn cq_cols(

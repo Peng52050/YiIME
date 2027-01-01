@@ -47,12 +47,23 @@ impl Engine {
         let Some(pos) = items.iter().position(|c| c.text == pin.text) else {
             return;
         };
-        // 唯一权威边界（2026-12-31 拍板）：CustomPhrase ≥ T1 全局简码 ≥ T2 方案单字简码 ≥ TtlPin
+        // WCL.1：动态跳过在 top_rank_order 中排在 TtlPin 之前的层。
+        let order = self.top_rank_order();
+        let ttl_pos = order
+            .iter()
+            .position(|&l| l == super::ranking_policy::TopRankLayer::TtlPin)
+            .unwrap_or(3);
+        let rank_before_ttl = |layer: super::ranking_policy::TopRankLayer| {
+            order
+                .iter()
+                .position(|&l| l == layer)
+                .is_some_and(|p| p < ttl_pos)
+        };
         let insert_at = items
             .iter()
             .take_while(|c| {
                 if matches!(c.kind, crate::CandidateKind::Custom(n) if n > 0) {
-                    return true;
+                    return rank_before_ttl(super::ranking_policy::TopRankLayer::CustomPhrase);
                 }
                 if !matches!(c.kind, crate::CandidateKind::Custom(0)) {
                     return false;
@@ -61,11 +72,18 @@ impl Engine {
                 let sc_key = restored.as_deref().unwrap_or(&c.text);
                 match self.shortcode_priority {
                     ShortcodePriority::Top => {
-                        self.global_shortcodes.contains(scope, sc_key)
+                        (self.global_shortcodes.contains(scope, sc_key)
+                            && rank_before_ttl(super::ranking_policy::TopRankLayer::T1Global))
                             || (self.shortcodes.contains(scope, sc_key)
-                                && extras::is_single_or_single_with_symbols(sc_key))
+                                && extras::is_single_or_single_with_symbols(sc_key)
+                                && rank_before_ttl(
+                                    super::ranking_policy::TopRankLayer::T2SchemeSingle,
+                                ))
                     }
-                    ShortcodePriority::Boost => self.global_shortcodes.contains(scope, sc_key),
+                    ShortcodePriority::Boost => {
+                        self.global_shortcodes.contains(scope, sc_key)
+                            && rank_before_ttl(super::ranking_policy::TopRankLayer::T1Global)
+                    }
                     ShortcodePriority::Normal => false,
                 }
             })

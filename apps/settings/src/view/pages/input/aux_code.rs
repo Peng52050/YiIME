@@ -55,6 +55,22 @@ fn aux_code(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>, RenderErro
     let direct = general.aux_code_mode() == yiime_core::AuxCodeMode::Direct;
     let rows = vec![branch(ui, page, "aux", enabled, |ui| {
         let mut children = vec![aux_mode(ui, page)?];
+        // WCL.2: 实时辅码诊断条（表数 / 模式 / 键集，便于排查静默退回字母）。
+        let diag_mode = if direct { "direct+;" } else { "trigger(;)" };
+        let diag_alpha = if aux.alphabet.trim().is_empty() {
+            "a-z"
+        } else {
+            aux.alphabet.trim()
+        };
+        let diag_info = format!(
+            "tables={} | mode={diag_mode} | alphabet={diag_alpha}",
+            page.settings.library.aux_options().len()
+        );
+        children.push(
+            SettingRow::new("Aux diag")
+                .info(&diag_info)
+                .build(ui, theme)?,
+        );
         // FP04: 用户选择「直接辅码」但运行时不可用时，显式提示回退原因与实际模式。
         if aux.enabled && direct {
             let reason_key = if page.settings.library.aux_options().is_empty() {

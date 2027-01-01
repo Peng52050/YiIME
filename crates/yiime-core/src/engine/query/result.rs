@@ -92,6 +92,40 @@ pub(crate) fn join_marked_typed(typed: &str, segmentations: &[Segmentation], tai
 use crate::engine::timings::Timings;
 use crate::engine::{AuxSegment, MarkedKind, MarkedSegment};
 
+/// 双拼行内与候选区显示模式（`WCL.9`）。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum ShuangpinDisplayMode {
+    /// 展开全拼（例如 `bm` → `bian`）。
+    #[default]
+    Expanded = 0,
+    /// 保留原始按键（例如 `bm`）。
+    Raw = 1,
+    /// 双显：原键 + 展开全拼（例如 `bm(bian)`）。
+    Both = 2,
+}
+
+impl ShuangpinDisplayMode {
+    pub const ALL: [Self; 3] = [Self::Expanded, Self::Raw, Self::Both];
+
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Expanded => "expanded",
+            Self::Raw => "raw",
+            Self::Both => "both",
+        }
+    }
+
+    pub fn parse_key(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "expanded" | "pinyin" | "full" => Some(Self::Expanded),
+            "raw" | "keys" => Some(Self::Raw),
+            "both" | "dual" => Some(Self::Both),
+            _ => None,
+        }
+    }
+}
+
 /// 不带译文的候选查询结果。
 #[derive(Debug, Clone, Default)]
 pub struct Query {
@@ -131,6 +165,9 @@ pub struct Query {
     /// 双拼模式下候选窗口的拼音行是否显示原始输入按键（[`Self::window_segments`]）。
     pub shuangpin_raw_window: bool,
 
+    /// 双拼三选一显示模式（`expanded` / `raw` / `both`，`WCL.9`）。
+    pub shuangpin_display_mode: ShuangpinDisplayMode,
+
     /// 开启双拼或注音时的显示字串（如 "ㄅㄨˋ"）。如果有此值，preedit 就优先显示它，而不是拼音。
     pub typed_display: Option<String>,
 
@@ -163,6 +200,7 @@ impl Query {
         decoded_keys: bool,
         shuangpin_raw_preedit: bool,
         shuangpin_raw_window: bool,
+        shuangpin_display_mode: ShuangpinDisplayMode,
         scope: &str,
         rest: String,
     ) -> Self {
@@ -172,6 +210,7 @@ impl Query {
             decoded_keys,
             shuangpin_raw_preedit,
             shuangpin_raw_window,
+            shuangpin_display_mode,
             tail: scope.to_owned(),
             rest,
             ..Self::default()
@@ -198,7 +237,14 @@ impl Query {
     /// `kaifa` → `kai'fa`，`kf` → `k'f`，`ni|hao` → `ni'hao`，`nihao;rb` → `ni'hao;rb`。
     /// 双拼模式且 `shuangpin_raw_preedit` 开启时，返回原始按键（如 `kdfa`）。
     pub fn marked_text(&self) -> String {
-        if self.shuangpin_raw_preedit {
+        if self.shuangpin_display_mode == ShuangpinDisplayMode::Both && self.decoded_keys {
+            return self
+                .marked_segments()
+                .iter()
+                .map(|s| s.text.as_str())
+                .collect();
+        }
+        if self.shuangpin_raw_preedit || self.shuangpin_display_mode == ShuangpinDisplayMode::Raw {
             return format!("{}{}", self.held, self.text);
         }
         self.marked_segments()
@@ -211,6 +257,12 @@ impl Query {
     /// 光标后剩下的拼音连同前面的 `'` 一段（`Rest`）。
     /// 壳按段画样式；[`Self::segments_cursor`] 的位置按各段拼接后的字符数算。
     pub fn marked_segments(&self) -> Vec<MarkedSegment> {
+        if self.shuangpin_display_mode == ShuangpinDisplayMode::Both
+            && self.decoded_keys
+            && !self.text.is_empty()
+        {
+            return self.both_segments(None).0;
+        }
         let mut segments = Vec::with_capacity(3);
         if !self.held.is_empty() {
             segments.push(MarkedSegment::new(self.held.clone(), MarkedKind::Typed));
@@ -225,7 +277,13 @@ impl Query {
     /// 应用输入框里的 marked text 不受影响，仍是 [`Self::marked_text`]。
     /// 双拼「候选窗显示按键」开着时不换读音，直接是敲的键（`raw_segments`）。
     pub fn window_segments(&self, toned: Option<&[String]>) -> (Vec<MarkedSegment>, usize) {
-        if self.shuangpin_raw_window {
+        if self.shuangpin_display_mode == ShuangpinDisplayMode::Both
+            && self.decoded_keys
+            && !self.text.is_empty()
+        {
+            return self.both_segments(toned);
+        }
+        if self.shuangpin_raw_window || self.shuangpin_display_mode == ShuangpinDisplayMode::Raw {
             return self.raw_segments();
         }
         let spelled = self.segmentations.get(self.spelled);
@@ -271,6 +329,55 @@ impl Query {
             .filter(|s| s.kind != MarkedKind::Rest)
             .map(|s| s.text.chars().count())
             .sum();
+        (segments, cursor)
+    }
+
+    /// 双拼 `Both` 模式：生成 `raw(expanded)`（例如 `bm(bian)` / `bm(biàn)`）分段与光标。
+    fn both_segments(&self, toned: Option<&[String]>) -> (Vec<MarkedSegment>, usize) {
+        let spelled = self.segmentations.get(self.spelled);
+        let fits = |t: &[String]| {
+            spelled.is_some_and(|spelled| {
+                !(spelled.syllables.len() == 1 && !spelled.syllables[0].complete)
+                    && spelled.syllables.iter().zip(t).all(|(typed, read)| {
+                        yiime_dictionary::strip_marks(read).starts_with(typed.pattern().text)
+                    })
+            })
+        };
+        let typed_override = toned
+            .filter(|t| !t.is_empty() && self.correction.is_none() && fits(t))
+            .map(|t| {
+                let mut parts: Vec<Cow<str>> = t.iter().map(|s| Cow::Borrowed(s.as_str())).collect();
+                if let Some(sp) = spelled {
+                    parts.extend(sp.syllables.iter().skip(t.len()).map(|s| umlaut_spelling(&s.text)));
+                }
+                if !self.tail.is_empty() {
+                    parts.push(Cow::Borrowed(&self.tail));
+                }
+                parts.join("'")
+            });
+        let expanded: String = self
+            .pinyin_segments(typed_override)
+            .into_iter()
+            .filter(|s| s.kind != MarkedKind::Rest)
+            .map(|s| s.text)
+            .collect();
+        let (before, after) = self.text.split_at(self.cursor.min(self.text.len()));
+        let combined = if expanded.is_empty() || expanded == before {
+            before.to_owned()
+        } else {
+            format!("{before}({expanded})")
+        };
+        let mut segments = Vec::with_capacity(3);
+        if !self.held.is_empty() {
+            segments.push(MarkedSegment::new(self.held.clone(), MarkedKind::Typed));
+        }
+        if !combined.is_empty() {
+            segments.push(MarkedSegment::new(combined, MarkedKind::Typed));
+        }
+        let cursor = segments.iter().map(|s| s.text.chars().count()).sum();
+        if !after.is_empty() {
+            segments.push(MarkedSegment::new(after.to_owned(), MarkedKind::Rest));
+        }
         (segments, cursor)
     }
 
@@ -451,12 +558,55 @@ impl Query {
 
     /// 光标在 [`Self::marked_text`] 里的字符下标（给平台层传给宿主应用输入框用的，所以按字符算，不是字节）。
     pub fn marked_cursor(&self) -> usize {
-        if self.shuangpin_raw_preedit {
+        if self.shuangpin_display_mode == ShuangpinDisplayMode::Both && self.decoded_keys {
+            return self.both_segments(None).1;
+        }
+        if self.shuangpin_raw_preedit || self.shuangpin_display_mode == ShuangpinDisplayMode::Raw {
             return self.held.chars().count()
                 + self.text[..self.cursor.min(self.text.len())]
                     .chars()
                     .count();
         }
         self.segments_cursor()
+    }
+}
+
+#[cfg(test)]
+mod display_mode_tests {
+    use super::*;
+    use crate::{Engine, ShuangpinScheme};
+    use yiime_dictionary::Dictionary;
+
+    #[test]
+    fn xiaohe_bm_supports_expanded_raw_and_both_consistently() {
+        let dict = Dictionary::parse("变\tbian\t90000\n").unwrap();
+        let mut engine = Engine::new(dict);
+        engine.set_shuangpin(Some(ShuangpinScheme::Xiaohe));
+        engine.set_input("bm");
+
+        engine.set_shuangpin_display_mode(ShuangpinDisplayMode::Expanded);
+        let q = engine.query().unwrap();
+        assert_eq!(q.marked_text(), "bian");
+        let (win, _) = q.window_segments(None);
+        assert_eq!(win.iter().map(|s| s.text.as_str()).collect::<String>(), "bian");
+
+        engine.set_shuangpin_display_mode(ShuangpinDisplayMode::Raw);
+        let q = engine.query().unwrap();
+        assert_eq!(q.marked_text(), "bm");
+        let (win, _) = q.window_segments(None);
+        assert_eq!(win.iter().map(|s| s.text.as_str()).collect::<String>(), "bm");
+
+        engine.set_shuangpin_display_mode(ShuangpinDisplayMode::Both);
+        let q = engine.query().unwrap();
+        assert_eq!(q.marked_text(), "bm(bian)");
+        assert_eq!(q.marked_cursor(), "bm(bian)".chars().count());
+        let (win, _) = q.window_segments(None);
+        assert_eq!(win.iter().map(|s| s.text.as_str()).collect::<String>(), "bm(bian)");
+        let toned = vec!["biàn".to_owned()];
+        let (win_toned, _) = q.window_segments(Some(&toned));
+        assert_eq!(
+            win_toned.iter().map(|s| s.text.as_str()).collect::<String>(),
+            "bm(biàn)"
+        );
     }
 }

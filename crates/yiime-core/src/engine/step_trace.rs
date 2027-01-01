@@ -90,6 +90,7 @@ impl crate::Engine {
         self.wave_bw.lexicon_rank_policy = policy;
     }
 
+    /// 兼容保留的配置镜像字段：`setup/mod.rs` 已将 `InputGraph` 设为双拼唯一解码主干（`WCL.8`）。
     pub fn set_input_graph_decoder_enabled(&mut self, enabled: bool) {
         self.wave_bw.input_graph_decoder = enabled;
     }
