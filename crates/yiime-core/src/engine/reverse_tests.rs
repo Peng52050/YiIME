@@ -60,7 +60,9 @@ fn engine_routes_multi_reverse_lookup_and_echoes_code_and_pinyin() {
     assert_eq!(q_stroke.candidates.items[0].reading.as_deref(), Some("shì"));
 
     // 2. 显式配置 `#@category:` 小写笔画与四角号码（纯数字直走 FourCorner）
-    let tagged = ReverseTable::parse_text("#@category: stroke\n是\tszhhh\n#@category: four_corner\n的\t2762\n");
+    let tagged = ReverseTable::parse_text(
+        "#@category: stroke\n是\tszhhh\n#@category: four_corner\n的\t2762\n",
+    );
     engine.set_reverse_tables(vec![Arc::new(rev.clone()), Arc::new(tagged)]);
     engine.set_input("`2762");
     let q_fc = engine.query().unwrap();
@@ -224,6 +226,10 @@ fn wubi_temp_pinyin_accepts_uppercase_letters_case_insensitively() {
     assert!(
         q.candidates.items.iter().any(|c| c.text == "好"),
         "expected 好 for zHAO, got {:?}",
-        q.candidates.items.iter().map(|c| &c.text).collect::<Vec<_>>()
+        q.candidates
+            .items
+            .iter()
+            .map(|c| &c.text)
+            .collect::<Vec<_>>()
     );
 }

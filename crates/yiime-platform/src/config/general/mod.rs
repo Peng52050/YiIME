@@ -320,7 +320,9 @@ pub struct GeneralConfig {
 
     /// 双拼方案下 preedit 显示原始按键字母（如 `ljse`）还是展开成全拼音节（`lan'se`）。缺省关。
     /// 双拼显示模式：`expanded`（`bian`）/ `raw`（`bm`）/ `both`（`bm(bian)`）；为空时回退兼容 `shuangpin_raw_preedit`。
-    #[serde(default)] pub shuangpin_display_mode: String, pub shuangpin_raw_preedit: bool,
+    #[serde(default)]
+    pub shuangpin_display_mode: String,
+    pub shuangpin_raw_preedit: bool,
 
     /// 双拼方案下候选窗口的拼音行显示原始按键还是全拼，与 `shuangpin_raw_preedit` 各管各的，两项组合出四种显示。缺省关（全拼）。
     pub shuangpin_raw_window: bool,
@@ -561,7 +563,8 @@ impl Default for GeneralConfig {
             aux_code_weighting: false,
             aux_code_keep_empty: true,
             scheme: String::new(),
-            shuangpin_display_mode: String::new(), shuangpin_raw_preedit: false,
+            shuangpin_display_mode: String::new(),
+            shuangpin_raw_preedit: false,
             shuangpin_raw_window: false,
             shuangpin_full_pinyin: false,
             hold_selections: true,
@@ -716,7 +719,15 @@ impl GeneralConfig {
 
     /// 拼音侧方案。`scheme` 没写时用旧键（`shuangpin` / `zhuyin`）推，都没有就是全拼。
     /// 解析当前生效的双拼三选一显示模式（兼容旧开关 `shuangpin_raw_preedit`，`WCL.9`）。
-    pub fn effective_shuangpin_display_mode(&self) -> yiime_core::ShuangpinDisplayMode { yiime_core::ShuangpinDisplayMode::parse_key(&self.shuangpin_display_mode).unwrap_or(if self.shuangpin_raw_preedit { yiime_core::ShuangpinDisplayMode::Raw } else { yiime_core::ShuangpinDisplayMode::Expanded }) }
+    pub fn effective_shuangpin_display_mode(&self) -> yiime_core::ShuangpinDisplayMode {
+        yiime_core::ShuangpinDisplayMode::parse_key(&self.shuangpin_display_mode).unwrap_or(
+            if self.shuangpin_raw_preedit {
+                yiime_core::ShuangpinDisplayMode::Raw
+            } else {
+                yiime_core::ShuangpinDisplayMode::Expanded
+            },
+        )
+    }
     pub fn scheme(&self) -> Scheme {
         let key = self.scheme.trim();
         if !key.is_empty() {

@@ -1,6 +1,9 @@
 //! 通用纵向可拖拽排序列表（`WCL.1` / `WCL.7`）：复用 `bamboo-slip` 原生 `DragPhase` + `drag_2d`，并附 `↑`/`↓` 键盘兜底。
 
-use bamboo_slip::taffy::{AlignItems, Dimension, FlexDirection, JustifyContent, LengthPercentage, NodeId, Rect, Size, Style};
+use bamboo_slip::taffy::{
+    AlignItems, Dimension, FlexDirection, JustifyContent, LengthPercentage, NodeId, Rect, Size,
+    Style,
+};
 use bamboo_slip::{BoxPaint, Button, DragPhase, Fill, Interact, RenderError, Ui, Visual};
 
 use crate::message::Message;
@@ -99,7 +102,8 @@ where
             container,
             drag_key,
             Interact::new().on_drag_2d(move |_fx, fy, phase| {
-                let target = ((fy.clamp(0.0, 0.9999) * count as f32).floor() as usize).min(count - 1);
+                let target =
+                    ((fy.clamp(0.0, 0.9999) * count as f32).floor() as usize).min(count - 1);
                 on_drag(target, phase)
             }),
         );

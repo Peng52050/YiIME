@@ -243,9 +243,13 @@ pub(super) fn window_tab(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId
     ];
     let right_card = cq_card_icon(ui, page, right_title, mode_icon(page), &right_rows)?;
 
-    Ok(vec![
-        sticky_split_pane(ui, page, "cq-window", left_card, right_card)?,
-    ])
+    Ok(vec![sticky_split_pane(
+        ui,
+        page,
+        "cq-window",
+        left_card,
+        right_card,
+    )?])
 }
 
 /// `33-themes` 候选主题：左卡「主题库」 + 右卡「<主题> · 当前预览」（真实 `yiime-render` 预览）。
@@ -692,7 +696,11 @@ pub(super) fn layout_tab(
     ];
     let right_card = cq_card_icon(ui, page, "展开与翻页", mode_icon(page), &right_rows)?;
 
-    Ok(vec![
-        sticky_split_pane(ui, page, "cq-layout", left_card, right_card)?,
-    ])
+    Ok(vec![sticky_split_pane(
+        ui,
+        page,
+        "cq-layout",
+        left_card,
+        right_card,
+    )?])
 }

@@ -586,16 +586,35 @@ impl Engine {
         self.invalidate_choice_snapshot();
     }
 
-    pub fn set_mispronunciation_tolerance(&mut self, enabled: bool) { self.wave_bw.mispronunciation_tolerance = enabled; self.invalidate_choice_snapshot(); }
-    pub fn set_commit_sentence_on_switch(&mut self, enabled: bool) { self.wave_bw.commit_sentence_on_switch = enabled; }
+    pub fn set_mispronunciation_tolerance(&mut self, enabled: bool) {
+        self.wave_bw.mispronunciation_tolerance = enabled;
+        self.invalidate_choice_snapshot();
+    }
+    pub fn set_commit_sentence_on_switch(&mut self, enabled: bool) {
+        self.wave_bw.commit_sentence_on_switch = enabled;
+    }
 
     pub fn set_top_rank_order(&mut self, order: [super::ranking_policy::TopRankLayer; 4]) {
-        if self.wave_bw.top_rank_order != order { self.wave_bw.top_rank_order = order; self.invalidate_choice_snapshot(); }
+        if self.wave_bw.top_rank_order != order {
+            self.wave_bw.top_rank_order = order;
+            self.invalidate_choice_snapshot();
+        }
     }
-    pub fn top_rank_order(&self) -> [super::ranking_policy::TopRankLayer; 4] { self.wave_bw.top_rank_order }
-    pub fn set_shuangpin_display_mode(&mut self, mode: super::query::ShuangpinDisplayMode) { if self.wave_bw.shuangpin_display_mode != mode { self.wave_bw.shuangpin_display_mode = mode; self.invalidate_choice_snapshot(); } }
-    pub fn shuangpin_display_mode(&self) -> super::query::ShuangpinDisplayMode { self.wave_bw.shuangpin_display_mode }
-    pub fn commit_sentence_on_switch(&self) -> bool { self.wave_bw.commit_sentence_on_switch }
+    pub fn top_rank_order(&self) -> [super::ranking_policy::TopRankLayer; 4] {
+        self.wave_bw.top_rank_order
+    }
+    pub fn set_shuangpin_display_mode(&mut self, mode: super::query::ShuangpinDisplayMode) {
+        if self.wave_bw.shuangpin_display_mode != mode {
+            self.wave_bw.shuangpin_display_mode = mode;
+            self.invalidate_choice_snapshot();
+        }
+    }
+    pub fn shuangpin_display_mode(&self) -> super::query::ShuangpinDisplayMode {
+        self.wave_bw.shuangpin_display_mode
+    }
+    pub fn commit_sentence_on_switch(&self) -> bool {
+        self.wave_bw.commit_sentence_on_switch
+    }
 
     /// `WBW.5`：句中单个词原地修改光标控制（`↑` 标词 → `←`/`→` 定位 → `↓` 展开更换）。
     pub fn enter_sentence_word_edit(&mut self, word_count: usize) -> Option<usize> {

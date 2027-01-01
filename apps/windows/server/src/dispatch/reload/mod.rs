@@ -781,8 +781,14 @@ pub fn apply_engine_settings(engine: &mut Engine, config: &Config) {
     engine.set_symbol_guide_key(config.general.symbol_guide_key());
     engine.set_page_size(config.general.page_size());
     engine.set_stats_enabled(config.general.stats_enabled);
-    let mode = config.general.effective_shuangpin_display_mode(); engine.set_shuangpin_display_mode(mode);
-    engine.set_shuangpin_raw_preedit(mode == yiime_core::ShuangpinDisplayMode::Raw); engine.set_shuangpin_raw_window(mode == yiime_core::ShuangpinDisplayMode::Raw || (mode == yiime_core::ShuangpinDisplayMode::Expanded && config.general.shuangpin_raw_window));
+    let mode = config.general.effective_shuangpin_display_mode();
+    engine.set_shuangpin_display_mode(mode);
+    engine.set_shuangpin_raw_preedit(mode == yiime_core::ShuangpinDisplayMode::Raw);
+    engine.set_shuangpin_raw_window(
+        mode == yiime_core::ShuangpinDisplayMode::Raw
+            || (mode == yiime_core::ShuangpinDisplayMode::Expanded
+                && config.general.shuangpin_raw_window),
+    );
     engine.set_shuangpin_full_pinyin(config.general.shuangpin_full_pinyin);
     engine.set_hold_selections(config.general.hold_selections);
     engine.set_delimiter_single_char_first(config.general.delimiter_single_char_first_mode());
@@ -907,8 +913,12 @@ impl Router {
             self.engine
                 .set_blocked_words(config.dictionaries.blocked.clone());
             self.engine.set_base_words(config.dictionaries.base);
-            self.engine.set_base_phrases_enabled(config.dictionaries.base);
-            self.engine.set_top_rank_order(yiime_core::TopRankLayer::normalize_order(&config.dictionaries.top_rank_order));
+            self.engine
+                .set_base_phrases_enabled(config.dictionaries.base);
+            self.engine
+                .set_top_rank_order(yiime_core::TopRankLayer::normalize_order(
+                    &config.dictionaries.top_rank_order,
+                ));
             reload.spawn_dict_reload();
         } else if scheme_domain_changed && reload.scheme_dicts_active {
             reload.spawn_dict_reload();

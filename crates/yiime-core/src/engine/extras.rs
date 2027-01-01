@@ -139,9 +139,18 @@ impl Engine {
 
         // 先按权威顺序对 CustomPhrase / T1 / T2 占位，保证撞码时严格保留最高优先级层
         let mut top_slots = [
-            (rank_of(super::ranking_policy::TopRankLayer::T1Global), super::ranking_policy::TopRankLayer::T1Global),
-            (rank_of(super::ranking_policy::TopRankLayer::T2SchemeSingle), super::ranking_policy::TopRankLayer::T2SchemeSingle),
-            (rank_of(super::ranking_policy::TopRankLayer::CustomPhrase), super::ranking_policy::TopRankLayer::CustomPhrase),
+            (
+                rank_of(super::ranking_policy::TopRankLayer::T1Global),
+                super::ranking_policy::TopRankLayer::T1Global,
+            ),
+            (
+                rank_of(super::ranking_policy::TopRankLayer::T2SchemeSingle),
+                super::ranking_policy::TopRankLayer::T2SchemeSingle,
+            ),
+            (
+                rank_of(super::ranking_policy::TopRankLayer::CustomPhrase),
+                super::ranking_policy::TopRankLayer::CustomPhrase,
+            ),
         ];
         top_slots.sort_by_key(|(r, _)| *r);
         let mut custom_out = Vec::with_capacity(pinned_custom.len());

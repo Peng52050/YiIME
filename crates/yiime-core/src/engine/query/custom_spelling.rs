@@ -141,8 +141,16 @@ impl Engine {
         }
 
         let segmentation: Segmentation = used?.clone();
-        let mut query =
-            Query::custom_only(keys, keys.len(), false, false, false, crate::ShuangpinDisplayMode::Expanded, "", String::new());
+        let mut query = Query::custom_only(
+            keys,
+            keys.len(),
+            false,
+            false,
+            false,
+            crate::ShuangpinDisplayMode::Expanded,
+            "",
+            String::new(),
+        );
         query.segmentations.push(segmentation.clone());
         query.correction = Some(Correction {
             original: keys.to_owned(),

@@ -405,9 +405,7 @@ pub(super) fn shuangpin(ui: &mut Ui<Message>, page: &Page) -> Result<Vec<NodeId>
             .control(control)
             .build(ui, theme)?,
     ];
-    if Feature::ShuangpinRawWindow.here()
-        && mode == yiime_core::ShuangpinDisplayMode::Expanded
-    {
+    if Feature::ShuangpinRawWindow.here() && mode == yiime_core::ShuangpinDisplayMode::Expanded {
         rows.push(toggle_info(
             ui,
             page,

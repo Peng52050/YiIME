@@ -163,8 +163,14 @@ impl Engine {
         }
         fnv_feed(&mut h, &[0xff]);
         fnv_feed(&mut h, self.scheme_scope.as_bytes());
-        let order_bits = u64::from(super::ranking_policy::TopRankLayer::pack_order(self.top_rank_order()));
-        let version = page_cache::combine_versions(&[self.page_cache_epoch.get(), flags, order_bits, self.composition.cursor() as u64,
+        let order_bits = u64::from(super::ranking_policy::TopRankLayer::pack_order(
+            self.top_rank_order(),
+        ));
+        let version = page_cache::combine_versions(&[
+            self.page_cache_epoch.get(),
+            flags,
+            order_bits,
+            self.composition.cursor() as u64,
             self.next_marks_per_page as u64,
             self.blocked.len() as u64,
             self.custom_phrases.len() as u64,
@@ -306,7 +312,11 @@ impl Engine {
                         self.shuangpin.is_some() || self.zhuyin,
                         self.shuangpin.is_some() && self.shuangpin_raw_preedit,
                         self.shuangpin.is_some() && self.shuangpin_raw_window,
-                        if self.shuangpin.is_some() { self.shuangpin_display_mode() } else { ShuangpinDisplayMode::Expanded },
+                        if self.shuangpin.is_some() {
+                            self.shuangpin_display_mode()
+                        } else {
+                            ShuangpinDisplayMode::Expanded
+                        },
                         self.composition.scope(),
                         self.marked_rest(self.composition.rest()),
                     )
@@ -803,18 +813,20 @@ impl Engine {
         if self.modes().is_question(keys, self.zhuyin) {
             return Ok(self.query_question(keys, rest, start));
         }
-        if self.wubi_temp_pinyin(keys).is_none() && is_raw(
-            keys,
-            self.modes(),
-            self.shuangpin.as_deref(),
-            self.zhuyin,
-            &self.fuzzy,
-            if self.direct_aux_active() {
-                self.aux_gather_key
-            } else {
-                None
-            },
-        ) {
+        if self.wubi_temp_pinyin(keys).is_none()
+            && is_raw(
+                keys,
+                self.modes(),
+                self.shuangpin.as_deref(),
+                self.zhuyin,
+                &self.fuzzy,
+                if self.direct_aux_active() {
+                    self.aux_gather_key
+                } else {
+                    None
+                },
+            )
+        {
             return Ok(self.query_raw(keys, rest, start));
         }
         if let Some(query) = self.query_custom_spelling(keys, start) {

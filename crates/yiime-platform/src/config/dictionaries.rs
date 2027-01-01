@@ -41,12 +41,8 @@ pub struct DictionariesConfig {
     pub top_rank_order: Vec<String>,
 }
 
-pub const DEFAULT_TOP_RANK_ORDER_KEYS: [&str; 4] = [
-    "t1_global",
-    "t2_scheme_single",
-    "custom_phrase",
-    "ttl_pin",
-];
+pub const DEFAULT_TOP_RANK_ORDER_KEYS: [&str; 4] =
+    ["t1_global", "t2_scheme_single", "custom_phrase", "ttl_pin"];
 
 fn default_top_rank_order() -> Vec<String> {
     DEFAULT_TOP_RANK_ORDER_KEYS

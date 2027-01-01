@@ -77,7 +77,11 @@ pub(super) fn render_card(
         },
         move |idx, delta| {
             let target = (idx as isize + delta).clamp(0, 3) as usize;
-            Message::SetList("dictionaries", "top_rank_order", moved(current, idx, target))
+            Message::SetList(
+                "dictionaries",
+                "top_rank_order",
+                moved(current, idx, target),
+            )
         },
     )?;
     let reset = Button::new("Reset")

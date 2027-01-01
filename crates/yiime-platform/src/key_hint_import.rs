@@ -44,7 +44,11 @@ pub enum KeyHintAssetKind {
 
 pub fn check_svg_safety(svg: &str, max_bytes: usize) -> Result<(), String> {
     if svg.len() > max_bytes {
-        return Err(format!("SVG size {} exceeds limit {}", svg.len(), max_bytes));
+        return Err(format!(
+            "SVG size {} exceeds limit {}",
+            svg.len(),
+            max_bytes
+        ));
     }
     let lower = svg.to_ascii_lowercase();
     for forbidden in [

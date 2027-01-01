@@ -194,6 +194,7 @@ pub struct Query {
 
 impl Query {
     /// 无法解析为拼音但精确匹配自定义短语时，保留原始输入和光标。
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn custom_only(
         text: &str,
         cursor: usize,
@@ -346,9 +347,15 @@ impl Query {
         let typed_override = toned
             .filter(|t| !t.is_empty() && self.correction.is_none() && fits(t))
             .map(|t| {
-                let mut parts: Vec<Cow<str>> = t.iter().map(|s| Cow::Borrowed(s.as_str())).collect();
+                let mut parts: Vec<Cow<str>> =
+                    t.iter().map(|s| Cow::Borrowed(s.as_str())).collect();
                 if let Some(sp) = spelled {
-                    parts.extend(sp.syllables.iter().skip(t.len()).map(|s| umlaut_spelling(&s.text)));
+                    parts.extend(
+                        sp.syllables
+                            .iter()
+                            .skip(t.len())
+                            .map(|s| umlaut_spelling(&s.text)),
+                    );
                 }
                 if !self.tail.is_empty() {
                     parts.push(Cow::Borrowed(&self.tail));
@@ -588,24 +595,36 @@ mod display_mode_tests {
         let q = engine.query().unwrap();
         assert_eq!(q.marked_text(), "bian");
         let (win, _) = q.window_segments(None);
-        assert_eq!(win.iter().map(|s| s.text.as_str()).collect::<String>(), "bian");
+        assert_eq!(
+            win.iter().map(|s| s.text.as_str()).collect::<String>(),
+            "bian"
+        );
 
         engine.set_shuangpin_display_mode(ShuangpinDisplayMode::Raw);
         let q = engine.query().unwrap();
         assert_eq!(q.marked_text(), "bm");
         let (win, _) = q.window_segments(None);
-        assert_eq!(win.iter().map(|s| s.text.as_str()).collect::<String>(), "bm");
+        assert_eq!(
+            win.iter().map(|s| s.text.as_str()).collect::<String>(),
+            "bm"
+        );
 
         engine.set_shuangpin_display_mode(ShuangpinDisplayMode::Both);
         let q = engine.query().unwrap();
         assert_eq!(q.marked_text(), "bm(bian)");
         assert_eq!(q.marked_cursor(), "bm(bian)".chars().count());
         let (win, _) = q.window_segments(None);
-        assert_eq!(win.iter().map(|s| s.text.as_str()).collect::<String>(), "bm(bian)");
+        assert_eq!(
+            win.iter().map(|s| s.text.as_str()).collect::<String>(),
+            "bm(bian)"
+        );
         let toned = vec!["biàn".to_owned()];
         let (win_toned, _) = q.window_segments(Some(&toned));
         assert_eq!(
-            win_toned.iter().map(|s| s.text.as_str()).collect::<String>(),
+            win_toned
+                .iter()
+                .map(|s| s.text.as_str())
+                .collect::<String>(),
             "bm(biàn)"
         );
     }

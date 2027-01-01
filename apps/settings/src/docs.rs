@@ -34,7 +34,7 @@ const LINKS: &[(PageId, &str, &str, &str)] = &[
     ),
     (
         PageId::Input,
-        "input.raw_preedit",
+        "input.display_mode",
         "input/fuzzy-and-shuangpin",
         "双拼",
     ),

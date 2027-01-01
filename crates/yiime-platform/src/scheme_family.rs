@@ -97,7 +97,11 @@ pub fn classify_scheme_group(
 }
 
 /// 按 `[scheme_order]` 持久化顺序重排组内方案 ID（去重并补齐未登记项）。
-pub fn normalize_group_order(saved: &BTreeMap<String, Vec<String>>, group: SchemeGroupKind, ids: &[String]) -> Vec<String> {
+pub fn normalize_group_order(
+    saved: &BTreeMap<String, Vec<String>>,
+    group: SchemeGroupKind,
+    ids: &[String],
+) -> Vec<String> {
     let mut out = Vec::with_capacity(ids.len());
     if let Some(pref) = saved.get(group.key()) {
         for item in pref {
@@ -148,7 +152,11 @@ mod tests {
             "fixed_3".to_owned(),
             vec!["b".to_owned(), "unknown".to_owned(), "b".to_owned()],
         );
-        let out = normalize_group_order(&saved, SchemeGroupKind::Fixed3, &["a".into(), "b".into(), "c".into()]);
+        let out = normalize_group_order(
+            &saved,
+            SchemeGroupKind::Fixed3,
+            &["a".into(), "b".into(), "c".into()],
+        );
         assert_eq!(out, vec!["b", "a", "c"]);
     }
 }

@@ -91,7 +91,10 @@ impl TopRankLayer {
 
     /// 将 4 槽排列压缩为 8 位指纹（供页缓存键使用）。
     pub const fn pack_order(order: [Self; 4]) -> u8 {
-        (order[0] as u8) | ((order[1] as u8) << 2) | ((order[2] as u8) << 4) | ((order[3] as u8) << 6)
+        (order[0] as u8)
+            | ((order[1] as u8) << 2)
+            | ((order[2] as u8) << 4)
+            | ((order[3] as u8) << 6)
     }
 }
 
